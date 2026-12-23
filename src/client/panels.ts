@@ -13,9 +13,9 @@ import type { AccountLink } from './account';
 import { findArt, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
 import { button, el, icon, sureButton } from './dom';
-import type { God } from './god';
+import { leftLegend, type God } from './god';
 import { benchPanel, choice, guidePanel, slider } from './guide';
-import { getLang, monthName, name, t, type Key } from './i18n';
+import { getLang, monthName, name, num, t, type Key } from './i18n';
 import { drawMap, mapLegend } from './mapView';
 import type { Net, Reply } from './net';
 import { rankChip } from './rank';
@@ -29,6 +29,8 @@ export interface Host {
   net: Net; sound: Sound; settings: Settings; account: AccountLink; god: God;
   /** caddy liberi */
   caddies(): { x: number; z: number }[];
+  /** pezzi ancora da trovare, per rarità */
+  left(): number[];
   /** ora del server */
   now(): number;
   match(): MatchView | null;
@@ -134,6 +136,7 @@ export class Panels {
     return [
       el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
       el('div', { class: 'row' }, button(t('resume'), () => this.close(), { class: 'primary' }), button(t('guide'), () => this.open('guide')), this.h.match() && this.quit()),
+      el('div', { class: 'menulang' }, choice<'it' | 'en'>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { this.h.setLanguage(l); this.open('menu'); })),
     ];
   }
 
@@ -267,10 +270,10 @@ export class Panels {
   }
 
   private async ledger(): Promise<Node[]> {
-    const d = (await this.h.net.request('ledger')).data as { month: string; types: { type: string; total: number }[] };
-    const total = d.types.reduce((a, x) => a + x.total, 0), order = [...FINDS].reverse().sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
-    return [el('p', { class: 'lead' }, t('ledgerIntro', { n: total, m: monthName(d.month) })),
-      el('div', { class: 'cards' }, ...order.map((f) => { const n = d.types.find((x) => x.type === f.key)?.total ?? 0; return this.card(f.key, el('b', { class: 'line' }, n === 1 ? t('onlyOne') : t('copies', { n }))); }))];
+    const d = (await this.h.net.request('ledger')).data as { month: string; types: { type: string; total: number; left: number }[] };
+    const total = d.types.reduce((a, x) => a + x.total, 0), left = d.types.reduce((a, x) => a + x.left, 0), order = [...FINDS].reverse().sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
+    return [el('p', { class: 'lead' }, t('ledgerIntro', { n: num(total), k: num(left), m: monthName(d.month) })),
+      el('div', { class: 'cards' }, ...order.map((f) => { const n = d.types.find((x) => x.type === f.key); return this.card(f.key, el('b', { class: 'line' }, t('leftOf', { n: num(n?.left ?? 0), m: num(n?.total ?? 0) }))); }))];
   }
 
   // ------------------------------------------------------------ comunità
@@ -363,9 +366,9 @@ export class Panels {
 
   private zoom = true;
   private map(): Node[] {
-    const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), g = this.h.god, w = this.h.world();
+    const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
     this.ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
-    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(g.on ? [g.legend()] : []), ...(w.arena ? [] : [mapLegend()]), el('p', { class: 'dim' }, t(w.arena ? 'mapArena' : 'mapNote'))];
+    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(this.h.left().length ? [el('p', { class: 'leftline' }, t('leftHere', { n: this.h.left().reduce((a, v, i) => a + (i ? v : 0), 0) })), leftLegend(this.h.left())] : []), ...(w.arena ? [] : [mapLegend()]), el('p', { class: 'dim' }, t(w.arena ? 'mapArena' : 'mapNote'))];
   }
 
   private settings(): Node[] {

@@ -58,6 +58,8 @@ export const ICONS = {
   lock: line('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
   menu: line('<path d="M4 7h16M4 12h16M4 17h16" stroke-width="2.6"/>'),
   chat: line('<path d="M4 5h16v11h-9l-5 4v-4H4z"/>'),
+  zoom: line('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.500 15.500 21 21M10.500 7.500v6M7.500 10.500h6"/>'),
+  left: line('<path d="M2 9h20"/><circle cx="12" cy="16" r="4" fill="currentColor"/><path d="M5 13v2M19 13v2M7 5l2 2M17 5l-2 2M12 3v3"/>'),
   flag: line('<path d="M6 21V4M6 4l12 4-12 5" fill="currentColor"/>'),
   battery: line('<rect x="3" y="8" width="16" height="9" rx="2"/><path d="M21 11v3M10 9.500l-2 3h4l-2 3"/>'),
   check: line('<path d="M4 13l5 5L20 6" stroke-width="3"/>'),

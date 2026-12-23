@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS achievements (player INTEGER NOT NULL, key TEXT NOT N
 `;
 /** Colonne aggiunte dopo la versione 0.1: gli archivi già esistenti si aggiornano da soli all'avvio. */
 const COLUMNS: [string, string, string][] = [
-  ['players', 'uid', 'TEXT'], ['players', 'shown', "TEXT NOT NULL DEFAULT 'r1'"], ['players', 'earned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['players', 'uid', 'TEXT'], ['players', 'shown', "TEXT NOT NULL DEFAULT 'r1'"], ['players', 'earned', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'bot', 'INTEGER NOT NULL DEFAULT 0'],
   ['clubs', 'rating', 'REAL NOT NULL DEFAULT 1000'], ['clubs', 'wars', 'INTEGER NOT NULL DEFAULT 0'],
   ['members', 'vice', 'INTEGER NOT NULL DEFAULT 0'],
   ['items', 'depth0', 'REAL'],

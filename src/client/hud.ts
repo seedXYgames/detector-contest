@@ -1,11 +1,11 @@
 // Ciò che resta sullo schermo durante la ricerca: strumento attivo, ora, meteo, torcia, registro.
 import { ACHIEVEMENT } from '../shared/achievements';
 import { findType, isCelebrated, type Rarity } from '../shared/catalog';
-import type { LogEntry, Profile, Tool } from '../shared/protocol';
+import type { LogEntry, Profile, Tool, TestView } from '../shared/protocol';
 import { IRON_MAX, type Weather } from '../shared/signal';
 import { findArt, ICONS, MEDAL, weatherIcon } from './art';
 import { el, icon } from './dom';
-import { name, t } from './i18n';
+import { name, num, t } from './i18n';
 import { idColor } from './sweep';
 
 export interface Prompt { key: string; label: string; icon?: string; run?: () => void }
@@ -16,12 +16,14 @@ export class Hud {
   private tools = {} as Record<Tool, HTMLElement>;
   private idEl = el('div', { class: 'id' }, '--'); private kind = el('div', { class: 'kind' }); private bars = Array.from({ length: 12 }, () => el('i')); private trace = el('canvas', { width: 280, height: 70 });
   private meter = el('div', { class: 'meter' }); private pinEl = el('div', { class: 'pinm', hidden: true }); private pinFill = el('div', { class: 'fill' });
-  private prompts = el('div', { class: 'prompts' }); private hint = el('p', { class: 'hint' });
+  private prompts = el('div', { class: 'prompts' });
   readonly log = el('ul', { class: 'log', 'aria-live': 'polite' });
   readonly chat = el('form', { class: 'chat', hidden: true }); readonly chatInput = el('input', { maxlength: 200, autocomplete: 'off' });
   private toasts = el('div', { class: 'toasts', role: 'status' }); private banner = el('div', { class: 'banner', hidden: true });
   private net = el('div', { class: 'net', hidden: true }); private lockNote = el('div', { class: 'locknote', hidden: true });
   private speed = el('b', { class: 'speed' });
+  private left = el('div', { class: 'chip remain' });
+  private test = el('div', { class: 'testbar', hidden: true });
   private samples: { id: number; s: number }[] = [];
   private promptKey = ''; private bannerTimer = 0; private pulse = 0;
 
@@ -33,8 +35,8 @@ export class Hud {
     this.chat.append(this.chatInput);
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
-    this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch),
-      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, this.hint, el('div', { class: 'deck' }, slots, this.meter, this.pinEl), this.speed), this.toasts, this.banner, this.net, this.lockNote);
+    this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), this.left, el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch),
+      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, el('div', { class: 'deck' }, slots, this.meter, this.pinEl), this.speed), this.toasts, this.banner, this.net, this.lockNote, this.test);
   }
 
   setClock(hour: number, w: Weather, day: boolean): void {
@@ -47,10 +49,16 @@ export class Hud {
     this.coins.textContent = String(p.money);
     this.torchBar.style.width = `${p.charge * 100}%`; this.torch.classList.toggle('on', p.torch); this.torch.classList.toggle('low', p.charge < 0.15); this.spare.textContent = `+${p.batteries}`;
   }
+  /** Pezzi ancora da trovare: quanti, non dove. */
+  setLeft(n: number): void { this.left.replaceChildren(icon(ICONS.left), num(n), el('small', {}, t('leftToFind'))); this.left.title = t('leftTitle'); }
+  /** Andamento della prova con giocatori simulati. */
+  setTest(v: TestView | null): void {
+    this.test.hidden = !v;
+    if (v) this.test.textContent = t('testBar', { p: v.players, o: v.of, l: v.level.toFixed(1), x: v.top, f: num(v.finds), c: v.clubs, r: v.ranked, w: v.wars, m: v.minutes, s: v.ms.toFixed(1), k: Math.round(v.late) });
+  }
   setTool(k: Tool): void {
     for (const [n, e] of Object.entries(this.tools)) e.classList.toggle('on', n === k);
     this.meter.hidden = k !== 'detector'; this.pinEl.hidden = k !== 'pinpointer';
-    this.hint.textContent = k === 'detector' ? t('sweepHint') : k === 'pinpointer' ? t('probeHint') : '';
     this.samples = [];
   }
   /** Alla guida gli strumenti si ripongono: resta la velocità. */

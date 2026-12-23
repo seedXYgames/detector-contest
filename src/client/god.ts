@@ -9,12 +9,15 @@ import { heightAt, type World } from '../shared/world';
 import { el } from './dom';
 import { writeMatrix } from './flora';
 import { Geo } from './geo';
-import { name, t } from './i18n';
+import { name, num, t } from './i18n';
 
 export const RARITY_COLOR: Record<Rarity, string> = { junk: '#8b8f92', common: '#f4efe0', uncommon: '#43d17c', rare: '#3fa2ff', exceptional: '#c45cff', unique: '#ffc21f' };
 /** Distanza (m) a cui si vede il puntatore e sua altezza: i pezzi rari si vedono da tutta la mappa. */
 const LOOK: Record<Rarity, [number, number]> = { junk: [35, 0.7], common: [70, 1.1], uncommon: [130, 1.6], rare: [2000, 5], exceptional: [2000, 9], unique: [2000, 14] };
 const MAX = 6000, LABELS = 10;
+
+/** Quanti pezzi restano per rarità: lo vedono tutti; i colori servono anche da legenda in modalità god. */
+export const leftLegend = (n: number[]): HTMLElement => el('p', { class: 'godlegend' }, ...RARITIES.map((r, i) => el('span', {}, el('i', { style: `background:${RARITY_COLOR[r]}` }), `${t(`r_${r}`)} ${num(n[i] ?? 0)}`)));
 
 export class God {
   readonly items = new Map<string, GodItem>();
@@ -95,10 +98,5 @@ export class God {
         g.beginPath(); g.moveTo(x, y); g.lineTo(x - s * 0.7, y - s * 1.6); g.arc(x, y - s * 1.7, s * 0.75, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
       }
     }
-  }
-  legend(): HTMLElement {
-    const n = new Map<Rarity, number>();
-    for (const i of this.items.values()) n.set(God.rarity(i), (n.get(God.rarity(i)) ?? 0) + 1);
-    return el('p', { class: 'godlegend' }, ...RARITIES.map((r) => el('span', {}, el('i', { style: `background:${RARITY_COLOR[r]}` }), `${t(`r_${r}`)} ${n.get(r) ?? 0}`)));
   }
 }

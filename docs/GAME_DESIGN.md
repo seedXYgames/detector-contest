@@ -13,7 +13,9 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.3 
 - Case, legna, tende, tavoli, tronchi e sassi sono ostacoli: la piastra ci scivola contro senza salirci, lì non si scava e i pezzi stanno ad almeno 60 cm. Nei mondi già sepolti i pezzi coperti si spostano da soli lì accanto al primo avvio.
 - Una cinquantina di caddy fra villaggio, baite, campeggi, aree picnic e sentieri: E per salire e scendere, fino a 40 km/h (a piedi di corsa 17), fari automatici al buio. Uno per volta alla guida, gratis; restano dove li lasci e fanno da ostacolo. Se nessuno è nei paraggi, dopo 10 minuti tornano al parcheggio. Non entrano nella stazione né nelle gare e non si lasciano sui ponti.
 - La carta mostra boschi, sentieri, luoghi, caddy liberi e giocatori; i pezzi sepolti solo in modalità god.
-- Giorno e notte, sole, nuvole, vento, nebbia, pioggia, neve, torcia a batterie.
+- Giorno e notte, sole, nuvole, vento, nebbia, pioggia, neve, torcia a batterie con lo stesso fascio di The Dark Seed: segue lo sguardo, fa ombra, si vede nella nebbia; si vedono anche le torce dei giocatori vicini.
+- Zoom: tasto destro tenuto premuto, oppure Z; sul telefono un pulsante.
+- Il numero di pezzi ancora da trovare è sempre visibile a tutti, per rarità nella carta e per tipo nell'inventario del mese. Dove siano non si vede.
 - Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.
 - 22 traguardi con premio in monete.
@@ -26,6 +28,14 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.3 
 In chat: `\god` per entrare, `\gode` per uscire. Mostra ogni pezzo sepolto con un puntatore del colore della sua rarità, sul terreno e sulla mappa; da vicino compaiono nome e profondità. Vale anche nei terreni di gara.
 Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer del server o per i nomi utente SeedXY elencati in `GOD_PLAYERS`: il codice è pubblico, senza questo limite chiunque potrebbe barare.
 
+## Prova con 100 giocatori
+
+In chat: `\testaserver` per avviarla (o riprenderla dopo un riavvio del server), `\testaservere` per finirla. Stesse limitazioni della modalità god.
+- I giocatori, tutti con il nome «Bot …», vivono dentro il server, senza grafica né browser, e mandano gli stessi comandi di chi gioca: le regole su velocità, portata, denaro e presenza valgono anche per loro. L'unico aiuto: quando il loro metal detector suona, sanno in che punto scavare.
+- Cercano, vendono, comprano strumenti e abiti, salgono di livello, fondano fino a dieci Club, si sfidano in Ranked e in guerre tra Club. Se una persona si mette in coda, trovano da soli gli avversari; se sfida un loro Club, accettano e si adeguano alla sua formazione.
+- Un riquadro in alto a sinistra mostra l'andamento e quanto lavora il server.
+- Alla fine spariscono con tutto ciò che hanno fatto e i loro pezzi tornano sottoterra. Restano il rango e lo storico delle gare che una persona ha giocato contro di loro.
+
 ## Scelte da confermare
 
 Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri sono quasi tutti in `src/shared/catalog.ts`, `rank.ts` e `achievements.ts`.
@@ -35,7 +45,7 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Da dove viene il denaro | l'emporio compra i reperti; i traguardi danno monete |
 | Punti | comune 5, non comune 12, raro 40, eccezionale 100, unico 250 |
 | Metal detector | Grillo (iniziale), Tasso 180, Gufo 650 |
-| Torcia | 15 minuti per batteria, 5 monete |
+| Torcia | 25 minuti per batteria, 5 monete; finita la carica si passa da soli alla batteria di scorta |
 | Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra |
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |

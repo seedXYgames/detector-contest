@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, PINPOINTERS, REWARD, SKINS, TOOLS,
+  ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, monthKey } from '../src/shared/clock';
@@ -11,6 +11,7 @@ import { rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
 import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, rollCaddy, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
+import { Bots } from './bots';
 import { bury, monthStock } from './bury';
 import { Caddies } from './caddies';
 import { Db, type Row } from './db';
@@ -61,6 +62,9 @@ export class Game {
   month = '';
   main!: Area;
   readonly dungeon: Dungeon;
+  /** giocatori simulati della prova dal vivo */
+  readonly bots = new Bots(this);
+  private leftIn = new WeakMap<Area, number[]>();
   caddies!: Caddies;
   private byPlayer = new Map<number, Session>();
   private turn = 0;
@@ -154,7 +158,7 @@ export class Game {
   showIn(area: Area): Show {
     return {
       hole: (hole) => this.say(area, { t: 'hole', hole }), gone: (id) => this.say(area, { t: 'holeGone', id }),
-      item: (i, at) => this.godTell(area, at ? { t: 'god', items: [[i.id, TYPE_INDEX.get(i.type)!, +at.x.toFixed(2), +at.z.toFixed(2), +i.depth.toFixed(2)]], one: true } : { t: 'godGone', id: i.id }),
+      item: (i, at) => { this.godTell(area, at ? { t: 'god', items: [[i.id, TYPE_INDEX.get(i.type)!, +at.x.toFixed(2), +at.z.toFixed(2), +i.depth.toFixed(2)]], one: true } : { t: 'godGone', id: i.id }); if (!at) { const n = this.leftIn.get(area); if (n) n[RARITIES.indexOf(findType(i.type).rarity)]--; this.say(area, this.left(area)); } },
     };
   }
   private monthStore(month: string): Store {
@@ -197,12 +201,17 @@ export class Game {
     const back = this.caddies.tidy(t, [...this.sessions].filter((s) => s.area === this.main).map((s) => s.view));
     if (back.length) this.say(this.main, { t: 'caddies', list: back });
 
-    for (const s of this.sessions) {
-      if (!s.view.torch || !dt) continue;
-      this.db.run('UPDATE players SET charge = max(0, charge - ?) WHERE id = ?', dt / (BATTERY_MINUTES * MINUTE), s.player);
-      if (this.row(s.player).charge <= 0) this.setTorch(s, false);
-      s.send({ t: 'profile', profile: this.profile(s.player) });
-    }
+    // un solo salvataggio per tutte le torce accese
+    const lit = dt ? [...this.sessions].filter((s) => s.view.torch) : [];
+    if (lit.length) this.db.tx(() => {
+      for (const s of lit) {
+        this.db.run('UPDATE players SET charge = max(0, charge - ?) WHERE id = ?', dt / (BATTERY_MINUTES * MINUTE), s.player);
+        // finita la carica si passa da soli alla batteria di scorta
+        const p = this.row(s.player);
+        if (p.charge <= 0) { if (p.batteries > 0) this.changeBattery(s); else this.setTorch(s, false); }
+      }
+    });
+    for (const s of lit) s.send({ t: 'profile', profile: this.profile(s.player) });
   }
 
   private drawWeather(not: Weather): Weather {
@@ -291,6 +300,7 @@ export class Game {
       t: 'welcome', first, month: this.month, area: key, arena: match?.size ?? null, seed: field.world.seed, profile: this.profile(s.player), holes: field.views(),
       log: this.recentLog(), sky: this.sky(), x: s.view.x, z: s.view.z,
     });
+    s.send(this.left(s.area));
     if (!match) s.send({ t: 'caddies', list: this.caddies.views(), all: true });
     s.send({ t: 'match', match: match ? this.dungeon.view(match, s.player) : null });
     if (s.god) this.showGod(s);
@@ -330,6 +340,23 @@ export class Game {
       this.db.run('UPDATE players SET torch = 0 WHERE id = ?', s.player);
       this.log('leave', s.player, { x: s.view.x, z: s.view.z, area: s.area.key });
     });
+  }
+
+  /** Quanti pezzi restano da trovare in un'area. */
+  private left(area: Area): Extract<ServerMessage, { t: 'left' }> {
+    let n = this.leftIn.get(area);
+    if (!n) { this.leftIn.set(area, (n = RARITIES.map(() => 0))); for (const i of area.field.items.values()) n[RARITIES.indexOf(findType(i.type).rarity)]++; }
+    return { t: 'left', n: [...n] };
+  }
+  /** Pezzi tornati sottoterra a fine prova: tutti rivedono il conteggio e i Club. */
+  refreshed(): void {
+    this.leftIn.delete(this.main);
+    this.say(this.main, this.left(this.main));
+    for (const s of this.sessions) if (s.god) this.showGod(s);
+    const after: (() => void)[] = [];
+    this.clubsChanged(after);
+    for (const f of after) f();
+    this.dungeon.changed();
   }
 
   // ------------------------------------------------------------ caddy
@@ -499,7 +526,7 @@ export class Game {
     clubJoin: (s, a, after) => this.clubJoin(s, num(a.club), after),
     clubWithdraw: (s, _a, after) => { this.db.run('DELETE FROM applications WHERE player = ?', s.player); this.log('clubWithdraw', s.player, {}); this.clubsChanged(after); },
     clubAnswer: (s, a, after) => this.clubAnswer(s, num(a.player), a.accept === true, after),
-    clubLeave: (s, _a, after) => this.clubLeave(s, s.player, after),
+    clubLeave: (s, _a, after) => this.clubLeave(s.player, s.player, after),
     clubRemove: (s, a, after) => this.clubRemove(s, num(a.player), after),
     clubRole: (s, a, after) => this.clubRole(s, num(a.player), a.role, after),
     showRank: (s, a, after) => this.showRank(s, a.mode, after),
@@ -519,7 +546,7 @@ export class Game {
     allFinds: (): FindEntry[] => this.findRows('WHERE f.month = ? AND f.points > 0', this.month),
     ledger: () => ({
       month: this.month,
-      types: this.db.all('SELECT type, count(*) AS total FROM items WHERE month = ? GROUP BY type', this.month),
+      types: this.db.all("SELECT type, count(*) AS total, sum(state <> 'taken') AS left FROM items WHERE month = ? GROUP BY type", this.month),
     }),
     boards: (s) => ({ month: this.month, total: this.board(s.player, null), monthly: this.board(s.player, this.month), clubs: this.clubBoard(s.player), wars: this.dungeon.warRows() }),
     dungeon: (s) => this.dungeon.dungeonView(s.player),
@@ -701,7 +728,11 @@ export class Game {
 
   /** \god mostra tutti i pezzi sepolti a chi è autorizzato, \gode torna alla vista normale. */
   private command(s: Session, text: string, after: (() => void)[]): void {
-    if (!s.trusted || (text !== '\\god' && text !== '\\gode')) return refuse('command');
+    if (!s.trusted) return refuse('command');
+    // \testaserver riempie il server di giocatori simulati, \testaservere li toglie
+    if (text === '\\testaserver') { after.push(() => this.bots.start(s)); return; }
+    if (text === '\\testaservere') { after.push(() => this.bots.stop(s)); return; }
+    if (text !== '\\god' && text !== '\\gode') return refuse('command');
     const on = text === '\\god';
     this.log('god', s.player, { on });
     after.push(() => { s.god = on; if (on) this.showGod(s); else s.send({ t: 'god', items: null }); });
@@ -755,7 +786,7 @@ export class Game {
     this.log('clubAnswer', s.player, { club: c.id, player, accept });
     this.clubsChanged(after);
   }
-  private clubLeave(s: Session, player: number, after: (() => void)[]): void {
+  clubLeave(by: number, player: number, after: (() => void)[]): void {
     const c = this.clubOf(player);
     if (!c) return refuse('bad');
     this.db.run('DELETE FROM members WHERE player = ?', player);
@@ -763,7 +794,7 @@ export class Game {
     const heir = this.db.get('SELECT player FROM members WHERE club = ? ORDER BY vice DESC, rowid LIMIT 1', c.id);
     if (!heir) { this.dungeon.clubGone(c.id); this.db.run('DELETE FROM applications WHERE club = ?', c.id); this.db.run('DELETE FROM clubs WHERE id = ?', c.id); }
     else if (c.leader === player) { this.db.run('UPDATE clubs SET leader = ? WHERE id = ?', heir.player, c.id); this.db.run('UPDATE members SET vice = 0 WHERE player = ?', heir.player); }
-    this.log('clubLeave', player, { club: c.id, ...(player === s.player ? {} : { by: s.player }) });
+    this.log('clubLeave', player, { club: c.id, ...(player === by ? {} : { by }) });
     this.clubsChanged(after);
   }
   /** Membro del proprio Club su cui si ha autorità: il responsabile su tutti, un vice sui semplici membri. */
@@ -772,7 +803,7 @@ export class Game {
     if (!c || !o || o.id !== c.id || player === s.player || (c.leader !== s.player && (!c.vice || o.vice || o.leader === player))) return refuse('notLeader');
     return c;
   }
-  private clubRemove(s: Session, player: number, after: (() => void)[]): void { this.below(s, player); this.clubLeave(s, player, after); }
+  private clubRemove(s: Session, player: number, after: (() => void)[]): void { this.below(s, player); this.clubLeave(s.player, player, after); }
   private clubRole(s: Session, player: number, role: unknown, after: (() => void)[]): void {
     const c = this.below(s, player);
     if (c.leader !== s.player) refuse('notLeader');

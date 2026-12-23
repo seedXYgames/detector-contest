@@ -3,6 +3,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { torchLit } from './torch';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { dugAt, extent } from '../shared/holes';
@@ -40,6 +41,7 @@ export class Ground {
     const m = (this.material = new StandardMaterial('ground', scene));
     m.specularColor.set(0.02, 0.02, 0.02);
     m.maxSimultaneousLights = 8;
+    torchLit(m);
     const T = 128, data = new Uint8Array(T * T * 4);
     for (let i = 0; i < T * T; i++) { const v = 205 + 50 * hash2(i % T, Math.floor(i / T), 5) - 22 * hash2((i % T) >> 2, Math.floor(i / T) >> 2, 9); data.set([v, v, v, 255], i * 4); }
     const tex = RawTexture.CreateRGBATexture(data, T, T, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);

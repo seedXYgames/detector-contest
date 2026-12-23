@@ -52,6 +52,8 @@ export type LogEntry =
   | { kind: 'chat'; at: number; name: string; text: string }
   | { kind: 'find'; at: number; name: string; type: string; rarity: Rarity };
 export interface SkyView { weather: Weather; /** differenza fra l'orologio del server e quello del browser si ricava da `now` */ now: number }
+/** Andamento della prova con giocatori simulati. */
+export interface TestView { players: number; of: number; minutes: number; /** livello medio e massimo */ level: number; top: number; finds: number; clubs: number; ranked: number; wars: number; /** lavoro medio per giro, ms */ ms: number; /** ritardo peggiore del server, ms */ late: number }
 export type Role = 'leader' | 'vice' | 'member';
 export interface ClubView {
   id: number; name: string; open: boolean; leader: string; members: { id: number; name: string; role: Role; online: boolean }[]; mine: boolean; pending: boolean;
@@ -101,5 +103,9 @@ export type ServerMessage =
   /** modalità god: pezzi ancora sepolti o esposti, [codice, indice in FINDS, x, z, profondità]; null = spenta */
   | { t: 'god'; items: GodItem[] | null; /** aggiorna un solo pezzo */ one?: boolean }
   | { t: 'godGone'; id: string }
+  /** prova con giocatori simulati: riepilogo per chi l'ha avviata, null = finita */
+  | { t: 'test'; test: TestView | null; /** giocatori di prova rimossi dal mondo */ erased?: number }
+  /** pezzi ancora da trovare in quest'area, per rarità nell'ordine di RARITIES: quanti, mai dove */
+  | { t: 'left'; n: number[] }
   | { t: 'bye'; reason: 'elsewhere' }
   | { t: 'res'; id: string; ok: boolean; err?: string; data?: unknown };

@@ -3,7 +3,6 @@ import type { Lang, Text } from '../shared/catalog';
 
 const S = {
   loading: ['Il villaggio si sveglia…', 'The village is waking up…'],
-  tagline: ['Una mappa per tutti. Ogni mese, tesori nuovi.', 'One map for everyone. New treasures every month.'],
   yourName: ['Come ti chiami?', 'What is your name?'],
   play: ['Entra nel mondo', 'Enter the world'],
   resume: ['Riprendi la ricerca', 'Back to the search'],
@@ -22,10 +21,10 @@ const S = {
   torch: ['Torcia', 'Torch'], battery: ['Batteria', 'Battery'], batteries: ['Batterie di scorta', 'Spare batteries'],
   id: ['ID', 'ID'], iron: ['ferro', 'iron'], silent: ['silenzio', 'silence'],
   dig: ['Scava', 'Dig'], cover: ['Ricopri', 'Fill in'], sift: ['Esamina la zolla', 'Check the soil'], take: ['Raccogli', 'Pick up'], enter: ['Apri', 'Open'],
-  sweepHint: ['Tieni premuto e muovi il mouse per guidare la piastra', 'Hold and move the mouse to guide the coil'],
-  probeHint: ['Punta la sonda su fondo, pareti o zolla', 'Point the probe at the bottom, the walls or the soil heap'],
   emptyClod: ['Nella zolla non c’è niente.', 'Nothing in the soil heap.'],
   clodFound: ['C’è qualcosa nella zolla!', 'There is something in the soil heap!'],
+  batterySwapped: ['Batteria della torcia cambiata. Di scorta: {n}', 'Torch battery changed. Spares left: {n}'], zoom: ['Zoom', 'Zoom'],
+  leftToFind: ['rimasti', 'left'], leftTitle: ['Pezzi ancora da trovare, rottami esclusi', 'Pieces still to be found, scrap excluded'], leftHere: ['Ancora da trovare: {n} {n|pezzo|pezzi}', 'Still to be found: {n} {n|piece|pieces}'], leftOf: ['{n} da trovare su {m}', '{n} left of {m}'],
   torchLow: ['La batteria della torcia sta per finire.', 'The torch battery is almost flat.'],
   marked: ['Segno piantato. Lo vedi solo tu.', 'Marker placed. Only you can see it.'],
   clickToPlay: ['Clicca per riprendere il controllo', 'Click to take control again'],
@@ -56,7 +55,7 @@ const S = {
   hat: ['Testa', 'Head'], top: ['Busto', 'Top'], legs: ['Gambe', 'Legs'], boots: ['Piedi', 'Feet'], patch: ['Toppa', 'Patch'], none: ['Niente', 'Nothing'], color: ['Colore', 'Colour'],
   onlyShop: ['Si compra all’emporio, nel villaggio.', 'Sold at the station shop, in the village.'],
 
-  ledgerIntro: ['{n} pezzi sepolti per {m}. Ognuno si trova una volta sola.', '{n} pieces buried for {m}. Each can be found only once.'],
+  ledgerIntro: ['{n} pezzi sepolti per {m}, {k} ancora da trovare. Ognuno si trova una volta sola.', '{n} pieces buried for {m}, {k} still to be found. Each can be found only once.'],
   copies: ['{n} esemplari', '{n} pieces'], onlyOne: ['Un solo esemplare', 'Only one'],
 
   clubIntro: ['Cerca in compagnia e sfida gli altri Club: ogni guerra si gioca nel Dungeon e sposta il rango dei due Club.', 'Search in good company and challenge other Clubs: every war is played in the Dungeon and moves both Clubs’ rank.'],
@@ -73,14 +72,14 @@ const S = {
   volume: ['Volume', 'Volume'], language: ['Lingua', 'Language'], quality: ['Qualità grafica', 'Graphics quality'], low: ['Bassa', 'Low'], high: ['Alta', 'High'],
   softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità dello sguardo', 'Look sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
   keys: [
-    'WASD|muoviti;Maiusc|corri;W S A D|sul caddy: accelera, frena, sterza;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Q|pianta un segno;E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa',
-    'WASD|move;Shift|run;W S A D|on a caddy: accelerate, brake, steer;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Q|place a marker;E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map',
+    'WASD|muoviti;Maiusc|corri;W S A D|sul caddy: accelera, frena, sterza;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Tasto destro o Z|zoom;Q|pianta un segno;E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa',
+    'WASD|move;Shift|run;W S A D|on a caddy: accelerate, brake, steer;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Right button or Z|zoom;Q|place a marker;E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map',
   ],
   mapNote: ['Il villaggio è al centro della mappa. Il verde scuro è bosco. Le zone rossastre sono terra mineralizzata: i segnali sono più incerti.', 'The village is in the middle. Dark green is woodland. Reddish areas are mineralised soil: signals are less certain.'],
 
   touchKeys: [
-    'Leva a sinistra|cammina, spingila a fondo per correre, sul caddy accelera e sterza;Trascina sullo schermo|guarda;Cerchio a destra|guida la piastra, oppure scava;1 2 3|tocca lo strumento da usare;Pulsanti in basso|raccogli, esamina, ricopri, apri;In alto|menu, chat, segno, torcia, batteria',
-    'Left stick|walk, push it all the way to run, on a caddy accelerate and steer;Drag on the screen|look;Right circle|guide the coil, or dig;1 2 3|tap the tool to use;Buttons at the bottom|pick up, check, fill in, open;At the top|menu, chat, marker, torch, battery',
+    'Leva a sinistra|cammina, spingila a fondo per correre, sul caddy accelera e sterza;Trascina sullo schermo|guarda;Cerchio a destra|guida la piastra, oppure scava;1 2 3|tocca lo strumento da usare;Pulsanti in basso|raccogli, esamina, ricopri, apri;In alto|menu, chat, segno, torcia, batteria, zoom',
+    'Left stick|walk, push it all the way to run, on a caddy accelerate and steer;Drag on the screen|look;Right circle|guide the coil, or dig;1 2 3|tap the tool to use;Buttons at the bottom|pick up, check, fill in, open;At the top|menu, chat, marker, torch, battery, zoom',
   ],
   marker: ['Pianta un segno', 'Place a marker'], padCoil: ['Guida la piastra', 'Guide the coil'], padProbe: ['Punta la sonda', 'Aim the probe'],
   markedTeam: ['Segno piantato. Lo vede tutta la squadra.', 'Marker placed. Your whole team can see it.'], mateMarked: ['{n} ha piantato un segno', '{n} placed a marker'],
@@ -93,6 +92,8 @@ const S = {
   fixedName: ['Il tuo nome utente SeedXY', 'Your SeedXY username'], signInFirst: ['Il personaggio di questo browser è legato a un account SeedXY. Accedi per usarlo.', 'This browser’s character belongs to a SeedXY account. Sign in to use it.'], newGuest: ['Gioca con un personaggio nuovo', 'Play with a new character'],
 
   achievement: ['Traguardo', 'Achievement'], achievements: ['Traguardi', 'Achievements'], plusCoins: ['+{n} monete', '+{n} coins'], goalsDone: ['{n} traguardi su {m}', '{n} of {m} achievements'],
+  testBar: ['Prova: {p}/{o} giocatori, {m} min\nLivello medio {l}, massimo {x}\nRitrovamenti {f}, Club {c}\nGare in corso: Ranked {r}, Club {w}\nServer: {s} ms a giro, ritardo {k} ms', 'Test: {p}/{o} players, {m} min\nAverage level {l}, top {x}\nFinds {f}, Clubs {c}\nMatches running: Ranked {r}, Clubs {w}\nServer: {s} ms per step, {k} ms late'],
+  testOn: ['Prova avviata: i giocatori stanno entrando. \\testaservere per finire e ripulire.', 'Test started: players are joining. \\testaservere to end it and clean up.'], testOff: ['Prova finita: {n} giocatori tolti, i loro pezzi sono di nuovo sottoterra.', 'Test over: {n} players removed, their finds are buried again.'], testNone: ['Nessuna prova in corso.', 'No test is running.'],
   godOn: ['Modalità god: {n} pezzi in vista. \\gode per uscire.', 'God mode: {n} pieces in view. \\gode to leave.'], godOff: ['Modalità god spenta.', 'God mode off.'],
 
   t_iron: ['Ferro', 'Iron'], t_bronze: ['Bronzo', 'Bronze'], t_silver: ['Argento', 'Silver'], t_gold: ['Oro', 'Gold'], t_platinum: ['Platino', 'Platinum'], t_emerald: ['Smeraldo', 'Emerald'], t_diamond: ['Diamante', 'Diamond'],
@@ -151,11 +152,10 @@ const S = {
 } satisfies Record<string, [string, string]>;
 
 export type Key = keyof typeof S;
-let lang: Lang = 'en';
+let lang: Lang = 'it';
 export const getLang = (): Lang => lang;
 export function setLang(l: Lang): void { lang = l; document.documentElement.lang = l; }
 /** Italiano se il browser è in italiano, altrimenti inglese. */
-export const detectLang = (browser: string): Lang => (/^it\b/i.test(browser) ? 'it' : 'en');
 
 export function t(key: Key, v: Record<string, string | number> = {}): string {
   // {n|pezzo|pezzi} sceglie fra singolare e plurale
@@ -163,4 +163,5 @@ export function t(key: Key, v: Record<string, string | number> = {}): string {
 }
 export const name = (x: Text): string => x[lang];
 export const errorText = (code: string | undefined): string => (`e_${code}` in S ? t(`e_${code}` as Key) : t('e_bad'));
+export const num = (n: number): string => n.toLocaleString(lang, { useGrouping: true });
 export const monthName = (key: string): string => new Date(`${key}-15T12:00:00Z`).toLocaleDateString(lang, { month: 'long', year: 'numeric' });

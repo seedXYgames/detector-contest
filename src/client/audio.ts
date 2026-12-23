@@ -106,6 +106,8 @@ export class Sound {
     this.motor.o.frequency.setTargetAtTime(58 + 190 * (v ?? 0), t, 0.08); this.motor.g.gain.setTargetAtTime(v === null ? 0 : 0.012 + 0.07 * v, t, 0.08);
   }
   bump(): void { this.burst(260, 0.18, 0.5); }
+  /** Interruttore della torcia: due scatti metallici. */
+  torch(): void { this.burst(6500, 0.018, 0.5); this.blip(3400, 0.014, 0.05, 'square'); this.burst(5200, 0.014, 0.25, 0.032); this.blip(2700, 0.012, 0.025, 'square', 0.032); }
   click(): void { this.blip(900, 0.05, 0.06, 'triangle'); }
   coins(): void { [1200, 1600, 2100].forEach((f, i) => this.blip(f, 0.18, 0.09, 'triangle', i * 0.06)); }
 

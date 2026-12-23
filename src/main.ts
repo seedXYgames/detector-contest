@@ -14,9 +14,11 @@ import { Figure } from './client/figure';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
 import { God } from './client/god';
+import { choice } from './client/guide';
+import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
 import { Hud, type Prompt } from './client/hud';
-import { detectLang, errorText, getLang, name, setLang, t } from './client/i18n';
+import { errorText, getLang, name, setLang, t } from './client/i18n';
 import { MatchHud } from './client/matchHud';
 import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
@@ -34,9 +36,11 @@ import './client/style.css';
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ui = document.getElementById('ui-root') as HTMLDivElement;
 const SETTINGS = 'dc.settings.v1';
-const saved = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS) ?? '{}'); } catch { return {}; } })() as Partial<Settings & { lang: Lang }>;
+const saved = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS) ?? '{}'); } catch { return {}; } })() as Partial<Settings>;
 const settings: Settings = { volume: saved.volume ?? 0.7, quality: saved.quality ?? (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'), softFlash: saved.softFlash ?? matchMedia('(prefers-reduced-motion: reduce)').matches, sensitivity: saved.sensitivity ?? 1 };
-setLang(saved.lang ?? detectLang(navigator.language));
+/** Lingua scelta dal giocatore: italiano finché non decide lui. */
+const LANG = 'dc.lang';
+setLang(localStorage.getItem(LANG) === 'en' ? 'en' : 'it');
 
 // ---------------------------------------------------------------- scena
 
@@ -46,13 +50,17 @@ scene.skipPointerMovePicking = true;
 const camera = new TargetCamera('cam', new Vector3(6, 5, -14), scene);
 camera.minZ = 0.06; camera.maxZ = 1400; camera.rotation.set(0.2, -0.3, 0); camera.inputs?.clear();
 /** In verticale il campo visivo si allarga, altrimenti dal telefono si vedrebbe solo una striscia. */
-function resize(): void { engine.resize(); const a = innerWidth / innerHeight; camera.fov = a >= 1 ? 0.95 : clamp(2 * Math.atan(Math.tan(0.36) / a), 0.95, 1.4); }
+let wide = 0.95;
+function resize(): void { engine.resize(); const a = innerWidth / innerHeight; wide = a >= 1 ? 0.95 : clamp(2 * Math.atan(Math.tan(0.36) / a), 0.95, 1.4); }
 resize();
+/** Tasto destro (o Z): zoom per guardare lontano, visto con gli occhi del personaggio. */
+let zooming = false, zoom = 0;
 const env = new Environment(scene);
 const village = new Village(scene);
 for (const m of village.meshes) env.cast(m);
 const figureMat = new StandardMaterial('figure', scene);
 figureMat.specularColor.set(0.06, 0.06, 0.05); figureMat.maxSimultaneousLights = 8;
+torchLit(figureMat);
 const sound = new Sound();
 const god = new God(scene);
 const fleet = new CaddyFleet(scene, figureMat, (m) => env.cast(m));
@@ -67,7 +75,7 @@ let month = '', profile: Profile | null = null, clockSkew = 0, weather: Weather 
 let playing = false;
 
 const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.42, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
-const figure = new Figure(scene, figureMat, (m) => env.cast(m));
+const figure = new Figure(scene, figureMat, (m) => env.cast(m, true));
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null }
 const others = new Map<number, Other>();
@@ -77,6 +85,12 @@ const aim = new Vector3();
 let onClod = false;
 let holding = false, selfView = false, tryOutfit: Outfit | null = null, pinValue = 0, orbit = 0, warned = false;
 const keys = new Set<string>();
+/** pezzi ancora da trovare qui, per rarità */
+let left: number[] = [];
+/** prova con giocatori simulati in corso, avviata da qui */
+let testing = false, lastFindClick = 0;
+/** torcia: livello che sale e scende in un attimo, direzione che segue lo sguardo con un po' di peso */
+const lamp = { level: 0, dir: new Vector3(0, 0, 1), to: new Vector3() };
 /** alla guida: caddy, velocità con segno e ultimo sguardo libero */
 const drive = { id: null as number | null, v: 0, looked: 0, bumped: 0 };
 
@@ -136,14 +150,14 @@ hud.root.append(matchHud.root);
 const host: Host = {
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
-  god, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, now: () => Date.now() + clockSkew,
+  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, now: () => Date.now() + clockSkew,
   at: (p) => !world.arena && Math.hypot(PLACES[p].x - me.x, PLACES[p].z - me.z) <= PLACE_REACH,
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
   showSelf: (on) => { selfView = on; orbit = 0; },
   toast: (x) => hud.toast(x),
-  saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify({ ...settings, lang: getLang() })); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
-  setLanguage: (l) => { setLang(l); ui.lang = l; village.relabel(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; host.saveSettings(); },
+  saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
+  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; if (left.length) hud.setLeft(findsLeft()); village.relabel(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
   openChat: () => openChat(),
 };
 const panels = new Panels(host, () => { screenName(); lock(); });
@@ -167,15 +181,19 @@ function dressMe(): void { if (profile) figure.dress(profile.body, tryOutfit ?? 
 /** Strumenti in mano: in gara sono uguali per tutti. */
 const kit = () => (world.arena ? ARENA_KIT : profile?.equipped);
 
+/** Nome e aspetto scritti finora: cambiare lingua non li cancella. */
+const draft: { name: string; body: Body } = { name: '', body: { skin: 0, build: 1, hair: 0 } };
 /** Schermata iniziale: nome e aspetto la prima volta, poi solo «Entra». */
-function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', note = '', fixed = ''): void {
+function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string => '', fixed = ''): void {
+  const note = say();
   gate.hidden = false; screenName();
   const logo = el('div', { class: 'logo' }, 'DETECTOR', el('br'), 'CONTEST');
   const studio = el('a', { class: 'studio', href: 'https://seedxygames.github.io/', target: '_blank', rel: 'noopener' }, el('img', { src: './seedxy.svg', alt: 'SeedXY Games' }));
   let form: Node = el('p', { class: 'note' }, note || t('loading'));
   if (kind === 'name') {
-    const body: Body = { skin: 0, build: 1, hair: 0 };
+    const { body } = draft;
     const input = el('input', { name: 'name', maxlength: 16, minlength: 2, required: true, autocomplete: 'nickname', 'aria-label': t('yourName'), placeholder: t('yourName') });
+    input.value = draft.name; input.addEventListener('input', () => { draft.name = input.value; });
     const row = (label: string, n: number, k: keyof Body, color?: readonly string[]) => {
       const g = el('div', { class: 'colors', role: 'group', 'aria-label': label });
       const draw = () => g.replaceChildren(...Array.from({ length: n }, (_, i) => button(color ? '' : 'SML'[i], () => { body[k] = i; draw(); figure.dress(body, DEFAULT_OUTFIT, 'grillo'); }, { style: color ? `background:${color[i]}` : '', class: color ? '' : 'txt', 'aria-label': `${label} ${i + 1}`, 'aria-pressed': body[k] === i ? 'true' : 'false' })));
@@ -186,14 +204,15 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', note = '', fixed =
   } else if (kind === 'signIn') form = el('div', { class: 'form' }, el('p', {}, t('signInFirst')), button(t('newGuest'), () => net.newGuest()));
   else if (kind === 'ready') form = button(t('play'), start, { class: 'primary big' });
   const access = kind === 'wait' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
-  gate.replaceChildren(el('div', { class: 'gatebox' }, logo, el('p', { class: 'tag' }, t('tagline')), form, access, studio));
+  gate.replaceChildren(el('div', { class: 'gatebox' }, logo, form, access,
+    choice<Lang>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { host.setLanguage(l); showGate(kind, say, fixed); }), studio));
 }
 function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; screenName(); hud.root.hidden = false; playing = true; lock(); }
 
 // ---------------------------------------------------------------- server
 
 const account: AccountLink = (host.account = new AccountLink(() => net.restart()));
-const net: Net = (host.net = new Net(receive, () => { hud.setNet(t('offline')); if (!playing) showGate('wait', t('noServer')); }, () => account.proof()));
+const net: Net = (host.net = new Net(receive, () => { hud.setNet(t('offline')); if (!playing) showGate('wait', () => t('noServer')); }, () => account.proof()));
 showGate('wait');
 
 /** Torna alla schermata iniziale. */
@@ -201,7 +220,7 @@ function out(): void { playing = false; document.exitPointerLock(); panels.close
 
 function receive(m: ServerMessage): void {
   switch (m.t) {
-    case 'needName': out(); if (m.reason === 'signIn') showGate('signIn'); else showGate('name', m.reason ? errorText(m.reason) : '', m.fixed); break;
+    case 'needName': out(); if (m.reason === 'signIn') showGate('signIn'); else { const why = m.reason; showGate('name', () => (why ? errorText(why) : ''), m.fixed); }; break;
     case 'welcome': {
       if (m.area !== area) {
         if (month && m.month !== month) hud.toast(t('newMonth'));
@@ -239,12 +258,13 @@ function receive(m: ServerMessage): void {
     case 'pin': pinValue = m.v; break;
     case 'hole': showHole(m.hole); break;
     case 'holeGone': ground!.remove(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
-    case 'log': hud.add(m.entry, false, world.arena); if (m.entry.kind === 'find' && m.entry.name !== profile?.name && !isCelebrated(m.entry.rarity)) sound.click(); break;
+    case 'log': hud.add(m.entry, false, world.arena); if (m.entry.kind === 'find' && m.entry.name !== profile?.name && !isCelebrated(m.entry.rarity) && performance.now() - lastFindClick > 8000) { lastFindClick = performance.now(); sound.click(); } break;
     case 'beam': if (!m.here) { hud.find(m.name, m.type, m.rarity); break; } launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash); sound.celebrate(m.rarity); break;
     case 'profile': {
       const low = m.profile.torch && m.profile.charge < 0.15;
       if (low && !warned) hud.toast(t('torchLow'));
       warned = low;
+      if (profile?.torch && m.profile.torch && m.profile.batteries < profile.batteries && m.profile.charge > profile.charge) { sound.torch(); hud.toast(t('batterySwapped', { n: m.profile.batteries })); }
       // il consumo della torcia arriva ogni secondo: non deve ridisegnare le schermate
       const same = profile && JSON.stringify({ ...profile, charge: 0 }) === JSON.stringify({ ...m.profile, charge: 0 });
       profile = m.profile; dressMe(); hud.setProfile(m.profile);
@@ -269,7 +289,9 @@ function receive(m: ServerMessage): void {
       panels.refresh('map'); break;
     }
     case 'godGone': god.remove(m.id); break;
-    case 'bye': out(); showGate('wait', t('elsewhere')); break;
+    case 'test': if (!m.test) hud.toast(m.erased ? t('testOff', { n: m.erased }) : t('testNone')); else if (!testing) hud.toast(t('testOn')); testing = !!m.test; hud.setTest(m.test); break;
+    case 'left': left = m.n; hud.setLeft(findsLeft()); if (panels.current === 'map') panels.refresh('map'); break;
+    case 'bye': out(); showGate('wait', () => t('elsewhere')); break;
   }
 }
 
@@ -280,6 +302,9 @@ function playSignal(r: [number, number, number][]): void {
   signalTimers = signalTimers.slice(-24);
   r.forEach(([id, s, good], i) => signalTimers.push(window.setTimeout(() => { if (me.tool !== 'detector') return; sound.signal(id, s, good); hud.signal(id, s, good); }, (i / r.length) * span)));
 }
+
+/** I rottami non contano fra i pezzi da cercare. */
+const findsLeft = (): number => left.slice(1).reduce((a, n) => a + n, 0);
 
 /** I caddy fermi sono ostacoli; il server dice chi guida. */
 function syncCaddies(list: CaddyView[], all: boolean): void {
@@ -326,7 +351,7 @@ const touch: Touch = new Touch(canvas, {
   coil: (dx, dy) => { if (me.tool === 'detector') guide(dx * 3.4, dy * 3.4); else look(dx * 1.1, dy * 1.1); },
   hold: (on) => { holding = on && drive.id === null && me.tool === 'detector' && playing; },
   dig: () => { if (steady()) void dig(); }, marker: () => { if (steady() && drive.id === null) mark(); }, menu: () => openPanel('menu'), chat: () => (hud.chat.hidden ? openChat() : hud.openChat(false)),
-  torch: toggleTorch, battery: changeBattery,
+  torch: toggleTorch, battery: changeBattery, zoom: () => { zooming = !zooming && steady(); },
 });
 hud.root.append(touch.root);
 /** Il giocatore ha il controllo del personaggio: nessuna schermata aperta. */
@@ -342,10 +367,12 @@ canvas.addEventListener('mousedown', (e) => {
   if (!playing || touch.on) return;
   sound.start();
   if (!locked()) return lock();
+  if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { zooming = true; return; }
   if (e.button === 0 && drive.id === null) { holding = true; if (me.tool === 'digger') void dig(); }
 });
-addEventListener('mouseup', () => { holding = false; });
-function look(dx: number, dy: number): void { drive.looked = performance.now(); const k = 0.0022 * settings.sensitivity; me.yaw += dx * k; me.pitch = clamp(me.pitch + dy * k, -0.5, 1.35); }
+addEventListener('mouseup', (e) => { if (e.button === 2 || (!e.buttons && !keys.has('KeyZ'))) zooming = false; if (e.button === 0) holding = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+function look(dx: number, dy: number): void { drive.looked = performance.now(); const k = 0.0022 * settings.sensitivity * (camera.fov / wide); me.yaw += dx * k; me.pitch = clamp(me.pitch + dy * k, -0.5, 1.35); }
 /** La piastra segue la mano; la vista resta ferma. */
 function guide(mx: number, my: number): void {
   const k = 0.0022 * 0.9 * settings.sensitivity, c = Math.cos(me.yaw), s = Math.sin(me.yaw), dx = mx * k, dz = -my * k;
@@ -355,7 +382,7 @@ addEventListener('mousemove', (e) => {
   if (!locked()) { if (selfView && e.buttons) orbit += e.movementX * 0.01; return; }
   if (holding && me.tool === 'detector') guide(e.movementX, e.movementY); else look(e.movementX, e.movementY);
 });
-function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.click(); }); }
+function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
 function changeBattery(): void { void act('battery').then((r) => { if (r.ok) sound.click(); }); }
 addEventListener('keydown', (e) => {
   if (!playing || !hud.chat.hidden) return;
@@ -365,13 +392,14 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer');
   if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) mark();
+  if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact();
   if (e.code === 'KeyR') void coverHole();
   if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyM') openPanel('map'); if (e.code === 'KeyI') openPanel('inventory');
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); holding = false; });
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyZ') zooming = false; });
+addEventListener('blur', () => { keys.clear(); holding = zooming = false; });
 addEventListener('resize', resize);
 
 function setTool(k: Tool): void { if (me.tool === k || drive.id !== null) return; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
@@ -488,6 +516,9 @@ const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
 let dist = 3;
 function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
+  if (!steady()) zooming = false;
+  zoom += ((zooming && !selfView ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
+  camera.fov = wide * (1 - 0.63 * zoom);
   if (selfView) {
     // camerino: il personaggio a figura intera nella metà sinistra dello schermo
     const a = me.body + orbit;
@@ -499,8 +530,10 @@ function updateCamera(dt: number): void {
   }
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
   // sullo schermo in verticale il personaggio resta più al centro
-  const side = drive.id !== null ? 0 : (me.tool === 'detector' ? 0.5 : 0.62) * clamp(canvas.clientWidth / canvas.clientHeight, 0.3, 1), goal = drive.id !== null ? 5.2 : me.tool === 'detector' ? 2.7 : 1.55, high = drive.id !== null ? 1.9 : 1.32;
-  dist += (goal - dist) * (1 - Math.exp(-dt * 7));
+  let side = drive.id !== null ? 0 : (me.tool === 'detector' ? 0.5 : 0.62) * clamp(canvas.clientWidth / canvas.clientHeight, 0.3, 1), goal = drive.id !== null ? 5.2 : me.tool === 'detector' ? 2.7 : 1.55, high = drive.id !== null ? 1.9 : 1.32;
+  // con lo zoom la vista passa agli occhi del personaggio, che così non copre nulla
+  side *= 1 - zoom;
+  dist += ((zooming ? 0.2 : goal) - dist) * (1 - Math.exp(-dt * (zooming ? 11 : 7)));
   pivot.set(me.x + c * side, y + high, me.z - s * side);
   ray.set(s * cp, -sp, c * cp);
   let d = dist;
@@ -539,7 +572,7 @@ function frame(): void {
   last = now;
   // le gare si giocano sempre di giorno e con il sereno
   const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow), sky: Weather = world.arena ? 'sun' : weather;
-  if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, false, () => false); scene.render(); return; }
+  if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
   if (playing) updateMe(dt);
   updateCamera(dt);
   if (!playing) { me.yaw += dt * 0.06; me.pitch = 0.12; }
@@ -586,7 +619,8 @@ function frame(): void {
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
-    } else o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, v.tool === 'detector' ? o.coil : new Vector3(o.x + Math.sin(o.yaw) * 0.8, oy, o.z + Math.cos(o.yaw) * 0.8));
+    } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
+    else o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, v.tool === 'detector' ? o.coil : new Vector3(o.x + Math.sin(o.yaw) * 0.8, oy, o.z + Math.cos(o.yaw) * 0.8));
     const s = Vector3.Project(new Vector3(o.x, oy + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     const on = playing && !selfView && s.z > 0 && s.z < 1 && far < 60;
     o.label.style.display = on ? '' : 'none';
@@ -600,16 +634,40 @@ function frame(): void {
   }
 
   // alla guida la luce è quella dei fari, accesi da soli con il buio
-  const torch = riding ? env.day < 0.45 : !!profile?.torch && !world.arena;
-  // la torcia segue lo sguardo e raggiunge il fondo della buca
-  if (riding) env.torch.position.set(me.x + Math.sin(me.body) * 1.1, y + 0.75, me.z + Math.cos(me.body) * 1.1); else env.torch.position.set(me.x + Math.cos(me.yaw) * 0.25, y + 1.25, me.z - Math.sin(me.yaw) * 0.25);
-  const look = riding ? new Vector3(me.x + Math.sin(me.body) * 9, y + 0.1, me.z + Math.cos(me.body) * 9) : me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z).scale(0.55).add(new Vector3(me.x + Math.sin(me.yaw) * 5, y - Math.sin(me.pitch - 0.35) * 4, me.z + Math.cos(me.yaw) * 5).scale(0.45)) : aim;
-  env.torch.direction.copyFrom(look.subtract(env.torch.position)).normalize();
-  env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), torch, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
+  const charge = profile?.charge ?? 0, lit = playing && (riding ? env.day < 0.45 : !!profile?.torch && !world.arena);
+  // batteria agli sgoccioli: la luce cala e ogni tanto vacilla
+  const weak = riding || charge > 0.08 ? 1 : (0.6 + (charge / 0.08) * 0.4) * (Math.sin(now / 90) * Math.sin(now / 371) > 0.72 ? 0.45 : 1);
+  lamp.level += ((lit ? weak : 0) - lamp.level) * (1 - Math.exp(-dt * 26));
+  if (lamp.level < 0.005) lamp.level = 0;
+  // la torcia sta in mano e punta dove si guarda, vicino o lontano
+  if (riding) env.torch.position.set(me.x + Math.sin(me.body) * 1.1, y + 0.75, me.z + Math.cos(me.body) * 1.1); else env.torch.position.set(me.x + Math.cos(me.yaw) * 0.22 + Math.sin(me.yaw) * 0.32, y + 1.05, me.z - Math.sin(me.yaw) * 0.22 + Math.cos(me.yaw) * 0.32);
+  const look = riding ? new Vector3(me.x + Math.sin(me.body) * 9, y + 0.1, me.z + Math.cos(me.body) * 9)  : gaze();
+  lamp.to.copyFrom(look).subtractInPlace(env.torch.position).normalize();
+  Vector3.LerpToRef(lamp.dir, lamp.to, lamp.level > 0.05 ? 1 - Math.exp(-dt * 16) : 1, lamp.dir); lamp.dir.normalize();
+  env.torch.direction.copyFrom(lamp.dir);
+  otherTorches();
+  env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), lamp.level, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
   village.update(env.day);
   hud.setClock(hour, sky, env.day > 0.4);
   sound.ambience(env.weather.wind, env.weather.precipType === 'rain' ? env.weather.precip : 0, env.day, hudTalking());
   scene.render();
+}
+/** Punto guardato, anche lontano: lì arriva il fascio della torcia. */
+function gaze(): Vector3 {
+  const cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.sin(me.pitch), dz = Math.cos(me.yaw) * cp, p = camera.position;
+  let k = dist + 0.6;
+  for (; k < 90; k += 0.08 + k * 0.02) if (p.y + dy * k <= heightAt(world, p.x + dx * k, p.z + dz * k)) break;
+  return new Vector3(p.x + dx * k, p.y + dy * k, p.z + dz * k);
+}
+/** Le torce e i fari dei tre cercatori più vicini. */
+function otherTorches(): void {
+  const night = 1 - env.day, near = [...others.values()].filter((o) => (o.view.ride !== undefined ? env.day < 0.45 : o.view.torch) && Math.hypot(o.x - me.x, o.z - me.z) < 120).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+  torches.slice(1).forEach((b, i) => {
+    const o = near[i];
+    if (!o) { b.p.w = 0; return; }
+    const s = Math.sin(o.yaw), c = Math.cos(o.yaw), f = o.view.ride !== undefined ? 1.1 : 0.32;
+    b.p.set(o.x + s * f, floorAt(world, o.x, o.z) + 1, o.z + c * f, night); b.d.set(s * 0.97, -0.2, c * 0.97, 0);
+  });
 }
 /** Personaggio seduto al volante. */
 function seat(f: Figure, dt: number, x: number, y: number, z: number, yaw: number, tool: Tool): void { const s = Math.sin(yaw), c = Math.cos(yaw); f.pose(dt, x + SEAT.x * c + SEAT.z * s, y + SEAT.y, z - SEAT.x * s + SEAT.z * c, yaw, 0, tool, null, true); }
@@ -625,4 +683,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, act, others, openPanel, panels, dig, interact, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });

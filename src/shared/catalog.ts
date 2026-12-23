@@ -143,7 +143,7 @@ export const PINPOINTERS: PinpointerModel[] = [
 ];
 export const BATTERY_PRICE = 5;
 /** Minuti reali di luce con una batteria. */
-export const BATTERY_MINUTES = 15;
+export const BATTERY_MINUTES = 25;
 
 export type ToolSlot = 'detector' | 'digger' | 'pinpointer';
 export const TOOLS: Record<ToolSlot, { key: string; name: Text; price: number; color: string }[]> = { detector: DETECTORS, digger: DIGGERS, pinpointer: PINPOINTERS };

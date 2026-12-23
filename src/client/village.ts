@@ -6,6 +6,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { BENCHES, DUNGEON, FOUNTAIN, HOUSES, LAMPS, PLANTERS, PUMPS, STATION, type Box } from '../shared/world';
 import { Geo } from './geo';
+import { torchLit } from './torch';
 import { t, type Key } from './i18n';
 
 const CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DARK = 0x4a3426, HONEY = 0xe0a93f, STONE = 0x9a948a, ROOF = 0xb5533a;
@@ -16,7 +17,7 @@ export class Village {
   readonly meshes: Mesh[] = [];
 
   constructor(private scene: Scene) {
-    const mat = new StandardMaterial('village', scene);
+    const mat = torchLit(new StandardMaterial('village', scene));
     mat.specularColor.set(0.03, 0.03, 0.03); mat.maxSimultaneousLights = 8;
     this.glass = new StandardMaterial('glass', scene);
     this.glass.diffuseColor.set(0.35, 0.45, 0.5); this.glass.maxSimultaneousLights = 8;

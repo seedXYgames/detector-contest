@@ -79,6 +79,7 @@ wss.on('connection', (ws, req) => {
 
 setInterval(() => { try { game.tick(); } catch (e) { console.error('tick:', e); } }, 1000);
 setInterval(() => { game.sendPlayers(); }, 100);
+setInterval(() => { try { game.bots.step(); } catch (e) { console.error('prova:', e); } }, 50);
 const backup = () => { try { db.backup(new Date().toISOString().slice(0, 10)); } catch (e) { console.error('copia di sicurezza:', e); } };
 backup();
 setInterval(backup, 3600_000);

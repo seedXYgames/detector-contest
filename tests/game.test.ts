@@ -8,7 +8,7 @@ import { arenaStock, bury } from '../server/bury';
 import { Db } from '../server/db';
 import { Game, type Session } from '../server/game';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
-import { DETECTORS, findType, FINDS, REWARD } from '../src/shared/catalog';
+import { BATTERY_MINUTES, DETECTORS, findType, FINDS, REWARD } from '../src/shared/catalog';
 import { gameHour } from '../src/shared/clock';
 import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
@@ -294,9 +294,13 @@ describe('meteo e torcia', () => {
     p.req('buyBattery'); p.req('buyBattery');
     expect(p.profile).toMatchObject({ money: 2, batteries: 2 });
     p.req('torch', { on: true });
-    clock += 16 * MIN; game.tick();
-    expect(p.profile).toMatchObject({ charge: 0, torch: false });
+    clock += (BATTERY_MINUTES + 1) * MIN; game.tick();
+    // la scorta entra da sola: la luce resta accesa finché ce n'è
+    expect(p.profile).toMatchObject({ charge: 1, torch: true, batteries: 1 });
+    clock += (BATTERY_MINUTES + 1) * MIN; game.tick(); clock += (BATTERY_MINUTES + 1) * MIN; game.tick();
+    expect(p.profile).toMatchObject({ charge: 0, torch: false, batteries: 0 });
     expect(p.req('torch', { on: true }).err).toBe('flat');
+    game.db.run('UPDATE players SET batteries = 2');
     p.req('battery');
     expect(p.profile).toMatchObject({ charge: 1, batteries: 1 });
   });
@@ -640,6 +644,21 @@ describe('traguardi, account e modalità god', () => {
     p.req('chat', { text: '\\gode' });
     expect(p.got('god').at(-1)!.items).toBeNull();
     expect(q.got('log').some((m) => m.entry.kind === 'chat')).toBe(false);
+  });
+});
+
+describe('pezzi rimasti', () => {
+  it('tutti sanno quanti ne restano per rarità, mai dove, e il numero cala a ogni ritrovamento', () => {
+    const a = new Player('Marta'), b = new Player('Nico'), last = (p: Player) => p.got('left').at(-1)!;
+    expect(last(b).n).toEqual([12800, 16000, 3600, 380, 20, 1]);
+    const total = game.db.all('SELECT id FROM items').length;
+    expect(last(b).n.reduce((x, y) => x + y, 0)).toBe(total);
+    expect(dig(a, 'copper-coin').take().ok).toBe(true);
+    expect(last(a).n).toEqual([12800, 15999, 3600, 380, 20, 1]);
+    expect(last(b)).toEqual(last(a));
+    expect(Object.keys(last(b))).toEqual(['t', 'n']);
+    const coin = FINDS.find((f) => f.key === 'copper-coin')!;
+    expect(b.req('ledger').data.types.find((t: any) => t.type === 'copper-coin')).toEqual({ type: 'copper-coin', total: coin.count, left: coin.count - 1 });
   });
 });
 

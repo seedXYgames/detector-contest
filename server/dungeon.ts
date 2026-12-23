@@ -61,6 +61,12 @@ export class Dungeon {
     after.push(() => { this.queue.set(s.player, { player: s.player, mode, mmr, since: this.g.time() }); this.changed(); });
   }
   unqueue(s: Session, after: Later): void { after.push(() => { if (this.queue.delete(s.player)) this.changed(); }); }
+  waiting(mode: Ranked): number[] { return [...this.queue.values()].filter((w) => w.mode === mode).map((w) => w.player); }
+  /** Fine di una prova: le gare con i giocatori di prova si annullano, senza vincitori. */
+  dropPlayers(ids: Set<number>): void {
+    for (const p of ids) this.queue.delete(p);
+    for (const m of this.matches.values()) if (m.state !== 'over' && [...m.mates.keys()].some((p) => ids.has(p))) this.cancel(m, this.g.time());
+  }
   /** Chi è davanti al portone o segue una guerra ricarica la schermata. */
   changed(): void { this.g.broadcast({ t: 'dungeon' }); }
   private tell(player: number, m: ServerMessage): void { this.g.sessionOf(player)?.send(m); }

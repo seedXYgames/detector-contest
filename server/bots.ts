@@ -1,0 +1,439 @@
+// Prova dal vivo: giocatori senza grafica che vivono dentro il server e giocano mandando gli stessi comandi di un browser.
+// Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
+// detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
+import { randomBytes } from 'node:crypto';
+import { BATTERY_PRICE, findType, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { gameHour, levelOf } from '../src/shared/clock';
+import type { BagItem, ClubView, DungeonView, Profile, ServerMessage, TestView, Tool, WarView } from '../src/shared/protocol';
+import { WAR_MAX, type Ranked } from '../src/shared/rank';
+import { arenaStart, collide, diggable, PLACES, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import type { Area, Game, Session } from './game';
+import type { Item } from './field';
+import { Nav } from './nav';
+
+export const BOTS = 100;
+const NAMES = `Ada Alba Aldo Alma Amos Anita Ariel Atos Bice Bianca Bruno Carlo Cecco Celeste Cino Clelia Corrado Dafne Dalia Dante Delia Diego Dora Edda Edo Egle Elio Elsa Emma Enea Ennio Ezio Fabio Fausto Febe Fedro Flora Fosca Furio Gaia Gemma Gino Giona Greta Guido Iago Ida Igor Ilda Ines Iole Irma Ivo Lara Lea Lelio Leo Lia Licia Lino Livia Lola Luce Lupo Maia Mara Marzio Mila Mina Mirko Moira Nadia Nando Nella Neri Nilde Nina Noemi Norma Olga Olmo Orio Oscar Otto Pia Piero Pina Primo Remo Rita Rocco Romeo Rosa Sante Siro Sofia Tea Teo Tosca Ugo`.split(' ');
+const CLUBS = ['I Setacci', 'Terra Rossa', 'Quelli del Bip', 'Le Talpe', 'Vanga e Fango', 'Club del Tasso', 'Gli Zollatori', 'Metallo Gentile', 'Notte Fonda', 'I Grilli Parlanti'];
+/** Un giocatore di prova su dieci fonda un Club. */
+const FOUNDER_EVERY = CLUBS.length;
+const CLUB_SIZE = 9;
+const JOIN_MS = 250, WALK = 4.3, REST_MS = 120_000;
+/** Gare fra soli giocatori di prova aperte insieme, per lasciarne la maggior parte sulla mappa. */
+const DUELS = 3, TEAMS = 1;
+
+const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
+const range = (a: number, b: number): number => a + Math.random() * (b - a);
+type Step = Generator<number, boolean, void>;
+type Res = { ok: boolean; err?: string; data?: any };
+type Call = { kind: Ranked } | { kind: 'war'; war: number };
+
+class Bot {
+  readonly s: Session;
+  /** prossimo istante in cui ha qualcosa da fare */
+  wake = 0;
+  call: Call | null = null;
+  profile!: Profile;
+  readonly since: number;
+  private plan: Step | null = null;
+  private area: Area | null = null;
+  /** chinato su una buca o davanti a un banco: finisce prima di rispondere a una chiamata */
+  private busy = false;
+  private heard = 0;
+  private res: Res = { ok: false };
+  private seq = 0;
+  private lastStep = 0;
+  private skip = new Set<string>();
+  /** passo e pazienza di ciascuno */
+  private readonly pace = range(0.85, 1.12);
+  private readonly stamp = Date.now().toString(36);
+
+  constructor(private g: Game, readonly n: number, token: string) {
+    this.since = g.time();
+    // se una persona usa già quel nome se ne prende uno simile
+    const enter = (name: string) => g.hello({ t: 'hello', token, name, body: { skin: n % 4, build: n % 3, hair: (n >> 2) % 4 } }, { send: (m) => this.receive(m), close() {} });
+    const s = enter(`Bot ${NAMES[n]}`) ?? enter(`Bot ${NAMES[n]} ${n}`);
+    if (!s) throw new Error(`il giocatore di prova ${n + 1} non è entrato`);
+    this.s = s;
+    g.db.run('UPDATE players SET bot = 1 WHERE id = ?', s.player);
+  }
+  private receive(m: ServerMessage): void {
+    if (m.t === 'welcome' || m.t === 'profile') this.profile = m.profile;
+    else if (m.t === 'res') this.res = m;
+    else if (m.t === 'signal') for (const [, strength] of m.r) this.heard = Math.max(this.heard, strength);
+  }
+  get inMatch(): boolean { return !!this.s.area.match; }
+  get level(): number { return levelOf(this.profile.xp); }
+  get free(): boolean { return !this.inMatch && !this.call; }
+
+  /** Un comando come quelli del browser, con la risposta del server. */
+  ask(op: string, args: Record<string, unknown> = {}): Res {
+    this.res = { ok: false, err: 'silence' };
+    this.g.handle(this.s, { t: 'req', id: `${this.stamp}-${++this.seq}`, op, args } as never);
+    return this.res;
+  }
+
+  act(t: number): void {
+    // arrivo in un'arena o ritorno da una gara
+    if (this.s.area !== this.area) { this.area = this.s.area; this.busy = false; this.call = null; this.plan = this.inMatch ? this.match() : this.life(); }
+    else if (this.call && !this.busy && this.plan && !this.waiting) this.plan = this.gate(this.call);
+    if (t < this.wake) return;
+    try {
+      const r = this.plan!.next();
+      this.wake = t + (r.done ? 500 : r.value);
+      if (r.done) { this.busy = this.waiting = false; this.plan = this.inMatch ? this.match() : this.life(); }
+    } catch (e) {
+      console.error(`giocatore di prova ${this.s.view.name}:`, e);
+      this.busy = this.waiting = false; this.plan = this.inMatch ? this.match() : this.life(); this.wake = t + 5000;
+    }
+  }
+  private waiting = false;
+
+  // ------------------------------------------------------------ passi
+
+  private get nav(): Nav { const w = this.s.area.field.world; return Nav.of(w, w.arena ? arenaStart(w, 0) : SPAWN); }
+  /** Muove di quanto il tempo trascorso permette, scivolando lungo gli ostacoli. */
+  private walk(yaw: number, speed: number, tool: Tool, most = Infinity): void {
+    const t = this.g.time(), dt = Math.min(0.4, (t - this.lastStep) / 1000), v = this.s.view, f = this.s.area.field;
+    this.lastStep = t;
+    const d = Math.min(speed * dt, most);
+    let p: Vec2 = { x: v.x + Math.sin(yaw) * d, z: v.z + Math.cos(yaw) * d };
+    for (let i = 0; i < 2; i++) p = collide(f.world, f.trees, p.x, p.z);
+    this.g.handle(this.s, { t: 'move', x: p.x, z: p.z, yaw, tool });
+  }
+  private hold(tool: Tool, yaw = this.s.view.yaw): void { this.lastStep = this.g.time(); this.g.handle(this.s, { t: 'move', x: this.s.view.x, z: this.s.view.z, yaw, tool }); }
+
+  private *go(to: Vec2, near: number): Step {
+    const v = this.s.view, nav = this.nav;
+    let path = nav.path(v, to), i = 0, tries = 0, side = 0, sideUntil = 0, from = { x: v.x, z: v.z }, check = this.g.time() + 1500;
+    this.lastStep = this.g.time();
+    while (path) {
+      const left = Math.hypot(to.x - v.x, to.z - v.z), t = this.g.time();
+      if (left <= near) return true;
+      // si punta al tratto più lontano che si vede in linea retta
+      for (let j = Math.min(path.length - 1, i + 14); j > i; j--) if (nav.clear(v, path[j])) { i = j; break; }
+      const p = path[i], d = Math.hypot(p.x - v.x, p.z - v.z);
+      if (d < 0.3 && i < path.length - 1) i++;
+      if (t > check) {
+        if (Math.hypot(v.x - from.x, v.z - from.z) < 0.8) {
+          if (++tries > 7) return false;
+          side = (tries % 2 ? 1 : -1) * range(0.9, 1.7); sideUntil = t + 900; path = nav.path(v, to); i = 0;
+          if (!path) return false;
+        }
+        from = { x: v.x, z: v.z }; check = t + 1500;
+      }
+      this.walk(Math.atan2(p.x - v.x, p.z - v.z) + (t < sideUntil ? side : 0), WALK * this.pace, 'detector', t < sideUntil ? 1 : Math.max(d, 0.05));
+      yield 150;
+    }
+    return false;
+  }
+  /** Fermarsi in un punto libero attorno a un luogo, senza ammassarsi. */
+  private around(p: Vec2, r0: number, r1: number): Vec2 {
+    for (let i = 0; i < 30; i++) { const a = range(0, 6.283), r = range(r0, r1), q = { x: p.x + Math.sin(a) * r, z: p.z + Math.cos(a) * r }; if (this.nav.reachable(q.x, q.z)) return q; }
+    return p;
+  }
+
+  // ------------------------------------------------------------ ricerca
+
+  /** Batte il terreno con la piastra finché non scade il tempo o la borsa è piena. */
+  private *search(ms: number, bag: number): Step {
+    const v = this.s.view, end = this.g.time() + ms;
+    let yaw = range(0, 6.283), phase = range(0, 6.283), turn = this.g.time() + range(12_000, 25_000), taken = 0;
+    this.hold('detector', yaw);
+    while (this.g.time() < end && taken < bag) {
+      const t = this.g.time();
+      if (t > turn || !this.nav.clear(v, { x: v.x + Math.sin(yaw) * 2.5, z: v.z + Math.cos(yaw) * 2.5 })) { yaw += t > turn ? range(-1, 1) : range(1.2, 2.6); turn = t + range(12_000, 25_000); }
+      const x0 = v.x, z0 = v.z;
+      this.walk(yaw, 1.15 * this.pace, 'detector');
+      if (Math.hypot(v.x - x0, v.z - z0) < 0.03) yaw += range(-0.9, 0.9);
+      const p: [number, number, number][] = [];
+      for (let k = 0; k < 2; k++) { phase += 0.26; const s = Math.sin(phase) * 0.9; p.push([v.x + Math.sin(yaw) * 1.1 + Math.cos(yaw) * s, v.z + Math.cos(yaw) * 1.1 - Math.sin(yaw) * s, Math.cos(phase) > 0 ? yaw + Math.PI / 2 : yaw - Math.PI / 2]); }
+      this.heard = 0;
+      this.g.handle(this.s, { t: 'coil', p });
+      if (this.heard > 0.22) {
+        const it = this.under(p[1][0], p[1][1]);
+        if (it) { if (yield* this.dig(it)) taken++; this.hold('detector', yaw); turn += 8000; }
+      }
+      yield 150;
+    }
+    return true;
+  }
+  /** Il pezzo che ha fatto suonare lo strumento. */
+  private under(x: number, z: number): Item | null {
+    const f = this.s.area.field;
+    let best: Item | null = null, d = 0.95;
+    for (const it of f.around(x, z)) { const k = Math.hypot(it.x - x, it.z - z); if (k < d && it.state === 'buried' && !this.skip.has(it.id) && diggable(f.world, it.x, it.z, f.trees)) { d = k; best = it; } }
+    return best;
+  }
+  private *dig({ id, x, z }: Item): Step {
+    const f = this.s.area.field, v = this.s.view, now = () => f.items.get(id), out = () => { const i = now(); return !i || i.state !== 'buried'; };
+    if (this.skip.size > 300) this.skip.clear();
+    this.skip.add(id);
+    this.busy = true;
+    let hole: number | null = null, got = false;
+    if (yield* this.go({ x, z }, 1.2)) {
+      const yaw = Math.atan2(x - v.x, z - v.z);
+      this.hold('digger', yaw); yield range(500, 1100);
+      for (let i = 0, bad = 0; i < 12 && bad < 3 && !out(); i++) {
+        const r = this.ask('dig', { x: x + range(-0.05, 0.05), z: z + range(-0.05, 0.05) });
+        if (r.ok) hole = r.data.hole; else bad++;
+        yield range(550, 950);
+      }
+      if (now()?.state === 'clod') { this.ask('sift', { hole: now()!.hole }); yield range(500, 1000); }
+      const it = now();
+      if (it?.state === 'seen' || it?.state === 'wall') { got = this.ask('take', { item: id, month: this.g.month }).ok; yield range(400, 900); }
+      if (hole !== null && Math.random() < 0.93) { this.ask('cover', { hole }); yield range(400, 800); }
+    }
+    this.busy = false;
+    return got;
+  }
+
+  // ------------------------------------------------------------ giornata
+
+  private *life(): Step {
+    // chi arriva si veste a modo suo, poi si parte
+    if (!this.profile.xp) { const o: Outfit = {}; for (const [slot, w] of Object.entries(this.profile.outfit)) if (w) o[slot as keyof Outfit] = { key: w.key, color: Math.floor(range(0, WEAR_COLORS.length)) }; this.ask('dress', { outfit: o }); }
+    yield range(300, 4000);
+    for (let trip = 0; ; ) {
+      yield* this.town();
+      const far = Math.min(300, 55 + this.level * 25), a = range(0, 6.283), r = range(35, far), to = { x: Math.sin(a) * r, z: Math.cos(a) * r };
+      if (!this.nav.reachable(to.x, to.z)) { yield 200; continue; }
+      this.light();
+      if (!(yield* this.go(to, 2)) && !(yield* this.go(SPAWN, 3))) this.g.home(this.s);
+      yield* this.search(trip ? range(240_000, 480_000) : range(120_000, 240_000), trip ? 14 : 6);
+      trip++;
+    }
+  }
+  /** Torcia accesa dal tramonto all'alba. */
+  private light(): void {
+    const h = gameHour(this.g.time()), dark = h < 6 || h >= 19.5;
+    if (dark !== this.profile.torch && (!dark || this.profile.charge > 0)) this.ask('torch', { on: dark });
+  }
+  private *visit(p: PlaceId): Step { const ok = (yield* this.go(this.around(PLACES[p], 0, 1.4), 0.4)) || Math.hypot(this.s.view.x - PLACES[p].x, this.s.view.z - PLACES[p].z) < 2.2; if (ok) { this.busy = true; this.hold('detector'); yield range(1200, 3500); } return ok; }
+
+  /** In paese: vendere, comprare strumenti migliori e vestiti, occuparsi del Club. */
+  private *town(): Step {
+    const bag = this.ask('bag').data as BagItem[] | undefined;
+    if (bag?.length && (yield* this.visit('tools'))) {
+      this.ask('sell', { items: bag.slice(0, 500).map((i) => i.id) });
+      yield 700;
+      for (const slot of ['detector', 'digger', 'pinpointer'] as ToolSlot[]) {
+        const next = TOOLS[slot].find((x) => !this.profile.tools.includes(x.key) && x.price <= this.profile.money);
+        if (next && this.ask('buyTool', { key: next.key }).ok) yield 700;
+      }
+      if (this.profile.batteries < 1 && this.profile.money > BATTERY_PRICE * 2) this.ask('buyBattery');
+      this.busy = false; yield 100;
+    }
+    const wear = WEAR.filter((w) => !this.profile.wear.includes(w.key) && w.price <= this.profile.money * 0.4);
+    if (wear.length && Math.random() < 0.35 && (yield* this.visit('wear'))) {
+      const w = pick(wear);
+      this.ask('buyWear', { keys: [w.key], outfit: { ...this.profile.outfit, [WEAR_BY_KEY.get(w.key)!.slot]: { key: w.key, color: Math.floor(range(0, WEAR_COLORS.length)) } } });
+      this.busy = false; yield 100;
+    }
+    if (!this.profile.club && this.level >= 2 && (yield* this.visit('club'))) { this.club(); this.busy = false; yield 100; }
+    return true;
+  }
+  private club(): void {
+    if (this.n % FOUNDER_EVERY === 0) {
+      const name = CLUBS[this.n / FOUNDER_EVERY], open = Math.random() < 0.7;
+      if (!this.ask('clubCreate', { name, open }).ok) this.ask('clubCreate', { name: `${name} ${this.n}`, open });
+      return;
+    }
+    const all = (this.ask('clubs').data as ClubView[]).filter((c) => c.members.length < CLUB_SIZE);
+    // una domanda già inviata aspetta la risposta del responsabile
+    if (all.length && !all.some((c) => c.pending)) this.ask('clubJoin', { club: pick(all).id });
+  }
+
+  // ------------------------------------------------------------ Dungeon
+
+  private *gate(call: Call): Step {
+    this.waiting = true;
+    if (this.profile.torch) this.ask('torch', { on: false });
+    const there = yield* this.go(this.around(PLACES.dungeon, 1.5, 5.5), 0.8);
+    this.hold('detector', Math.atan2(PLACES.dungeon.x - this.s.view.x, PLACES.dungeon.z - this.s.view.z));
+    if (there && call.kind !== 'war') this.ask('queue', { mode: call.kind });
+    // la partenza cambia area e interrompe l'attesa; il direttore può ritirare la chiamata
+    for (const end = this.g.time() + 8 * 60_000; there && this.g.time() < end && this.call === call; ) yield 1000;
+    if (call.kind !== 'war') this.ask('unqueue');
+    if (this.call === call) this.call = null;
+    this.waiting = false;
+    return true;
+  }
+  private *match(): Step {
+    const area = this.s.area, m = area.match!, w = area.field.world;
+    this.waiting = false;
+    yield range(1200, 3500);
+    this.g.handle(this.s, { t: 'ready', area: area.key });
+    while (m.state === 'loading' || this.g.time() < m.startsAt) yield 400;
+    while (this.g.time() < m.endsAt && m.state !== 'over') {
+      const to = { x: range(-w.half + 6, w.half - 6), z: range(-w.half + 6, w.half - 6) };
+      if (this.nav.reachable(to.x, to.z) && (yield* this.go(to, 2))) yield* this.search(Math.min(range(50_000, 120_000), m.endsAt - this.g.time()), 99); else yield 300;
+    }
+    yield range(8000, 18_000);
+    if (m.state === 'over') this.ask('matchQuit');
+    return true;
+  }
+}
+
+export class Bots {
+  private readonly bots: Bot[] = [];
+  private secret = '';
+  private joinAt = 0;
+  private meetAt = 0;
+  private duelAt = 0;
+  private teamAt = 0;
+  private startedAt = 0;
+  private reportAt = 0;
+  private nextWar = new Map<number, number>();
+  /** chi ha avviato la prova ne vede il riepilogo */
+  private readonly watchers = new Set<number>();
+  private spent = 0;
+  private steps = 0;
+  private late = 0;
+  private last = 0;
+
+  constructor(private g: Game) {}
+  get running(): boolean { return !!this.secret; }
+  private get existing(): boolean { return !!this.g.db.get('SELECT 1 FROM players WHERE bot = 1'); }
+
+  /** Avvia la prova, oppure la riprende con gli stessi giocatori dopo un riavvio del server. */
+  start(by: Session): void {
+    this.watchers.add(by.player);
+    if (this.running) return this.report();
+    this.secret = this.g.db.meta('testaserver') ?? randomBytes(24).toString('hex');
+    this.g.db.setMeta('testaserver', this.secret);
+    const t = this.g.time();
+    this.startedAt = t; this.joinAt = t; this.duelAt = t + REST_MS; this.teamAt = t + REST_MS * 2; this.last = 0;
+    this.report();
+  }
+
+  /** Chiamata venti volte al secondo: ogni giocatore di prova fa qualcosa solo quando è il suo momento. */
+  step(): void {
+    if (!this.running) return;
+    const t = this.g.time(), t0 = performance.now();
+    if (this.last) this.late = Math.max(this.late, t0 - this.last - 50);
+    this.last = t0;
+    if (this.bots.length < BOTS && t >= this.joinAt) { const n = this.bots.length; this.joinAt = t + JOIN_MS; this.bots.push(new Bot(this.g, n, `${this.secret}:${n}`)); }
+    for (const b of this.bots) b.act(t);
+    if (t >= this.meetAt) { this.meetAt = t + 4000; this.direct(t); }
+    this.spent += performance.now() - t0; this.steps++;
+    if (t >= this.reportAt) this.report();
+  }
+
+  // ------------------------------------------------------------ appuntamenti
+
+  /** Mette d'accordo i giocatori di prova: chi va in coda per la Ranked e chi combatte per il proprio Club. */
+  private direct(t: number): void {
+    const byId = new Map(this.bots.map((b) => [b.s.player, b])), matches = [...this.g.dungeon.matches.values()].filter((m) => m.state !== 'over');
+    this.wars(t, byId);
+    const near = () => this.bots.filter((b) => b.free && t - b.since > 60_000).sort((a, b) => dist(a) - dist(b)), dist = (b: Bot) => Math.hypot(b.s.view.x - PLACES.dungeon.x, b.s.view.z - PLACES.dungeon.z);
+    for (const mode of ['r1', 'r5'] as const) {
+      const queue = this.g.dungeon.waiting(mode), called = this.bots.filter((b) => b.call?.kind === mode).length;
+      const people = queue.filter((p) => !byId.has(p)).length, due = mode === 'r1' ? t >= this.duelAt : t >= this.teamAt;
+      const size = mode === 'r1' ? 2 : 10, open = matches.filter((m) => m.mode === mode).length < (mode === 'r1' ? DUELS : TEAMS);
+      // una persona in coda trova subito avversari; altrimenti si gioca a turni
+      const want = people ? Math.ceil(people / size) * size - people : due && open ? size : 0;
+      if (want <= called) continue;
+      const pool = near(), chosen = (people ? pool : pool.slice(0, size * 3).sort(() => Math.random() - 0.5)).slice(0, want - called);
+      if (chosen.length < want - called) continue;
+      for (const b of chosen) b.call = { kind: mode };
+      if (mode === 'r1') this.duelAt = t + range(60_000, 120_000); else this.teamAt = t + range(240_000, 420_000);
+    }
+  }
+
+  private wars(t: number, byId: Map<number, Bot>): void {
+    const db = this.g.db, wanted = new Set<number>();
+    const able = (club: number) => db.all('SELECT player FROM members WHERE club = ?', club).map((r) => byId.get(r.player)).filter((b): b is Bot => !!b);
+    for (const lead of this.bots) {
+      const club = lead.profile.club;
+      if (!club?.leader) continue;
+      // il responsabile risponde a chi chiede di entrare
+      for (const r of db.all('SELECT player FROM applications WHERE club = ?', club.id)) lead.ask('clubAnswer', { player: r.player, accept: true });
+      const list = (lead.ask('dungeon').data as DungeonView).wars, mine = able(club.id);
+      for (const w of list) this.war(lead, w, mine, byId, wanted);
+      const at = this.nextWar.get(club.id);
+      // una sfida lasciata senza risposta si ritira, per poterne lanciare altre
+      if (at !== undefined && t > at) for (const w of list) if (w.state === 'sent' && w.mine === 0) lead.ask('warWithdraw', { war: w.id });
+      if (list.length || mine.length < 2) continue;
+      if (at === undefined) { this.nextWar.set(club.id, t + range(20_000, 90_000)); continue; }
+      if (t < at) continue;
+      const rivals = db.all("SELECT c.id, c.leader FROM clubs c WHERE c.id <> ? AND NOT EXISTS (SELECT 1 FROM wars w WHERE w.state IN ('sent','accepted','playing') AND (w.a = c.id OR w.b = c.id))", club.id)
+        .filter((c) => (byId.has(c.leader) ? able(c.id).length >= 2 : !!this.g.sessionOf(c.leader)));
+      this.nextWar.set(club.id, t + range(360_000, 720_000));
+      if (rivals.length) lead.ask('warDeclare', { club: pick(rivals).id });
+    }
+    for (const b of this.bots) if (b.call?.kind === 'war' && !wanted.has(b.call.war)) b.call = null;
+  }
+  private war(lead: Bot, w: WarView, mine: Bot[], byId: Map<number, Bot>, wanted: Set<number>): void {
+    const us = w.sides[w.mine], them = w.sides[1 - w.mine], human = !byId.has(this.g.db.get('SELECT leader FROM clubs WHERE id = ?', them.club)!.leader);
+    if (w.state === 'sent') { if (w.mine === 1) lead.ask('warAnswer', { war: w.id, accept: true }); return; }
+    wanted.add(w.id);
+    const can = (b: Bot | undefined): boolean => !!b && (b.free || (b.call?.kind === 'war' && b.call.war === w.id)), ready = mine.filter(can), most = Math.min(WAR_MAX, ready.length);
+    // lo sfidante propone il numero, l'altro si adegua; con un Club di persone decide sempre la loro formazione
+    const rivals = human ? most : this.g.db.all('SELECT player FROM members WHERE club = ?', them.club).filter((r) => can(byId.get(r.player))).length;
+    const size = Math.min(most, them.line.length && (human || w.mine === 1 || them.line.length < us.line.length) ? them.line.length : rivals);
+    const stays = us.line.length > 0 && us.line.every((p) => can(byId.get(p.id))) && (us.line.length === size || us.line.length === them.line.length);
+    if (!stays && (!size || (w.mine === 1 && !human && !them.line.length))) return;
+    if (!stays) { lead.ask('warLine', { war: w.id, players: ready.sort((a, b) => b.level - a.level).slice(0, size).map((b) => b.s.player) }); return; }
+    for (const p of us.line) { const b = byId.get(p.id)!; if (!b.call) b.call = { kind: 'war', war: w.id }; }
+    if (!us.ok && us.line.length === them.line.length && [...us.line, ...them.line].every((p) => p.here)) lead.ask('warReady', { war: w.id });
+  }
+
+  // ------------------------------------------------------------ riepilogo e uscita
+
+  private view(): TestView {
+    const q = (s: string): number => this.g.db.get(s)!.n, live = [...this.g.dungeon.matches.values()].filter((m) => m.state !== 'over'), xp = this.bots.map((b) => b.level);
+    return {
+      players: this.bots.length, of: BOTS, minutes: Math.floor((this.g.time() - this.startedAt) / 60_000), level: xp.length ? xp.reduce((a, l) => a + l, 0) / xp.length : 1, top: Math.max(1, ...xp),
+      finds: q('SELECT count(*) AS n FROM finds f JOIN players p ON p.id = f.player WHERE p.bot = 1'), clubs: q('SELECT count(*) AS n FROM clubs'),
+      ranked: live.filter((m) => m.mode !== 'war').length, wars: live.filter((m) => m.mode === 'war').length,
+      ms: this.steps ? this.spent / this.steps : 0, late: this.late,
+    };
+  }
+  private report(): void {
+    this.reportAt = this.g.time() + 2000;
+    const test = this.view();
+    this.spent = this.steps = this.late = 0;
+    for (const p of this.watchers) this.g.sessionOf(p)?.send({ t: 'test', test });
+  }
+
+  /** Chiude la prova e toglie dal mondo ciò che i giocatori di prova hanno fatto. Chi gioca davvero conserva il suo. */
+  stop(by: Session): void {
+    if (!this.running && !this.existing) { by.send({ t: 'test', test: null }); return; }
+    const g = this.g, db = g.db, f = g.main.field, ALL = '(SELECT id FROM players WHERE bot = 1)';
+    const ids = new Set(db.all('SELECT id FROM players WHERE bot = 1').map((r) => r.id as number));
+    this.secret = '';
+    g.dungeon.dropPlayers(ids);
+    for (const s of [...g.sessions]) if (ids.has(s.player)) g.leave(s);
+    this.bots.length = 0; this.nextWar.clear();
+
+    // le buche si richiudono e i pezzi rimasti nelle zolle tornano sottoterra
+    const mine = db.all(`SELECT id FROM holes WHERE month = ? AND gone = 0 AND opened_by IN ${ALL}`, g.month).map((r) => f.holes.get(r.id)).filter((h) => !!h);
+    for (const h of mine) {
+      const after: (() => void)[] = [];
+      db.tx(() => { if (h.closedAt === null) f.cover(h, 0, after); f.settle(h); });
+      for (const x of after) x();
+      f.forget(h.id);
+    }
+    const back = db.all(`SELECT * FROM items WHERE month = ? AND state = 'taken' AND owner IN ${ALL}`, g.month);
+    db.tx(() => {
+      db.run(`UPDATE items SET state = 'buried', hole = NULL, owner = NULL, sold_at = NULL, depth = coalesce(depth0, depth) WHERE owner IN ${ALL}`);
+      // i Club passano a chi resta; quelli di soli giocatori di prova si sciolgono, con le loro sfide
+      const before = db.all('SELECT id FROM clubs').map((c) => c.id as number);
+      for (const id of ids) if (g.clubOf(id)) g.clubLeave(id, id, []);
+      const alive = new Set(db.all('SELECT id FROM clubs').map((c) => c.id as number)), gone = JSON.stringify(before.filter((c) => !alive.has(c)));
+      db.run('DELETE FROM wars WHERE a IN (SELECT value FROM json_each(?)) AND b IN (SELECT value FROM json_each(?))', gone, gone);
+      // le gare con almeno una persona restano nel suo storico
+      db.run(`DELETE FROM matches WHERE id IN (SELECT match FROM match_players WHERE player IN ${ALL}) AND id NOT IN (SELECT match FROM match_players WHERE player NOT IN ${ALL})`);
+      for (const table of ['match_players', 'match_finds']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL} AND match NOT IN (SELECT id FROM matches)`);
+      for (const table of ['finds', 'owned', 'ratings', 'achievements', 'applications', 'members', 'requests', 'events']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL}`);
+      db.run('DELETE FROM players WHERE bot = 1');
+      db.run("DELETE FROM meta WHERE key = 'testaserver'");
+      g.log('testOff', by.player, { players: ids.size, items: back.length });
+    });
+    for (const r of back) f.addItem({ id: r.id, type: r.type, x: r.x, z: r.z, depth: r.depth0 ?? r.depth, angle: r.angle, salt: r.salt, state: 'buried', hole: null });
+    g.refreshed();
+    this.watchers.add(by.player);
+    for (const p of this.watchers) g.sessionOf(p)?.send({ t: 'test', test: null, erased: ids.size });
+    this.watchers.clear();
+  }
+}

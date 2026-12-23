@@ -19,7 +19,7 @@ import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } 
 import { buildCover, buildFar, buildRock, buildTree, VARIANTS, writeMatrix } from './flora';
 import { Places } from './places';
 import { SkyRenderer } from './sky';
-import { TORCH_ANGLE, TORCH_COLOR } from './torch';
+import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchLit, torchTexture } from './torch';
 import { WeatherFx } from './weatherFx';
 
 const LOOK: Record<Weather, Omit<WeatherState, 'windDir'>> = {
@@ -51,6 +51,10 @@ export class Environment {
   readonly sun: DirectionalLight;
   readonly torch: SpotLight;
   shadows: ShadowGenerator | null = null;
+  private torchShadows: ShadowGenerator | null = null;
+  /** riflesso della propria torcia attorno ai piedi */
+  private spill: PointLight;
+  private haze: BeamHaze;
   /** 0 = notte, 1 = giorno */
   day = 1;
   weather: WeatherState = { ...LOOK.sun, windDir: 0.8 };
@@ -74,6 +78,8 @@ export class Environment {
   private time = 0;
   private quality: 'low' | 'high' = 'high';
   private casters: Mesh[] = [];
+  /** chi tiene la torcia non le fa ombra */
+  private own = new Set<Mesh>();
 
   constructor(private scene: Scene) {
     this.hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
@@ -81,8 +87,13 @@ export class Environment {
     this.sun = new DirectionalLight('sun', new Vector3(-0.4, -0.8, 0.3), scene);
     this.sun.autoUpdateExtends = false;
     this.sun.shadowMinZ = 1; this.sun.shadowMaxZ = 260;
-    this.torch = new SpotLight('torch', new Vector3(), new Vector3(0, 0, 1), TORCH_ANGLE * 2.6, 9, scene);
-    this.torch.range = 45; this.torch.diffuse.set(...TORCH_COLOR); this.torch.specular.set(0.15, 0.15, 0.13); this.torch.intensity = 0;
+    this.torch = new SpotLight('torch', new Vector3(), new Vector3(0, 0, 1), TORCH_ANGLE, 0, scene);
+    this.torch.range = TORCH_RANGE; this.torch.diffuse.set(...TORCH_COLOR); this.torch.specular.set(0.15, 0.145, 0.135); this.torch.intensity = 0;
+    this.torch.shadowMinZ = 0.35; this.torch.shadowMaxZ = TORCH_RANGE * 0.85;
+    this.torch.projectionTexture = torchTexture(scene); this.torch.projectionTextureLightNear = 0.05; this.torch.projectionTextureLightFar = TORCH_RANGE + 10;
+    this.spill = new PointLight('spill', new Vector3(), scene);
+    this.spill.range = 4.5; this.spill.diffuse.set(...TORCH_COLOR); this.spill.specular.set(0, 0, 0); this.spill.intensity = 0;
+    this.haze = new BeamHaze(scene);
     this.sky = new SkyRenderer(scene);
     this.fx = new WeatherFx(scene, FX.high);
     for (const [x, y, z] of [[-5, 2.9, 12.5], [5, 2.9, 12.5], [0, 3.4, 3], [-12, 2.6, -6]]) {
@@ -98,21 +109,28 @@ export class Environment {
   private material(name: string): StandardMaterial {
     const m = new StandardMaterial(name, this.scene);
     m.specularColor.set(0.02, 0.02, 0.02); m.maxSimultaneousLights = 8;
-    return m;
+    return torchLit(m);
   }
 
   setQuality(q: 'low' | 'high'): void {
     this.quality = q;
     this.plantsAt.x = 1e9;
     this.fx.setQuality(FX[q]);
-    this.shadows?.dispose(); this.shadows = null;
+    this.shadows?.dispose(); this.shadows = null; this.torchShadows?.dispose(); this.torchShadows = null;
     if (q === 'high') {
       const g = (this.shadows = new ShadowGenerator(2048, this.sun));
       g.usePercentageCloserFiltering = true; g.bias = 0.004; g.normalBias = 0.05; g.setDarkness(0.35);
-      for (const m of this.casters) g.addShadowCaster(m, false);
+      const h = (this.torchShadows = new ShadowGenerator(1024, this.torch));
+      h.usePercentageCloserFiltering = true; h.bias = 0.0006; h.normalBias = 0.03; h.setDarkness(0);
+      for (const m of this.casters) { g.addShadowCaster(m, false); if (!this.own.has(m)) h.addShadowCaster(m, false); }
     }
   }
-  cast(m: Mesh): void { this.casters = this.casters.filter((c) => !c.isDisposed()); this.casters.push(m); this.shadows?.addShadowCaster(m, false); }
+  cast(m: Mesh, own = false): void {
+    this.casters = this.casters.filter((c) => !c.isDisposed()); this.casters.push(m); this.shadows?.addShadowCaster(m, false);
+    if (!own) { this.torchShadows?.addShadowCaster(m, false); return; }
+    for (const o of this.own) if (o.isDisposed()) this.own.delete(o);
+    this.own.add(m);
+  }
 
   /** Montagne all'orizzonte: tre creste frastagliate, sempre uguali. */
   private mountains(): void {
@@ -238,7 +256,7 @@ export class Environment {
   }
   refreshGrass(): void { this.coverAt.x = 1e9; }
 
-  update(dt: number, hour: number, weather: Weather, cam: Vector3, focus: Vector3, torchOn: boolean, clear: (x: number, z: number) => boolean): void {
+  update(dt: number, hour: number, weather: Weather, cam: Vector3, focus: Vector3, torch: number, clear: (x: number, z: number) => boolean): void {
     this.time += dt;
     const to = LOOK[weather], w = this.weather, k = 1 - Math.exp(-dt * 0.35);
     w.cloud = mix(w.cloud, to.cloud, k); w.fog = mix(w.fog, to.fog, k); w.wind = mix(w.wind, to.wind, k);
@@ -265,9 +283,18 @@ export class Environment {
     this.scene.fogDensity = 0.0009 + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
     this.scene.clearColor.set(p.fog[0], p.fog[1], p.fog[2], 1);
     this.sky.update(dt, this.time, cam, sky, w, p);
-    this.torch.intensity = torchOn ? 7 : 0;
+    // di giorno il fascio si perde nella luce
+    const lv = torch * (1 - 0.8 * this.day), lit0 = lv > 0.01, map = this.torchShadows?.getShadowMap();
+    this.torch.intensity = lv * TORCH_POWER;
+    this.torch.projectionTextureUpDirection = Math.abs(this.torch.direction.y) > 0.95 ? Vector3.Forward() : Vector3.Up();
+    if (this.torch.shadowEnabled !== lit0) this.torch.shadowEnabled = lit0;
+    if (map) map.refreshRate = lit0 ? 1 : 0;
     this.torchPos.copyFrom(this.torch.position); this.torchDir.copyFrom(this.torch.direction);
-    this.fx.update(dt, this.time, cam, w, p, 0, 0, this.torchPos, this.torchDir, torchOn ? 1 : 0);
+    this.spill.position.set(focus.x, focus.y + 1.1, focus.z); this.spill.intensity = lv * 0.55;
+    beams[0].p.set(this.torchPos.x, this.torchPos.y, this.torchPos.z, lv); beams[0].d.set(this.torchDir.x, this.torchDir.y, this.torchDir.z, 0);
+    const wet = w.precipType === 'none' ? 0 : w.precip;
+    if (this.scene.activeCamera) this.haze.update(this.scene.activeCamera, this.torchPos, this.torchDir, lv * (0.055 * sstep(0.18, 0.5, w.fog) + 0.012 * wet));
+    this.fx.update(dt, this.time, cam, w, p, 0, 0, this.torchPos, this.torchDir, lv);
     const glow = 1 - this.day, lit = this.world && !this.world.arena && Math.hypot(focus.x, focus.z) < 160;
     this.places.update(glow);
     this.ridge.position.set(cam.x, cam.y * 0.7, cam.z);

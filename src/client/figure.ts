@@ -124,7 +124,10 @@ export class Figure {
   cheer(): void { this.cheerT = 0; }
 
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
+  /** Troppo lontano per vederlo: non si disegna. */
+  hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of [this.shaft, this.coil, this.spade, this.pin]) m.setEnabled(false); } }
   pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false): void {
+    if (!this.root.isEnabled()) this.root.setEnabled(true);
     this.root.position.set(x, y, z); this.root.rotation.y = yaw;
     if (seated) { target = null; speed = 0; }
     this.phase += dt * (4 + speed * 3.2);

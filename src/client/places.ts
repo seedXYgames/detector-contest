@@ -6,6 +6,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { BRIDGE_HALF_WIDTH, type SiteKind, type World } from '../shared/world';
 import { Geo } from './geo';
+import { torchLit } from './torch';
 
 const WOOD = 0x8a5f3c, LOG = 0x9b6b42, DARK = 0x4a3426, STONE = 0x9a948a, ROOF = 0x7a4a34, CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a;
 
@@ -65,6 +66,7 @@ export class Places {
   constructor(private scene: Scene, private cast: (m: Mesh) => void) {
     this.wood = new StandardMaterial('places', scene);
     this.wood.specularColor.set(0.03, 0.03, 0.03); this.wood.maxSimultaneousLights = 8;
+    torchLit(this.wood);
     this.lit = new StandardMaterial('places-lit', scene);
     this.lit.diffuseColor.set(0.4, 0.4, 0.4); this.lit.maxSimultaneousLights = 8;
   }

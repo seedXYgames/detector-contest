@@ -7,7 +7,7 @@ export interface TouchHost {
   look(dx: number, dy: number): void;
   coil(dx: number, dy: number): void;
   hold(on: boolean): void;
-  dig(): void; marker(): void; menu(): void; chat(): void; torch(): void; battery(): void;
+  dig(): void; marker(): void; menu(): void; chat(): void; torch(): void; battery(): void; zoom(): void;
 }
 const R = 52;
 
@@ -50,7 +50,7 @@ export class Touch {
   private show(): void { document.body.classList.toggle('touching', this.on); this.relabel(); }
   relabel(): void {
     const b = (key: string, label: string, fn: () => void) => button(icon(key), fn, { class: 'tb', 'aria-label': label, title: label });
-    this.root.replaceChildren(this.stick, this.pad, el('div', { class: 'tbar' }, b(ICONS.menu, t('menu'), () => this.h.menu()), b(ICONS.chat, t('chat'), () => this.h.chat()), b(ICONS.flag, t('marker'), () => this.h.marker()), b(ICONS.torch, t('torch'), () => this.h.torch()), b(ICONS.battery, t('change'), () => this.h.battery())));
+    this.root.replaceChildren(this.stick, this.pad, el('div', { class: 'tbar' }, b(ICONS.menu, t('menu'), () => this.h.menu()), b(ICONS.chat, t('chat'), () => this.h.chat()), b(ICONS.flag, t('marker'), () => this.h.marker()), b(ICONS.torch, t('torch'), () => this.h.torch()), b(ICONS.battery, t('change'), () => this.h.battery()), b(ICONS.zoom, t('zoom'), () => this.h.zoom())));
     this.setTool(this.pad.dataset.tool ?? 'detector');
   }
   /** La zona sotto il pollice destro guida la piastra o la sonda, oppure scava. */
