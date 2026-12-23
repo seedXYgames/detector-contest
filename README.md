@@ -3,7 +3,7 @@
 <a href="https://seedxygames.github.io/"><img src="https://seedxygames.github.io/assets/images/seedxy-card.png" alt="SeedXY Games" width="360"></a>
 
 Gioco online di metal detector per browser: una mappa condivisa, tesori nuovi ogni mese, ogni pezzo si trova una volta sola.
-Questa è la versione 0.2. Cosa contiene e cosa manca: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+Questa è la versione 0.3. Cosa contiene e cosa manca: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
 
 Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLite · WebSocket per il server.
 

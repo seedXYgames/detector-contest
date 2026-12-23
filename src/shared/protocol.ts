@@ -26,7 +26,7 @@ export type ClientMessage =
 export interface PlayerView {
   id: number; name: string; club: string | null; x: number; z: number; yaw: number; tool: Tool;
   coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string;
-  badge: Badge | null; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
+  badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
 /** Rango sopra il nome; `rank` nullo = in piazzamento. */
 export interface Badge { mode: Ranked; rank: Rank | null }
@@ -37,6 +37,8 @@ export interface HoleView {
   fade?: { left: number; total: number };
   seen: SeenItem[];
 }
+/** `by` = giocatore alla guida; null = parcheggiato */
+export interface CaddyView { id: number; x: number; z: number; yaw: number; by: number | null }
 export interface Standing { rank: Rank | null; /** partite di piazzamento già giocate */ games: number; wins: number; losses: number; draws: number }
 export interface Profile {
   id: number; name: string; /** personaggio legato all'account SeedXY */ account: boolean; ranks: Record<Ranked, Standing>; shown: Ranked; money: number; xp: number; points: number; club: { id: number; name: string; leader: boolean; vice: boolean } | null;
@@ -79,6 +81,7 @@ export type ServerMessage =
   /** `all` = elenco completo: chi non compare è uscito; altrimenti solo chi è nei dintorni */
   | { t: 'players'; list: PlayerView[]; all: boolean }
   | { t: 'place'; x: number; z: number }
+  | { t: 'caddies'; list: CaddyView[]; /** elenco completo della mappa */ all?: boolean }
   /** letture arrivate dallo strumento, in ordine: [ID, intensità, quota buona] */
   | { t: 'signal'; r: [number, number, number][] }
   | { t: 'pin'; v: number }

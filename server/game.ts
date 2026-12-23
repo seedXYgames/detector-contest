@@ -9,9 +9,10 @@ import { gameHour, levelOf, monthKey } from '../src/shared/clock';
 import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool } from '../src/shared/protocol';
 import { rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, rollCaddy, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { bury, monthStock } from './bury';
+import { Caddies } from './caddies';
 import { Db, type Row } from './db';
 import { Dungeon, type Match } from './dungeon';
 import { Field, Refusal, refuse, type Hole, type Show, type Store } from './field';
@@ -52,11 +53,15 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 const str = (v: unknown, max: number): string => (typeof v === 'string' && v.length <= max ? v.trim() : refuse('bad'));
 const clean = (s: string): string => s.replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
 
+/** Ciò che non si può fare dal sedile di un caddy. */
+const HANDS = new Set(['dig', 'cover', 'sift', 'take']);
+
 export class Game {
   readonly sessions = new Set<Session>();
   month = '';
   main!: Area;
   readonly dungeon: Dungeon;
+  caddies!: Caddies;
   private byPlayer = new Map<number, Session>();
   private turn = 0;
   private readonly gods: Set<string>;
@@ -126,7 +131,11 @@ export class Game {
     this.db.tx(() => { const n = f.freeCovered(); if (n) this.log('resettled', null, { items: n }, month); });
     const old = this.main as Area | undefined;
     this.month = month; this.main = area;
-    for (const s of this.sessions) if (s.area === old) s.area = area;
+    this.caddies = new Caddies(this.db, month, f, this.now());
+    for (const s of this.sessions) if (s.area === old) {
+      s.area = area; delete s.view.ride;
+      s.send({ t: 'caddies', list: this.caddies.views(), all: true });
+    }
   }
   /** Un mese aperto con un generatore precedente non si può ricostruire: si archivia e se ne apre uno nuovo. Trovati, denaro e punti restano. */
   private replaceWorld(month: string, generator: number): void {
@@ -185,6 +194,8 @@ export class Game {
     }
     for (const m of this.dungeon.matches.values()) for (const h of m.area.field.expired(t)) m.area.field.forget(h.id);
     this.dungeon.tick(t);
+    const back = this.caddies.tidy(t, [...this.sessions].filter((s) => s.area === this.main).map((s) => s.view));
+    if (back.length) this.say(this.main, { t: 'caddies', list: back });
 
     for (const s of this.sessions) {
       if (!s.view.torch || !dt) continue;
@@ -280,11 +291,13 @@ export class Game {
       t: 'welcome', first, month: this.month, area: key, arena: match?.size ?? null, seed: field.world.seed, profile: this.profile(s.player), holes: field.views(),
       log: this.recentLog(), sky: this.sky(), x: s.view.x, z: s.view.z,
     });
+    if (!match) s.send({ t: 'caddies', list: this.caddies.views(), all: true });
     s.send({ t: 'match', match: match ? this.dungeon.view(match, s.player) : null });
     if (s.god) this.showGod(s);
   }
   /** Teletrasporto fra la mappa del mese e un'arena. */
   enter(s: Session, area: Area, at: Vec2): void {
+    this.getOff(s);
     s.area = area;
     s.view.x = at.x; s.view.z = at.z; s.view.coil = null; s.instrument.reset(); s.lastMove = this.now();
     if (area.match) {
@@ -311,11 +324,43 @@ export class Game {
   leave(s: Session): void {
     if (!this.sessions.delete(s)) return;
     if (this.byPlayer.get(s.player) === s) this.byPlayer.delete(s.player);
+    this.getOff(s);
     this.db.tx(() => {
       if (!s.area.match) this.db.run('UPDATE players SET x = ?, z = ? WHERE id = ?', s.view.x, s.view.z, s.player);
       this.db.run('UPDATE players SET torch = 0 WHERE id = ?', s.player);
       this.log('leave', s.player, { x: s.view.x, z: s.view.z, area: s.area.key });
     });
+  }
+
+  // ------------------------------------------------------------ caddy
+
+  private ride(s: Session, id: number, after: (() => void)[]): void {
+    if (s.area.match) refuse('bad');
+    if (s.view.ride !== undefined) refuse('riding');
+    this.caddies.free(id, s.view);
+    after.push(() => {
+      const c = this.caddies.view(id), v = s.view;
+      this.caddies.take(id, s.player);
+      v.ride = id; v.x = c.x; v.z = c.z; v.yaw = c.yaw; v.coil = null; s.instrument.reset();
+      this.say(this.main, { t: 'caddies', list: [this.caddies.view(id)] });
+    });
+  }
+  private park(s: Session, after: (() => void)[]): void {
+    if (s.view.ride === undefined) return refuse('bad');
+    if (this.caddies.onBridge(s.view.ride)) refuse('parkBridge');
+    after.push(() => { this.getOff(s); s.send({ t: 'place', x: s.view.x, z: s.view.z }); });
+  }
+  /** Scende dal caddy, anche quando ci si scollega o si viene chiamati a una gara. */
+  private getOff(s: Session): void {
+    const id = s.view.ride;
+    if (id === undefined) return;
+    delete s.view.ride;
+    this.db.tx(() => {
+      const p = this.caddies.park(id, this.now());
+      s.view.x = p.x; s.view.z = p.z; s.lastMove = this.now();
+      this.db.run('UPDATE players SET x = ?, z = ? WHERE id = ?', p.x, p.z, s.player);
+    });
+    this.say(this.main, { t: 'caddies', list: [this.caddies.view(id)] });
   }
 
   sessionOf(player: number): Session | undefined { return this.byPlayer.get(player); }
@@ -355,9 +400,11 @@ export class Game {
     v.yaw = num(m.yaw);
     if (m.tool === 'detector' || m.tool === 'digger' || m.tool === 'pinpointer') v.tool = m.tool satisfies Tool;
     if (v.tool !== 'detector') v.coil = null;
-    const f = s.area.field, ok = collide(f.world, f.trees, x, z), match = s.area.match;
-    if ((match && !this.dungeon.live(match) && match.state !== 'over') || Math.hypot(x - v.x, z - v.z) > (MAX_SPEED * dt) / 1000 + 0.6 || Math.hypot(ok.x - x, ok.z - z) > 0.25) { if (x !== v.x || z !== v.z) s.send({ t: 'place', x: v.x, z: v.z }); return; }
+    const f = s.area.field, match = s.area.match, top = v.ride === undefined ? MAX_SPEED : CADDY.top * 1.2;
+    const ok = v.ride === undefined ? collide(f.world, f.trees, x, z) : rollCaddy(f.world, f.trees, x, z, v.yaw);
+    if ((match && !this.dungeon.live(match) && match.state !== 'over') || Math.hypot(x - v.x, z - v.z) > (top * dt) / 1000 + 0.6 || Math.hypot(ok.x - x, ok.z - z) > 0.25) { if (x !== v.x || z !== v.z) s.send({ t: 'place', x: v.x, z: v.z }); return; }
     v.x = x; v.z = z;
+    if (v.ride !== undefined) this.caddies.drive(v.ride, v);
     if (t - s.logged.at > 5000 && Math.hypot(x - s.logged.x, z - s.logged.z) > 3) {
       s.logged = { x, z, at: t };
       this.db.tx(() => {
@@ -370,7 +417,7 @@ export class Game {
   private coil(s: Session, m: Extract<ClientMessage, { t: 'coil' }>): void {
     const t = this.now(), v = s.view;
     const span = Math.min(250, t - s.seenCoil);
-    if (v.tool !== 'detector' || span < 15 || !Array.isArray(m.p) || !m.p.length || m.p.length > 12) return;
+    if (v.ride !== undefined || v.tool !== 'detector' || span < 15 || !Array.isArray(m.p) || !m.p.length || m.p.length > 12) return;
     s.seenCoil = t;
     const model = DETECTORS.find((d) => d.key === v.detector)!, f = s.area.field, match = s.area.match, quiet = !!match && !this.dungeon.live(match);
     m.p.forEach((p, i) => {
@@ -391,7 +438,7 @@ export class Game {
 
   private probe(s: Session, m: Extract<ClientMessage, { t: 'probe' }>): void {
     const v = s.view, x = num(m.x), y = num(m.y), z = num(m.z);
-    if (v.tool !== 'pinpointer' || Math.hypot(x - v.x, z - v.z) > REACH.probe) return;
+    if (v.ride !== undefined || v.tool !== 'pinpointer' || Math.hypot(x - v.x, z - v.z) > REACH.probe) return;
     const model = PINPOINTERS.find((p) => p.key === this.tool(s, 'pinpointer'))!, d = s.area.field.distances(x, y, z);
     s.send({ t: 'pin', v: +pinpoint(d, model.range, model.focus).toFixed(3) });
   }
@@ -417,6 +464,7 @@ export class Game {
     let res: { ok: boolean; err?: string; data?: unknown };
     try {
       res = this.db.tx(() => {
+        if (s.view.ride !== undefined && HANDS.has(m.op)) refuse('riding');
         const data = write(s, args, after);
         const r = { ok: true, data };
         this.db.run('INSERT INTO requests VALUES (?, ?, ?, ?)', s.player, id, JSON.stringify(r), this.now());
@@ -444,6 +492,8 @@ export class Game {
     battery: (s) => this.changeBattery(s),
     buyWear: (s, a) => this.buyWear(s, a.keys, a.outfit),
     dress: (s, a) => this.dress(s, a.outfit),
+    ride: (s, a, after) => this.ride(s, num(a.caddy), after),
+    park: (s, _a, after) => this.park(s, after),
     chat: (s, a, after) => this.chat(s, str(a.text, 400), after),
     clubCreate: (s, a, after) => this.clubCreate(s, str(a.name, 60), a.open === true, after),
     clubJoin: (s, a, after) => this.clubJoin(s, num(a.club), after),

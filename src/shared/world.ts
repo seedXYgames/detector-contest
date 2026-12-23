@@ -441,6 +441,7 @@ export function solidGap(w: World, trees: TreeIndex, x: number, z: number): numb
   let g = 1;
   for (const t of trees.near(x, z, 2.4)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
   if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 1) for (const p of [FOUNTAIN, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
+  for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) g = Math.min(g, Math.hypot(e.x - x, e.z - z) - CADDY.r);
   for (const b of trees.boxes(x, z)) {
     const dx = Math.max(b.x0 - x, x - b.x1), dz = Math.max(b.z0 - z, z - b.z1);
     g = Math.min(g, dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz));
@@ -486,6 +487,8 @@ export function diggable(w: World, x: number, z: number, trees: TreeIndex, gap =
 export class TreeIndex {
   private cells = new Map<number, { x: number; z: number; s: number; rock: boolean }[]>();
   private walls = new Map<number, Box[]>();
+  /** Caddy parcheggiati: ostacoli che si spostano. */
+  readonly caddies = new Map<number, Pose>();
   constructor(w: World) {
     for (const t of w.trees) this.add({ x: t.x, z: t.z, s: t.s, rock: false });
     for (const t of w.rocks) this.add({ x: t.x, z: t.z, s: t.s, rock: true });
@@ -508,6 +511,52 @@ export class TreeIndex {
   }
 }
 
+// ---------------------------------------------------------------- caddy
+
+export interface Pose { x: number; z: number; yaw: number }
+/** Velocità (m/s) avanti e indietro, raggio dei due cerchi che ne fanno l'ingombro e loro distanza dal centro, portata per salire. */
+export const CADDY = { top: 11, back: 3, r: 0.62, half: 0.5, reach: 2.3 };
+export const caddyEnds = (c: Pose): [Vec2, Vec2] => {
+  const s = Math.sin(c.yaw) * CADDY.half, k = Math.cos(c.yaw) * CADDY.half;
+  return [{ x: c.x + s, z: c.z + k }, { x: c.x - s, z: c.z - k }];
+};
+/** Dove può stare un caddy: come un personaggio ma più ingombrante, e fuori dalla stazione. */
+export function rollCaddy(w: World, trees: TreeIndex, x: number, z: number, yaw: number): Vec2 {
+  for (let k = 0; k < 2; k++)
+    for (const e of caddyEnds({ x, z, yaw })) {
+      const p = collide(w, trees, e.x, e.z, CADDY.r), r = CADDY.r, S = STATION;
+      if (!w.arena && p.x > S.x0 - r && p.x < S.x1 + r && p.z > S.z0 - r && p.z < S.z1 + r) {
+        const m = Math.min(p.x - S.x0 + r, S.x1 + r - p.x, p.z - S.z0 + r, S.z1 + r - p.z);
+        if (m === p.z - S.z0 + r) p.z = S.z0 - r; else if (m === S.z1 + r - p.z) p.z = S.z1 + r; else if (m === p.x - S.x0 + r) p.x = S.x0 - r; else p.x = S.x1 + r;
+      }
+      x += p.x - e.x; z += p.z - e.z;
+    }
+  return { x, z };
+}
+/** Punto libero accanto al caddy dove scendere. */
+export function stepOff(w: World, trees: TreeIndex, c: Pose): Vec2 {
+  const around = [-Math.PI / 2, Math.PI / 2, Math.PI, 0].flatMap((a) => [1.3, 1.9].map((d) => ({ x: c.x + Math.sin(c.yaw + a) * d, z: c.z + Math.cos(c.yaw + a) * d })));
+  for (const p of around) { const q = collide(w, trees, p.x, p.z); if (Math.hypot(q.x - p.x, q.z - p.z) < 0.01 && w.walkable[at(w, p.x, p.z)]) return p; }
+  return collide(w, trees, around[0].x, around[0].z);
+}
+/** Parcheggi della mappa: piazza del villaggio, baite, campeggi, aree picnic e lungo i sentieri. `clear` esclude i punti con un pezzo sotto. */
+export function caddyHomes(w: World, trees: TreeIndex, clear: (c: Pose) => boolean): Pose[] {
+  const out: Pose[] = [];
+  const fits = (c: Pose) => [...caddyEnds(c), c].every((e) => solidGap(w, trees, e.x, e.z) > 0.95 && shoreAt(w, e.x, e.z) > 1.5 && !bridgeAt(w, e.x, e.z, 2) && w.walkable[at(w, e.x, e.z)])
+    && out.every((o) => Math.hypot(o.x - c.x, o.z - c.z) > 1.8) && clear(c);
+  const add = (list: Pose[]) => { const c = list.find(fits); if (c) out.push(c); };
+  const round = (o: Vec2, from: number, turn: number) => Array.from({ length: 48 }, (_, i) => { const a = turn + i * 0.7854, d = from + Math.floor(i / 8) * 0.6; return { x: o.x + Math.sin(a) * d, z: o.z + Math.cos(a) * d, yaw: a + Math.PI / 2 }; });
+  for (const x of [7.4, 9.2, 11, -7.6]) add([0, 0.5, 1].map((d) => ({ x, z: 3.2 - d, yaw: Math.PI })));
+  for (const s of w.sites) add(round(s, 4.6, s.turn * 1.57 + 0.6));
+  for (const p of w.paths)
+    for (let i = 8; i < p.length; i += 4) {
+      if (out.length >= 64) return out;
+      if (Math.hypot(p[i].x, p[i].z) < 90 || out.some((o) => Math.hypot(o.x - p[i].x, o.z - p[i].z) < 150)) continue;
+      add(round(p[i], 2.4, i));
+    }
+  return out;
+}
+
 /** Sposta un personaggio fuori da muri, tronchi, fontana e acqua. */
 export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.3): Vec2 {
   x = clamp(x, -w.half + 1, w.half - 1); z = clamp(z, -w.half + 1, w.half - 1);
@@ -516,6 +565,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     if (d < cr + r) { x = cx + (dx / d) * (cr + r); z = cz + (dz / d) * (cr + r); }
   };
   for (const t of trees.near(x, z, 2)) round(t.x, t.z, footprint(t));
+  for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) round(e.x, e.z, CADDY.r);
   const deck = bridgeAt(w, x, z);
   if (!deck) for (let k = 0; k < 3; k++) {
     // la riva respinge lungo il gradiente

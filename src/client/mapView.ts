@@ -1,15 +1,46 @@
-// Carta del mondo: terreno, acque, sentieri, luoghi, giocatori e, in modalità god, i pezzi sepolti.
+// Carta del mondo: terreno, boschi, acque, sentieri, luoghi, caddy e giocatori. I pezzi sepolti solo in modalità god.
+// Alberi e massi non si segnano uno per uno: i puntini si scambiavano per reperti.
 import { DUNGEON, HOUSES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
 import type { PlayerView } from '../shared/protocol';
+import { el } from './dom';
 import type { God } from './god';
+import { t } from './i18n';
 
-interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; god: God }
+interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God }
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
+
+/** Quanto è fitto il bosco in un punto, 0..1: alberi contati per celle e sfumati. */
+function canopy(w: World): (x: number, z: number) => number {
+  const C = 9, m = Math.ceil(w.grid / C) + 2, n = m * 2 + 1, raw = new Float32Array(n * n), soft = new Float32Array(n * n);
+  for (const o of w.trees) raw[(Math.round(o.z / C) + m) * n + Math.round(o.x / C) + m]++;
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { let s = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) s += raw[(j + b) * n + i + a] * (a && b ? 1 : a || b ? 2 : 4); soft[j * n + i] = s / 16; }
+  return (x, z) => {
+    const fx = x / C + m, fz = z / C + m, i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j, k = j * n + i;
+    const d = (soft[k] * (1 - a) + soft[k + 1] * a) * (1 - b) + (soft[k + n] * (1 - a) + soft[k + n + 1] * a) * b;
+    return Math.max(0, Math.min(1, (d - 0.7) / 0.9));
+  };
+}
+type Sign = 'cabin' | 'camp' | 'picnic' | 'caddy';
+/** Segni dei luoghi: sagome color carta e inchiostro, diverse dai puntatori colorati della modalità god. */
+function sign(g: CanvasRenderingContext2D, kind: Sign, a: number, b: number): void {
+  g.fillStyle = '#fbf1d8'; g.strokeStyle = '#173f47'; g.lineWidth = 2; g.lineJoin = 'round';
+  g.beginPath();
+  if (kind === 'cabin') { g.moveTo(a - 8, b + 7); g.lineTo(a - 8, b - 1); g.lineTo(a, b - 9); g.lineTo(a + 8, b - 1); g.lineTo(a + 8, b + 7); g.closePath(); }
+  else if (kind === 'camp') { g.moveTo(a - 9, b + 7); g.lineTo(a, b - 8); g.lineTo(a + 9, b + 7); g.closePath(); g.moveTo(a, b + 7); g.lineTo(a, b - 1); }
+  else if (kind === 'picnic') { g.rect(a - 8, b - 5, 16, 4); g.rect(a - 6, b - 1, 3, 7); g.rect(a + 3, b - 1, 3, 7); }
+  else { g.rect(a - 7, b - 8, 14, 3); g.rect(a - 8, b, 16, 5); g.moveTo(a - 5, b - 5); g.lineTo(a - 5, b); g.moveTo(a + 5, b - 5); g.lineTo(a + 5, b); }
+  g.fill(); g.stroke();
+  if (kind === 'caddy') { g.fillStyle = '#173f47'; for (const s of [-5, 5]) { g.beginPath(); g.arc(a + s, b + 6, 2.8, 0, 7); g.fill(); } }
+}
+export function mapLegend(): HTMLElement {
+  return el('p', { class: 'maplegend' }, ...(['caddy', 'cabin', 'camp', 'picnic'] as Sign[]).map((k) => { const c = el('canvas', { width: 22, height: 22 }); sign(c.getContext('2d')!, k, 11, 11); return el('span', {}, c, t(k)); }));
+}
 
 function terrain(w: World, cx: number, cz: number, span: number, S: number): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d')!, img = g.createImageData(S, S), px = (2 * span) / S, n = w.grid * 2 + 1;
+  const woods = canopy(w);
   for (let j = 0; j < S; j++)
     for (let i = 0; i < S; i++) {
       const x = cx - span + (i + 0.5) * px, z = cz + span - (j + 0.5) * px, o = (j * S + i) * 4;
@@ -18,6 +49,8 @@ function terrain(w: World, cx: number, cz: number, span: number, S: number): HTM
       // luce da nord-ovest: le colline si leggono anche nella carta intera
       const light = 1 + Math.max(-0.2, Math.min(0.2, (h - w.heights[k - 2 + 2 * n] || 0) * 0.16));
       let q = mineralAt(w, x, z) > 0.46 ? [222, 176, 138] : [206, 210, 150];
+      const wood = woods(x, z);
+      if (wood > 0) q = q.map((v, c) => v + ([104, 142, 92][c] - v) * 0.62 * wood);
       if (pathAt(w, x, z) < Math.max(1.1, px * 0.8)) q = [250, 238, 208];
       if (shoreAt(w, x, z) < Math.min(0.8, px * 0.35)) q = [96, 160, 180];
       else q = q.map((v) => v * light);
@@ -25,23 +58,9 @@ function terrain(w: World, cx: number, cz: number, span: number, S: number): HTM
     }
   g.putImageData(img, 0, 0);
   const P = (x: number, z: number): [number, number] => [(x - cx + span) / px, (cz + span - z) / px], near = (x: number, z: number) => Math.max(Math.abs(x - cx), Math.abs(z - cz)) < span + 4;
-  const small = px > 0.8;
-  g.fillStyle = small ? '#4f7a3f55' : '#4f7a3fb8';
-  for (const o of w.trees) if (near(o.x, o.z)) { const [a, b] = P(o.x, o.z), r = (1.5 * o.s) / px; if (small) g.fillRect(a - r * 0.8, b - r * 0.8, r * 1.6, r * 1.6); else { g.beginPath(); g.arc(a, b, r, 0, 7); g.fill(); } }
-  g.fillStyle = '#8d8a80';
-  if (!small) for (const o of w.rocks) if (near(o.x, o.z)) { g.beginPath(); g.arc(...P(o.x, o.z), Math.max(1.5, (0.8 * o.s) / px), 0, 7); g.fill(); }
   g.strokeStyle = '#6b4427'; g.lineWidth = Math.max(4, 1.9 / px);
   for (const b of w.bridges) { const s = Math.sin(b.rot) * Math.max(b.half, px * 4), k = Math.cos(b.rot) * Math.max(b.half, px * 4); g.beginPath(); g.moveTo(...P(b.x - s, b.z - k)); g.lineTo(...P(b.x + s, b.z + k)); g.stroke(); }
-  g.lineWidth = 2; g.strokeStyle = '#173f47';
-  for (const s of w.sites) {
-    if (!near(s.x, s.z)) continue;
-    const [a, b] = P(s.x, s.z);
-    g.beginPath();
-    if (s.kind === 'cabin') { g.fillStyle = '#b5533a'; g.moveTo(a - 8, b + 7); g.lineTo(a - 8, b - 1); g.lineTo(a, b - 9); g.lineTo(a + 8, b - 1); g.lineTo(a + 8, b + 7); }
-    else if (s.kind === 'camp') { g.fillStyle = '#e0a93f'; g.moveTo(a - 9, b + 7); g.lineTo(a, b - 8); g.lineTo(a + 9, b + 7); }
-    else { g.fillStyle = '#2f7f86'; g.rect(a - 7, b - 4, 14, 4); g.rect(a - 5, b, 3, 6); g.rect(a + 2, b, 3, 6); }
-    g.closePath(); g.fill(); g.stroke();
-  }
+  for (const s of w.sites) if (near(s.x, s.z)) sign(g, s.kind, ...P(s.x, s.z));
   if (!w.arena) {
     const house = (q: Box, color: string) => { const [a, b] = P(q.x0, q.z1), [c1, d] = P(q.x1, q.z0); g.fillStyle = color; g.fillRect(a, b, c1 - a, d - b); };
     house(STATION, '#b5533a'); house(DUNGEON, '#5b5662'); for (const h of HOUSES) house(h, '#c98a52');
@@ -56,6 +75,13 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number): void {
   if (!base || base.world !== w || base.span !== R || base.canvas.width !== S || Math.hypot(base.cx - cx, base.cz - cz) > R * 0.2) base = { world: w, cx, cz, span: R, canvas: terrain(w, cx, cz, R, S) };
   const b = base, k = S / (2 * R), P = (x: number, z: number): [number, number] => [(x - b.cx + R) * k, (b.cz + R - z) * k];
   g.drawImage(b.canvas, 0, 0);
+  for (const c of h.caddies()) {
+    let [x, y] = P(c.x, c.z);
+    // accanto a una baita o a un campeggio il segno si scosta, per leggerli entrambi
+    const s = w.sites.find((q) => Math.hypot(q.x - c.x, q.z - c.z) < 12);
+    if (s) { const [a, b] = P(s.x, s.z), d = Math.hypot(x - a, y - b) || 1, k = Math.max(1, 21 / d); x = a + (x - a) * k; y = b + (y - b) * k; }
+    if (x > -10 && y > -10 && x < S + 10 && y < S + 10) sign(g, 'caddy', x, y);
+  }
   h.god.draw(g, P, span || w.arena ? 2.6 : 1);
   g.lineWidth = 4; g.font = '700 17px system-ui'; g.strokeStyle = '#fbf1d8';
   for (const p of h.players()) {

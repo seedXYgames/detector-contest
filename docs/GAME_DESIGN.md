@@ -1,9 +1,9 @@
 # Detector Contest: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
-Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.2 realizza davvero.
+Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.3 realizza davvero.
 
-## Cosa c'è (0.2)
+## Cosa c'è (0.3)
 
 - Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.001 reperti (un solo pezzo unico) e 12.800 rottami. Elenco pubblico nella stazione, posizioni segrete.
 - Segnale simulato: ID da 0 a 99, tono di ferro e tono buono, profondità, terra rossa, orientamento del pezzo, ferro vicino, meteo.
@@ -11,6 +11,8 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.2 
 - Ogni pezzo può essere raccolto una volta sola, anche se due giocatori lo prendono insieme o la connessione cade.
 - Villaggio con emporio, banco di prova, abiti con camerino, angolo Club, inventario del mese.
 - Case, legna, tende, tavoli, tronchi e sassi sono ostacoli: la piastra ci scivola contro senza salirci, lì non si scava e i pezzi stanno ad almeno 60 cm. Nei mondi già sepolti i pezzi coperti si spostano da soli lì accanto al primo avvio.
+- Una cinquantina di caddy fra villaggio, baite, campeggi, aree picnic e sentieri: E per salire e scendere, fino a 40 km/h (a piedi di corsa 17), fari automatici al buio. Uno per volta alla guida, gratis; restano dove li lasci e fanno da ostacolo. Se nessuno è nei paraggi, dopo 10 minuti tornano al parcheggio. Non entrano nella stazione né nelle gare e non si lasciano sui ponti.
+- La carta mostra boschi, sentieri, luoghi, caddy liberi e giocatori; i pezzi sepolti solo in modalità god.
 - Giorno e notte, sole, nuvole, vento, nebbia, pioggia, neve, torcia a batterie.
 - Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.

@@ -73,17 +73,18 @@ const S = {
   volume: ['Volume', 'Volume'], language: ['Lingua', 'Language'], quality: ['Qualità grafica', 'Graphics quality'], low: ['Bassa', 'Low'], high: ['Alta', 'High'],
   softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità dello sguardo', 'Look sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
   keys: [
-    'WASD|muoviti;Maiusc|corri;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Q|pianta un segno;E|raccogli, esamina, apri;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa',
-    'WASD|move;Shift|run;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Q|place a marker;E|pick up, check, open;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map',
+    'WASD|muoviti;Maiusc|corri;W S A D|sul caddy: accelera, frena, sterza;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Q|pianta un segno;E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa',
+    'WASD|move;Shift|run;W S A D|on a caddy: accelerate, brake, steer;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Q|place a marker;E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map',
   ],
-  mapNote: ['Il villaggio è al centro della mappa. Le zone rossastre sono terra mineralizzata: i segnali sono più incerti.', 'The village is in the middle. Reddish areas are mineralised soil: signals are less certain.'],
+  mapNote: ['Il villaggio è al centro della mappa. Il verde scuro è bosco. Le zone rossastre sono terra mineralizzata: i segnali sono più incerti.', 'The village is in the middle. Dark green is woodland. Reddish areas are mineralised soil: signals are less certain.'],
 
   touchKeys: [
-    'Leva a sinistra|cammina, spingila a fondo per correre;Trascina sullo schermo|guarda;Cerchio a destra|guida la piastra, oppure scava;1 2 3|tocca lo strumento da usare;Pulsanti in basso|raccogli, esamina, ricopri, apri;In alto|menu, chat, segno, torcia, batteria',
-    'Left stick|walk, push it all the way to run;Drag on the screen|look;Right circle|guide the coil, or dig;1 2 3|tap the tool to use;Buttons at the bottom|pick up, check, fill in, open;At the top|menu, chat, marker, torch, battery',
+    'Leva a sinistra|cammina, spingila a fondo per correre, sul caddy accelera e sterza;Trascina sullo schermo|guarda;Cerchio a destra|guida la piastra, oppure scava;1 2 3|tocca lo strumento da usare;Pulsanti in basso|raccogli, esamina, ricopri, apri;In alto|menu, chat, segno, torcia, batteria',
+    'Left stick|walk, push it all the way to run, on a caddy accelerate and steer;Drag on the screen|look;Right circle|guide the coil, or dig;1 2 3|tap the tool to use;Buttons at the bottom|pick up, check, fill in, open;At the top|menu, chat, marker, torch, battery',
   ],
   marker: ['Pianta un segno', 'Place a marker'], padCoil: ['Guida la piastra', 'Guide the coil'], padProbe: ['Punta la sonda', 'Aim the probe'],
   markedTeam: ['Segno piantato. Lo vede tutta la squadra.', 'Marker placed. Your whole team can see it.'], mateMarked: ['{n} ha piantato un segno', '{n} placed a marker'],
+  rideOn: ['Sali sul caddy', 'Get on the caddy'], rideOff: ['Scendi dal caddy', 'Get off the caddy'], caddy: ['Caddy', 'Caddy'], cabin: ['Baita', 'Cabin'], camp: ['Campeggio', 'Camp'], picnic: ['Area picnic', 'Picnic area'],
   mapNear: ['Dintorni', 'Nearby'], mapAll: ['Tutta la mappa', 'Whole map'], mapArena: ['Il terreno di gara è lo stesso per le due parti e cambia a ogni partita.', 'The match ground is the same for both sides and changes every match.'],
 
   account: ['Account SeedXY', 'SeedXY account'], signIn: ['Accedi con SeedXY', 'Sign in with SeedXY'], signedAs: ['Sei collegato come {n}', 'Signed in as {n}'], manageAccount: ['Gestisci account', 'Manage account'],
@@ -137,6 +138,7 @@ const S = {
   c_common: ['Nuovo ritrovamento', 'New find'], c_rare: ['Reperto raro ritrovato', 'Rare piece found'], c_exceptional: ['Reperto eccezionale ritrovato', 'Exceptional piece found'], c_unique: ['Pezzo unico ritrovato', 'Unique piece found'],
 
   e_bad: ['Richiesta non valida.', 'Invalid request.'], e_far: ['È troppo lontano.', 'Too far away.'], e_slow: ['Un attimo…', 'One moment…'],
+  e_caddyTaken: ['Qualcuno è già alla guida.', 'Someone is already driving it.'], e_riding: ['Prima scendi dal caddy.', 'Get off the caddy first.'], e_parkBridge: ['Non puoi lasciare il caddy sul ponte.', 'You cannot leave the caddy on the bridge.'],
   e_noDig: ['Qui non si può scavare.', 'You cannot dig here.'], e_noDigVillage: ['Nel villaggio non si scava.', 'No digging in the village.'], e_tooDeep: ['Più a fondo di così non si va. Prova ad allargare.', 'You cannot go any deeper. Try widening the hole.'],
   e_noHole: ['La buca non è più aperta.', 'The hole is no longer open.'], e_taken: ['L’ha già raccolto qualcun altro.', 'Someone else already picked it up.'], e_notSeen: ['Il pezzo non è ancora allo scoperto.', 'The piece is still hidden.'], e_oldMonth: ['Quella mappa è chiusa.', 'That map is closed.'],
   e_notHere: ['Avvicinati al bancone.', 'Step up to the counter.'], e_money: ['Non hai abbastanza monete.', 'You do not have enough coins.'], e_owned: ['Ce l’hai già.', 'You already have it.'], e_notYours: ['Non è tuo.', 'It is not yours.'],

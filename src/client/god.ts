@@ -39,9 +39,11 @@ export class God {
     this.root.append(...this.tags);
   }
   set(items: GodItem[] | null, one = false): void {
+    // l'aggiornamento di un pezzo non riaccende mai la modalità spenta
+    if (one && !this.on) return;
     if (!one) this.items.clear();
     if (items) for (const i of items) this.items.set(i[0], i);
-    this.on = !!items || one;
+    this.on = !!items;
     this.at.x = 1e9;
     this.mesh.setEnabled(this.on);
     for (const e of this.tags) e.hidden = true;

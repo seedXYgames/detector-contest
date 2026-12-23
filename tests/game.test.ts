@@ -13,7 +13,7 @@ import { gameHour } from '../src/shared/clock';
 import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
-import { BURY_GAP, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, heightAt, mineralAt, PLACES, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
+import { BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -640,5 +640,81 @@ describe('traguardi, account e modalità god', () => {
     p.req('chat', { text: '\\gode' });
     expect(p.got('god').at(-1)!.items).toBeNull();
     expect(q.got('log').some((m) => m.entry.kind === 'chat')).toBe(false);
+  });
+});
+
+describe('caddy', () => {
+  const spots = () => game.caddies.views();
+  const drive = (p: Player, x: number, z: number, yaw: number) => { clock += 1000; game.handle(p.s, { t: 'move', x, z, yaw, tool: 'detector' }); return p.s.view.x === x && p.s.view.z === z; };
+  const board = (p: Player, id: number) => { const c = spots().find((k) => k.id === id)!; p.go(c.x + 1.4, c.z); return p.req('ride', { caddy: id }); };
+
+  it('sono sparsi su tutta la mappa, in punti liberi e senza pezzi sotto', () => {
+    const w = game.world, trees = new TreeIndex(w), l = spots(), items = game.db.all('SELECT x, z FROM items');
+    expect(l.length).toBeGreaterThan(45);
+    expect(l.filter((c) => Math.hypot(c.x, c.z) < VILLAGE_R).length).toBe(4);
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) expect(l.filter((c) => c.x * sx > 60 && c.z * sz > 60).length).toBeGreaterThan(4);
+    for (const c of l) for (const e of caddyEnds(c)) {
+      expect(solidGap(w, trees, e.x, e.z)).toBeGreaterThan(CADDY.r);
+      expect(items.some((i) => Math.hypot(i.x - e.x, i.z - e.z) < CADDY.r)).toBe(false);
+    }
+    restart();
+    expect(spots()).toEqual(l);
+  });
+
+  it('uno solo guida, va più veloce che a piedi, e gli attrezzi restano fermi', () => {
+    const a = new Player('Marta'), b = new Player('Nico'), id = spots()[0].id;
+    b.go(60, 60);
+    expect(b.req('ride', { caddy: id }).err).toBe('far');
+    expect(board(a, id).ok).toBe(true);
+    const c = spots()[0];
+    expect(c.by).toBe(a.s.player);
+    b.go(c.x + 1.4, c.z);
+    expect(b.req('ride', { caddy: id }).err).toBe('caddyTaken');
+    expect(a.req('ride', { caddy: spots()[1].id }).err).toBe('riding');
+    // si parte verso sud, lungo la piazza libera
+    a.go(30, -60); game.caddies.drive(id, { x: 30, z: -60, yaw: 0 });
+    const w = game.world, trees = new TreeIndex(w), open = (() => { for (let x = 30; x < 400; x++) for (let z = -300; z < 300; z += 3) if (Array.from({ length: 13 }, (_, k) => rollCaddy(w, trees, x, z + k, 0)).every((q, k) => q.x === x && q.z === z + k)) return { x, z }; })()!;
+    a.go(open.x, open.z);
+    expect(drive(a, open.x, open.z + 11, 0)).toBe(true);
+    expect(drive(a, open.x, open.z + 40, 0)).toBe(false);
+    expect(a.got('place').at(-1)).toMatchObject({ z: open.z + 11 });
+    expect(a.req('dig', { x: open.x + 1, z: open.z + 11 }).err).toBe('riding');
+    // a piedi lo stesso tratto non è ammesso
+    b.go(open.x, open.z);
+    expect(drive(b, open.x, open.z + 11, 0)).toBe(false);
+  });
+
+  it('parcheggiato resta lì per tutti, fa da ostacolo e dopo un riavvio si ritrova', () => {
+    const a = new Player('Marta'), id = spots()[10].id;
+    board(a, id);
+    const at = spots()[10];
+    expect(a.req('park').ok).toBe(true);
+    const c = spots()[10];
+    expect(c).toMatchObject({ x: at.x, z: at.z, by: null });
+    expect(Math.hypot(a.s.view.x - c.x, a.s.view.z - c.z)).toBeGreaterThan(CADDY.r + 0.3);
+    const trees = game.main.field.trees;
+    expect(solidGap(game.world, trees, c.x, c.z)).toBeLessThan(0);
+    expect(diggable(game.world, c.x, c.z, trees)).toBe(false);
+    expect(slideCoil(game.world, trees, { x: a.s.view.x, z: a.s.view.z }, c)).not.toMatchObject({ x: c.x, z: c.z });
+    restart();
+    expect(spots()[10]).toEqual(c);
+  });
+
+  it('chi si scollega lascia il caddy; dopo dieci minuti senza nessuno intorno torna al parcheggio; sui ponti non si lascia', () => {
+    const a = new Player('Marta'), home = spots()[0], b = game.world.bridges[0];
+    board(a, home.id);
+    a.go(b.x, b.z); game.caddies.drive(home.id, { x: b.x, z: b.z, yaw: b.rot });
+    expect(a.req('park').err).toBe('parkBridge');
+    const far = spots()[20];
+    a.go(far.x + 3, far.z); game.caddies.drive(home.id, { x: far.x + 3, z: far.z, yaw: 0 });
+    game.leave(a.s);
+    expect(spots()[0]).toMatchObject({ x: far.x + 3, by: null });
+    clock += 9 * MIN; game.tick();
+    expect(spots()[0].x).toBe(far.x + 3);
+    const near = new Player('Nico').go(far.x + 20, far.z);
+    clock += 2 * MIN; game.tick();
+    expect(spots()[0].x).toBe(far.x + 3);
+    near.go(-600, 600); game.tick();
+    expect(spots()[0]).toEqual(home);
   });
 });

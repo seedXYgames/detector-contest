@@ -42,6 +42,7 @@ export const ICONS = {
   // paletta che entra nel suolo / zolla che torna nella buca
   dig: line('<path d="M14 2 9 11M6 10l6 3-2 6-5-1-1-4z" fill="currentColor"/><path d="M1 21h6l3-1 4 1h9"/>'),
   cover: line('<path d="M6 8q6-6 12 0l-2 4H8z" fill="currentColor"/><path d="M12 14v3M9.5 15l2.5 2.5 2.5-2.500M1 17h4l3 5h8l3-5h4"/>'),
+  caddy: line('<path d="M4 4h14M6 4v8M16 4l2 8M3 12h18v5H3z"/><circle cx="7" cy="18.5" r="2.5" fill="currentColor"/><circle cx="17" cy="18.5" r="2.5" fill="currentColor"/>'),
   detector: line('<path d="M19 2 9 16"/><ellipse cx="8" cy="18.5" rx="6" ry="3"/><path d="M16 3l4 3"/>'),
   digger: line('<path d="M20 3 11 12M8 10l6 6-5 5-6-1 0-5z"/>'),
   pinpointer: line('<path d="M20 4 12 12M12 12l-6 6-3 3 1-4 6-7z" fill="currentColor"/><path d="M3 13a6 6 0 0 1 0-6"/>'),

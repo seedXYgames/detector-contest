@@ -10,6 +10,8 @@ export class Sound {
   private iron!: { o: OscillatorNode; g: GainNode };
   private good!: { o: OscillatorNode; o2: OscillatorNode; g: GainNode };
   private wind!: GainNode; private rain!: GainNode;
+  /** motore elettrico del caddy */
+  private motor!: { o: OscillatorNode; g: GainNode };
   private noise!: AudioBuffer;
   private nextPulse = 0;
   private nextBird = 0;
@@ -35,6 +37,12 @@ export class Sound {
     const h = c.createGain(); h.gain.value = 0.25;
     og.connect(gg); o2.connect(h).connect(gg); gg.connect(this.master); og.start(); o2.start();
     this.good = { o: og, o2, g: gg };
+
+    const gm = c.createGain(); gm.gain.value = 0;
+    const om = c.createOscillator(); om.type = 'sawtooth'; om.frequency.value = 60;
+    const lm = c.createBiquadFilter(); lm.type = 'lowpass'; lm.frequency.value = 420;
+    om.connect(lm).connect(gm).connect(this.world); om.start();
+    this.motor = { o: om, g: gm };
 
     const n = (this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -91,6 +99,13 @@ export class Sound {
   dig(): void { this.burst(900, 0.16, 0.5); this.burst(2600, 0.22, 0.14, 0.09); }
   cover(): void { for (let i = 0; i < 3; i++) this.burst(700, 0.2, 0.35, i * 0.14); }
   step(): void { this.burst(500, 0.07, 0.07); }
+  /** Ronzio del caddy secondo la velocità, 0..1; null = a piedi. */
+  drive(v: number | null): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.motor.o.frequency.setTargetAtTime(58 + 190 * (v ?? 0), t, 0.08); this.motor.g.gain.setTargetAtTime(v === null ? 0 : 0.012 + 0.07 * v, t, 0.08);
+  }
+  bump(): void { this.burst(260, 0.18, 0.5); }
   click(): void { this.blip(900, 0.05, 0.06, 'triangle'); }
   coins(): void { [1200, 1600, 2100].forEach((f, i) => this.blip(f, 0.18, 0.09, 'triangle', i * 0.06)); }
 

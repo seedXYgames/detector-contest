@@ -21,6 +21,7 @@ export class Hud {
   readonly chat = el('form', { class: 'chat', hidden: true }); readonly chatInput = el('input', { maxlength: 200, autocomplete: 'off' });
   private toasts = el('div', { class: 'toasts', role: 'status' }); private banner = el('div', { class: 'banner', hidden: true });
   private net = el('div', { class: 'net', hidden: true }); private lockNote = el('div', { class: 'locknote', hidden: true });
+  private speed = el('b', { class: 'speed' });
   private samples: { id: number; s: number }[] = [];
   private promptKey = ''; private bannerTimer = 0; private pulse = 0;
 
@@ -33,7 +34,7 @@ export class Hud {
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
     this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch),
-      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, this.hint, el('div', { class: 'deck' }, slots, this.meter, this.pinEl)), this.toasts, this.banner, this.net, this.lockNote);
+      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, this.hint, el('div', { class: 'deck' }, slots, this.meter, this.pinEl), this.speed), this.toasts, this.banner, this.net, this.lockNote);
   }
 
   setClock(hour: number, w: Weather, day: boolean): void {
@@ -51,6 +52,12 @@ export class Hud {
     this.meter.hidden = k !== 'detector'; this.pinEl.hidden = k !== 'pinpointer';
     this.hint.textContent = k === 'detector' ? t('sweepHint') : k === 'pinpointer' ? t('probeHint') : '';
     this.samples = [];
+  }
+  /** Alla guida gli strumenti si ripongono: resta la velocità. */
+  ride(kmh: number | null): void {
+    this.root.classList.toggle('riding', kmh !== null);
+    const s = kmh === null ? '' : `${kmh} km/h`;
+    if (this.speed.textContent !== s) this.speed.textContent = s;
   }
   signal(id: number, s: number, good: number): void {
     this.samples.push({ id, s });

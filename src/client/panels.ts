@@ -16,7 +16,7 @@ import { button, el, icon, sureButton } from './dom';
 import type { God } from './god';
 import { benchPanel, choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, t, type Key } from './i18n';
-import { drawMap } from './mapView';
+import { drawMap, mapLegend } from './mapView';
 import type { Net, Reply } from './net';
 import { rankChip } from './rank';
 import { stopSweeps } from './sweep';
@@ -27,6 +27,8 @@ export interface Settings { volume: number; quality: 'low' | 'high'; softFlash: 
 /** Ciò che le schermate possono chiedere al gioco. */
 export interface Host {
   net: Net; sound: Sound; settings: Settings; account: AccountLink; god: God;
+  /** caddy liberi */
+  caddies(): { x: number; z: number }[];
   /** ora del server */
   now(): number;
   match(): MatchView | null;
@@ -363,7 +365,7 @@ export class Panels {
   private map(): Node[] {
     const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), g = this.h.god, w = this.h.world();
     this.ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
-    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(g.on ? [g.legend()] : []), el('p', { class: 'dim' }, t(w.arena ? 'mapArena' : 'mapNote'))];
+    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(g.on ? [g.legend()] : []), ...(w.arena ? [] : [mapLegend()]), el('p', { class: 'dim' }, t(w.arena ? 'mapArena' : 'mapNote'))];
   }
 
   private settings(): Node[] {

@@ -124,19 +124,20 @@ export class Figure {
   cheer(): void { this.cheerT = 0; }
 
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
-  pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null): void {
+  pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false): void {
     this.root.position.set(x, y, z); this.root.rotation.y = yaw;
+    if (seated) { target = null; speed = 0; }
     this.phase += dt * (4 + speed * 3.2);
     this.digT = Math.min(1, this.digT + dt * 2.8); this.cheerT += dt;
     const k = Math.min(1, speed / 1.2), sw = Math.sin(this.phase) * 0.7 * k, idle = Math.sin(this.phase * 0.5) * 0.008;
     const p = this.parts;
     if (!p.body) return;
-    p.legL!.rotation.x = sw; p.legR!.rotation.x = -sw;
+    p.legL!.rotation.x = seated ? -1.35 : sw; p.legR!.rotation.x = seated ? -1.35 : -sw;
     const bob = Math.abs(Math.cos(this.phase)) * 0.03 * k + idle, cheer = this.cheerT < 1.6 ? Math.abs(Math.sin(this.cheerT * 7)) * 0.12 : 0;
     this.root.position.y += cheer;
     p.body.position.y = bob; p.head!.position.y = 0.77 + bob * 1.2;
-    p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
-    p.armL!.rotation.x = cheer ? -2.6 : -sw * 0.8; p.armR!.rotation.x = cheer ? -2.6 : -1.1;
+    p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
+    p.armL!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -sw * 0.8; p.armR!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -1.1;
     for (const m of [this.shaft, this.coil, this.spade, this.pin]) m.setEnabled(false);
     if (!target || cheer) return;
     const c = Math.cos(yaw), s = Math.sin(yaw), hx = 0.27, hz = 0.24;

@@ -119,3 +119,7 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 
 @media (max-width: 720px) { .pair, .slots { grid-template-columns: 1fr; } body:not(.touching) .left { width: 46vw; bottom: 150px; } body:not(.touching) .prompts { bottom: 150px; } .meter canvas { width: 110px; } }
 @media (prefers-reduced-motion: reduce) { .pinb svg { transition: none; } .ray { animation: none; opacity: .4; } }
+/* caddy */
+.speed { display: none; background: #12313add; border-radius: 10px; padding: 8px 14px; font-size: 22px; font-variant-numeric: tabular-nums; } .riding .speed { display: block; }
+.riding .deck, .riding .hint, .riding .cross, .riding .pad { display: none; }
+.maplegend { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin: 8px 0 0; font-size: 13px; font-weight: 700; } .maplegend span { display: inline-flex; align-items: center; gap: 6px; } .maplegend canvas { width: 22px; height: 22px; }
