@@ -308,7 +308,7 @@ export class Panels {
   private async boards(): Promise<Node[]> {
     const d = (await this.h.net.request('boards')).data as { month: string; total: BoardRow[]; monthly: BoardRow[]; clubs: { rank: number; name: string; tier: Rank; rating: number; wars: number; me: boolean }[]; wars: WarRow[] };
     const tabs = this.tabs([['total', t('overall')], ['monthly', `${t('thisMonth')} · ${monthName(d.month)}`], ['wars', t('warsTab')]], this.board, (v) => { this.board = v; });
-    if (this.board !== 'wars') return [tabs, el('ol', { class: 'board' }, ...d[this.board].map((r) => el('li', { class: r.me ? 'me' : '' }, el('b', {}, r.rank), el('span', {}, r.name), el('span', {}, r.points))))];
+    if (this.board !== 'wars') return [tabs, el('ol', { class: 'board' }, ...d[this.board].map((r) => el('li', { class: r.me ? 'me' : '' }, el('b', {}, r.rank), el('span', {}, r.name, r.club && el('span', { class: 'tag' }, ` [${r.club}]`)), el('span', {}, r.points))))];
     return [tabs,
       d.clubs.length ? el('ol', { class: 'board' }, ...d.clubs.map((r) => el('li', { class: r.me ? 'me' : '' }, el('b', {}, r.rank), el('span', { class: 'line' }, r.name, rankChip(r.tier)), el('span', {}, `${r.rating} · ${t('warsN', { n: r.wars })}`)))) : el('p', { class: 'empty' }, t('noClubs')),
       el('h3', {}, t('lastWars')),

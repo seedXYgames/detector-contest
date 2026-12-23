@@ -75,7 +75,7 @@ export interface MatchView {
 }
 export type GodItem = [id: string, type: number, x: number, z: number, depth: number];
 export interface AchievementView { key: string; have: number; at: number | null }
-export interface BoardRow { rank: number; name: string; points: number; me: boolean }
+export interface BoardRow { rank: number; name: string; /** Club attuale */ club: string | null; points: number; me: boolean }
 
 export type ServerMessage =
   | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }

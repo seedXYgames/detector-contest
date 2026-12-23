@@ -22,7 +22,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.3 
 - 22 traguardi con premio in monete.
 - Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
 - Comandi per telefono e tablet; carta con dintorni e mappa intera.
-- Guida al segnale, zaino, ritrovamenti, classifiche totale, mensile e dei Club, chat, registro, celebrazione dei pezzi rari.
+- Guida al segnale, zaino, ritrovamenti, classifiche totale e mensile (con il Club tra parentesi quadre accanto al nome) e dei Club, chat, registro, celebrazione dei pezzi rari.
 
 ## Modalità god (per le prove)
 

@@ -882,9 +882,10 @@ export class Game {
   /** Prime 50 posizioni, più la riga di chi guarda. A pari punti, stessa posizione. */
   private board(player: number, month: string | null): BoardRow[] {
     const rows = this.db.all(
-      `SELECT p.id, p.name, coalesce(sum(f.points), 0) AS points, rank() OVER (ORDER BY coalesce(sum(f.points), 0) DESC) AS rank
-       FROM players p LEFT JOIN finds f ON f.player = p.id AND (? IS NULL OR f.month = ?) GROUP BY p.id ORDER BY rank, p.name`, month, month);
-    return rows.filter((r, i) => i < 50 || r.id === player).map((r) => ({ rank: r.rank, name: r.name, points: r.points, me: r.id === player }));
+      `SELECT p.id, p.name, c.name AS club, coalesce(sum(f.points), 0) AS points, rank() OVER (ORDER BY coalesce(sum(f.points), 0) DESC) AS rank
+       FROM players p LEFT JOIN finds f ON f.player = p.id AND (? IS NULL OR f.month = ?)
+       LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club GROUP BY p.id ORDER BY rank, p.name`, month, month);
+    return rows.filter((r, i) => i < 50 || r.id === player).map((r) => ({ rank: r.rank, name: r.name, club: r.club, points: r.points, me: r.id === player }));
   }
   private findRows(where: string, arg: unknown): FindEntry[] {
     return this.db.all(`SELECT f.item AS id, f.type, f.month, f.at, p.name AS player, i.sold_at IS NOT NULL AS sold FROM finds f JOIN players p ON p.id = f.player JOIN items i ON i.id = f.item ${where} ORDER BY f.at DESC LIMIT 300`, arg)
