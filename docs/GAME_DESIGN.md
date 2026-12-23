@@ -33,7 +33,7 @@ Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer
 
 In chat: `\testaserver` per avviarla (o riprenderla dopo un riavvio del server), `\testaservere` per finirla. Stesse limitazioni della modalità god.
 - I giocatori, tutti con il nome «Bot …», vivono dentro il server, senza grafica né browser, e mandano gli stessi comandi di chi gioca: le regole su velocità, portata, denaro e presenza valgono anche per loro. L'unico aiuto: quando il loro metal detector suona, sanno in che punto scavare.
-- Cercano, vendono, comprano strumenti e abiti, salgono di livello, fondano fino a dieci Club, si sfidano in Ranked e in guerre tra Club. Se una persona si mette in coda, trovano da soli gli avversari; se sfida un loro Club, accettano e si adeguano alla sua formazione.
+- Cercano, vendono, comprano strumenti e abiti, salgono di livello, fondano dieci Club appena arrivano, vi si iscrivono, si sfidano in Ranked e in guerre tra Club. Se una persona si mette in coda, trovano da soli gli avversari; se sfida un loro Club, accettano e si adeguano alla sua formazione.
 - Un riquadro in alto a sinistra mostra l'andamento e quanto lavora il server.
 - Alla fine spariscono con tutto ciò che hanno fatto e i loro pezzi tornano sottoterra. Restano il rango e lo storico delle gare che una persona ha giocato contro di loro.
 
@@ -50,7 +50,8 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra |
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |
-| Durata di una gara | 15 minuti (`MATCH_MINUTES`) |
+| Durata di una gara | Ranked 8 minuti (`RANKED_MINUTES`), guerra tra Club 15 (`WAR_MINUTES`) |
+| Notifiche dei ritrovamenti | in gara solo quelli di quella gara, sulla mappa solo quelli della mappa |
 | Condizioni di gara | sempre giorno e sereno, stessi strumenti per tutti: Tasso, Vanghetta, Pungiglione; i pezzi trovati restano nel Dungeon |
 | Piazzamento | 5 partite in ciascun formato; la stima numerica resta sul server |
 | Guerre tra Club | formazioni pari, da 1 a 5 per parte; vincere più volte in 7 giorni contro lo stesso Club vale sempre meno |

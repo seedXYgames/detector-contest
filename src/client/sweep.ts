@@ -1,4 +1,4 @@
-// Passata illustrata: sezione del terreno, piastra, display e traccia dell'ID.
+// Passata illustrata: sezione del terreno, piastra, display, vista dall'alto con la direzione e traccia dell'ID.
 // Usa la stessa simulazione della ricerca; serve alla guida e al banco di prova.
 import { findType, type DetectorModel } from '../shared/catalog';
 import { IRON_MAX, respond, type Reading, type Target, type Weather } from '../shared/signal';
@@ -69,6 +69,24 @@ export class Sweep {
   }
   stop(): void { cancelAnimationFrame(this.raf); this.sound.quiet(); if (playing === this) playing = null; if (this.root.isConnected) this.draw(1); }
 
+  /** Vista dall'alto: la passata ruota con la direzione scelta, i pezzi restano fermi. */
+  private above(c: CanvasRenderingContext2D, s: SweepSetup, u: number): void {
+    const X0 = 566, Y0 = 168, R = 58, M = R / 0.46, dx = Math.cos(s.dir), dz = Math.sin(s.dir);
+    /** punto della passata a distanza `a` dal suo centro */
+    const at = (a: number): [number, number] => [X0 + (dx * a - dz * s.off) * M, Y0 - (dz * a + dx * s.off) * M];
+    c.save();
+    c.beginPath(); c.arc(X0, Y0, R, 0, 7); c.fillStyle = s.mineral > 0.46 ? '#a9593a' : '#7a5638'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#173f47'; c.stroke(); c.clip();
+    if (!s.hidden) for (const o of s.targets) { const im = image(o.type); if (im.complete && im.naturalWidth) c.drawImage(im, X0 + o.x * M - 13, Y0 - o.z * M - 13, 26, 26); }
+    const [ax, ay] = at(-s.half), [bx, by] = at(s.half), [px, py] = at(u);
+    c.strokeStyle = '#fff4dd'; c.fillStyle = '#fff4dd'; c.lineWidth = 4; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    // punta di freccia: da che parte va la piastra
+    c.beginPath(); c.moveTo(bx + dx * 7, by - dz * 7); c.lineTo(bx - dx * 9 + dz * 9, by + dz * 9 + dx * 9); c.lineTo(bx - dx * 9 - dz * 9, by + dz * 9 - dx * 9); c.fill();
+    c.strokeStyle = '#e08a35'; c.lineWidth = 5; c.beginPath(); c.arc(px, py, 0.13 * M, 0, 7); c.stroke();
+    c.restore();
+    c.fillStyle = '#173f47'; c.textAlign = 'left'; c.font = '700 20px "Trebuchet MS", system-ui, sans-serif'; c.fillText(t('fromAbove'), 412, 150);
+    c.font = '800 32px "Trebuchet MS", system-ui, sans-serif'; c.fillText(`${Math.round((s.dir * 180) / Math.PI)}°`, 412, 186);
+  }
+
   private draw(k: number, now?: Reading | null): void {
     const c = this.canvas.getContext('2d')!, W = 640, s = this.setup(), G = 96, B = 226, SPAN = 0.42;
     const X = (u: number) => 200 + (u / SPAN) * 190, Y = (d: number) => G + (d / 0.42) * (B - G);
@@ -96,10 +114,11 @@ export class Sweep {
     // display
     const peak = this.readings.reduce((a, r) => (r.strength > a.strength ? r : a), this.readings[0]);
     const r = now === undefined ? peak : now;
-    c.fillStyle = '#173f47'; c.beginPath(); c.roundRect(414, 14, 212, 130, 14); c.fill();
-    c.fillStyle = '#e9f2dc'; c.beginPath(); c.roundRect(424, 24, 192, 110, 8); c.fill();
-    c.fillStyle = idColor(r?.id ?? 0); c.font = '800 68px "Trebuchet MS", system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(r?.id ? String(r.id) : '--', 520, 96);
-    for (let i = 0; i < 12; i++) { c.fillStyle = i / 12 < (r?.strength ?? 0) ? '#173f47' : '#c4d3c4'; c.fillRect(436 + i * 14.2, 110, 11, 14); }
+    c.fillStyle = '#173f47'; c.beginPath(); c.roundRect(414, 8, 212, 96, 14); c.fill();
+    c.fillStyle = '#e9f2dc'; c.beginPath(); c.roundRect(422, 16, 196, 80, 8); c.fill();
+    c.fillStyle = idColor(r?.id ?? 0); c.font = '800 54px "Trebuchet MS", system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(r?.id ? String(r.id) : '--', 520, 68);
+    for (let i = 0; i < 12; i++) { c.fillStyle = i / 12 < (r?.strength ?? 0) ? '#173f47' : '#c4d3c4'; c.fillRect(436 + i * 14.2, 78, 11, 12); }
+    this.above(c, s, u);
     // traccia dell'ID lungo la passata
     const TX = (i: number) => 14 + (i / (this.readings.length - 1)) * 612, TY = (id: number) => 294 - (id / 99) * 56;
     c.fillStyle = '#f7efd8'; c.fillRect(0, 232, W, 68);

@@ -64,6 +64,9 @@ class Bot {
   get inMatch(): boolean { return !!this.s.area.match; }
   get level(): number { return levelOf(this.profile.xp); }
   get free(): boolean { return !this.inMatch && !this.call; }
+  private get founder(): boolean { return this.n % FOUNDER_EVERY === 0; }
+  /** Prima di finire in una Ranked chi deve fondare un Club lo fonda. */
+  get settled(): boolean { return !this.founder || !!this.profile.club; }
 
   /** Un comando come quelli del browser, con la risposta del server. */
   ask(op: string, args: Record<string, unknown> = {}): Res {
@@ -193,6 +196,8 @@ class Bot {
     // chi arriva si veste a modo suo, poi si parte
     if (!this.profile.xp) { const o: Outfit = {}; for (const [slot, w] of Object.entries(this.profile.outfit)) if (w) o[slot as keyof Outfit] = { key: w.key, color: Math.floor(range(0, WEAR_COLORS.length)) }; this.ask('dress', { outfit: o }); }
     yield range(300, 4000);
+    // per prima cosa il Club: chi lo fonda e chi si iscrive
+    if (!this.profile.club && (this.founder || Math.random() < 0.7)) yield* this.joinClub();
     for (let trip = 0; ; ) {
       yield* this.town();
       const far = Math.min(300, 55 + this.level * 25), a = range(0, 6.283), r = range(35, far), to = { x: Math.sin(a) * r, z: Math.cos(a) * r };
@@ -229,18 +234,24 @@ class Bot {
       this.ask('buyWear', { keys: [w.key], outfit: { ...this.profile.outfit, [WEAR_BY_KEY.get(w.key)!.slot]: { key: w.key, color: Math.floor(range(0, WEAR_COLORS.length)) } } });
       this.busy = false; yield 100;
     }
-    if (!this.profile.club && this.level >= 2 && (yield* this.visit('club'))) { this.club(); this.busy = false; yield 100; }
+    if (!this.profile.club) yield* this.joinClub();
     return true;
   }
+  private *joinClub(): Step { const there = yield* this.visit('club'); if (there) { this.club(); this.busy = false; yield 100; } return there; }
   private club(): void {
-    if (this.n % FOUNDER_EVERY === 0) {
+    if (this.founder) {
       const name = CLUBS[this.n / FOUNDER_EVERY], open = Math.random() < 0.7;
-      if (!this.ask('clubCreate', { name, open }).ok) this.ask('clubCreate', { name: `${name} ${this.n}`, open });
+      if (this.ask('clubCreate', { name, open }).ok) return;
+      const r = this.ask('clubCreate', { name: `${name} ${this.n}`, open });
+      if (!r.ok) console.warn(`${this.s.view.name} non ha fondato il Club: ${r.err}`);
       return;
     }
     const all = (this.ask('clubs').data as ClubView[]).filter((c) => c.members.length < CLUB_SIZE);
     // una domanda già inviata aspetta la risposta del responsabile
-    if (all.length && !all.some((c) => c.pending)) this.ask('clubJoin', { club: pick(all).id });
+    if (all.some((c) => c.pending)) return;
+    // di solito fra loro, nei Club con meno gente; ogni tanto in quello di una persona
+    const own = all.filter((c) => c.leader.startsWith('Bot ')).sort((a, b) => a.members.length - b.members.length), pool = own.length && Math.random() < 0.95 ? own.slice(0, 3) : all;
+    if (pool.length) this.ask('clubJoin', { club: pick(pool).id });
   }
 
   // ------------------------------------------------------------ Dungeon
@@ -325,7 +336,7 @@ export class Bots {
   private direct(t: number): void {
     const byId = new Map(this.bots.map((b) => [b.s.player, b])), matches = [...this.g.dungeon.matches.values()].filter((m) => m.state !== 'over');
     this.wars(t, byId);
-    const near = () => this.bots.filter((b) => b.free && t - b.since > 60_000).sort((a, b) => dist(a) - dist(b)), dist = (b: Bot) => Math.hypot(b.s.view.x - PLACES.dungeon.x, b.s.view.z - PLACES.dungeon.z);
+    const near = () => this.bots.filter((b) => b.free && b.settled && t - b.since > 60_000).sort((a, b) => dist(a) - dist(b)), dist = (b: Bot) => Math.hypot(b.s.view.x - PLACES.dungeon.x, b.s.view.z - PLACES.dungeon.z);
     for (const mode of ['r1', 'r5'] as const) {
       const queue = this.g.dungeon.waiting(mode), called = this.bots.filter((b) => b.call?.kind === mode).length;
       const people = queue.filter((p) => !byId.has(p)).length, due = mode === 'r1' ? t >= this.duelAt : t >= this.teamAt;

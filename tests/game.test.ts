@@ -424,7 +424,7 @@ describe('Dungeon', () => {
     expect(match(a[0])).toMatchObject({ state: 'countdown' });
     tick(5000);
     expect(match(b[1])).toMatchObject({ state: 'playing' });
-    expect(match(b[1])!.endsAt - match(b[1])!.startsAt).toBe(15 * MIN);
+    expect(match(b[1])!.endsAt - match(b[1])!.startsAt).toBe(8 * MIN);
   });
 
   it('la guerra cambia solo il rango dei Club; la Ranked 5v5 solo quello personale', () => {

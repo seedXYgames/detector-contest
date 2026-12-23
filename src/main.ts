@@ -259,7 +259,7 @@ function receive(m: ServerMessage): void {
     case 'hole': showHole(m.hole); break;
     case 'holeGone': ground!.remove(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
     case 'log': hud.add(m.entry, false, world.arena); if (m.entry.kind === 'find' && m.entry.name !== profile?.name && !isCelebrated(m.entry.rarity) && performance.now() - lastFindClick > 8000) { lastFindClick = performance.now(); sound.click(); } break;
-    case 'beam': if (!m.here) { hud.find(m.name, m.type, m.rarity); break; } launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash); sound.celebrate(m.rarity); break;
+    case 'beam': launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash); sound.celebrate(m.rarity); break;
     case 'profile': {
       const low = m.profile.torch && m.profile.charge < 0.15;
       if (low && !warned) hud.toast(t('torchLow'));

@@ -331,7 +331,7 @@ export class Panels {
     };
     const club = p.club ? (((await this.h.net.request('clubs')).data ?? []) as ClubView[]).find((c) => c.mine) : undefined;
     return [
-      el('p', { class: 'lead' }, t('dungeonIntro', { n: d.minutes })), !here && el('p', { class: 'warn' }, t('goDungeon')),
+      el('p', { class: 'lead' }, t('dungeonIntro', { n: d.minutes, w: d.warMinutes })), !here && el('p', { class: 'warn' }, t('goDungeon')),
       el('div', { class: 'cards' }, ranked('r1'), ranked('r5'),
         el('article', { class: 'card gate-card' }, el('div', {}, el('b', { class: 'big' }, t('war')), el('p', {}, t('warNote', { n: WAR_MAX })), club ? rankChip(club.rank, club.name) : el('span', { class: 'dim' }, t('warNoClub')),
           button(t(p.club?.leader ? 'chooseRival' : 'club'), () => this.open('club'), { class: p.club?.leader ? 'primary' : '' })))),

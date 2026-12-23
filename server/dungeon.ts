@@ -32,13 +32,16 @@ export class Dungeon {
   readonly matches = new Map<number, Match>();
   private queue = new Map<number, Waiting>();
 
-  constructor(private g: Game, readonly minutes: number) {
+  /** `minutes`: durata delle Ranked e delle guerre tra Club. */
+  constructor(private g: Game, private readonly minutes: { ranked: number; war: number }) {
     // le gare vivono in memoria: dopo un riavvio si annullano senza vincitori e le guerre si possono ripetere
     g.db.tx(() => {
       g.db.run("UPDATE matches SET state = 'cancelled', ended_at = ? WHERE state = 'playing'", g.time());
       g.db.run("UPDATE wars SET state = 'accepted', ok_a = 0, ok_b = 0, match = NULL WHERE state = 'playing'");
     });
   }
+
+  private lasts(mode: Mode): number { return mode === 'war' ? this.minutes.war : this.minutes.ranked; }
 
   // ------------------------------------------------------------ presenza e code
 
@@ -97,7 +100,7 @@ export class Dungeon {
     const g = this.g, t = g.time(), size: ArenaSize = sides[0].length === 1 ? 'duel' : 'team', seed = randomInt(1, 2 ** 31);
     const world = generateArena(seed, size);
     const id = g.db.tx(() => {
-      const { id } = g.db.run("INSERT INTO matches (mode, state, at, minutes, seed, war) VALUES (?, 'playing', ?, ?, ?, ?)", mode, t, this.minutes, seed, war?.id ?? null);
+      const { id } = g.db.run("INSERT INTO matches (mode, state, at, minutes, seed, war) VALUES (?, 'playing', ?, ?, ?, ?)", mode, t, this.lasts(mode), seed, war?.id ?? null);
       sides.forEach((l, side) => { for (const p of l) g.db.run('INSERT INTO match_players (match, player, side) VALUES (?, ?, ?)', id, p, side); });
       if (war) g.db.run("UPDATE wars SET state = 'playing', match = ? WHERE id = ?", id, war.id);
       g.log('match', null, { match: id, mode, sides, seed });
@@ -136,7 +139,7 @@ export class Dungeon {
     const team = (side: Side) => [...m.mates.values()].filter((p) => p.side === side && !p.quit), online = (p: Mate) => this.g.sessionOf(p.player)?.area === m.area;
     if (m.state === 'loading') {
       if ([0, 1].some((x) => !team(x as Side).length) || t - m.since > LOAD_MS) return this.cancel(m, t);
-      if ([...m.mates.values()].every((p) => p.quit || (p.ready && online(p)))) { m.state = 'countdown'; m.startsAt = t + COUNTDOWN_MS; m.endsAt = m.startsAt + this.minutes * 60_000; this.show(m); }
+      if ([...m.mates.values()].every((p) => p.quit || (p.ready && online(p)))) { m.state = 'countdown'; m.startsAt = t + COUNTDOWN_MS; m.endsAt = m.startsAt + this.lasts(m.mode) * 60_000; this.show(m); }
       return;
     }
     if (m.state === 'countdown' && t >= m.startsAt) { m.state = 'playing'; this.show(m); }
@@ -243,7 +246,7 @@ export class Dungeon {
   view(m: Match, viewer: number): MatchView {
     const r = m.result, mode = m.mode, of = (map: Map<number, number>, games: number) => (map.has(viewer) && games >= PLACEMENT ? rankOf(map.get(viewer)!) : null);
     return {
-      id: m.id, mode, state: m.state, mine: m.mates.get(viewer)?.side ?? 0, names: m.names, minutes: this.minutes, startsAt: m.startsAt, endsAt: m.endsAt, score: this.score(m),
+      id: m.id, mode, state: m.state, mine: m.mates.get(viewer)?.side ?? 0, names: m.names, minutes: this.lasts(mode), startsAt: m.startsAt, endsAt: m.endsAt, score: this.score(m),
       mates: [...m.mates.values()].map((p) => ({ id: p.player, name: p.name, side: p.side, ready: p.ready, here: !p.quit && this.g.sessionOf(p.player)?.area === m.area, points: p.points, count: p.count })),
       ...(r ? { result: { winner: r.winner, best: m.best, void: r.void, delta: r.delta, ...(mode !== 'war' && !r.void ? { before: of(r.before, (r.games.get(viewer) ?? 1) - 1), after: of(r.after, r.games.get(viewer) ?? 0), games: r.games.get(viewer) } : {}) } } : {}),
     };
@@ -334,7 +337,7 @@ export class Dungeon {
         const c = this.g.db.get('SELECT c.*, p.name AS chief FROM clubs c JOIN players p ON p.id = c.leader WHERE c.id = ?', i ? w.b : w.a)!;
         return { club: c.id, name: c.name, rank: rankOf(c.rating), leader: c.chief, ok: !!(i ? w.ok_b : w.ok_a), line: this.line(w, i).map((p) => ({ id: p, name: this.g.db.get('SELECT name FROM players WHERE id = ?', p)!.name, here: this.here(p) })) };
       };
-      return { id: w.id, state: w.state, mine: w.a === club.id ? 0 : 1, sides: [side(0), side(1)], minutes: this.minutes };
+      return { id: w.id, state: w.state, mine: w.a === club.id ? 0 : 1, sides: [side(0), side(1)], minutes: this.minutes.war };
     });
   }
   private history(player: number): MatchRow[] {
@@ -346,7 +349,7 @@ export class Dungeon {
   }
   dungeonView(player: number): DungeonView {
     const w = this.queue.get(player), count = (mode: Ranked) => [...this.queue.values()].filter((x) => x.mode === mode).length;
-    return { minutes: this.minutes, queue: w ? { mode: w.mode, waiting: count(w.mode), since: w.since } : null, online: { r1: count('r1'), r5: count('r5') }, wars: this.wars(player), history: this.history(player) };
+    return { minutes: this.minutes.ranked, warMinutes: this.minutes.war, queue: w ? { mode: w.mode, waiting: count(w.mode), since: w.since } : null, online: { r1: count('r1'), r5: count('r5') }, wars: this.wars(player), history: this.history(player) };
   }
   warRows(): WarRow[] {
     return this.g.db.all("SELECT * FROM wars WHERE state = 'done' ORDER BY ended_at DESC LIMIT 20").map((w) => ({ id: w.id, at: w.ended_at, clubs: [w.name_a, w.name_b], points: [w.points_a, w.points_b], finds: [w.count_a, w.count_b], winner: w.winner, delta: [w.delta_a, w.delta_b] }));

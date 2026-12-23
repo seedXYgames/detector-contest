@@ -18,7 +18,7 @@ Durante lo sviluppo servono due terminali: `npm run dev:server` e `npm run dev` 
 Prima di pubblicare: `npm test` e `npm run typecheck`.
 
 Per le prove, in chat `\god` mostra tutti i pezzi sepolti, sul terreno e sulla mappa; `\gode` torna alla normalità. `\testaserver` fa entrare 100 giocatori simulati, senza grafica, che cercano, vendono, salgono di livello, fondano Club e si sfidano; `\testaservere` chiude la prova e toglie dal mondo ciò che hanno fatto. Funziona tutto da `localhost`; su un server online solo per i nomi in `GOD_PLAYERS`.
-Per provare il Dungeon da soli bastano due finestre con personaggi diversi e `MATCH_MINUTES=1 npm start`.
+Per provare il Dungeon da soli bastano due finestre con personaggi diversi e `RANKED_MINUTES=1 npm start`.
 
 ## Metterlo online
 
@@ -40,7 +40,8 @@ Davanti serve HTTPS (di solito lo fornisce il servizio di hosting).
 | `DIST_DIR` | `./dist` | pagina compilata |
 | `ALLOWED_ORIGINS` | vuoto | altri siti da cui si può giocare, separati da virgola |
 | `WORLD_TZ` | `Europe/Rome` | fuso che decide quando comincia il mese |
-| `MATCH_MINUTES` | `15` | durata delle gare nel Dungeon, da 1 a 60 |
+| `RANKED_MINUTES` | `8` | durata delle Ranked, da 1 a 60 |
+| `WAR_MINUTES` | `15` | durata delle guerre tra Club, da 1 a 60 |
 | `GOD_PLAYERS` | vuoto | nomi utente SeedXY che possono usare `\god` e `\testaserver`, separati da virgola |
 
 `/health` risponde con il mese attivo e i giocatori collegati. Se la pagina è ospitata altrove, si compila con `VITE_SERVER_URL=wss://indirizzo/ws`.

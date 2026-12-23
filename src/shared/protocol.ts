@@ -65,7 +65,7 @@ export interface WarView { id: number; state: 'sent' | 'accepted'; /** 0 = chi h
 export interface WarRow { id: number; at: number; clubs: [string, string]; points: [number, number]; finds: [number, number]; winner: 0 | 1 | -1; delta: [number, number] }
 export interface MatchRow { id: number; mode: Mode; at: number; result: 'won' | 'lost' | 'draw'; points: [number, number]; finds: [number, number] }
 export interface QueueView { mode: Ranked; waiting: number; since: number }
-export interface DungeonView { minutes: number; queue: QueueView | null; online: Record<Ranked, number>; wars: WarView[]; history: MatchRow[] }
+export interface DungeonView { /** durata di una Ranked e di una guerra tra Club */ minutes: number; warMinutes: number; queue: QueueView | null; online: Record<Ranked, number>; wars: WarView[]; history: MatchRow[] }
 export interface MateView { id: number; name: string; side: 0 | 1; ready: boolean; here: boolean; points: number; count: number }
 export interface MatchView {
   id: number; mode: Mode; state: 'loading' | 'countdown' | 'playing' | 'over'; mine: 0 | 1; names: [string, string]; minutes: number;
@@ -91,7 +91,7 @@ export type ServerMessage =
   | { t: 'holeGone'; id: number }
   | { t: 'log'; entry: LogEntry }
   /** evento globale per i ritrovamenti da Raro in su */
-  | { t: 'beam'; /** falso per chi è in gara: annuncio senza fascio */ here: boolean; x: number; z: number; name: string; type: string; rarity: Rarity }
+  | { t: 'beam'; x: number; z: number; name: string; type: string; rarity: Rarity }
   | { t: 'profile'; profile: Profile }
   | { t: 'sky'; sky: SkyView }
   | { t: 'club' }

@@ -38,7 +38,7 @@ export interface Session {
   god: boolean;
 }
 
-export interface GameOptions { now?: () => number; timeZone?: string; /** durata della chiazza, ms (per le prove) */ fadeMs?: () => number; random?: () => number; /** durata delle gare */ matchMinutes?: number; /** nomi utente SeedXY ammessi alla modalità god */ gods?: string[] }
+export interface GameOptions { now?: () => number; timeZone?: string; /** durata della chiazza, ms (per le prove) */ fadeMs?: () => number; random?: () => number; /** durata delle gare */ rankedMinutes?: number; warMinutes?: number; /** nomi utente SeedXY ammessi alla modalità god */ gods?: string[] }
 
 const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 3], ['snow', 1]];
 const WEATHER_MINUTES = [4, 14] as const;
@@ -88,7 +88,7 @@ export class Game {
     if (active) this.load(active.month);
     this.weather = (db.meta('weather') as Weather | undefined) ?? 'sun';
     this.weatherUntil = Number(db.meta('weatherUntil') ?? 0);
-    this.dungeon = new Dungeon(this, o.matchMinutes ?? 15);
+    this.dungeon = new Dungeon(this, { ranked: o.rankedMinutes ?? 8, war: o.warMinutes ?? 15 });
     this.tick();
   }
   time(): number { return this.now(); }
@@ -298,7 +298,7 @@ export class Game {
     const { field, key, match } = s.area;
     s.send({
       t: 'welcome', first, month: this.month, area: key, arena: match?.size ?? null, seed: field.world.seed, profile: this.profile(s.player), holes: field.views(),
-      log: this.recentLog(), sky: this.sky(), x: s.view.x, z: s.view.z,
+      log: match ? this.recentLog().filter((e) => e.kind !== 'find') : this.recentLog(), sky: this.sky(), x: s.view.x, z: s.view.z,
     });
     s.send(this.left(s.area));
     if (!match) s.send({ t: 'caddies', list: this.caddies.views(), all: true });
@@ -605,8 +605,9 @@ export class Game {
     after.push(() => {
       this.main.field.remove(it, h);
       if (type.rarity === 'junk') return;
-      this.broadcast({ t: 'log', entry: { kind: 'find', at: t, name: s.view.name, type: it.type, rarity: type.rarity } });
-      if (isCelebrated(type.rarity)) for (const o of this.sessions) o.send({ t: 'beam', here: !o.area.match, x: h.x, z: h.z, name: s.view.name, type: it.type, rarity: type.rarity });
+      // chi è in gara vede solo i ritrovamenti della sua gara
+      this.say(this.main, { t: 'log', entry: { kind: 'find', at: t, name: s.view.name, type: it.type, rarity: type.rarity } });
+      if (isCelebrated(type.rarity)) this.say(this.main, { t: 'beam', x: h.x, z: h.z, name: s.view.name, type: it.type, rarity: type.rarity });
     });
     this.award(s.player, after);
     return { type: it.type, ...gain };

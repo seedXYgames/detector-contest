@@ -15,10 +15,13 @@ const DIST = resolve(process.env.DIST_DIR ?? './dist');
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? '').split(',').filter(Boolean);
 
 const db = new Db(join(DATA, 'world.db'));
-/** Durata delle gare del Dungeon: 10, 15 o 20 minuti. */
-const MATCH_MINUTES = Number(process.env.MATCH_MINUTES ?? 15);
-if (!(MATCH_MINUTES > 0 && MATCH_MINUTES <= 60)) throw new Error('MATCH_MINUTES deve essere un numero di minuti fra 1 e 60');
-const game = new Game(db, { timeZone: process.env.WORLD_TZ ?? 'Europe/Rome', matchMinutes: MATCH_MINUTES, gods: (process.env.GOD_PLAYERS ?? '').split(',').map((n) => n.trim()).filter(Boolean) });
+/** Durata delle gare del Dungeon: Ranked e guerre tra Club. */
+const minutes = (key: string, usual: number): number => {
+  const n = Number(process.env[key] ?? usual);
+  if (!(n > 0 && n <= 60)) throw new Error(`${key} deve essere un numero di minuti fra 1 e 60`);
+  return n;
+};
+const game = new Game(db, { timeZone: process.env.WORLD_TZ ?? 'Europe/Rome', rankedMinutes: minutes('RANKED_MINUTES', 8), warMinutes: minutes('WAR_MINUTES', 15), gods: (process.env.GOD_PLAYERS ?? '').split(',').map((n) => n.trim()).filter(Boolean) });
 const accounts = new Accounts();
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
