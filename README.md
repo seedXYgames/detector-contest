@@ -1,5 +1,7 @@
 # DETECTOR CONTEST
 
+<a href="https://seedxygames.github.io/"><img src="https://seedxygames.github.io/assets/images/seedxy-card.png" alt="SeedXY Games" width="360"></a>
+
 Nuovo gioco di SeedXY Games per browser. In sviluppo: per ora c'è solo la base tecnica con la schermata del titolo.
 L'idea di gioco va descritta in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
 

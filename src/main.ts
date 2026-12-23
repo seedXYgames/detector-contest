@@ -14,11 +14,14 @@ const root = document.getElementById('ui-root') as HTMLDivElement;
 const lang = detectLang(navigator.language);
 document.documentElement.lang = lang;
 
+const logo = document.createElement('img');
+logo.src = './seedxy.svg';
+logo.alt = 'SeedXY Games';
 const title = document.createElement('h1');
 title.textContent = GAME_TITLE;
 const status = document.createElement('p');
 status.textContent = t(lang, 'title.status');
-root.append(title, status);
+root.append(logo, title, status);
 
 const engine = new Engine(canvas, true);
 const scene = new Scene(engine);
