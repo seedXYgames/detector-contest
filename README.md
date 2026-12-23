@@ -2,29 +2,52 @@
 
 <a href="https://seedxygames.github.io/"><img src="https://seedxygames.github.io/assets/images/seedxy-card.png" alt="SeedXY Games" width="360"></a>
 
-Nuovo gioco di SeedXY Games per browser. In sviluppo: per ora c'è solo la base tecnica con la schermata del titolo.
-L'idea di gioco va descritta in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+Gioco online di metal detector per browser: una mappa condivisa, tesori nuovi ogni mese, ogni pezzo si trova una volta sola.
+Questa è la versione 0.1, il primo prototipo. Cosa contiene e cosa manca: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
 
-Stack: TypeScript · Babylon.js · Vite · WebGL2, come gli altri giochi SeedXY.
+Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLite · WebSocket per il server.
 
-## Avvio
+## Giocare sul proprio computer
 
-1. Node.js 20 o superiore.
-2. Nella cartella del progetto: `npm install`
-3. `npm run dev` e apri `http://localhost:5173`
-4. Versione definitiva: `npm run build`, poi `npm run preview` (`http://localhost:4173`).
+1. Node.js 22.13 o superiore.
+2. `npm install`
+3. `npm run build`
+4. `npm start`, poi apri `http://localhost:8080`. Per provare in più persone, apri la pagina anche da un altro browser o in incognito: ogni browser ha il suo personaggio.
+
+Durante lo sviluppo servono due terminali: `npm run dev:server` e `npm run dev` (pagina su `http://localhost:5173`).
+Prima di pubblicare: `npm test` e `npm run typecheck`.
+
+## Metterlo online
+
+A differenza degli altri giochi SeedXY, **GitHub Pages non basta**: il mondo è tenuto da un programma sempre acceso, con un disco che conserva i dati.
+Serve quindi un servizio che esegua un container (o Node.js) con un volume permanente. Un solo processo serve sia la pagina sia la partita.
+
+```
+docker build -t detector-contest .
+docker run -p 8080:8080 -v detector-data:/data detector-contest
+```
+
+Va avviata **una sola copia** del server per mondo: il file del database è bloccato in esclusiva, così un reperto non può essere raccolto due volte.
+Davanti serve HTTPS (di solito lo fornisce il servizio di hosting).
+
+| Variabile | Predefinito | A cosa serve |
+| --- | --- | --- |
+| `PORT` | `8080` | porta |
+| `DATA_DIR` | `./data` (`/data` nel container) | database e copie di sicurezza (una al giorno, si tengono le ultime 7) |
+| `DIST_DIR` | `./dist` | pagina compilata |
+| `ALLOWED_ORIGINS` | vuoto | altri siti da cui si può giocare, separati da virgola |
+| `WORLD_TZ` | `Europe/Rome` | fuso che decide quando comincia il mese |
+
+`/health` risponde con il mese attivo e i giocatori collegati. Se la pagina è ospitata altrove, si compila con `VITE_SERVER_URL=wss://indirizzo/ws`.
 
 ## Struttura
 
-| Cartella | Contenuto |
+| Percorso | Contenuto |
 | --- | --- |
-| `src/main.ts` | punto d'ingresso |
-| `src/core/` | logica pura, senza DOM |
-| `src/i18n/` | testi in italiano e in inglese |
-| `src/ui/` | interfaccia e stile |
-| `tests/` | test (`npm test`) |
+| `src/shared/` | regole comuni a gioco e server: mappa del mese, segnale, buche, catalogo, messaggi |
+| `server/` | mondo condiviso: sepoltura, scavo, denaro, Club, classifiche, chat, archivio |
+| `src/client/` | grafica, suoni, interfaccia, testi in italiano e in inglese |
+| `src/main.ts` | ciclo di gioco e comandi |
+| `tests/` | prove automatiche |
 
-## Pubblicazione
-
-`npm run build` crea la cartella `dist/`, con percorsi relativi. Come per gli altri giochi, il suo contenuto va
-nel branch `gh-pages`, che GitHub Pages serve su `https://seedxygames.github.io/detector-contest/`.
+Dove sono sepolti i reperti lo sa solo il server: al browser arrivano il paesaggio e la risposta dello strumento, mai le posizioni.

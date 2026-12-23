@@ -1,6 +1,0 @@
-html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-#game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
-#ui-root { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: #e7e5dc; font-family: system-ui, sans-serif; pointer-events: none; }
-#ui-root img { display: block; height: 64px; margin: 0 auto 32px; }
-#ui-root h1 { margin: 0; font-size: clamp(2rem, 7vw, 5rem); letter-spacing: 0.04em; }
-#ui-root p { margin: 12px 0 0; font-size: 1.125rem; }

@@ -1,0 +1,98 @@
+// Ciò che resta sullo schermo durante la ricerca: strumento attivo, ora, meteo, torcia, registro.
+import { findType, isCelebrated, type Rarity } from '../shared/catalog';
+import type { LogEntry, Profile, Tool } from '../shared/protocol';
+import { IRON_MAX, type Weather } from '../shared/signal';
+import { findArt, ICONS, weatherIcon } from './art';
+import { el, icon } from './dom';
+import { name, t } from './i18n';
+import { idColor } from './sweep';
+
+export interface Prompt { key: string; label: string; icon?: string }
+
+export class Hud {
+  readonly root = el('div', { class: 'hud', hidden: true });
+  private clock = el('b'); private sky = icon(''); private coins = el('span'); private torchBar = el('div', { class: 'fill' }); private torch = el('div', { class: 'chip torch' }); private spare = el('span');
+  private tools = {} as Record<Tool, HTMLElement>;
+  private idEl = el('div', { class: 'id' }, '--'); private kind = el('div', { class: 'kind' }); private bars = Array.from({ length: 12 }, () => el('i')); private trace = el('canvas', { width: 280, height: 70 });
+  private meter = el('div', { class: 'meter' }); private pinEl = el('div', { class: 'pinm', hidden: true }); private pinFill = el('div', { class: 'fill' });
+  private prompts = el('div', { class: 'prompts' }); private hint = el('p', { class: 'hint' });
+  readonly log = el('ul', { class: 'log', 'aria-live': 'polite' });
+  readonly chat = el('form', { class: 'chat', hidden: true }); readonly chatInput = el('input', { maxlength: 200, autocomplete: 'off' });
+  private toasts = el('div', { class: 'toasts', role: 'status' }); private banner = el('div', { class: 'banner', hidden: true });
+  private net = el('div', { class: 'net', hidden: true }); private lockNote = el('div', { class: 'locknote', hidden: true });
+  private samples: { id: number; s: number }[] = [];
+  private promptKey = ''; private bannerTimer = 0; private pulse = 0;
+
+  constructor(onChat: (text: string | null) => void) {
+    this.meter.append(el('div', { class: 'screen' }, this.idEl, this.kind, el('div', { class: 'bars' }, ...this.bars)), this.trace);
+    this.pinEl.append(el('b', {}, 'PIN'), el('div', { class: 'track' }, this.pinFill));
+    this.torch.append(icon(ICONS.torch), el('div', { class: 'track' }, this.torchBar), this.spare);
+    const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool' }, el('kbd', {}, i + 1), icon(ICONS[k])))));
+    this.chat.append(this.chatInput);
+    this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
+    this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
+    this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch),
+      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, this.hint, el('div', { class: 'deck' }, slots, this.meter, this.pinEl)), this.toasts, this.banner, this.net, this.lockNote);
+  }
+
+  setClock(hour: number, w: Weather, day: boolean): void {
+    const m = Math.floor((hour % 1) * 6) * 10, s = `${String(Math.floor(hour)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    if (this.clock.textContent !== s) this.clock.textContent = s;
+    const k = `${w}${day}`;
+    if (this.sky.dataset.k !== k) { this.sky.dataset.k = k; this.sky.innerHTML = weatherIcon(w, day); this.sky.title = t(`w_${w}`); this.sky.setAttribute('aria-label', t(`w_${w}`)); }
+  }
+  setProfile(p: Profile): void {
+    this.coins.textContent = String(p.money);
+    this.torchBar.style.width = `${p.charge * 100}%`; this.torch.classList.toggle('on', p.torch); this.torch.classList.toggle('low', p.charge < 0.15); this.spare.textContent = `+${p.batteries}`;
+  }
+  setTool(k: Tool): void {
+    for (const [n, e] of Object.entries(this.tools)) e.classList.toggle('on', n === k);
+    this.meter.hidden = k !== 'detector'; this.pinEl.hidden = k !== 'pinpointer';
+    this.hint.textContent = k === 'detector' ? t('sweepHint') : k === 'pinpointer' ? t('probeHint') : '';
+    this.samples = [];
+  }
+  signal(id: number, s: number, good: number): void {
+    this.samples.push({ id, s });
+    if (this.samples.length > 140) this.samples.shift();
+    this.idEl.textContent = id ? String(id) : '--';
+    this.idEl.style.color = idColor(id);
+    this.kind.textContent = !id ? t('silent') : good < 0.5 || id <= IRON_MAX ? t('iron') : '●'.repeat(1 + Math.floor((id - IRON_MAX) / 17));
+    this.bars.forEach((b, i) => b.classList.toggle('on', i / 12 < s));
+  }
+  drawTrace(): void {
+    const c = this.trace.getContext('2d')!, W = 280, H = 70;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = '#b0563c26'; const y0 = H - (IRON_MAX / 99) * H; c.fillRect(0, y0, W, H - y0);
+    this.samples.forEach((q, i) => { if (!q.id) return; c.fillStyle = idColor(q.id); c.globalAlpha = 0.4 + 0.6 * Math.min(1, q.s * 1.7); c.beginPath(); c.arc(W - (this.samples.length - i) * 2, H - (q.id / 99) * H, 2 + 3 * q.s, 0, 7); c.fill(); });
+    c.globalAlpha = 1;
+  }
+  pin(v: number, beat: boolean): void { this.pinFill.style.width = `${v * 100}%`; if (beat) { this.pulse++; this.pinEl.classList.toggle('a', this.pulse % 2 === 0); this.pinEl.classList.toggle('b', this.pulse % 2 === 1); } }
+  setPrompts(list: Prompt[]): void {
+    const k = list.map((p) => p.key + p.label).join('|');
+    if (k === this.promptKey) return;
+    this.promptKey = k;
+    this.prompts.replaceChildren(...list.map((p) => el('span', { class: 'prompt' }, el('kbd', {}, p.key), p.icon ? icon(p.icon) : null, p.label)));
+  }
+  add(e: LogEntry, quiet = false): void {
+    const li = e.kind === 'chat' ? el('li', { class: 'c' }, el('b', {}, e.name), ' ', e.text) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
+    if (quiet) li.classList.add('old'); else setTimeout(() => li.classList.add('old'), 12000);
+    this.log.append(li);
+    // chat e ritrovamenti hanno limiti separati
+    for (const s of ['.c', '.f,.j']) { const all = this.log.querySelectorAll(s); if (all.length > 60) all[0].remove(); }
+    this.log.scrollTop = 1e6;
+    if (!quiet && e.kind === 'find' && !isCelebrated(e.rarity)) this.find(e.name, e.type, e.rarity);
+  }
+  /** Notifica di ritrovamento: compatta per i comuni, con immagine in evidenza per i non comuni. */
+  private find(who: string, type: string, r: Rarity): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)))), 5000); }
+  toast(text: string): void { this.push(el('div', { class: 'toast' }, text), 3200); }
+  private push(e: HTMLElement, ms: number): void { this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild!.remove(); setTimeout(() => e.remove(), ms); }
+  /** Annuncio in primo piano per i ritrovamenti da Raro in su, con il fascio di luce in piccolo. */
+  celebrate(who: string, type: string, r: Rarity, soft: boolean): void {
+    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name))));
+    this.banner.hidden = false;
+    clearTimeout(this.bannerTimer); this.bannerTimer = window.setTimeout(() => { this.banner.hidden = true; }, 8000);
+  }
+  setNet(text: string | null): void { this.net.hidden = !text; this.net.textContent = text ?? ''; }
+  setLockNote(on: boolean): void { this.lockNote.hidden = !on; this.lockNote.textContent = t('clickToPlay'); }
+  openChat(on: boolean): void { this.chat.hidden = !on; this.log.classList.toggle('all', on); this.chatInput.placeholder = t('write'); if (on) { this.chatInput.value = ''; this.chatInput.focus(); this.log.scrollTop = 1e6; } else this.chatInput.blur(); }
+}

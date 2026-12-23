@@ -1,0 +1,56 @@
+// Collegamento al server del mondo. Le richieste portano un codice unico: se la connessione cade si ripetono
+// identiche e il server restituisce l'esito originale.
+import type { Body } from '../shared/catalog';
+import type { ClientMessage, ServerMessage } from '../shared/protocol';
+
+export interface Reply { ok: boolean; err?: string; data?: any }
+
+const TOKEN_KEY = 'dc.player.v1';
+const url = (): string => {
+  const custom = import.meta.env.VITE_SERVER_URL as string | undefined;
+  return custom || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+};
+/** Chiave segreta di questo browser: identifica il personaggio. */
+function token(): string {
+  let t = localStorage.getItem(TOKEN_KEY);
+  if (!t) {
+    t = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(TOKEN_KEY, t);
+  }
+  return t;
+}
+
+export class Net {
+  private ws: WebSocket | null = null;
+  private pending = new Map<string, { m: ClientMessage; done: (r: Reply) => void }>();
+  private ready = false;
+  private stopped = false;
+  private delay = 500;
+  constructor(private on: (m: ServerMessage) => void, private status: (s: 'up' | 'down') => void) {}
+
+  connect(): void {
+    const ws = (this.ws = new WebSocket(url()));
+    ws.onopen = () => { this.delay = 500; this.hello(); };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data) as ServerMessage;
+      if (m.t === 'res') { const p = this.pending.get(m.id); this.pending.delete(m.id); p?.done(m); return; }
+      if (m.t === 'bye') this.stopped = true;
+      this.on(m);
+      if (m.t === 'welcome' && !this.ready) { this.ready = true; for (const p of this.pending.values()) this.raw(p.m); }
+    };
+    ws.onclose = () => {
+      this.ready = false;
+      if (this.stopped) return;
+      this.status('down');
+      setTimeout(() => this.connect(), this.delay);
+      this.delay = Math.min(8000, this.delay * 1.7);
+    };
+  }
+  hello(name?: string, body?: Body): void { this.raw({ t: 'hello', token: token(), name, body }); }
+  private raw(m: ClientMessage): void { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
+  send(m: ClientMessage): void { if (this.ready) this.raw(m); }
+  request(op: string, args: Record<string, unknown> = {}): Promise<Reply> {
+    const m: ClientMessage = { t: 'req', id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`, op, args };
+    return new Promise((done) => { this.pending.set(m.id, { m, done }); this.send(m); });
+  }
+}

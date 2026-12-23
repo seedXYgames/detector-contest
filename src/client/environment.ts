@@ -1,0 +1,234 @@
+// Cielo, luci, meteo, alberi, acqua e montagne. Colori e formule derivano da The Dark Seed.
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
+import { SpotLight } from '@babylonjs/core/Lights/spotLight';
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { Scene } from '@babylonjs/core/scene';
+import { hash2, valueNoise2 } from '../shared/rng';
+import type { Weather } from '../shared/signal';
+import { HALF, heightAt, inWater, VILLAGE_R, type World } from '../shared/world';
+import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } from './envMath';
+import { buildCover, buildRock, buildTree, writeMatrix } from './flora';
+import { SkyRenderer } from './sky';
+import { TORCH_ANGLE, TORCH_COLOR } from './torch';
+import { WeatherFx } from './weatherFx';
+
+const LOOK: Record<Weather, Omit<WeatherState, 'windDir'>> = {
+  sun: { cloud: 0.18, fog: 0.05, precip: 0, precipType: 'none', wind: 0.15 },
+  cloudy: { cloud: 0.8, fog: 0.12, precip: 0, precipType: 'none', wind: 0.25 },
+  wind: { cloud: 0.45, fog: 0.03, precip: 0, precipType: 'none', wind: 0.95 },
+  fog: { cloud: 0.55, fog: 0.42, precip: 0, precipType: 'none', wind: 0.05 },
+  rain: { cloud: 0.95, fog: 0.2, precip: 0.65, precipType: 'rain', wind: 0.45 },
+  snow: { cloud: 0.85, fog: 0.22, precip: 0.7, precipType: 'snow', wind: 0.2 },
+};
+const FX = { low: { rain: 1400, snow: 900, debris: 60, motes: 0 }, high: { rain: 4500, snow: 3000, debris: 180, motes: 0 } };
+const CHUNK = 40;
+
+/** Rami e tronchi fra la telecamera e il giocatore si diradano, così non coprono mai la vista. */
+class NearFade extends MaterialPluginBase {
+  constructor(material: StandardMaterial) { super(material, 'NearFade', 200, undefined, true, true); }
+  override getClassName(): string { return 'NearFade'; }
+  override getCustomCode(shaderType: string): { [k: string]: string } | null {
+    return shaderType === 'fragment' ? {
+      CUSTOM_FRAGMENT_MAIN_BEGIN: 'if (distance(vEyePosition.xyz, vPositionW) < 3.7 + 0.5 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;',
+    } : null;
+  }
+}
+
+export class Environment {
+  readonly hemi: HemisphericLight;
+  readonly sun: DirectionalLight;
+  readonly torch: SpotLight;
+  shadows: ShadowGenerator | null = null;
+  /** 0 = notte, 1 = giorno */
+  day = 1;
+  weather: WeatherState = { ...LOOK.sun, windDir: 0.8 };
+  private pal = makePalette();
+  private sky: SkyRenderer;
+  private fx: WeatherFx;
+  private lamps: PointLight[] = [];
+  private plants: Mesh[] = [];
+  private cover: Mesh[] = [];
+  private coverBuf: Float32Array[] = [];
+  private coverAt = { x: 1e9, z: 1e9 };
+  private water: Mesh[] = [];
+  private mats: StandardMaterial[] = [];
+  private world: World | null = null;
+  private torchPos = new Vector3();
+  private torchDir = new Vector3(0, 0, 1);
+  private time = 0;
+  private quality: 'low' | 'high' = 'high';
+  private casters: Mesh[] = [];
+
+  constructor(private scene: Scene) {
+    this.hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
+    this.hemi.specular.set(0, 0, 0);
+    this.sun = new DirectionalLight('sun', new Vector3(-0.4, -0.8, 0.3), scene);
+    this.sun.autoUpdateExtends = false;
+    this.sun.shadowMinZ = 1; this.sun.shadowMaxZ = 260;
+    this.torch = new SpotLight('torch', new Vector3(), new Vector3(0, 0, 1), TORCH_ANGLE * 2.6, 9, scene);
+    this.torch.range = 45; this.torch.diffuse.set(...TORCH_COLOR); this.torch.specular.set(0.15, 0.15, 0.13); this.torch.intensity = 0;
+    this.sky = new SkyRenderer(scene);
+    this.fx = new WeatherFx(scene, FX.high);
+    for (const [x, y, z] of [[-5, 2.9, 12.5], [5, 2.9, 12.5], [0, 3.4, 3], [-12, 2.6, -6]]) {
+      const l = new PointLight('lamp', new Vector3(x, y, z), scene);
+      l.diffuse.set(1, 0.72, 0.4); l.specular.set(0, 0, 0); l.range = y > 3 ? 22 : 14; l.intensity = 0;
+      this.lamps.push(l);
+    }
+    scene.fogMode = Scene.FOGMODE_EXP2;
+    this.mountains();
+  }
+
+  private material(name: string): StandardMaterial {
+    const m = new StandardMaterial(name, this.scene);
+    m.specularColor.set(0.02, 0.02, 0.02); m.maxSimultaneousLights = 8;
+    return m;
+  }
+
+  setQuality(q: 'low' | 'high'): void {
+    this.quality = q;
+    this.fx.setQuality(FX[q]);
+    this.shadows?.dispose(); this.shadows = null;
+    if (q === 'high') {
+      const g = (this.shadows = new ShadowGenerator(2048, this.sun));
+      g.usePercentageCloserFiltering = true; g.bias = 0.004; g.normalBias = 0.05; g.setDarkness(0.35);
+      for (const m of this.casters) g.addShadowCaster(m, false);
+    }
+  }
+  cast(m: Mesh): void { this.casters = this.casters.filter((c) => !c.isDisposed()); this.casters.push(m); this.shadows?.addShadowCaster(m, false); }
+
+  /** Montagne all'orizzonte: tre creste frastagliate, sempre uguali. */
+  private mountains(): void {
+    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+    [[230, 26, 0], [330, 62, 1], [470, 118, 2]].forEach(([r, h, k]) => {
+      const n = 96, base = pos.length / 3;
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        const top = h * (0.45 + 0.9 * valueNoise2(c * 5 + 20, s * 5 + k * 9, 77 + k)) + (i % 2) * h * 0.08;
+        pos.push(c * r, -12, s * r, c * (r + h * 0.5), top, s * (r + h * 0.5));
+        nor.push(-c * 0.8, 0.6, -s * 0.8, -c * 0.8, 0.6, -s * 0.8);
+        const g = [[0.16, 0.26, 0.16], [0.24, 0.31, 0.32], [0.38, 0.42, 0.5]][k];
+        col.push(g[0], g[1], g[2], 1, g[0] * 1.35 + (k === 2 ? 0.3 : 0), g[1] * 1.35 + (k === 2 ? 0.3 : 0), g[2] * 1.35 + (k === 2 ? 0.28 : 0), 1);
+        if (i < n) { const b = base + i * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+      }
+    });
+    const m = new Mesh('mountains', this.scene), vd = new VertexData();
+    vd.positions = pos; vd.normals = nor; vd.colors = col; vd.indices = idx; vd.applyToMesh(m);
+    const mat = this.material('mountains'); mat.backFaceCulling = false;
+    m.material = mat; m.isPickable = false; m.freezeWorldMatrix();
+  }
+
+  /** Vegetazione e acqua del mese. */
+  load(world: World): void {
+    this.world = world;
+    for (const m of [...this.plants, ...this.cover, ...this.water]) m.dispose();
+    for (const m of this.mats) m.dispose();
+    this.plants = []; this.cover = []; this.water = []; this.coverBuf = []; this.mats = []; this.coverAt.x = 1e9;
+    this.casters = this.casters.filter((c) => !c.isDisposed());
+    const treeMat = this.material('trees'), rockMat = this.material('rocks'), grassMat = this.material('grass'), waterMat = this.material('water');
+    treeMat.diffuseColor.set(2.7, 2.7, 2.4); // la tavolozza di The Dark Seed è notturna: qui serve luce
+    rockMat.diffuseColor.set(1.7, 1.65, 1.55);
+    grassMat.diffuseColor.set(1.75, 1.7, 1.4); grassMat.backFaceCulling = false;
+    waterMat.diffuseColor.set(0.16, 0.36, 0.42); waterMat.specularColor.set(0.7, 0.7, 0.65); waterMat.specularPower = 90; waterMat.alpha = 0.82;
+    new NearFade(treeMat); new NearFade(rockMat);
+    this.mats.push(treeMat, rockMat, grassMat, waterMat);
+
+    const place = (list: World['trees'], vd: VertexData, mat: StandardMaterial, y: number, tint: number) => {
+      const chunks = new Map<string, World['trees']>();
+      for (const t of list) { const k = `${Math.floor(t.x / CHUNK)},${Math.floor(t.z / CHUNK)}`; const c = chunks.get(k); if (c) c.push(t); else chunks.set(k, [t]); }
+      for (const c of chunks.values()) {
+        const mats = new Float32Array(c.length * 16), cols = new Float32Array(c.length * 4);
+        c.forEach((t, i) => {
+          writeMatrix(mats, i * 16, t.x, heightAt(world, t.x, t.z) + y * t.s, t.z, t.rot, t.s, t.s * (0.9 + 0.25 * hash2(i, 3, 17)), t.s);
+          const k = 1 + (hash2(Math.round(t.x * 10), Math.round(t.z * 10), 17) - 0.5) * tint, w = (hash2(Math.round(t.x * 9), 2, 17) - 0.5) * tint * 0.4;
+          cols.set([k * (1 + w), k, k * (1 - w), 1], i * 4);
+        });
+        const m = new Mesh('plants', this.scene);
+        vd.applyToMesh(m); m.material = mat; m.isPickable = false;
+        m.thinInstanceSetBuffer('matrix', mats, 16, true); m.thinInstanceSetBuffer('color', cols, 4, true);
+        m.thinInstanceRefreshBoundingInfo();
+        m.freezeWorldMatrix();
+        this.plants.push(m); this.cast(m);
+      }
+    };
+    for (let v = 0; v < 6; v++) place(world.trees.filter((t) => t.variant === v), buildTree(v), treeMat, 0, 0.45);
+    place(world.rocks, buildRock(1), rockMat, -0.06, 0.25);
+
+    for (let k = 0; k < 3; k++) {
+      const m = new Mesh('cover', this.scene), buf = new Float32Array(3000 * 16);
+      buildCover(k).applyToMesh(m); m.material = grassMat; m.isPickable = false;
+      m.thinInstanceSetBuffer('matrix', buf, 16, false); m.thinInstanceCount = 0; m.alwaysSelectAsActiveMesh = true;
+      this.cover.push(m); this.coverBuf.push(buf);
+    }
+    for (const p of world.ponds) {
+      const pos = [p.x, p.level, p.z], nor = [0, 1, 0], idx: number[] = [], n = 28;
+      for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; pos.push(p.x + Math.cos(a) * p.r * 1.02, p.level, p.z + Math.sin(a) * p.r * 1.02); nor.push(0, 1, 0); if (i < n) idx.push(0, i + 1, i + 2); }
+      const m = new Mesh('water', this.scene), vd = new VertexData();
+      vd.positions = pos; vd.normals = nor; vd.indices = idx; vd.applyToMesh(m);
+      waterMat.backFaceCulling = false; m.material = waterMat; m.isPickable = false; m.receiveShadows = true;
+      this.water.push(m);
+    }
+  }
+
+  /** Ciuffi d'erba attorno al giocatore. L'erba si apre sopra le buche. */
+  private grass(cx: number, cz: number, clear: (x: number, z: number) => boolean): void {
+    const R = this.quality === 'high' ? 30 : 14, cell = 1.25, n = [0, 0, 0], w = this.world;
+    if (!w) return;
+    for (let j = Math.floor((cz - R) / cell); j <= (cz + R) / cell; j++)
+      for (let i = Math.floor((cx - R) / cell); i <= (cx + R) / cell; i++) {
+        const h = hash2(i, j, 7001);
+        if (h > 0.5) continue;
+        const x = (i + 0.15 + 0.7 * hash2(i, j, 7002)) * cell, z = (j + 0.15 + 0.7 * hash2(i, j, 7003)) * cell;
+        if (Math.hypot(x - cx, z - cz) > R || Math.hypot(x, z) < VILLAGE_R - 6 || inWater(w, x, z) || Math.max(Math.abs(x), Math.abs(z)) > HALF + 20 || clear(x, z)) continue;
+        const kind = h < 0.36 ? 0 : h < 0.44 ? 1 : 2;
+        if (n[kind] >= 3000) continue;
+        const s = 0.4 + 0.45 * hash2(i, j, 7004);
+        writeMatrix(this.coverBuf[kind], n[kind]++ * 16, x, heightAt(w, x, z) - 0.03, z, hash2(i, j, 7005) * 6.28, s, s * 0.85, s);
+      }
+    this.cover.forEach((m, k) => { m.thinInstanceCount = n[k]; m.thinInstanceBufferUpdated('matrix'); });
+  }
+  refreshGrass(): void { this.coverAt.x = 1e9; }
+
+  update(dt: number, hour: number, weather: Weather, cam: Vector3, focus: Vector3, torchOn: boolean, clear: (x: number, z: number) => boolean): void {
+    this.time += dt;
+    const to = LOOK[weather], w = this.weather, k = 1 - Math.exp(-dt * 0.35);
+    w.cloud = mix(w.cloud, to.cloud, k); w.fog = mix(w.fog, to.fog, k); w.wind = mix(w.wind, to.wind, k);
+    if (to.precipType !== 'none' && w.precip < 0.05) w.precipType = to.precipType;
+    w.precip = mix(w.precip, to.precipType === w.precipType ? to.precip : 0, k);
+    if (w.precip < 0.01 && to.precipType === 'none') w.precipType = 'none';
+
+    const a = ((hour - 6) / 24) * Math.PI * 2, el = Math.sin(a) * 0.95;
+    this.day = sstep(-0.28, 0.16, el);
+    const moon = -Math.sin(a) * 0.9, over = 1 - 0.7 * w.cloud;
+    const sky: SkyState = {
+      sunElevation: el, sunAzimuth: Math.PI / 2 + a, moonElevation: moon, moonAzimuth: Math.PI / 2 + a + Math.PI, moonPhase: 0.46, moonLight: over,
+      starVisibility: (1 - this.day) * (1 - w.cloud), ambient: mix(0.25, 0.78 - 0.18 * w.cloud, this.day), starSeed: 7, tint: 0.35,
+    };
+    const p = skyColors(sky, w, this.pal);
+    this.hemi.intensity = p.ambientIntensity * 0.95;
+    this.hemi.diffuse.set(...p.ambientColor); this.hemi.groundColor.set(...p.groundColor);
+    const dir = this.sun.direction.set(-p.lightDir[0], -Math.max(0.28, p.lightDir[1]), -p.lightDir[2]).normalize();
+    this.sun.intensity = p.lightIntensity * (p.lightIsSun ? 1.1 : 0.9); this.sun.diffuse.set(...p.lightColor); this.sun.specular.set(...p.lightColor);
+    const R = 42, snap = (R * 2) / 1024;
+    this.sun.position.set(Math.round(focus.x / snap) * snap - dir.x * 120, focus.y - dir.y * 120, Math.round(focus.z / snap) * snap - dir.z * 120);
+    this.sun.orthoLeft = this.sun.orthoBottom = -R; this.sun.orthoRight = this.sun.orthoTop = R;
+    this.scene.fogColor.set(...p.fog);
+    this.scene.fogDensity = 0.0016 + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
+    this.scene.clearColor.set(p.fog[0], p.fog[1], p.fog[2], 1);
+    this.sky.update(dt, this.time, cam, sky, w, p);
+    this.torch.intensity = torchOn ? 7 : 0;
+    this.torchPos.copyFrom(this.torch.position); this.torchDir.copyFrom(this.torch.direction);
+    this.fx.update(dt, this.time, cam, w, p, 0, 0, this.torchPos, this.torchDir, torchOn ? 1 : 0);
+    const glow = 1 - this.day;
+    this.lamps.forEach((l, i) => { l.intensity = i < 2 ? 0.45 + 0.35 * glow : glow * 1.1; });
+    if (Math.hypot(cam.x - this.coverAt.x, cam.z - this.coverAt.z) > 2.5) { this.coverAt = { x: cam.x, z: cam.z }; this.grass(focus.x, focus.z, clear); }
+  }
+}

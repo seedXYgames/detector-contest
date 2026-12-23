@@ -1,0 +1,97 @@
+// Archivio persistente: SQLite, con ogni transazione scritta su disco prima della conferma.
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS worlds (
+  month TEXT PRIMARY KEY, seed INTEGER NOT NULL, secret TEXT NOT NULL, generator INTEGER NOT NULL,
+  prepared_at INTEGER NOT NULL, active_from INTEGER, closed_at INTEGER);
+CREATE TABLE IF NOT EXISTS items (
+  id TEXT PRIMARY KEY, month TEXT NOT NULL, type TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL, depth REAL NOT NULL,
+  angle REAL NOT NULL, salt INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'buried' CHECK (state IN ('buried','wall','clod','seen','taken')),
+  hole INTEGER, owner INTEGER, sold_at INTEGER);
+CREATE INDEX IF NOT EXISTS items_month ON items (month, state);
+CREATE INDEX IF NOT EXISTS items_owner ON items (owner, sold_at);
+CREATE TABLE IF NOT EXISTS holes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL, scoops TEXT NOT NULL,
+  clod_x REAL NOT NULL, clod_z REAL NOT NULL, opened_by INTEGER NOT NULL, opened_at INTEGER NOT NULL,
+  closed_at INTEGER, fade_until INTEGER, gone INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS players (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at INTEGER NOT NULL, body TEXT NOT NULL, money INTEGER NOT NULL DEFAULT 0, xp INTEGER NOT NULL DEFAULT 0,
+  detector TEXT NOT NULL, digger TEXT NOT NULL, pinpointer TEXT NOT NULL,
+  batteries INTEGER NOT NULL DEFAULT 0, charge REAL NOT NULL DEFAULT 1, torch INTEGER NOT NULL DEFAULT 0,
+  outfit TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS owned (player INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (player, key));
+CREATE TABLE IF NOT EXISTS finds (
+  item TEXT PRIMARY KEY, month TEXT NOT NULL, player INTEGER NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL,
+  points INTEGER NOT NULL, xp INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS finds_player ON finds (player, at);
+CREATE INDEX IF NOT EXISTS finds_month ON finds (month, at);
+CREATE TABLE IF NOT EXISTS clubs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, open INTEGER NOT NULL, leader INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS members (player INTEGER PRIMARY KEY, club INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS applications (player INTEGER PRIMARY KEY, club INTEGER NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS requests (player INTEGER NOT NULL, id TEXT NOT NULL, response TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, id));
+CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, month TEXT NOT NULL, player INTEGER, kind TEXT NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS events_kind ON events (kind, seq);
+`;
+
+export type Row = Record<string, any>;
+
+export class Db {
+  private sql: DatabaseSync;
+  private cache = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  private depth = 0;
+
+  constructor(readonly path: string) {
+    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+    this.sql = new DatabaseSync(path);
+    // blocco esclusivo: un solo processo alla volta può confermare i recuperi
+    this.sql.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
+    this.sql.exec(SCHEMA);
+  }
+  private st(q: string) {
+    let s = this.cache.get(q);
+    if (!s) this.cache.set(q, (s = this.sql.prepare(q)));
+    return s;
+  }
+  run(q: string, ...a: any[]): { changes: number; id: number } {
+    const r = this.st(q).run(...a);
+    return { changes: Number(r.changes), id: Number(r.lastInsertRowid) };
+  }
+  get(q: string, ...a: any[]): Row | undefined { return this.st(q).get(...a) as Row | undefined; }
+  all(q: string, ...a: any[]): Row[] { return this.st(q).all(...a) as Row[]; }
+
+  tx<T>(fn: () => T): T {
+    if (this.depth) return fn();
+    this.sql.exec('BEGIN IMMEDIATE');
+    this.depth = 1;
+    try {
+      const r = fn();
+      this.sql.exec('COMMIT');
+      return r;
+    } catch (e) {
+      this.sql.exec('ROLLBACK');
+      throw e;
+    } finally {
+      this.depth = 0;
+    }
+  }
+  meta(key: string): string | undefined { return this.get('SELECT value FROM meta WHERE key = ?', key)?.value; }
+  setMeta(key: string, value: string): void { this.run('INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, value); }
+
+  /** Copia di sicurezza coerente; conserva le ultime `keep`. */
+  backup(stamp: string, keep = 7): void {
+    if (this.path === ':memory:') return;
+    const dir = join(dirname(this.path), 'backup');
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, `${stamp}.db`);
+    if (existsSync(file)) return;
+    this.st('VACUUM INTO ?').run(file);
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.db')).sort().slice(0, -keep)) rmSync(join(dir, f));
+  }
+  close(): void { this.sql.close(); }
+}
