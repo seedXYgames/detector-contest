@@ -589,7 +589,7 @@ function frame(): void {
 
   if (playing) {
     if (now - lastMove > 66) { lastMove = now; net.send({ t: 'move', x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.body.toFixed(3), tool: me.tool }); }
-    if (riding) sound.quiet(); else if (me.tool === 'detector' && !panels.current) sendCoil(now); else if (me.tool === 'detector') sound.quiet();
+    if (riding) sound.quiet(); else if (me.tool === 'detector' && figure.shouldered) { sound.quiet(); coil.lastX = coil.x; coil.lastZ = coil.z; } else if (me.tool === 'detector' && !panels.current) sendCoil(now); else if (me.tool === 'detector') sound.quiet();
     if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; net.send({ t: 'probe', x: aim.x, y: aim.y - heightAt(world, aim.x, aim.z), z: aim.z }); }
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
     if (!riding && me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
@@ -620,7 +620,7 @@ function frame(): void {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
     } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
-    else o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, v.tool === 'detector' ? o.coil : new Vector3(o.x + Math.sin(o.yaw) * 0.8, oy, o.z + Math.cos(o.yaw) * 0.8));
+    else o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8));
     const s = Vector3.Project(new Vector3(o.x, oy + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     const on = playing && !selfView && s.z > 0 && s.z < 1 && far < 60;
     o.label.style.display = on ? '' : 'none';
@@ -652,6 +652,8 @@ function frame(): void {
   sound.ambience(env.weather.wind, env.weather.precipType === 'rain' ? env.weather.precip : 0, env.day, hudTalking());
   scene.render();
 }
+/** Punto a terra davanti a un altro giocatore, dove tiene lo strumento. */
+function ahead(o: Other, d: number): Vector3 { const x = o.x + Math.sin(o.yaw) * d, z = o.z + Math.cos(o.yaw) * d; return new Vector3(x, heightAt(world, x, z), z); }
 /** Punto guardato, anche lontano: lì arriva il fascio della torcia. */
 function gaze(): Vector3 {
   const cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.sin(me.pitch), dz = Math.cos(me.yaw) * cp, p = camera.position;

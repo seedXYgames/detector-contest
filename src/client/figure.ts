@@ -10,15 +10,21 @@ import { Geo, mixHex } from './geo';
 
 const hex = (s: string): number => parseInt(s.slice(1), 16);
 const GOLD = 0xe0b64a;
+/** Metal detector in spalla: mano davanti al petto e punta alta dietro la schiena, nelle coordinate del personaggio. */
+const SHOULDER = { hand: [0.29, 0.62, 0.26], tip: [0.38, 1.24, -0.6] } as const;
+/** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
+const PACK_SEAT = [0.51, 0.005, 0.06] as const;
 
 export class Figure {
   readonly root: TransformNode;
   readonly meshes: Mesh[] = [];
-  private parts: Partial<Record<'body' | 'head' | 'legL' | 'legR' | 'armL' | 'armR', Mesh>> = {};
+  private parts: Partial<Record<'body' | 'pack' | 'head' | 'legL' | 'legR' | 'armL' | 'armR', Mesh>> = {};
   private shaft!: Mesh; private coil!: Mesh; private spade!: Mesh; private pin!: Mesh;
   private phase = 0;
   private digT = 1;
   private cheerT = 9;
+  /** 0 = detector in mano, 1 = in spalla */
+  private carry = 0; private slow = 0; private running = false;
   private look = '';
   private detector = '';
 
@@ -75,11 +81,13 @@ export class Figure {
     }
     if (o.patch) { g.push().tr(-0.1, 0.67, 0.17).rx(-0.15); g.cyl(0, 0, 0, 0.055, 0.055, 0.025, col('patch', GOLD), 'z'); g.cyl(0, 0, 0.012, 0.032, 0.032, 0.02, GOLD, 'z'); g.pop(); }
     g.pop();
-    // zaino gonfio con coperta arrotolata
-    g.sphere(0, 0.6, -0.24, 0.17, 0.2, 0.13, 0x8a6a3c, 10, 7); g.box(0, 0.68, -0.33, 0.24, 0.16, 0.06, 0x6d5230); g.box(0, 0.62, -0.365, 0.05, 0.07, 0.02, GOLD); g.cyl(0, 0.84, -0.22, 0.065, 0.065, 0.36, 0x2f7f86, 'x');
     for (const s of [-1, 1]) g.beam([s * 0.12, 0.74, 0.1], [s * 0.14, 0.5, 0.15], 0.035, 0x6d5230);
-    if (kind === 'swallows') for (const s of [-1, 1]) g.tri([s * 0.2, 0.72, -0.4], [0, 0.6, -0.41], [s * 0.03, 0.69, -0.41], GOLD, [0, 0, -1]);
     this.part('body', g, 0, 0, 0);
+    // zaino gonfio con coperta arrotolata: a parte, perché sul caddy si toglie dalle spalle
+    const z = new Geo(2); z.jit = 0.02; z.segs = 12;
+    z.sphere(0, 0.6, -0.24, 0.17, 0.2, 0.13, 0x8a6a3c, 10, 7); z.box(0, 0.68, -0.33, 0.24, 0.16, 0.06, 0x6d5230); z.box(0, 0.62, -0.365, 0.05, 0.07, 0.02, GOLD); z.cyl(0, 0.84, -0.22, 0.065, 0.065, 0.36, 0x2f7f86, 'x');
+    if (kind === 'swallows') for (const s of [-1, 1]) z.tri([s * 0.2, 0.72, -0.4], [0, 0.6, -0.41], [s * 0.03, 0.69, -0.41], GOLD, [0, 0, -1]);
+    this.part('pack', z, 0, 0, 0);
 
     const h = new Geo(4); h.jit = 0.015;
     h.sphere(0, 0.21, 0, 0.255, 0.24, 0.235, skin, 14, 10);
@@ -109,10 +117,14 @@ export class Figure {
     const make = (name: string, g: Geo) => { const m = g.build(name, this.scene, this.mat); this.meshes.push(m); this.onMesh(m); m.receiveShadows = true; m.setEnabled(false); return m; };
     // asta lunga 1 lungo z: si scala tra mano e piastra
     const a = new Geo(1); a.box(0, 0, 0.5, 0.028, 0.028, 1, 0x24343a); a.box(0, 0, 0.16, 0.042, 0.042, 0.22, c); a.box(0, 0.065, 0.1, 0.09, 0.075, 0.11, 0x24343a); a.box(0, 0.07, 0.04, 0.07, 0.05, 0.012, 0x9fe0c8);
+    // filo della piastra: esce dalla centralina, si avvolge all'asta e finisce nell'attacco della piastra
+    const WIRE = 0xe8d9b8, TURNS = 7.25, N = 44, coilOf = (i: number): [number, number, number] => { const p = (i / N) * TURNS * Math.PI * 2; return [Math.cos(p) * 0.026, Math.sin(p) * 0.026, 0.32 + (i / N) * 0.61]; };
+    const wire: [number, number, number][] = [[0, 0.065, 0.15], [0, 0.045, 0.24], ...Array.from({ length: N + 1 }, (_, i) => coilOf(i)), [0, 0.034, 0.965], [0, 0.02, 1]];
+    for (let i = 1; i < wire.length; i++) a.beam(wire[i - 1], wire[i], 0.01, WIRE);
     this.shaft = make('shaft', a);
     const r = new Geo(1); r.segs = 16;
     for (let i = 0; i < 16; i++) { const p = (i / 16) * 6.283, q = ((i + 1) / 16) * 6.283; r.beam([Math.cos(p) * 0.15, 0, Math.sin(p) * 0.15], [Math.cos(q) * 0.15, 0, Math.sin(q) * 0.15], 0.034, 0x24343a, 0.026); }
-    r.box(0, 0, 0, 0.29, 0.02, 0.035, c); r.box(0, 0, 0, 0.035, 0.02, 0.29, c); r.cyl(0, 0.022, 0, 0.032, 0.026, 0.04, c);
+    r.box(0, 0, 0, 0.29, 0.02, 0.035, c); r.box(0, 0, 0, 0.035, 0.02, 0.29, c); r.cyl(0, 0.022, 0, 0.032, 0.026, 0.04, c); r.cyl(0, 0.048, 0, 0.018, 0.015, 0.022, 0xe8d9b8);
     this.coil = make('coil', r);
     const s = new Geo(1); s.beam([0, 0, 0], [0, 0, 0.42], 0.035, 0x8a5f3c); s.box(0, 0, -0.02, 0.13, 0.03, 0.03, 0x24343a); s.push().rx(Math.PI / 2); s.frustum(0, 0, 0.4, 0.13, 0.02, 0.6, 0.09, 0.015, 0xb9c0c2); s.pop();
     this.spade = make('spade', s);
@@ -123,13 +135,23 @@ export class Figure {
   dig(): void { this.digT = 0; }
   cheer(): void { this.cheerT = 0; }
 
-  /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
   /** Troppo lontano per vederlo: non si disegna. */
   hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of [this.shaft, this.coil, this.spade, this.pin]) m.setEnabled(false); } }
+  /** Il metal detector è in spalla, o ci sta andando: la piastra non cerca. */
+  get shouldered(): boolean { return this.running || this.carry > 0.4; }
+  /** Di corsa il detector va in spalla; rallentando torna in mano. Un attimo di attesa evita che vada e venga urtando qualcosa. */
+  private shoulder(dt: number, speed: number, holds: boolean): void {
+    this.slow = speed < 2.6 ? this.slow + dt : 0;
+    if (!holds || this.slow > 0.2) this.running = false; else if (speed > 3) this.running = true;
+    this.carry += ((this.running ? 1 : 0) - this.carry) * (1 - Math.exp(-dt * 11));
+    if (!holds || this.carry < 0.002) this.carry = 0;
+  }
+  /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
   pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false): void {
     if (!this.root.isEnabled()) this.root.setEnabled(true);
     this.root.position.set(x, y, z); this.root.rotation.y = yaw;
     if (seated) { target = null; speed = 0; }
+    this.shoulder(dt, speed, tool === 'detector' && !!target);
     this.phase += dt * (4 + speed * 3.2);
     this.digT = Math.min(1, this.digT + dt * 2.8); this.cheerT += dt;
     const k = Math.min(1, speed / 1.2), sw = Math.sin(this.phase) * 0.7 * k, idle = Math.sin(this.phase * 0.5) * 0.008;
@@ -138,18 +160,32 @@ export class Figure {
     p.legL!.rotation.x = seated ? -1.35 : sw; p.legR!.rotation.x = seated ? -1.35 : -sw;
     const bob = Math.abs(Math.cos(this.phase)) * 0.03 * k + idle, cheer = this.cheerT < 1.6 ? Math.abs(Math.sin(this.cheerT * 7)) * 0.12 : 0;
     this.root.position.y += cheer;
-    p.body.position.y = bob; p.head!.position.y = 0.77 + bob * 1.2;
+    p.body.position.y = bob; if (seated) p.pack!.position.set(...PACK_SEAT); else p.pack!.position.set(0, bob, 0);
+    p.head!.position.y = 0.77 + bob * 1.2;
     p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
-    p.armL!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -sw * 0.8; p.armR!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -1.1;
+    p.armL!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -sw * 0.8; p.armR!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -1.1 - 0.15 * this.carry;
     for (const m of [this.shaft, this.coil, this.spade, this.pin]) m.setEnabled(false);
     if (!target || cheer) return;
     const c = Math.cos(yaw), s = Math.sin(yaw), hx = 0.27, hz = 0.24;
-    const hand = new Vector3(x + hx * c + hz * s, y + 0.6 + bob, z - hx * s + hz * c);
+    const world = (lx: number, ly: number, lz: number) => new Vector3(x + lx * c + lz * s, y + ly, z - lx * s + lz * c);
+    const hand = world(hx, 0.6 + bob, hz);
     if (tool === 'detector') {
       this.shaft.setEnabled(true); this.coil.setEnabled(true);
-      const tip = target.add(new Vector3(0, 0.05, 0));
+      const k = this.carry, mix = (a: number, b: number) => a + (b - a) * k;
+      let tip = target.add(new Vector3(0, 0.05, 0));
+      if (k) {
+        // l'asta sale e gira sopra la spalla: angolo e lunghezza cambiano insieme, senza attraversare il corpo
+        const [gx, gy, gz] = SHOULDER.hand, [ux, uy, uz] = SHOULDER.tip, dx = tip.x - x, dz = tip.z - z;
+        const ax = dx * c - dz * s - hx, ay = tip.y - y - 0.6 - bob, az = dx * s + dz * c - hz;
+        const turn = mix(Math.atan2(ay, az), Math.atan2(uy - gy, uz - gz)), len = mix(Math.hypot(ay, az), Math.hypot(uy - gy, uz - gz));
+        const mx = mix(hx, gx), my = mix(0.6, gy) + bob, mz = mix(hz, gz);
+        hand.copyFrom(world(mx, my, mz));
+        tip = world(mx + mix(ax, ux - gx), my + Math.sin(turn) * len, mz + Math.cos(turn) * len);
+      }
       this.shaft.position.copyFrom(hand); this.shaft.lookAt(tip); this.shaft.scaling.z = Vector3.Distance(hand, tip);
-      this.coil.position.copyFrom(tip); this.coil.rotation.y = yaw;
+      // la piastra è piatta sul terreno; in spalla segue l'asta
+      const along = tip.subtract(hand).normalize();
+      this.coil.position.copyFrom(tip); this.coil.lookAt(tip.add(new Vector3(mix(s, along.x), mix(0, along.y), mix(c, along.z))));
     } else {
       const m = tool === 'digger' ? this.spade : this.pin, len = tool === 'digger' ? 0.6 : 0.27;
       m.setEnabled(true);

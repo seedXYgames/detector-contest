@@ -431,6 +431,8 @@ export class Game {
     const ok = v.ride === undefined ? collide(f.world, f.trees, x, z) : rollCaddy(f.world, f.trees, x, z, v.yaw);
     if ((match && !this.dungeon.live(match) && match.state !== 'over') || Math.hypot(x - v.x, z - v.z) > (top * dt) / 1000 + 0.6 || Math.hypot(ok.x - x, ok.z - z) > 0.25) { if (x !== v.x || z !== v.z) s.send({ t: 'place', x: v.x, z: v.z }); return; }
     v.x = x; v.z = z;
+    // di corsa il detector è in spalla: la piastra non resta indietro
+    if (v.coil && Math.hypot(v.coil[0] - x, v.coil[1] - z) > REACH.coil) v.coil = null;
     if (v.ride !== undefined) this.caddies.drive(v.ride, v);
     if (t - s.logged.at > 5000 && Math.hypot(x - s.logged.x, z - s.logged.z) > 3) {
       s.logged = { x, z, at: t };
