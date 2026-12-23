@@ -278,6 +278,7 @@ export class Game {
     if (match) this.enter(s, match.area, this.dungeon.startOf(match, row.id));
     else { this.badge(s); this.welcome(s, first); }
     this.publish({ kind: 'join', at: t, name: row.name }, row.id);
+    this.dungeon.changed();
     return s;
   }
 
@@ -340,6 +341,8 @@ export class Game {
       this.db.run('UPDATE players SET torch = 0 WHERE id = ?', s.player);
       this.log('leave', s.player, { x: s.view.x, z: s.view.z, area: s.area.key });
     });
+    // chi guarda una sfida vede subito chi non c'è più
+    this.dungeon.changed();
   }
 
   /** Quanti pezzi restano da trovare in un'area. */

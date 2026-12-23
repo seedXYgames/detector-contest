@@ -5,6 +5,8 @@ export type Text = Record<Lang, string>;
 export const RARITIES = ['junk', 'common', 'uncommon', 'rare', 'exceptional', 'unique'] as const;
 export type Rarity = (typeof RARITIES)[number];
 /** Da Raro in su parte l'evento globale con il fascio di luce. */
+/** Abbastanza raro da avere una notifica e una musica. */
+export const isNotable = (r: Rarity): boolean => RARITIES.indexOf(r) >= RARITIES.indexOf('uncommon');
 export const isCelebrated = (r: Rarity): boolean => RARITIES.indexOf(r) >= RARITIES.indexOf('rare');
 
 export const REWARD: Record<Rarity, { xp: number; points: number }> = {

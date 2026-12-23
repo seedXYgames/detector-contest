@@ -1,6 +1,7 @@
 // Suoni generati dal codice: toni del detector, pinpointer, scavo, ambiente, celebrazioni.
 import type { Rarity } from '../shared/catalog';
 import { toneOf } from '../shared/signal';
+import { Music } from './music';
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -13,6 +14,7 @@ export class Sound {
   /** motore elettrico del caddy */
   private motor!: { o: OscillatorNode; g: GainNode };
   private noise!: AudioBuffer;
+  private music: Music | null = null;
   private nextPulse = 0;
   private nextBird = 0;
   private volume = 0.7;
@@ -46,6 +48,7 @@ export class Sound {
 
     const n = (this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.music = new Music(c, this.master, n);
     const loop = (type: BiquadFilterType, f: number, q: number) => {
       const s = c.createBufferSource(); s.buffer = n; s.loop = true;
       const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q;
@@ -111,18 +114,17 @@ export class Sound {
   click(): void { this.blip(900, 0.05, 0.06, 'triangle'); }
   coins(): void { [1200, 1600, 2100].forEach((f, i) => this.blip(f, 0.18, 0.09, 'triangle', i * 0.06)); }
 
-  celebrate(r: Rarity): void {
-    const tune = r === 'junk' ? [180, 150] : r === 'common' ? [523, 659] : r === 'uncommon' ? [523, 659, 784]
-      : r === 'rare' ? [392, 523, 659, 784, 1047] : r === 'exceptional' ? [392, 494, 587, 784, 988, 1175] : [330, 415, 494, 659, 831, 988, 1319, 988, 1319];
-    const big = tune.length > 3;
-    // volume contenuto: durante la musica i segnali restano udibili
-    tune.forEach((f, i) => { this.blip(f, big ? 0.9 : 0.3, big ? 0.1 : 0.08, 'triangle', i * (big ? 0.17 : 0.09)); if (big) this.blip(f / 2, 1, 0.05, 'sine', i * 0.17); });
+  /** Rottami e comuni: due note appena raccolti. Dal non comune in su una musica sempre più grande. */
+  celebrate(r: Rarity, level = 1): void {
+    if (r === 'junk' || r === 'common') (r === 'junk' ? [180, 150] : [523, 659]).forEach((f, i) => this.blip(f, 0.3, 0.08, 'triangle', i * 0.09));
+    else this.music?.play(r, level);
   }
 
   ambience(wind: number, rain: number, day: number, talking: boolean): void {
     const c = this.ctx; if (!c) return;
     const t = c.currentTime;
     this.world.gain.setTargetAtTime(talking ? 0.35 : 1, t, 0.15);
+    this.music?.duck(talking);
     this.wind.gain.setTargetAtTime(0.03 + wind * 0.22, t, 1);
     this.rain.gain.setTargetAtTime(rain * 0.12, t, 1);
     const now = performance.now();

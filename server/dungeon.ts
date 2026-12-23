@@ -46,6 +46,8 @@ export class Dungeon {
   // ------------------------------------------------------------ presenza e code
 
   near(s: Session | undefined): boolean { return !!s && !s.area.match && Math.hypot(s.view.x - PLACES.dungeon.x, s.view.z - PLACES.dungeon.z) <= PRESENT; }
+  /** Per una guerra basta essere collegati e non in un'altra gara, ovunque ci si trovi. */
+  private free(player: number): boolean { const s = this.g.sessionOf(player); return !!s && !s.area.match; }
   private here(player: number): boolean { return this.near(this.g.sessionOf(player)); }
 
   rating(player: number, mode: Ranked): { mmr: number; games: number } {
@@ -305,7 +307,7 @@ export class Dungeon {
   confirm(s: Session, id: number, after: Later): void {
     const { w, side } = this.war(s, id, 'accepted'), lines: [number[], number[]] = [this.line(w, 0), this.line(w, 1)];
     if (!lines[0].length || lines[0].length !== lines[1].length) refuse('warUneven');
-    if (lines.flat().some((p) => !this.here(p))) refuse('warMissing');
+    if (lines.flat().some((p) => !this.free(p))) refuse('warMissing');
     this.g.db.run(`UPDATE wars SET ${side ? 'ok_b' : 'ok_a'} = 1 WHERE id = ?`, id);
     this.g.log('warReady', s.player, { war: id, side });
     const go = side ? w.ok_a : w.ok_b;
@@ -335,7 +337,7 @@ export class Dungeon {
     return this.g.db.all("SELECT * FROM wars WHERE state IN ('sent','accepted') AND (a = ? OR b = ?) ORDER BY at DESC", club.id, club.id).map((w): WarView => {
       const side = (i: Side): WarSide => {
         const c = this.g.db.get('SELECT c.*, p.name AS chief FROM clubs c JOIN players p ON p.id = c.leader WHERE c.id = ?', i ? w.b : w.a)!;
-        return { club: c.id, name: c.name, rank: rankOf(c.rating), leader: c.chief, ok: !!(i ? w.ok_b : w.ok_a), line: this.line(w, i).map((p) => ({ id: p, name: this.g.db.get('SELECT name FROM players WHERE id = ?', p)!.name, here: this.here(p) })) };
+        return { club: c.id, name: c.name, rank: rankOf(c.rating), leader: c.chief, ok: !!(i ? w.ok_b : w.ok_a), line: this.line(w, i).map((p) => ({ id: p, name: this.g.db.get('SELECT name FROM players WHERE id = ?', p)!.name, ready: this.free(p) })) };
       };
       return { id: w.id, state: w.state, mine: w.a === club.id ? 0 : 1, sides: [side(0), side(1)], minutes: this.minutes.war };
     });

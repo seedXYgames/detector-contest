@@ -78,7 +78,7 @@ class Bot {
   act(t: number): void {
     // arrivo in un'arena o ritorno da una gara
     if (this.s.area !== this.area) { this.area = this.s.area; this.busy = false; this.call = null; this.plan = this.inMatch ? this.match() : this.life(); }
-    else if (this.call && !this.busy && this.plan && !this.waiting) this.plan = this.gate(this.call);
+    else if (this.call && this.call.kind !== 'war' && !this.busy && this.plan && !this.waiting) this.plan = this.gate(this.call, this.call.kind);
     if (t < this.wake) return;
     try {
       const r = this.plan!.next();
@@ -256,15 +256,16 @@ class Bot {
 
   // ------------------------------------------------------------ Dungeon
 
-  private *gate(call: Call): Step {
+  /** In coda per una Ranked davanti al portone. A una guerra tra Club si viene chiamati ovunque si sia. */
+  private *gate(call: Call, mode: Ranked): Step {
     this.waiting = true;
     if (this.profile.torch) this.ask('torch', { on: false });
     const there = yield* this.go(this.around(PLACES.dungeon, 1.5, 5.5), 0.8);
     this.hold('detector', Math.atan2(PLACES.dungeon.x - this.s.view.x, PLACES.dungeon.z - this.s.view.z));
-    if (there && call.kind !== 'war') this.ask('queue', { mode: call.kind });
+    if (there) this.ask('queue', { mode });
     // la partenza cambia area e interrompe l'attesa; il direttore può ritirare la chiamata
     for (const end = this.g.time() + 8 * 60_000; there && this.g.time() < end && this.call === call; ) yield 1000;
-    if (call.kind !== 'war') this.ask('unqueue');
+    this.ask('unqueue');
     if (this.call === call) this.call = null;
     this.waiting = false;
     return true;
@@ -386,7 +387,7 @@ export class Bots {
     if (!stays && (!size || (w.mine === 1 && !human && !them.line.length))) return;
     if (!stays) { lead.ask('warLine', { war: w.id, players: ready.sort((a, b) => b.level - a.level).slice(0, size).map((b) => b.s.player) }); return; }
     for (const p of us.line) { const b = byId.get(p.id)!; if (!b.call) b.call = { kind: 'war', war: w.id }; }
-    if (!us.ok && us.line.length === them.line.length && [...us.line, ...them.line].every((p) => p.here)) lead.ask('warReady', { war: w.id });
+    if (!us.ok && us.line.length === them.line.length && [...us.line, ...them.line].every((p) => p.ready)) lead.ask('warReady', { war: w.id });
   }
 
   // ------------------------------------------------------------ riepilogo e uscita

@@ -60,7 +60,7 @@ export interface ClubView {
   /** rango di guerra: punti e guerre disputate */
   rank: Rank; rating: number; wars: number; requests?: { id: number; name: string }[];
 }
-export interface WarSide { club: number; name: string; rank: Rank; line: { id: number; name: string; here: boolean }[]; ok: boolean; leader: string }
+export interface WarSide { club: number; name: string; rank: Rank; line: { id: number; name: string; /** collegato e non in un'altra gara */ ready: boolean }[]; ok: boolean; leader: string }
 export interface WarView { id: number; state: 'sent' | 'accepted'; /** 0 = chi ha dichiarato la guerra */ mine: 0 | 1; sides: [WarSide, WarSide]; minutes: number }
 export interface WarRow { id: number; at: number; clubs: [string, string]; points: [number, number]; finds: [number, number]; winner: 0 | 1 | -1; delta: [number, number] }
 export interface MatchRow { id: number; mode: Mode; at: number; result: 'won' | 'lost' | 'draw'; points: [number, number]; finds: [number, number] }

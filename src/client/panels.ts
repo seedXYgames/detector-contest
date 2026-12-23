@@ -344,13 +344,13 @@ export class Panels {
     const e = el('b');
     return this.ticking(e, () => { const s = Math.max(0, Math.floor((this.h.now() - since) / 1000)); e.textContent = t('inQueue', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); });
   }
-  /** Una sfida: risposta, formazione di ogni Club, presenze davanti al portone e conferma dei due responsabili. */
+  /** Una sfida: risposta, formazione di ogni Club, chi è disponibile e conferma dei due responsabili. */
   private warCard(w: WarView, club: ClubView | undefined, leader: boolean): HTMLElement {
     const us = w.sides[w.mine], them = w.sides[1 - w.mine], line = us.line.map((x) => x.id), n = us.line.length;
     const team = (s: typeof us) => el('div', { class: 'team' }, el('div', { class: 'line head' }, el('b', {}, s.name), rankChip(s.rank), s.ok && el('span', { class: 'done' }, icon(ICONS.check), t('confirmed'))),
-      s.line.length ? el('ul', { class: 'mates' }, ...s.line.map((x) => el('li', { class: x.here ? 'ok' : '' }, `${x.here ? '✓' : '…'} ${x.name}`, el('small', {}, t(x.here ? 'atGate' : 'notAtGate'))))) : el('p', { class: 'dim' }, t('noLine')));
+      s.line.length ? el('ul', { class: 'mates' }, ...s.line.map((x) => el('li', { class: x.ready ? 'ok' : '' }, `${x.ready ? '✓' : '…'} ${x.name}`, el('small', {}, t(x.ready ? 'canPlay' : 'cannotPlay'))))) : el('p', { class: 'dim' }, t('noLine')));
     const pick = (id: number) => void this.act('warLine', { war: w.id, players: line.includes(id) ? line.filter((x) => x !== id) : [...line, id] });
-    const even = n > 0 && n === them.line.length, all = [...us.line, ...them.line].every((x) => x.here);
+    const even = n > 0 && n === them.line.length, all = [...us.line, ...them.line].every((x) => x.ready);
     return el('article', { class: 'card war' }, el('div', {},
       el('b', { class: 'big' }, `${w.sides[0].name} – ${w.sides[1].name}`),
       w.state === 'sent' ? el('div', { class: 'line' }, el('span', {}, t(w.mine ? 'warAsked' : 'warWaiting', { n: them.name })),

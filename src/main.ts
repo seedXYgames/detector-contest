@@ -25,7 +25,7 @@ import { panelOf, Panels, type Host, type Settings } from './client/panels';
 import { rankName, rankSvg } from './client/rank';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, SKINS, type Body, type Lang, type Outfit } from './shared/catalog';
+import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Lang, type Outfit } from './shared/catalog';
 import { gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool } from './shared/protocol';
 import { clamp } from './shared/rng';
@@ -88,7 +88,7 @@ const keys = new Set<string>();
 /** pezzi ancora da trovare qui, per rarità */
 let left: number[] = [];
 /** prova con giocatori simulati in corso, avviata da qui */
-let testing = false, lastFindClick = 0;
+let testing = false;
 /** torcia: livello che sale e scende in un attimo, direzione che segue lo sguardo con un po' di peso */
 const lamp = { level: 0, dir: new Vector3(0, 0, 1), to: new Vector3() };
 /** alla guida: caddy, velocità con segno e ultimo sguardo libero */
@@ -258,7 +258,13 @@ function receive(m: ServerMessage): void {
     case 'pin': pinValue = m.v; break;
     case 'hole': showHole(m.hole); break;
     case 'holeGone': ground!.remove(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
-    case 'log': hud.add(m.entry, false, world.arena); if (m.entry.kind === 'find' && m.entry.name !== profile?.name && !isCelebrated(m.entry.rarity) && performance.now() - lastFindClick > 8000) { lastFindClick = performance.now(); sound.click(); } break;
+    case 'log': {
+      const e = m.entry;
+      hud.add(e, false, world.arena);
+      // la musica segue la notifica: piena per i propri ritrovamenti, più discreta per quelli degli altri
+      if (e.kind === 'find' && isNotable(e.rarity) && (world.arena || !isCelebrated(e.rarity))) sound.celebrate(e.rarity, e.name === profile?.name ? 1 : 0.5);
+      break;
+    }
     case 'beam': launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash); sound.celebrate(m.rarity); break;
     case 'profile': {
       const low = m.profile.torch && m.profile.charge < 0.15;
@@ -426,7 +432,7 @@ async function interact(): Promise<void> {
   if (!h) { const c = nearCaddy(); if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
-    if (r.ok) { figure.cheer(); const f = findType(r.data.type); if (!isCelebrated(f.rarity)) { sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.toast(name(f.name)); } }
+    if (r.ok) { figure.cheer(); const f = findType(r.data.type); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
 const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z));

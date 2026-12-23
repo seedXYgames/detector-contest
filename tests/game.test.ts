@@ -407,10 +407,11 @@ describe('Dungeon', () => {
 
   it('se manca un partecipante lo si vede, e il tempo parte solo quando tutti hanno caricato', () => {
     const { a, b } = clubs(), id = war(a, b);
-    b[1].go(60, 60);
+    game.leave(b[1].s);
     expect(a[0].req('warReady', { war: id }).err).toBe('warMissing');
-    expect(wars(a[0])[0].sides[1].line.map((p: any) => p.here)).toEqual([true, false]);
-    door(b[1]);
+    expect(wars(a[0])[0].sides[1].line.map((p: any) => p.ready)).toEqual([true, false]);
+    // basta essere collegati: al portone non serve andare
+    b[1].join(); b[1].go(60, 60);
     expect(a[0].req('warReady', { war: id }).ok).toBe(true);
     expect(a[0].s.area).toBe(game.main);
     expect(b[0].req('warReady', { war: id }).ok).toBe(true);

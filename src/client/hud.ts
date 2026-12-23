@@ -1,6 +1,6 @@
 // Ciò che resta sullo schermo durante la ricerca: strumento attivo, ora, meteo, torcia, registro.
 import { ACHIEVEMENT } from '../shared/achievements';
-import { findType, isCelebrated, type Rarity } from '../shared/catalog';
+import { findType, isCelebrated, isNotable, type Rarity } from '../shared/catalog';
 import type { LogEntry, Profile, Tool, TestView } from '../shared/protocol';
 import { IRON_MAX, type Weather } from '../shared/signal';
 import { findArt, ICONS, MEDAL, weatherIcon } from './art';
@@ -96,9 +96,10 @@ export class Hud {
     // chat e ritrovamenti hanno limiti separati
     for (const s of ['.c', '.f,.j']) { const all = this.log.querySelectorAll(s); if (all.length > 60) all[0].remove(); }
     this.log.scrollTop = 1e6;
-    if (!quiet && e.kind === 'find' && (arena || !isCelebrated(e.rarity))) this.find(e.name, e.type, e.rarity);
+    // i comuni restano nel registro; dal raro in su, sulla mappa, c'è l'annuncio in primo piano
+    if (!quiet && e.kind === 'find' && isNotable(e.rarity) && (arena || !isCelebrated(e.rarity))) this.find(e.name, e.type, e.rarity);
   }
-  /** Notifica di ritrovamento: compatta per i comuni, con immagine in evidenza per i non comuni. */
+  /** Notifica di ritrovamento, dal non comune in su. */
   find(who: string, type: string, r: Rarity): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)))), 5000); }
   achievement(key: string): void {
     const a = ACHIEVEMENT.get(key);
