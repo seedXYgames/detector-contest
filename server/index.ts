@@ -1,9 +1,10 @@
 // Avvio: serve il gioco compilato e il mondo condiviso sulla stessa porta.
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
-import type { ClientMessage } from '../src/shared/protocol';
+import type { ClientMessage, ServerMessage } from '../src/shared/protocol';
+import { Accounts } from './account';
 import { Db } from './db';
 import { Game, type Session } from './game';
 
@@ -14,7 +15,11 @@ const DIST = resolve(process.env.DIST_DIR ?? './dist');
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? '').split(',').filter(Boolean);
 
 const db = new Db(join(DATA, 'world.db'));
-const game = new Game(db, { timeZone: process.env.WORLD_TZ ?? 'Europe/Rome' });
+/** Durata delle gare del Dungeon: 10, 15 o 20 minuti. */
+const MATCH_MINUTES = Number(process.env.MATCH_MINUTES ?? 15);
+if (!(MATCH_MINUTES > 0 && MATCH_MINUTES <= 60)) throw new Error('MATCH_MINUTES deve essere un numero di minuti fra 1 e 60');
+const game = new Game(db, { timeZone: process.env.WORLD_TZ ?? 'Europe/Rome', matchMinutes: MATCH_MINUTES, gods: (process.env.GOD_PLAYERS ?? '').split(',').map((n) => n.trim()).filter(Boolean) });
+const accounts = new Accounts();
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const http = createServer((req, res) => {
@@ -35,10 +40,22 @@ const wss = new WebSocketServer({
     try { return new URL(origin).host === req.headers.host || ORIGINS.includes(origin); } catch { return false; }
   },
 });
-wss.on('connection', (ws) => {
+/** Modalità god senza elenco di nomi solo per chi gioca sullo stesso computer del server, non attraverso un proxy. */
+const isLocal = (req: IncomingMessage): boolean => /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress ?? '') && !req.headers['x-forwarded-for'] && !req.headers.forwarded && /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(req.headers.host ?? '');
+wss.on('connection', (ws, req) => {
+  const local = isLocal(req);
   let session: Session | null = null;
   let budget = 120, last = Date.now();
-  let alive = true;
+  let alive = true, greeting = false;
+  const greet = async (m: Extract<ClientMessage, { t: 'hello' }>) => {
+    greeting = true;
+    const send = (o: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
+    try {
+      // se la verifica dell'account non risponde si gioca comunque con il personaggio del browser
+      const account = m.account ? await accounts.check(m.account.token, m.account.username).catch((e) => { console.error('account:', e); return null; }) : null;
+      if (ws.readyState === ws.OPEN) session = game.hello(m, { send, close: () => ws.close() }, account, local);
+    } catch (e) { console.error('accesso non riuscito:', e); } finally { greeting = false; }
+  };
   ws.on('pong', () => { alive = true; });
   const ping = setInterval(() => { if (!alive) return ws.terminate(); alive = false; ws.ping(); }, 20000);
   ws.on('message', (raw) => {
@@ -51,7 +68,7 @@ wss.on('connection', (ws) => {
     if (!m || typeof m !== 'object') return;
     try {
       if (session) game.handle(session, m);
-      else if (m.t === 'hello') session = game.hello(m, { send: (o) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); }, close: () => ws.close() });
+      else if (m.t === 'hello' && !greeting) void greet(m);
     } catch (e) {
       console.error('messaggio non gestito:', e);
     }
@@ -61,7 +78,7 @@ wss.on('connection', (ws) => {
 });
 
 setInterval(() => { try { game.tick(); } catch (e) { console.error('tick:', e); } }, 1000);
-setInterval(() => { if (game.sessions.size) game.broadcast(game.playersMessage()); }, 100);
+setInterval(() => { game.sendPlayers(); }, 100);
 const backup = () => { try { db.backup(new Date().toISOString().slice(0, 10)); } catch (e) { console.error('copia di sicurezza:', e); } };
 backup();
 setInterval(backup, 3600_000);

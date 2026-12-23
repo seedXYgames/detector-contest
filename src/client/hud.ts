@@ -1,13 +1,14 @@
 // Ciò che resta sullo schermo durante la ricerca: strumento attivo, ora, meteo, torcia, registro.
+import { ACHIEVEMENT } from '../shared/achievements';
 import { findType, isCelebrated, type Rarity } from '../shared/catalog';
 import type { LogEntry, Profile, Tool } from '../shared/protocol';
 import { IRON_MAX, type Weather } from '../shared/signal';
-import { findArt, ICONS, weatherIcon } from './art';
+import { findArt, ICONS, MEDAL, weatherIcon } from './art';
 import { el, icon } from './dom';
 import { name, t } from './i18n';
 import { idColor } from './sweep';
 
-export interface Prompt { key: string; label: string; icon?: string }
+export interface Prompt { key: string; label: string; icon?: string; run?: () => void }
 
 export class Hud {
   readonly root = el('div', { class: 'hud', hidden: true });
@@ -23,11 +24,11 @@ export class Hud {
   private samples: { id: number; s: number }[] = [];
   private promptKey = ''; private bannerTimer = 0; private pulse = 0;
 
-  constructor(onChat: (text: string | null) => void) {
+  constructor(onChat: (text: string | null) => void, onTool: (k: Tool) => void) {
     this.meter.append(el('div', { class: 'screen' }, this.idEl, this.kind, el('div', { class: 'bars' }, ...this.bars)), this.trace);
     this.pinEl.append(el('b', {}, 'PIN'), el('div', { class: 'track' }, this.pinFill));
     this.torch.append(icon(ICONS.torch), el('div', { class: 'track' }, this.torchBar), this.spare);
-    const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool' }, el('kbd', {}, i + 1), icon(ICONS[k])))));
+    const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool', on: { click: () => onTool(k) } }, el('kbd', {}, i + 1), icon(ICONS[k])))));
     this.chat.append(this.chatInput);
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
@@ -71,19 +72,23 @@ export class Hud {
     const k = list.map((p) => p.key + p.label).join('|');
     if (k === this.promptKey) return;
     this.promptKey = k;
-    this.prompts.replaceChildren(...list.map((p) => el('span', { class: 'prompt' }, el('kbd', {}, p.key), p.icon ? icon(p.icon) : null, p.label)));
+    this.prompts.replaceChildren(...list.map((p) => el(p.run ? 'button' : 'span', { class: 'prompt', ...(p.run ? { type: 'button', tabindex: -1, on: { click: p.run } } : {}) }, el('kbd', {}, p.key), p.icon ? icon(p.icon) : null, p.label)));
   }
-  add(e: LogEntry, quiet = false): void {
+  add(e: LogEntry, quiet = false, arena = false): void {
     const li = e.kind === 'chat' ? el('li', { class: 'c' }, el('b', {}, e.name), ' ', e.text) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
     if (quiet) li.classList.add('old'); else setTimeout(() => li.classList.add('old'), 12000);
     this.log.append(li);
     // chat e ritrovamenti hanno limiti separati
     for (const s of ['.c', '.f,.j']) { const all = this.log.querySelectorAll(s); if (all.length > 60) all[0].remove(); }
     this.log.scrollTop = 1e6;
-    if (!quiet && e.kind === 'find' && !isCelebrated(e.rarity)) this.find(e.name, e.type, e.rarity);
+    if (!quiet && e.kind === 'find' && (arena || !isCelebrated(e.rarity))) this.find(e.name, e.type, e.rarity);
   }
   /** Notifica di ritrovamento: compatta per i comuni, con immagine in evidenza per i non comuni. */
-  private find(who: string, type: string, r: Rarity): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)))), 5000); }
+  find(who: string, type: string, r: Rarity): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)))), 5000); }
+  achievement(key: string): void {
+    const a = ACHIEVEMENT.get(key);
+    if (a) this.push(el('div', { class: 'toast find medal' }, icon(MEDAL, 'pic s'), el('div', {}, el('small', {}, t('achievement')), el('b', {}, name(a.name)), el('small', {}, t('plusCoins', { n: a.coins })))), 6500);
+  }
   toast(text: string): void { this.push(el('div', { class: 'toast' }, text), 3200); }
   private push(e: HTMLElement, ms: number): void { this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild!.remove(); setTimeout(() => e.remove(), ms); }
   /** Annuncio in primo piano per i ritrovamenti da Raro in su, con il fascio di luce in piccolo. */

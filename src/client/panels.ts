@@ -4,16 +4,21 @@ import {
   type Outfit, type Rarity, type ToolSlot, type WearSlot,
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
-import type { BagItem, BoardRow, ClubView, FindEntry, PlayerView, Profile } from '../shared/protocol';
+import { ACHIEVEMENT } from '../shared/achievements';
+import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, MatchView, PlayerView, Profile, WarRow, WarView } from '../shared/protocol';
+import { PLACEMENT, WAR_MAX, type Rank, type Ranked } from '../shared/rank';
 import type { Weather } from '../shared/signal';
-import { HALF, inWater, mineralAt, type PlaceId, type World } from '../shared/world';
-import { buildPathField, GRID, GRID_N } from '../shared/world';
-import { findArt, ICONS, PINS } from './art';
+import type { PlaceId, World } from '../shared/world';
+import type { AccountLink } from './account';
+import { findArt, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
-import { button, el, icon } from './dom';
+import { button, el, icon, sureButton } from './dom';
+import type { God } from './god';
 import { benchPanel, choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, t, type Key } from './i18n';
+import { drawMap } from './mapView';
 import type { Net, Reply } from './net';
+import { rankChip } from './rank';
 import { stopSweeps } from './sweep';
 
 export type PanelId = 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'bench' | 'wear' | 'ledger';
@@ -21,7 +26,10 @@ export interface Settings { volume: number; quality: 'low' | 'high'; softFlash: 
 
 /** Ciò che le schermate possono chiedere al gioco. */
 export interface Host {
-  net: Net; sound: Sound; settings: Settings;
+  net: Net; sound: Sound; settings: Settings; account: AccountLink; god: God;
+  /** ora del server */
+  now(): number;
+  match(): MatchView | null;
   profile(): Profile; month(): string; world(): World; weather(): Weather; players(): PlayerView[]; me(): { x: number; z: number; yaw: number };
   at(p: PlaceId): boolean;
   act(op: string, args?: Record<string, unknown>): Promise<Reply>;
@@ -49,7 +57,8 @@ export class Panels {
   private trying: Outfit | null = null;
   private token = 0;
   constructor(private h: Host, private onClose: () => void) {
-    this.root.addEventListener('mousedown', (e) => { if (e.target === this.root) this.close(); });
+    // al camerino si trascina fuori dal riquadro per girare il personaggio: lì non chiude
+    this.root.addEventListener('mousedown', (e) => { if (e.target === this.root && !this.root.classList.contains('side')) this.close(); });
   }
 
   open(id: PanelId): void {
@@ -60,6 +69,7 @@ export class Panels {
     this.root.hidden = false;
     const side = id === 'wardrobe' || id === 'wear' || id === 'inventory';
     this.h.showSelf(side);
+    this.sure = false;
     this.root.className = `overlay ${side ? 'side' : ''}`;
     this.body = el('div', { class: 'panel-body' });
     const title = id === 'menu' ? el('div', { class: 'logo' }, 'DETECTOR', el('br'), 'CONTEST') : el('h2', {}, t(id as Key));
@@ -76,8 +86,8 @@ export class Panels {
     this.onClose();
   }
   /** Ricarica la schermata aperta quando cambiano i dati (denaro, Club…). */
-  refresh(): void {
-    if (!this.current || ['guide', 'bench', 'settings', 'menu', 'map'].includes(this.current)) return;
+  refresh(only?: PanelId): void {
+    if (only ? this.current !== only : !this.current || ['guide', 'bench', 'settings', 'menu', 'map'].includes(this.current)) return;
     // una prova in corso al camerino non va azzerata
     if (this.trying && (this.current === 'wear' || this.current === 'wardrobe')) return;
     void this.render();
@@ -112,6 +122,8 @@ export class Panels {
       case 'chat': return [];
     }
   }
+  /** Riscrive un testo ogni secondo finché resta sullo schermo. */
+  private ticking<T extends HTMLElement>(e: T, draw: () => void, ms = 1000): T { draw(); let seen = false; const id = setInterval(() => { if (e.isConnected) { seen = true; draw(); } else if (seen) clearInterval(id); }, ms); return e; }
   private async act(op: string, args: Record<string, unknown> = {}): Promise<Reply> { const r = await this.h.act(op, args); void this.render(); return r; }
 
   // ------------------------------------------------------------ menu
@@ -119,8 +131,15 @@ export class Panels {
   private menu(): Node[] {
     return [
       el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
-      el('div', { class: 'row' }, button(t('resume'), () => this.close(), { class: 'primary' }), button(t('guide'), () => this.open('guide'))),
+      el('div', { class: 'row' }, button(t('resume'), () => this.close(), { class: 'primary' }), button(t('guide'), () => this.open('guide')), this.h.match() && this.quit()),
     ];
+  }
+
+  private sure = false;
+  /** Abbandonare una gara conta come sconfitta: si conferma con un secondo tocco. */
+  private quit(): HTMLElement {
+    const over = this.h.match()?.state === 'over';
+    return button(t(over ? 'backToTown' : this.sure ? 'quitSure' : 'quitMatch'), () => { if (over || this.sure) { this.close(); void this.h.act('matchQuit'); } else { this.sure = true; void this.render(); } }, { class: this.sure ? 'primary' : '' });
   }
 
   private async inventory(): Promise<Node[]> {
@@ -131,8 +150,9 @@ export class Panels {
     const slots: [ToolSlot, string][] = [['detector', ICONS.detector], ['digger', ICONS.digger], ['pinpointer', ICONS.pinpointer]];
     return [
       el('section', { class: 'who' }, el('div', {}, el('h3', {}, p.name), el('p', {}, p.club ? p.club.name : t('noClub'))),
-        el('dl', {}, el('dt', {}, t('money')), el('dd', {}, money(p.money)), el('dt', {}, t('points')), el('dd', {}, p.points), el('dt', {}, t('rank')), el('dd', { class: 'dim' }, t('rankSoon'))),
+        el('dl', {}, el('dt', {}, t('money')), el('dd', {}, money(p.money)), el('dt', {}, t('points')), el('dd', {}, p.points), ),
         bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${p.xp} / ${b} XP`)),
+      el('h3', {}, t('rank')), this.ranks(),
       el('h3', {}, t('equipment')),
       el('div', { class: 'slots' }, ...slots.map(([slot, ic]) => {
         const own = TOOLS[slot].filter((x) => p.tools.includes(x.key));
@@ -143,25 +163,49 @@ export class Panels {
     ];
   }
 
+  private ranks(): HTMLElement {
+    const p = this.h.profile();
+    return el('div', { class: 'slots' }, ...(['r1', 'r5'] as Ranked[]).map((m) => {
+      const s = p.ranks[m];
+      return el('div', { class: 'slot' }, el('b', {}, t(m)), rankChip(s.rank, s.rank ? '' : `${s.games}/${PLACEMENT}`), el('small', { class: 'dim' }, t('tally', { w: s.wins, l: s.losses, d: s.draws })),
+        button(t(p.shown === m ? 'shownRank' : 'showRank'), () => void this.act('showRank', { mode: m }), { class: 'small', 'aria-pressed': p.shown === m ? 'true' : 'false' }));
+    }));
+  }
+
   private card(key: string, ...extra: (Node | false)[]): HTMLElement {
     const f = findType(key);
     return el('article', { class: `card b-${f.rarity}` }, icon(findArt(key), 'pic'), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity), el('p', {}, name(f.story)), ...extra));
   }
 
-  private filter = { mine: true, player: '', rarity: '' };
+  private filter = { tab: 'mine' as 'mine' | 'all' | 'goals', player: '', rarity: '' };
   private async finds(): Promise<Node[]> {
-    const f = this.filter, list = ((await this.h.net.request(f.mine ? 'myFinds' : 'allFinds')).data ?? []) as FindEntry[];
+    const f = this.filter, tabs = this.tabs([['mine', t('myFinds')], ['all', t('othersFinds')], ['goals', t('achievements')]], f.tab, (v) => { f.tab = v; });
+    if (f.tab === 'goals') return [tabs, ...(await this.goals())];
+    const mine = f.tab === 'mine', list = ((await this.h.net.request(mine ? 'myFinds' : 'allFinds')).data ?? []) as FindEntry[];
     const people = [...new Set(list.map((x) => x.player))].sort();
-    const shown = f.mine ? list : list.filter((x) => (!f.player || x.player === f.player) && (!f.rarity || findType(x.type).rarity === f.rarity));
+    const shown = mine ? list : list.filter((x) => (!f.player || x.player === f.player) && (!f.rarity || findType(x.type).rarity === f.rarity));
     const select = (label: string, value: string, items: [string, string][], on: (v: string) => void) => {
       const s: HTMLSelectElement = el('select', { 'aria-label': label, on: { change: () => { on(s.value); void this.render(); } } }, el('option', { value: '' }, label), ...items.map(([v, x]) => el('option', { value: v, selected: v === value }, x)));
       return s;
     };
     return [
-      el('div', { class: 'tabs' }, ...([[true, 'myFinds'], [false, 'othersFinds']] as [boolean, Key][]).map(([v, k]) => button(t(k), () => { f.mine = v; void this.render(); }, { 'aria-pressed': f.mine === v ? 'true' : 'false' }))),
-      !f.mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
-      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, icon(findArt(x.type), 'pic s'), el('div', {}, el('b', {}, name(findType(x.type).name)), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, f.mine ? t(x.sold ? 'sold' : 'inBag') : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
+      tabs,
+      !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
+      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, icon(findArt(x.type), 'pic s'), el('div', {}, el('b', {}, name(findType(x.type).name)), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(x.sold ? 'sold' : 'inBag') : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
     ].filter(Boolean) as Node[];
+  }
+
+  private tabs<T extends string>(items: [T, string][], now: T, pick: (v: T) => void): HTMLElement {
+    return el('div', { class: 'tabs' }, ...items.map(([v, label]) => button(label, () => { pick(v); void this.render(); }, { 'aria-pressed': v === now ? 'true' : 'false' })));
+  }
+  private async goals(): Promise<Node[]> {
+    const list = ((await this.h.net.request('achievements')).data ?? []) as AchievementView[];
+    return [el('p', { class: 'lead' }, t('goalsDone', { n: list.filter((a) => a.at).length, m: list.length })),
+      el('div', { class: 'cards' }, ...[...list].sort((a, b) => Number(!!b.at) - Number(!!a.at)).map((v) => {
+        const a = ACHIEVEMENT.get(v.key)!;
+        return el('article', { class: `card goal ${v.at ? 'got' : ''}` }, icon(MEDAL, 'pic s'), el('div', {}, el('b', {}, name(a.name)), el('p', {}, name(a.hint)),
+          v.at ? el('span', { class: 'done' }, icon(ICONS.check), when(v.at)) : a.goal > 1 && bar('', v.have / a.goal, `${v.have} / ${a.goal}`), el('span', { class: 'line' }, money(a.coins))));
+      }))];
   }
 
   // ------------------------------------------------------------ emporio
@@ -230,68 +274,108 @@ export class Panels {
   // ------------------------------------------------------------ comunità
 
   private async clubs(): Promise<Node[]> {
-    const list = ((await this.h.net.request('clubs')).data ?? []) as ClubView[], here = this.h.at('club'), p = this.h.profile();
-    const waiting = list.some((c) => c.pending);
+    const list = ((await this.h.net.request('clubs')).data ?? []) as ClubView[], here = this.h.at('club'), p = this.h.profile(), me = p.club;
+    const waiting = list.some((c) => c.pending), wars = me?.leader ? ((await this.h.net.request('dungeon')).data as DungeonView).wars : [];
     const input = el('input', { name: 'club', maxlength: 24, 'aria-label': t('clubNameLabel'), placeholder: t('clubNameLabel') });
     let open = true;
+    const small = (k: Key, op: string, args: Record<string, unknown>, main = false) => button(t(k), () => void this.act(op, args), { class: `small ${main ? 'primary' : ''}` });
+    const sure = (k: Key, op: string, args: Record<string, unknown>) => sureButton(t(k), t('sure'), () => void this.act(op, args), { class: 'small' });
+    const people = (c: ClubView) => el('ul', { class: 'list people' }, ...c.members.map((m) => el('li', {}, el('i', { class: `spot ${m.online ? 'on' : ''}`, title: t(m.online ? 'online' : 'offlineNow') }), el('div', {}, el('b', {}, m.name), m.role !== 'member' && el('span', { class: 'rarity' }, t(m.role))),
+      me!.leader && m.id !== p.id && small(m.role === 'vice' ? 'unvice' : 'makeVice', 'clubRole', { player: m.id, role: m.role === 'vice' ? 'member' : 'vice' }),
+      me!.leader && m.id !== p.id && sure('makeLeader', 'clubRole', { player: m.id, role: 'leader' }),
+      m.id !== p.id && (me!.leader || (me!.vice && m.role === 'member')) && sure('remove', 'clubRemove', { player: m.id }))));
     return [
-      el('p', { class: 'lead' }, t('clubIntro')), !here && !p.club && el('p', { class: 'dim' }, t('atClub')),
-      ...list.map((c) => el('article', { class: `card club ${c.mine ? 'mine' : ''}` }, el('div', {}, el('b', {}, c.name), el('span', { class: 'dim' }, `${t(c.open ? 'openClub' : 'closedClub')} · ${t('leader')}: ${c.leader}`), el('p', {}, `${t('members')} (${c.members.length}): ${c.members.join(', ')}`),
-        ...(c.requests?.length ? [el('h4', {}, t('requests')), ...c.requests.map((r) => el('div', { class: 'line' }, r.name, button(t('accept'), () => void this.act('clubAnswer', { player: r.id, accept: true }), { class: 'small primary' }), button(t('decline'), () => void this.act('clubAnswer', { player: r.id, accept: false }), { class: 'small' })))] : []),
-        c.mine ? button(t('leaveClub'), () => void this.act('clubLeave'), { class: 'small' })
-          : c.pending ? el('div', { class: 'line' }, t('pending'), button(t('withdraw'), () => void this.act('clubWithdraw'), { class: 'small' }))
-            : !p.club && !waiting && here && button(t(c.open ? 'join' : 'apply'), () => void this.act('clubJoin', { club: c.id }), { class: 'primary' })))),
+      el('p', { class: 'lead' }, t('clubIntro')), !here && !me && el('p', { class: 'dim' }, t('atClub')),
+      ...[...list].sort((a, b) => Number(b.mine) - Number(a.mine)).map((c) => el('article', { class: `card club ${c.mine ? 'mine' : ''}` }, el('div', {}, el('div', { class: 'line head' }, el('b', { class: 'big' }, c.name), rankChip(c.rank, t('warsN', { n: c.wars }))), el('span', { class: 'dim' }, `${t(c.open ? 'openClub' : 'closedClub')} · ${t('leader')}: ${c.leader}`),
+        c.mine ? people(c) : el('p', {}, `${t('members')} (${c.members.length}): ${c.members.map((m) => m.name).join(', ')}`),
+        ...(c.requests?.length ? [el('h4', {}, t('requests')), ...c.requests.map((r) => el('div', { class: 'line' }, r.name, small('accept', 'clubAnswer', { player: r.id, accept: true }, true), small('decline', 'clubAnswer', { player: r.id, accept: false })))] : []),
+        c.mine ? el('div', { class: 'line' }, sure('leaveClub', 'clubLeave', {}))
+          : c.pending ? el('div', { class: 'line' }, t('pending'), small('withdraw', 'clubWithdraw', {}))
+            : me?.leader ? (wars.some((w) => w.sides.some((x) => x.club === c.id)) ? el('span', { class: 'done' }, icon(ICONS.check), t('warPending')) : button(t('declareWar'), () => void this.act('warDeclare', { club: c.id }).then((r) => { if (r.ok) this.h.toast(t('warDeclared', { n: c.name })); }), { class: 'primary small' }))
+              : !me && !waiting && here && button(t(c.open ? 'join' : 'apply'), () => void this.act('clubJoin', { club: c.id }), { class: 'primary' })))),
       !list.length && el('p', { class: 'empty' }, t('noClubs')),
-      !p.club && here && el('form', { class: 'form', on: { submit: (e: Event) => { e.preventDefault(); void this.act('clubCreate', { name: input.value, open }); } } }, el('h3', {}, t('createClub')), input,
+      !me && here && el('form', { class: 'form', on: { submit: (e: Event) => { e.preventDefault(); void this.act('clubCreate', { name: input.value, open }); } } }, el('h3', {}, t('createClub')), input,
         choice('', [[true, t('openClub')], [false, t('closedClub')]], true, (v) => { open = v; }), el('button', { class: 'primary' }, t('createClub'))),
     ].filter(Boolean) as Node[];
   }
 
-  private monthly = false;
+  private board: 'total' | 'monthly' | 'wars' = 'total';
   private async boards(): Promise<Node[]> {
-    const d = (await this.h.net.request('boards')).data as { month: string; total: BoardRow[]; monthly: BoardRow[] }, rows = this.monthly ? d.monthly : d.total;
-    return [el('div', { class: 'tabs' }, ...([[false, 'overall'], [true, 'thisMonth']] as [boolean, Key][]).map(([v, k]) => button(v ? `${t(k)} · ${monthName(d.month)}` : t(k), () => { this.monthly = v; void this.render(); }, { 'aria-pressed': this.monthly === v ? 'true' : 'false' }))),
-      el('ol', { class: 'board' }, ...rows.map((r) => el('li', { class: r.me ? 'me' : '' }, el('b', {}, r.rank), el('span', {}, r.name), el('span', {}, r.points))))];
+    const d = (await this.h.net.request('boards')).data as { month: string; total: BoardRow[]; monthly: BoardRow[]; clubs: { rank: number; name: string; tier: Rank; rating: number; wars: number; me: boolean }[]; wars: WarRow[] };
+    const tabs = this.tabs([['total', t('overall')], ['monthly', `${t('thisMonth')} · ${monthName(d.month)}`], ['wars', t('warsTab')]], this.board, (v) => { this.board = v; });
+    if (this.board !== 'wars') return [tabs, el('ol', { class: 'board' }, ...d[this.board].map((r) => el('li', { class: r.me ? 'me' : '' }, el('b', {}, r.rank), el('span', {}, r.name), el('span', {}, r.points))))];
+    return [tabs,
+      d.clubs.length ? el('ol', { class: 'board' }, ...d.clubs.map((r) => el('li', { class: r.me ? 'me' : '' }, el('b', {}, r.rank), el('span', { class: 'line' }, r.name, rankChip(r.tier)), el('span', {}, `${r.rating} · ${t('warsN', { n: r.wars })}`)))) : el('p', { class: 'empty' }, t('noClubs')),
+      el('h3', {}, t('lastWars')),
+      d.wars.length ? el('ul', { class: 'list' }, ...d.wars.map((w) => el('li', {}, el('div', {}, ...([0, 1] as const).flatMap((i) => [i ? ` ${w.points[0]} – ${w.points[1]} ` : '', w.winner === i ? el('b', {}, w.clubs[i]) : el('span', {}, w.clubs[i])])), el('time', {}, when(w.at))))) : el('p', { class: 'empty' }, t('noWars')),
+    ];
   }
 
-  private dungeon(): Node[] {
-    return [el('p', { class: 'lead' }, t('dungeonSoon')), el('div', { class: 'cards' }, ...(['war', 'r1', 'r5'] as Key[]).map((k) => el('button', { type: 'button', class: 'card', disabled: true }, icon(ICONS.lock, 'pic tint'), el('div', {}, el('b', {}, t(k)), el('p', {}, t('soon'))))))];
+  // ------------------------------------------------------------ Dungeon
+
+  private async dungeon(): Promise<Node[]> {
+    const m = this.h.match();
+    if (m) return [el('p', { class: 'lead' }, t('matchRules', { n: m.minutes })), this.quit()];
+    const d = (await this.h.net.request('dungeon')).data as DungeonView, here = this.h.at('dungeon'), p = this.h.profile(), q = d.queue;
+    const ranked = (mode: Ranked) => {
+      const s = p.ranks[mode], mine = q?.mode === mode, need = mode === 'r1' ? 2 : 10;
+      return el('article', { class: `card gate-card ${mine ? 'mine' : ''}` }, el('div', {}, el('b', { class: 'big' }, t(mode)), el('p', {}, t(mode === 'r1' ? 'r1Note' : 'r5Note')), rankChip(s.rank, s.rank ? '' : `${s.games}/${PLACEMENT}`), el('small', { class: 'dim' }, t('tally', { w: s.wins, l: s.losses, d: s.draws })),
+        el('span', {}, t('waitingN', { n: d.online[mode], m: need })),
+        mine ? el('div', { class: 'line' }, this.clock(q!.since), button(t('leaveQueue'), () => void this.act('unqueue'), { class: 'small' }))
+          : button(t('findMatch'), () => void this.act('queue', { mode }), { class: 'primary', disabled: !here || !!q })));
+    };
+    const club = p.club ? (((await this.h.net.request('clubs')).data ?? []) as ClubView[]).find((c) => c.mine) : undefined;
+    return [
+      el('p', { class: 'lead' }, t('dungeonIntro', { n: d.minutes })), !here && el('p', { class: 'warn' }, t('goDungeon')),
+      el('div', { class: 'cards' }, ranked('r1'), ranked('r5'),
+        el('article', { class: 'card gate-card' }, el('div', {}, el('b', { class: 'big' }, t('war')), el('p', {}, t('warNote', { n: WAR_MAX })), club ? rankChip(club.rank, club.name) : el('span', { class: 'dim' }, t('warNoClub')),
+          button(t(p.club?.leader ? 'chooseRival' : 'club'), () => this.open('club'), { class: p.club?.leader ? 'primary' : '' })))),
+      ...(d.wars.length ? [el('h3', {}, t('yourWars')), ...d.wars.map((w) => this.warCard(w, club, !!p.club?.leader))] : []),
+      el('h3', {}, t('history')),
+      d.history.length ? el('ul', { class: 'list' }, ...d.history.map((h) => el('li', {}, el('span', { class: `res ${h.result}` }, t(`res_${h.result}`)), el('div', {}, el('b', {}, t(h.mode)), ` ${h.points[0]} – ${h.points[1]}`, el('small', { class: 'dim' }, ` · ${t('findsN', { n: h.finds[0] })}`)), el('time', {}, when(h.at))))) : el('p', { class: 'empty' }, t('noMatches')),
+    ].filter(Boolean) as Node[];
+  }
+  private clock(since: number): HTMLElement {
+    const e = el('b');
+    return this.ticking(e, () => { const s = Math.max(0, Math.floor((this.h.now() - since) / 1000)); e.textContent = t('inQueue', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); });
+  }
+  /** Una sfida: risposta, formazione di ogni Club, presenze davanti al portone e conferma dei due responsabili. */
+  private warCard(w: WarView, club: ClubView | undefined, leader: boolean): HTMLElement {
+    const us = w.sides[w.mine], them = w.sides[1 - w.mine], line = us.line.map((x) => x.id), n = us.line.length;
+    const team = (s: typeof us) => el('div', { class: 'team' }, el('div', { class: 'line head' }, el('b', {}, s.name), rankChip(s.rank), s.ok && el('span', { class: 'done' }, icon(ICONS.check), t('confirmed'))),
+      s.line.length ? el('ul', { class: 'mates' }, ...s.line.map((x) => el('li', { class: x.here ? 'ok' : '' }, `${x.here ? '✓' : '…'} ${x.name}`, el('small', {}, t(x.here ? 'atGate' : 'notAtGate'))))) : el('p', { class: 'dim' }, t('noLine')));
+    const pick = (id: number) => void this.act('warLine', { war: w.id, players: line.includes(id) ? line.filter((x) => x !== id) : [...line, id] });
+    const even = n > 0 && n === them.line.length, all = [...us.line, ...them.line].every((x) => x.here);
+    return el('article', { class: 'card war' }, el('div', {},
+      el('b', { class: 'big' }, `${w.sides[0].name} – ${w.sides[1].name}`),
+      w.state === 'sent' ? el('div', { class: 'line' }, el('span', {}, t(w.mine ? 'warAsked' : 'warWaiting', { n: them.name })),
+        leader && w.mine === 1 && button(t('accept'), () => void this.act('warAnswer', { war: w.id, accept: true }), { class: 'small primary' }), leader && w.mine === 1 && button(t('decline'), () => void this.act('warAnswer', { war: w.id, accept: false }), { class: 'small' }))
+        : el('div', { class: 'pair' }, team(us), team(them)),
+      w.state === 'accepted' && leader && club && el('div', { class: 'choice' }, el('small', { class: 'dim' }, t('pickLine', { n: WAR_MAX })), ...club.members.map((m) => button(m.name, () => pick(m.id), { 'aria-pressed': line.includes(m.id) ? 'true' : 'false', disabled: !line.includes(m.id) && n >= WAR_MAX }))),
+      w.state === 'accepted' && el('p', { class: 'dim' }, t(!even ? 'needEven' : !all ? 'needHere' : us.ok ? 'needThem' : leader ? 'allSet' : 'needLeader')),
+      leader && el('div', { class: 'line' }, w.state === 'accepted' && button(t('startWar'), () => void this.act('warReady', { war: w.id }), { class: 'primary', disabled: !even || !all || us.ok }),
+        (w.mine === 0 || w.state === 'accepted') && button(t('withdrawWar'), () => void this.act('warWithdraw', { war: w.id }), { class: 'small' }))));
   }
 
   // ------------------------------------------------------------ mappa e impostazioni
 
+  private zoom = true;
   private map(): Node[] {
-    const w = this.h.world(), S = 720, c = el('canvas', { width: S, height: S, class: 'map', role: 'img', 'aria-label': t('map') }), g = c.getContext('2d')!;
-    const path = buildPathField(w), img = g.createImageData(S, S), P = (v: number) => ((v + HALF) / (2 * HALF)) * S;
-    for (let j = 0; j < S; j++)
-      for (let i = 0; i < S; i++) {
-        const x = (i / S) * 2 * HALF - HALF, z = HALF - (j / S) * 2 * HALF, gx = Math.round(x) + GRID, gz = Math.round(z) + GRID, h = w.heights[gz * GRID_N + gx];
-        const m = mineralAt(w, x, z), step = h - Math.floor(h / 1.5) * 1.5 < 0.09;
-        let c3 = m > 0.46 ? [222, 176, 138] : [214, 214, 158];
-        if (step) c3 = c3.map((v) => v * 0.9);
-        if (path[gz * GRID_N + gx] < 1.2) c3 = [246, 233, 200];
-        if (inWater(w, x, z)) c3 = [110, 170, 184];
-        img.data.set([...c3, 255], (j * S + i) * 4);
-      }
-    g.putImageData(img, 0, 0);
-    g.fillStyle = '#5f8a4acc';
-    for (const o of w.trees) if (Math.max(Math.abs(o.x), Math.abs(o.z)) < HALF) { g.beginPath(); g.arc(P(o.x), S - P(o.z), 3.6 * o.s, 0, 7); g.fill(); }
-    g.fillStyle = '#b5533a'; g.fillRect(P(-9), S - P(18), P(9) - P(-9), P(18) - P(8)); g.fillStyle = '#5b5662'; g.fillRect(P(-21), S - P(-3), P(-14) - P(-21), P(-3) - P(-9));
-    for (const p of this.h.players()) { g.fillStyle = '#2f7f86'; g.beginPath(); g.arc(P(p.x), S - P(p.z), 5, 0, 7); g.fill(); g.font = '600 13px system-ui'; g.fillStyle = '#173f47'; g.fillText(p.name, P(p.x) + 8, S - P(p.z) + 4); }
-    const me = this.h.me();
-    g.save(); g.translate(P(me.x), S - P(me.z)); g.rotate(me.yaw); g.fillStyle = '#e0642c'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 5); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
-    return [c, el('p', { class: 'dim' }, t('mapNote'))];
+    const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), g = this.h.god, w = this.h.world();
+    this.ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
+    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(g.on ? [g.legend()] : []), el('p', { class: 'dim' }, t(w.arena ? 'mapArena' : 'mapNote'))];
   }
 
   private settings(): Node[] {
-    const s = this.h.settings, save = () => this.h.saveSettings();
+    const s = this.h.settings, save = () => this.h.saveSettings(), acc = this.h.account, touching = document.body.classList.contains('touching');
     return [
+      el('section', { class: 'who' }, el('h3', {}, t('account')), acc.user ? el('p', {}, t('signedAs', { n: acc.user })) : el('p', {}, t(acc.available ? 'guestNote' : 'accountOff')), acc.available && button(t(acc.user ? 'manageAccount' : 'signIn'), () => acc.open(), { class: 'small' })),
       slider(t('volume'), 0, 1, 0.05, s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; save(); }),
       slider(t('sensitivity'), 0.3, 2, 0.1, s.sensitivity, (v) => v.toFixed(1), (v) => { s.sensitivity = v; save(); }),
       choice<'it' | 'en'>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { this.h.setLanguage(l); this.open('settings'); }),
       choice<'low' | 'high'>(t('quality'), [['low', t('low')], ['high', t('high')]], s.quality, (v) => { s.quality = v; save(); }),
       choice(t('softFlash'), [[false, t('off')], [true, t('on')]], s.softFlash, (v) => { s.softFlash = v; save(); }),
-      el('h3', {}, t('controls')), el('dl', { class: 'keys' }, ...t('keys').split(';').flatMap((k) => { const [a, b] = k.split('|'); return [el('dt', {}, el('kbd', {}, a)), el('dd', {}, b)]; })),
+      el('h3', {}, t('controls')), el('dl', { class: 'keys' }, ...t(touching ? 'touchKeys' : 'keys').split(';').flatMap((k) => { const [a, b] = k.split('|'); return [el('dt', {}, el('kbd', {}, a)), el('dd', {}, b)]; })),
     ];
   }
 }

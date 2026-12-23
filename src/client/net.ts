@@ -26,27 +26,36 @@ export class Net {
   private ready = false;
   private stopped = false;
   private delay = 500;
-  constructor(private on: (m: ServerMessage) => void, private status: (s: 'up' | 'down') => void) {}
+  constructor(private on: (m: ServerMessage) => void, private status: () => void, private proof: () => Promise<{ token: string; username: string | null } | undefined>) {}
 
   connect(): void {
     const ws = (this.ws = new WebSocket(url()));
-    ws.onopen = () => { this.delay = 500; this.hello(); };
+    ws.onopen = () => { this.delay = 500; void this.hello(); };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as ServerMessage;
       if (m.t === 'res') { const p = this.pending.get(m.id); this.pending.delete(m.id); p?.done(m); return; }
       if (m.t === 'bye') this.stopped = true;
+      const again = m.t === 'welcome' && !this.ready;
+      if (again) this.ready = true;
       this.on(m);
-      if (m.t === 'welcome' && !this.ready) { this.ready = true; for (const p of this.pending.values()) this.raw(p.m); }
+      if (again) for (const p of this.pending.values()) this.raw(p.m);
     };
     ws.onclose = () => {
       this.ready = false;
       if (this.stopped) return;
-      this.status('down');
+      this.status();
       setTimeout(() => this.connect(), this.delay);
       this.delay = Math.min(8000, this.delay * 1.7);
     };
   }
-  hello(name?: string, body?: Body): void { this.raw({ t: 'hello', token: token(), name, body }); }
+  async hello(name?: string, body?: Body): Promise<void> {
+    const ws = this.ws, account = await this.proof();
+    if (ws === this.ws) this.raw({ t: 'hello', token: token(), name, body, account });
+  }
+  /** Il giocatore è entrato o uscito dal suo account: ci si ripresenta al server. */
+  restart(): void { this.stopped = false; if (this.ws && this.ws.readyState <= WebSocket.OPEN) this.ws.close(); }
+  /** Ricomincia con un personaggio nuovo, lasciando intatto quello legato all'account. */
+  newGuest(): void { localStorage.removeItem(TOKEN_KEY); this.restart(); }
   private raw(m: ClientMessage): void { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   send(m: ClientMessage): void { if (this.ready) this.raw(m); }
   request(op: string, args: Record<string, unknown> = {}): Promise<Reply> {

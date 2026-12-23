@@ -152,6 +152,15 @@ export function buildTree(variant: number): VertexData {
   return b.data(variant === 5 ? 0 : 0.35);
 }
 
+/** Sagoma lontana in misura unitaria (altezza e raggio 1): conifera oppure latifoglia. Il colore arriva dall'istanza. */
+export function buildFar(broad: boolean): VertexData {
+  const b = new Builder(), r = new Rng('dc.far'), lo: C3 = [0.72, 0.72, 0.76], hi: C3 = [1.3, 1.3, 1.15];
+  trunk(b, r, -0.05, 0.4, 0.07, 0.05, [1.2, 0.9, 0.7], 3);
+  if (broad) blob(b, r, 0, 0.68, 0, 0.95, 0.3, lo, hi, 5);
+  else { tier(b, r, 0.17, 0.5, 1, 0.03, lo, hi, 6); tier(b, r, 0.46, 0.54, 0.62, 0.03, lo, hi, 5); }
+  return b.data(0.35);
+}
+
 export function buildRock(seed: number): VertexData {
   const b = new Builder(), r = new Rng('dc.rock.' + seed);
   const c: C3 = [0.27, 0.27, 0.26], d: C3 = [0.17, 0.18, 0.16];

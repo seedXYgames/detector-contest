@@ -14,9 +14,10 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { Scene } from '@babylonjs/core/scene';
 import { hash2, valueNoise2 } from '../shared/rng';
 import type { Weather } from '../shared/signal';
-import { HALF, heightAt, inWater, VILLAGE_R, type World } from '../shared/world';
+import { heightAt, pathAt, shoreAt, VILLAGE_R, type World } from '../shared/world';
 import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } from './envMath';
-import { buildCover, buildRock, buildTree, writeMatrix } from './flora';
+import { buildCover, buildFar, buildRock, buildTree, VARIANTS, writeMatrix } from './flora';
+import { Places } from './places';
 import { SkyRenderer } from './sky';
 import { TORCH_ANGLE, TORCH_COLOR } from './torch';
 import { WeatherFx } from './weatherFx';
@@ -30,7 +31,9 @@ const LOOK: Record<Weather, Omit<WeatherState, 'windDir'>> = {
   snow: { cloud: 0.85, fog: 0.22, precip: 0.7, precipType: 'snow', wind: 0.2 },
 };
 const FX = { low: { rain: 1400, snow: 900, debris: 60, motes: 0 }, high: { rain: 4500, snow: 3000, debris: 180, motes: 0 } };
-const CHUNK = 40;
+/** Raggi (m): alberi dettagliati, massi, sagome lontane. */
+const TREES = { low: { near: 45, rocks: 70, far: 300 }, high: { near: 75, rocks: 120, far: 560 } };
+const NEAR_MAX = 1400, FAR_MAX = 26000;
 
 /** Rami e tronchi fra la telecamera e il giocatore si diradano, così non coprono mai la vista. */
 class NearFade extends MaterialPluginBase {
@@ -55,7 +58,11 @@ export class Environment {
   private sky: SkyRenderer;
   private fx: WeatherFx;
   private lamps: PointLight[] = [];
-  private plants: Mesh[] = [];
+  /** Un gruppo di piante uguali: matrici e colori di tutta la mappa, copiati nel buffer solo se in vista. */
+  private plants: { x: Float32Array; z: Float32Array; far: Uint8Array; m: Float32Array; c: Float32Array; mesh: Mesh; mb: Float32Array; cb: Float32Array; max: number }[] = [];
+  private plantsAt = { x: 1e9, z: 1e9 };
+  private ridge!: Mesh;
+  private places: Places;
   private cover: Mesh[] = [];
   private coverBuf: Float32Array[] = [];
   private coverAt = { x: 1e9, z: 1e9 };
@@ -85,6 +92,7 @@ export class Environment {
     }
     scene.fogMode = Scene.FOGMODE_EXP2;
     this.mountains();
+    this.places = new Places(scene, (m) => this.cast(m));
   }
 
   private material(name: string): StandardMaterial {
@@ -95,6 +103,7 @@ export class Environment {
 
   setQuality(q: 'low' | 'high'): void {
     this.quality = q;
+    this.plantsAt.x = 1e9;
     this.fx.setQuality(FX[q]);
     this.shadows?.dispose(); this.shadows = null;
     if (q === 'high') {
@@ -108,12 +117,12 @@ export class Environment {
   /** Montagne all'orizzonte: tre creste frastagliate, sempre uguali. */
   private mountains(): void {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
-    [[230, 26, 0], [330, 62, 1], [470, 118, 2]].forEach(([r, h, k]) => {
+    [[414, 47, 0], [594, 112, 1], [846, 212, 2]].forEach(([r, h, k]) => {
       const n = 96, base = pos.length / 3;
       for (let i = 0; i <= n; i++) {
         const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
         const top = h * (0.45 + 0.9 * valueNoise2(c * 5 + 20, s * 5 + k * 9, 77 + k)) + (i % 2) * h * 0.08;
-        pos.push(c * r, -12, s * r, c * (r + h * 0.5), top, s * (r + h * 0.5));
+        pos.push(c * r, -40, s * r, c * (r + h * 0.5), top, s * (r + h * 0.5));
         nor.push(-c * 0.8, 0.6, -s * 0.8, -c * 0.8, 0.6, -s * 0.8);
         const g = [[0.16, 0.26, 0.16], [0.24, 0.31, 0.32], [0.38, 0.42, 0.5]][k];
         col.push(g[0], g[1], g[2], 1, g[0] * 1.35 + (k === 2 ? 0.3 : 0), g[1] * 1.35 + (k === 2 ? 0.3 : 0), g[2] * 1.35 + (k === 2 ? 0.28 : 0), 1);
@@ -122,16 +131,17 @@ export class Environment {
     });
     const m = new Mesh('mountains', this.scene), vd = new VertexData();
     vd.positions = pos; vd.normals = nor; vd.colors = col; vd.indices = idx; vd.applyToMesh(m);
-    const mat = this.material('mountains'); mat.backFaceCulling = false;
-    m.material = mat; m.isPickable = false; m.freezeWorldMatrix();
+    // fanno da sfondo: seguono la telecamera e il terreno le copre sempre
+    const mat = this.material('mountains'); mat.backFaceCulling = false; mat.disableDepthWrite = true;
+    m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.ridge = m;
   }
 
   /** Vegetazione e acqua del mese. */
   load(world: World): void {
     this.world = world;
-    for (const m of [...this.plants, ...this.cover, ...this.water]) m.dispose();
+    for (const m of [...this.plants.map((p) => p.mesh), ...this.cover, ...this.water]) m.dispose();
     for (const m of this.mats) m.dispose();
-    this.plants = []; this.cover = []; this.water = []; this.coverBuf = []; this.mats = []; this.coverAt.x = 1e9;
+    this.plants = []; this.cover = []; this.water = []; this.coverBuf = []; this.mats = []; this.coverAt.x = 1e9; this.plantsAt.x = 1e9;
     this.casters = this.casters.filter((c) => !c.isDisposed());
     const treeMat = this.material('trees'), rockMat = this.material('rocks'), grassMat = this.material('grass'), waterMat = this.material('water');
     treeMat.diffuseColor.set(2.7, 2.7, 2.4); // la tavolozza di The Dark Seed è notturna: qui serve luce
@@ -141,26 +151,27 @@ export class Environment {
     new NearFade(treeMat); new NearFade(rockMat);
     this.mats.push(treeMat, rockMat, grassMat, waterMat);
 
-    const place = (list: World['trees'], vd: VertexData, mat: StandardMaterial, y: number, tint: number) => {
-      const chunks = new Map<string, World['trees']>();
-      for (const t of list) { const k = `${Math.floor(t.x / CHUNK)},${Math.floor(t.z / CHUNK)}`; const c = chunks.get(k); if (c) c.push(t); else chunks.set(k, [t]); }
-      for (const c of chunks.values()) {
-        const mats = new Float32Array(c.length * 16), cols = new Float32Array(c.length * 4);
-        c.forEach((t, i) => {
-          writeMatrix(mats, i * 16, t.x, heightAt(world, t.x, t.z) + y * t.s, t.z, t.rot, t.s, t.s * (0.9 + 0.25 * hash2(i, 3, 17)), t.s);
-          const k = 1 + (hash2(Math.round(t.x * 10), Math.round(t.z * 10), 17) - 0.5) * tint, w = (hash2(Math.round(t.x * 9), 2, 17) - 0.5) * tint * 0.4;
-          cols.set([k * (1 + w), k, k * (1 - w), 1], i * 4);
-        });
-        const m = new Mesh('plants', this.scene);
-        vd.applyToMesh(m); m.material = mat; m.isPickable = false;
-        m.thinInstanceSetBuffer('matrix', mats, 16, true); m.thinInstanceSetBuffer('color', cols, 4, true);
-        m.thinInstanceRefreshBoundingInfo();
-        m.freezeWorldMatrix();
-        this.plants.push(m); this.cast(m);
-      }
+    const add = (list: World['trees'], vd: VertexData, mat: StandardMaterial, max: number, far: 0 | 1, one: (t: World['trees'][number], i: number) => { y: number; sx: number; sy: number; col: [number, number, number] }) => {
+      const n = list.length, g = { x: new Float32Array(n), z: new Float32Array(n), far: new Uint8Array(n).fill(far), m: new Float32Array(n * 16), c: new Float32Array(n * 4), mesh: new Mesh('plants', this.scene), mb: new Float32Array(max * 16), cb: new Float32Array(max * 4), max };
+      list.forEach((t, i) => {
+        const o = one(t, i), k = 1 + (hash2(Math.round(t.x * 10), Math.round(t.z * 10), 17) - 0.5) * 0.45, w = (hash2(Math.round(t.x * 9), 2, 17) - 0.5) * 0.18;
+        g.x[i] = t.x; g.z[i] = t.z;
+        writeMatrix(g.m, i * 16, t.x, heightAt(world, t.x, t.z) + o.y, t.z, t.rot, o.sx, o.sy, o.sx);
+        g.c.set([k * (1 + w) * o.col[0], k * o.col[1], k * (1 - w) * o.col[2], 1], i * 4);
+      });
+      vd.applyToMesh(g.mesh); g.mesh.material = mat; g.mesh.isPickable = false; g.mesh.alwaysSelectAsActiveMesh = true;
+      g.mesh.thinInstanceSetBuffer('matrix', g.mb, 16, false); g.mesh.thinInstanceSetBuffer('color', g.cb, 4, false); g.mesh.thinInstanceCount = 0;
+      if (!far) this.cast(g.mesh);
+      this.plants.push(g);
     };
-    for (let v = 0; v < 6; v++) place(world.trees.filter((t) => t.variant === v), buildTree(v), treeMat, 0, 0.45);
-    place(world.rocks, buildRock(1), rockMat, -0.06, 0.25);
+    const tall = (i: number) => 0.9 + 0.25 * hash2(i, 3, 17);
+    for (let v = 0; v < 6; v++) add(world.trees.filter((t) => t.variant === v), buildTree(v), treeMat, NEAR_MAX, 0, (t, i) => ({ y: 0, sx: t.s, sy: t.s * tall(i), col: [1, 1, 1] }));
+    add(world.rocks, buildRock(1), rockMat, NEAR_MAX, 0, (t, i) => ({ y: -0.06 * t.s, sx: t.s, sy: t.s * tall(i), col: [1, 1, 1] }));
+    this.plants[6].far.fill(2);
+    const shape = (t: World['trees'][number]) => { const o = VARIANTS[t.variant]; return { y: 0, sx: o.r * t.s, sy: o.h * t.s, col: o.col }; };
+    add(world.trees.filter((t) => t.variant < 4), buildFar(false), treeMat, FAR_MAX, 1, shape);
+    add(world.trees.filter((t) => t.variant === 4), buildFar(true), treeMat, FAR_MAX / 4, 1, shape);
+    this.places.load(world);
 
     for (let k = 0; k < 3; k++) {
       const m = new Mesh('cover', this.scene), buf = new Float32Array(3000 * 16);
@@ -168,13 +179,43 @@ export class Environment {
       m.thinInstanceSetBuffer('matrix', buf, 16, false); m.thinInstanceCount = 0; m.alwaysSelectAsActiveMesh = true;
       this.cover.push(m); this.coverBuf.push(buf);
     }
-    for (const p of world.ponds) {
-      const pos = [p.x, p.level, p.z], nor = [0, 1, 0], idx: number[] = [], n = 28;
-      for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; pos.push(p.x + Math.cos(a) * p.r * 1.02, p.level, p.z + Math.sin(a) * p.r * 1.02); nor.push(0, 1, 0); if (i < n) idx.push(0, i + 1, i + 2); }
+    const sheet = (pos: number[], idx: number[]) => {
       const m = new Mesh('water', this.scene), vd = new VertexData();
-      vd.positions = pos; vd.normals = nor; vd.indices = idx; vd.applyToMesh(m);
-      waterMat.backFaceCulling = false; m.material = waterMat; m.isPickable = false; m.receiveShadows = true;
+      vd.positions = pos; vd.normals = pos.map((_, i) => (i % 3 === 1 ? 1 : 0)); vd.indices = idx; vd.applyToMesh(m);
+      waterMat.backFaceCulling = false; m.material = waterMat; m.isPickable = false; m.receiveShadows = true; m.freezeWorldMatrix();
       this.water.push(m);
+    };
+    for (const p of world.ponds) {
+      const pos = [p.x, p.level, p.z], idx: number[] = [], n = 28;
+      for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; pos.push(p.x + Math.cos(a) * p.r * 1.02, p.level, p.z + Math.sin(a) * p.r * 1.02); if (i < n) idx.push(0, i + 1, i + 2); }
+      sheet(pos, idx);
+    }
+    for (const { pts } of world.streams) {
+      const pos: number[] = [], idx: number[] = [];
+      pts.forEach((p, i) => {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = (-(b.z - a.z) / l) * (p.w + 0.25), nz = ((b.x - a.x) / l) * (p.w + 0.25);
+        pos.push(p.x + nx, p.level + 0.02, p.z + nz, p.x - nx, p.level + 0.02, p.z - nz);
+        if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+      });
+      sheet(pos, idx);
+    }
+  }
+
+  /** Vicino gli alberi hanno rami e ombra; lontano restano sagome leggere, disegnate in un colpo solo. */
+  private forest(cx: number, cz: number): void {
+    const R = TREES[this.quality], near = R.near ** 2, far = R.far ** 2, rocks = R.rocks ** 2;
+    for (const g of this.plants) {
+      let n = 0;
+      for (let i = 0; i < g.x.length && n < g.max; i++) {
+        const dx = g.x[i] - cx, dz = g.z[i] - cz, d = dx * dx + dz * dz, kind = g.far[i];
+        if (kind === 0 ? d >= near : kind === 1 ? d < near || d > far : d > rocks) continue;
+        for (let k = 0; k < 16; k++) g.mb[n * 16 + k] = g.m[i * 16 + k];
+        for (let k = 0; k < 4; k++) g.cb[n * 4 + k] = g.c[i * 4 + k];
+        n++;
+      }
+      g.mesh.thinInstanceCount = n;
+      g.mesh.thinInstanceBufferUpdated('matrix'); g.mesh.thinInstanceBufferUpdated('color');
+      g.mesh.setEnabled(n > 0);
     }
   }
 
@@ -187,7 +228,7 @@ export class Environment {
         const h = hash2(i, j, 7001);
         if (h > 0.5) continue;
         const x = (i + 0.15 + 0.7 * hash2(i, j, 7002)) * cell, z = (j + 0.15 + 0.7 * hash2(i, j, 7003)) * cell;
-        if (Math.hypot(x - cx, z - cz) > R || Math.hypot(x, z) < VILLAGE_R - 6 || inWater(w, x, z) || Math.max(Math.abs(x), Math.abs(z)) > HALF + 20 || clear(x, z)) continue;
+        if (Math.hypot(x - cx, z - cz) > R || (!w.arena && Math.hypot(x, z) < VILLAGE_R - 6) || shoreAt(w, x, z) < 0.3 || pathAt(w, x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > w.half + 20 || w.sites.some((o) => Math.abs(o.x - x) < 5 && Math.abs(o.z - z) < 4) || clear(x, z)) continue;
         const kind = h < 0.36 ? 0 : h < 0.44 ? 1 : 2;
         if (n[kind] >= 3000) continue;
         const s = 0.4 + 0.45 * hash2(i, j, 7004);
@@ -221,14 +262,17 @@ export class Environment {
     this.sun.position.set(Math.round(focus.x / snap) * snap - dir.x * 120, focus.y - dir.y * 120, Math.round(focus.z / snap) * snap - dir.z * 120);
     this.sun.orthoLeft = this.sun.orthoBottom = -R; this.sun.orthoRight = this.sun.orthoTop = R;
     this.scene.fogColor.set(...p.fog);
-    this.scene.fogDensity = 0.0016 + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
+    this.scene.fogDensity = 0.0009 + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
     this.scene.clearColor.set(p.fog[0], p.fog[1], p.fog[2], 1);
     this.sky.update(dt, this.time, cam, sky, w, p);
     this.torch.intensity = torchOn ? 7 : 0;
     this.torchPos.copyFrom(this.torch.position); this.torchDir.copyFrom(this.torch.direction);
     this.fx.update(dt, this.time, cam, w, p, 0, 0, this.torchPos, this.torchDir, torchOn ? 1 : 0);
-    const glow = 1 - this.day;
-    this.lamps.forEach((l, i) => { l.intensity = i < 2 ? 0.45 + 0.35 * glow : glow * 1.1; });
+    const glow = 1 - this.day, lit = this.world && !this.world.arena && Math.hypot(focus.x, focus.z) < 160;
+    this.places.update(glow);
+    this.ridge.position.set(cam.x, cam.y * 0.7, cam.z);
+    if (Math.hypot(focus.x - this.plantsAt.x, focus.z - this.plantsAt.z) > 8) { this.plantsAt = { x: focus.x, z: focus.z }; this.forest(focus.x, focus.z); }
+    this.lamps.forEach((l, i) => { l.intensity = !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : glow * 1.1; });
     if (Math.hypot(cam.x - this.coverAt.x, cam.z - this.coverAt.z) > 2.5) { this.coverAt = { x: cam.x, z: cam.z }; this.grass(focus.x, focus.z, clear); }
   }
 }

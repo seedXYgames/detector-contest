@@ -39,52 +39,52 @@ export interface FindType {
 
 export const FINDS: FindType[] = [
   {
-    key: 'copper-coin', art: 'coin', color: '#b8733a', rarity: 'common', count: 90, value: 6, id: 64, size: 1, elong: 0, depth: [0.05, 0.3],
+    key: 'copper-coin', art: 'coin', color: '#b8733a', rarity: 'common', count: 5200, value: 6, id: 64, size: 1, elong: 0, depth: [0.05, 0.3],
     name: { it: 'Monetina di rame', en: 'Copper coin' },
     story: { it: 'Il bordo è consumato da un lato solo. Qualcuno la faceva girare tra le dita mentre pensava.', en: 'Worn on one side only. Someone used to turn it between their fingers while thinking.' },
   },
   {
-    key: 'brass-button', art: 'button', color: '#c79a3c', rarity: 'common', count: 60, value: 4, id: 56, size: 0.95, elong: 0, depth: [0.04, 0.26],
+    key: 'brass-button', art: 'button', color: '#c79a3c', rarity: 'common', count: 4200, value: 4, id: 56, size: 0.95, elong: 0, depth: [0.04, 0.26],
     name: { it: 'Bottone d’ottone', en: 'Brass button' },
     story: { it: 'Nel foro c’è ancora un filo blu. La giacca, invece, è andata avanti senza di lui.', en: 'A blue thread is still in the hole. The jacket went on without it.' },
   },
   {
-    key: 'thimble', art: 'thimble', color: '#c9b27a', rarity: 'common', count: 40, value: 7, id: 51, size: 1, elong: 0.15, depth: [0.05, 0.28],
+    key: 'thimble', art: 'thimble', color: '#c9b27a', rarity: 'common', count: 3000, value: 7, id: 51, size: 1, elong: 0.15, depth: [0.05, 0.28],
     name: { it: 'Ditale da sarta', en: 'Seamstress’s thimble' },
     story: { it: 'Dentro è inciso un numero piccolissimo: 7. Gli altri sei non sono mai stati trovati.', en: 'A tiny number is engraved inside: 7. The other six were never found.' },
   },
   {
-    key: 'goat-bell', art: 'bell', color: '#b08a45', rarity: 'common', count: 50, value: 9, id: 68, size: 1.1, elong: 0.1, depth: [0.06, 0.34],
+    key: 'goat-bell', art: 'bell', color: '#b08a45', rarity: 'common', count: 3600, value: 9, id: 68, size: 1.1, elong: 0.1, depth: [0.06, 0.34],
     name: { it: 'Campanellino da capra', en: 'Goat bell' },
     story: { it: 'Il battaglio è avvolto in un pezzetto di stoffa. La capra, di notte, voleva passare inosservata.', en: 'The clapper is wrapped in cloth. At night, the goat preferred to go unnoticed.' },
   },
   {
-    key: 'silver-coin', art: 'coin', color: '#c9ced3', rarity: 'uncommon', count: 20, value: 26, id: 80, size: 1.05, elong: 0, depth: [0.08, 0.36],
+    key: 'silver-coin', art: 'coin', color: '#c9ced3', rarity: 'uncommon', count: 1400, value: 26, id: 80, size: 1.05, elong: 0, depth: [0.08, 0.36],
     name: { it: 'Moneta d’argento del mulino', en: 'Silver mill coin' },
     story: { it: 'Da un lato c’è un mulino, dall’altro lo stesso mulino con la porta aperta.', en: 'One side shows a mill. The other shows the same mill with its door open.' },
   },
   {
-    key: 'copper-ring', art: 'ring', color: '#c07a44', rarity: 'uncommon', count: 18, value: 30, id: 49, size: 0.95, elong: 0.35, depth: [0.06, 0.3],
+    key: 'copper-ring', art: 'ring', color: '#c07a44', rarity: 'uncommon', count: 1200, value: 30, id: 49, size: 0.95, elong: 0.35, depth: [0.06, 0.3],
     name: { it: 'Anello di rame intrecciato', en: 'Braided copper ring' },
     story: { it: 'Tre fili intrecciati. Uno è più nuovo degli altri: l’anello è stato riparato con cura.', en: 'Three braided wires. One is newer: the ring was carefully mended.' },
   },
   {
-    key: 'belt-buckle', art: 'buckle', color: '#a98a4a', rarity: 'uncommon', count: 16, value: 24, id: 59, size: 1.15, elong: 0.5, depth: [0.08, 0.38],
+    key: 'belt-buckle', art: 'buckle', color: '#a98a4a', rarity: 'uncommon', count: 1000, value: 24, id: 59, size: 1.15, elong: 0.5, depth: [0.08, 0.38],
     name: { it: 'Fibbia del postino', en: 'Postman’s buckle' },
     story: { it: 'Il corno postale è inciso al contrario. Allo specchio, però, è perfetto.', en: 'The post horn is engraved backwards. In a mirror it is perfect.' },
   },
   {
-    key: 'swimmer-medal', art: 'medal', color: '#d6b257', rarity: 'rare', count: 3, value: 120, id: 83, size: 1.1, elong: 0.1, depth: [0.12, 0.38],
+    key: 'swimmer-medal', art: 'medal', color: '#d6b257', rarity: 'rare', count: 190, value: 120, id: 83, size: 1.1, elong: 0.1, depth: [0.12, 0.38],
     name: { it: 'Medaglia della traversata', en: 'Lake crossing medal' },
     story: { it: 'Secondo posto alla traversata del lago. Sul retro, graffiato a mano: «Il primo barava».', en: 'Second place in the lake crossing. Scratched on the back: “The winner cheated.”' },
   },
   {
-    key: 'silver-whistle', art: 'whistle', color: '#d3d8db', rarity: 'rare', count: 3, value: 110, id: 75, size: 1, elong: 0.6, depth: [0.1, 0.34],
+    key: 'silver-whistle', art: 'whistle', color: '#d3d8db', rarity: 'rare', count: 190, value: 110, id: 75, size: 1, elong: 0.6, depth: [0.1, 0.34],
     name: { it: 'Fischietto del capostazione', en: 'Stationmaster’s whistle' },
     story: { it: 'Suona ancora. Il treno di cui dava la partenza non è mai passato di qui.', en: 'It still works. The train it announced never came this way.' },
   },
   {
-    key: 'gilded-compass', art: 'compass', color: '#e0b64a', rarity: 'exceptional', count: 2, value: 400, id: 89, size: 1.15, elong: 0.1, depth: [0.16, 0.4],
+    key: 'gilded-compass', art: 'compass', color: '#e0b64a', rarity: 'exceptional', count: 20, value: 400, id: 89, size: 1.15, elong: 0.1, depth: [0.16, 0.4],
     name: { it: 'Bussola dorata', en: 'Gilded compass' },
     story: { it: 'L’ago indica sempre il villaggio. Chi l’ha persa, evidentemente, non voleva tornarci.', en: 'The needle always points to the village. Whoever lost it clearly did not want to go back.' },
   },
@@ -94,21 +94,27 @@ export const FINDS: FindType[] = [
     story: { it: 'Sul dorso sono incise due rondini. La terza è nascosta sotto la staffa, dove l’orafo firmava i lavori destinati alla sua famiglia.', en: 'Two swallows are engraved on the back. The third hides under the clasp, where the goldsmith signed the pieces meant for his own family.' },
   },
   {
-    key: 'iron-nail', art: 'nail', color: '#7a5240', rarity: 'junk', count: 130, value: 1, id: 14, size: 0.95, elong: 0.9, depth: [0.03, 0.28],
+    key: 'iron-nail', art: 'nail', color: '#7a5240', rarity: 'junk', count: 6500, value: 1, id: 14, size: 0.95, elong: 0.9, depth: [0.03, 0.28],
     name: { it: 'Chiodo di ferro', en: 'Iron nail' },
     story: { it: 'Teneva insieme qualcosa. Adesso tiene in tasca un po’ di ruggine.', en: 'It used to hold something together. Now it mostly holds rust.' },
   },
   {
-    key: 'rusty-cap', art: 'cap', color: '#8a5a3c', rarity: 'junk', count: 80, value: 1, id: 27, size: 1.05, elong: 0, depth: [0.02, 0.2],
+    key: 'rusty-cap', art: 'cap', color: '#8a5a3c', rarity: 'junk', count: 3800, value: 1, id: 27, size: 1.05, elong: 0, depth: [0.02, 0.2],
     name: { it: 'Tappo arrugginito', en: 'Rusty bottle cap' },
     story: { it: 'Gazzosa, a giudicare dal profumo. Molto tempo fa.', en: 'Lemonade, judging by the smell. A long time ago.' },
   },
   {
-    key: 'iron-scrap', art: 'scrap', color: '#6b4a3c', rarity: 'junk', count: 50, value: 1, id: 20, size: 1.1, elong: 0.4, depth: [0.05, 0.32],
+    key: 'iron-scrap', art: 'scrap', color: '#6b4a3c', rarity: 'junk', count: 2500, value: 1, id: 20, size: 1.1, elong: 0.4, depth: [0.05, 0.32],
     name: { it: 'Frammento di ferro', en: 'Iron scrap' },
     story: { it: 'Potrebbe essere stato qualunque cosa. Ha scelto di non dirlo.', en: 'It could have been anything. It would rather not say.' },
   },
 ];
+/** Quota di ogni tipo in un'arena del Dungeon: niente pezzi unici, quelli appartengono alla mappa del mese. */
+export const ARENA_SHARE: Partial<Record<Rarity, number>> = { common: 0.78, uncommon: 0.18, rare: 0.03, exceptional: 0.01 };
+/** Pezzi buoni e rottami sepolti in un'arena. */
+export const ARENA_STOCK = { duel: { good: 240, junk: 100 }, team: { good: 500, junk: 200 } } as const;
+/** Nel Dungeon tutti usano la stessa dotazione. */
+export const ARENA_KIT = { detector: 'tasso', digger: 'vanghetta', pinpointer: 'pungiglione' } as const;
 export const FIND = new Map(FINDS.map((f) => [f.key, f]));
 export const findType = (key: string): FindType => {
   const f = FIND.get(key);

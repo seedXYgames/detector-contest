@@ -149,5 +149,7 @@ export class Village {
       s.tex.update();
     }
   }
+  /** Nelle arene il villaggio non c'è. */
+  setVisible(on: boolean): void { for (const m of this.meshes) m.setEnabled(on); for (const s of this.signs) s.mesh.setEnabled(on); }
   update(day: number): void { const k = 0.35 + 0.65 * (1 - day); this.lit.emissiveColor.set(0.95 * k, 0.72 * k, 0.38 * k); }
 }

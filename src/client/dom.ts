@@ -17,3 +17,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, p: Props = {},
 }
 export const icon = (html: string, cls = ''): HTMLSpanElement => el('span', { class: `i ${cls}`, html });
 export const button = (label: Child, fn: () => void, p: Props = {}): HTMLButtonElement => el('button', { type: 'button', ...p, on: { click: fn } }, label);
+/** Pulsante per le scelte che non si annullano: chiede un secondo tocco. */
+export function sureButton(label: string, ask: string, fn: () => void, p: Props = {}): HTMLButtonElement {
+  let sure = false;
+  const b = button(label, () => { if (sure) return fn(); sure = true; b.textContent = ask; b.classList.add('primary'); }, p);
+  return b;
+}

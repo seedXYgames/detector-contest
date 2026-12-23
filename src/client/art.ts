@@ -55,6 +55,12 @@ export const ICONS = {
   rain: line('<path d="M6 13h11a4 4 0 0 0 0-8A6 6 0 0 0 5.5 6 3.5 3.5 0 0 0 6 13zM8 17l-1 3M13 17l-1 3M18 17l-1 3"/>'),
   snow: line('<path d="M12 2v20M4 7l16 10M20 7 4 17M9 3l3 3 3-3M9 21l3-3 3 3"/>'),
   lock: line('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+  menu: line('<path d="M4 7h16M4 12h16M4 17h16" stroke-width="2.6"/>'),
+  chat: line('<path d="M4 5h16v11h-9l-5 4v-4H4z"/>'),
+  flag: line('<path d="M6 21V4M6 4l12 4-12 5" fill="currentColor"/>'),
+  battery: line('<rect x="3" y="8" width="16" height="9" rx="2"/><path d="M21 11v3M10 9.500l-2 3h4l-2 3"/>'),
   check: line('<path d="M4 13l5 5L20 6" stroke-width="3"/>'),
 };
+/** Medaglia dei traguardi: una moneta appesa a un nastro. */
+export const MEDAL = svg(64, `<path d="M20 6h24l-8 20h-8z" fill="${TEAL}"/><path d="M28 6l4 20 4-20" fill="${CREAM}"/><circle cx="32" cy="41" r="17" fill="${BRASS}"/><circle cx="32" cy="41" r="12"/><path d="M32 33l2.600 5.200 5.700.8-4.100 4 1 5.700-5.200-2.700-5.200 2.700 1-5.700-4.100-4 5.700-.8z" fill="${CREAM}"/>`, 'art');
 export const weatherIcon = (w: Weather, day: boolean): string => (w === 'sun' ? (day ? ICONS.sun : ICONS.moon) : ICONS[w]);

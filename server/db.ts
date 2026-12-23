@@ -37,7 +37,32 @@ CREATE TABLE IF NOT EXISTS applications (player INTEGER PRIMARY KEY, club INTEGE
 CREATE TABLE IF NOT EXISTS requests (player INTEGER NOT NULL, id TEXT NOT NULL, response TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, id));
 CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, month TEXT NOT NULL, player INTEGER, kind TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS events_kind ON events (kind, seq);
+CREATE TABLE IF NOT EXISTS ratings (
+  player INTEGER NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('r1','r5')), mmr REAL NOT NULL, games INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (player, mode));
+CREATE TABLE IF NOT EXISTS matches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, mode TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('playing','done','cancelled')), at INTEGER NOT NULL,
+  minutes REAL NOT NULL, seed INTEGER NOT NULL, war INTEGER, winner INTEGER, ended_at INTEGER);
+CREATE TABLE IF NOT EXISTS match_players (
+  match INTEGER NOT NULL, player INTEGER NOT NULL, side INTEGER NOT NULL, before REAL, after REAL, PRIMARY KEY (match, player));
+CREATE INDEX IF NOT EXISTS match_players_player ON match_players (player, match);
+CREATE TABLE IF NOT EXISTS match_finds (match INTEGER NOT NULL, item TEXT NOT NULL, player INTEGER NOT NULL, type TEXT NOT NULL, points INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (match, item));
+CREATE TABLE IF NOT EXISTS wars (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL, name_a TEXT NOT NULL, name_b TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('sent','refused','accepted','playing','done','off')), at INTEGER NOT NULL,
+  line_a TEXT NOT NULL DEFAULT '[]', line_b TEXT NOT NULL DEFAULT '[]', ok_a INTEGER NOT NULL DEFAULT 0, ok_b INTEGER NOT NULL DEFAULT 0,
+  match INTEGER, winner INTEGER, points_a INTEGER, points_b INTEGER, count_a INTEGER, count_b INTEGER, delta_a INTEGER, delta_b INTEGER, ended_at INTEGER);
+CREATE INDEX IF NOT EXISTS wars_state ON wars (state);
+CREATE TABLE IF NOT EXISTS achievements (player INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, key));
 `;
+/** Colonne aggiunte dopo la versione 0.1: gli archivi già esistenti si aggiornano da soli all'avvio. */
+const COLUMNS: [string, string, string][] = [
+  ['players', 'uid', 'TEXT'], ['players', 'shown', "TEXT NOT NULL DEFAULT 'r1'"], ['players', 'earned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['clubs', 'rating', 'REAL NOT NULL DEFAULT 1000'], ['clubs', 'wars', 'INTEGER NOT NULL DEFAULT 0'],
+  ['members', 'vice', 'INTEGER NOT NULL DEFAULT 0'],
+  ['items', 'depth0', 'REAL'],
+  ['finds', 'night', 'INTEGER NOT NULL DEFAULT 0'], ['finds', 'depth', 'REAL NOT NULL DEFAULT 0'],
+];
 
 export type Row = Record<string, any>;
 
@@ -52,6 +77,9 @@ export class Db {
     // blocco esclusivo: un solo processo alla volta può confermare i recuperi
     this.sql.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
     this.sql.exec(SCHEMA);
+    for (const [table, column, type] of COLUMNS)
+      if (!this.sql.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_uid ON players (uid) WHERE uid IS NOT NULL');
   }
   private st(q: string) {
     let s = this.cache.get(q);

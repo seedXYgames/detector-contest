@@ -2,18 +2,25 @@
 // Il browser riceve il seme della geografia; la distribuzione dei reperti resta sul server.
 import { clamp, fbm2, lerp, Rng, smoothstep, valueNoise2 } from './rng';
 
-export const GENERATOR_VERSION = 1;
-/** Metà lato dell'area esplorabile (m). La versione completa del gioco userà 700. */
-export const HALF = 120;
+export const GENERATOR_VERSION = 2;
+/** Metà lato dell'area esplorabile e della griglia da 1 m (multiplo di 32). */
+export interface Size { half: number; grid: number }
+export const MONTH_SIZE: Size = { half: 700, grid: 704 };
+/** Arene del Dungeon: più piccole, senza villaggio. */
+export const ARENA_SIZES = { duel: { half: 60, grid: 64 }, team: { half: 88, grid: 96 } } satisfies Record<string, Size>;
+export type ArenaSize = keyof typeof ARENA_SIZES;
 export const VILLAGE_R = 25;
-const GRID = 160;
-export const GRID_N = GRID * 2 + 1;
-export { GRID };
 
 export interface Vec2 { x: number; z: number }
 export interface Box { x0: number; x1: number; z0: number; z1: number }
 export interface Tree { x: number; z: number; s: number; variant: number; rot: number }
 export interface Pond { x: number; z: number; r: number; level: number }
+export interface Stream { /** dalla sorgente alla foce: livello dell'acqua e mezza larghezza */ pts: { x: number; z: number; level: number; w: number }[] }
+/** Passerella: `rot` è la direzione di marcia, `half` la mezza lunghezza. */
+export interface Bridge { x: number; z: number; rot: number; half: number; y: number }
+export type SiteKind = 'cabin' | 'camp' | 'picnic';
+/** Baita, campeggio o area picnic; `turn` = quarti di giro. */
+export interface Site { kind: SiteKind; x: number; z: number; turn: 0 | 1 | 2 | 3; y: number }
 
 // ---------------------------------------------------------------- villaggio (fisso)
 
@@ -37,6 +44,7 @@ export const PLACES: Record<PlaceId, Vec2> = {
 };
 export const PLACE_REACH = 2.4;
 const WALL = 0.3;
+/** Muri e banconi del villaggio. */
 export const COLLIDERS: Box[] = [
   { x0: STATION.x0, x1: STATION.x0 + WALL, z0: STATION.z0, z1: STATION.z1 },
   { x0: STATION.x1 - WALL, x1: STATION.x1, z0: STATION.z0, z1: STATION.z1 },
@@ -55,166 +63,377 @@ const GATES: Vec2[] = [{ x: 0, z: -24 }, { x: 24, z: 2 }, { x: -24, z: 4 }, { x:
 
 // ---------------------------------------------------------------- mappa
 
-export interface World {
+export interface World extends Size {
   seed: number;
+  /** lato della griglia: 2 * grid + 1 */
+  n: number;
+  arena: boolean;
   heights: Float32Array;
+  /** distanza dal centro del sentiero più vicino, in ventesimi di metro (255 = lontano) */
+  path: Uint8Array;
+  /** distanza dalla riva in sedicesimi di metro: negativa = acqua */
+  shore: Int8Array;
   paths: Vec2[][];
   ponds: Pond[];
+  streams: Stream[];
+  bridges: Bridge[];
+  sites: Site[];
   trees: Tree[];
   rocks: Tree[];
-  /** celle da 1 m raggiungibili a piedi dal villaggio */
+  colliders: Box[];
+  /** celle da 1 m raggiungibili a piedi dal villaggio (o dalle zone di partenza) */
   walkable: Uint8Array;
 }
 
-const cell = (v: number): number => clamp(Math.round(v) + GRID, 0, GRID_N - 1);
+export const BRIDGE_HALF_WIDTH = 0.95;
+/** Zone di partenza delle due squadre: lati opposti, stesso terreno. */
+export const arenaStart = (w: Size, side: 0 | 1, i = 0): Vec2 => {
+  const s = side ? 1 : -1;
+  return { x: s * ((i % 5) - 2) * 1.6, z: s * (w.half - 9) };
+};
 
-function pathDistance(paths: Vec2[][], x: number, z: number): number {
-  let best = Infinity;
-  for (const p of paths)
-    for (let i = 1; i < p.length; i++) {
-      const a = p[i - 1], b = p[i], dx = b.x - a.x, dz = b.z - a.z;
-      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
-      best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
-    }
-  return best;
-}
+const cellOf = (w: Size, v: number): number => clamp(Math.round(v) + w.grid, 0, w.grid * 2);
+const at = (w: World, x: number, z: number): number => cellOf(w, z) * w.n + cellOf(w, x);
 
-/** Sentieri vicini, su griglia da 1 m: 0 = centro del sentiero. */
-export function buildPathField(w: Pick<World, 'paths'>): Float32Array {
-  const f = new Float32Array(GRID_N * GRID_N);
-  for (let j = 0; j < GRID_N; j++) for (let i = 0; i < GRID_N; i++) f[j * GRID_N + i] = pathDistance(w.paths, i - GRID, j - GRID);
-  return f;
-}
-
-let last: World | undefined;
+const cache = new Map<string, World>();
 /** Il mondo è immutabile: chiedere di nuovo lo stesso seme non lo ricalcola. */
-export function generateWorld(seed: number): World {
-  if (last?.seed !== seed) last = build(seed);
-  return last;
+function cached(kind: string, seed: number, make: () => World): World {
+  const old = cache.get(kind);
+  if (old?.seed === seed) return old;
+  const w = make();
+  cache.set(kind, w);
+  return w;
 }
+export const generateWorld = (seed: number): World => cached('month', seed, () => build(seed, MONTH_SIZE, false));
+export const generateArena = (seed: number, size: ArenaSize): World => cached(size, seed, () => build(seed, ARENA_SIZES[size], true));
 
-function build(seed: number): World {
+/** Aggiorna un campo di distanze attorno a un segmento. */
+function strokes(n: number, grid: number, a: Vec2, b: Vec2, reach: number, put: (k: number, d: number, t: number) => void): void {
+  const x0 = clamp(Math.floor(Math.min(a.x, b.x) - reach) + grid, 0, n - 1), x1 = clamp(Math.ceil(Math.max(a.x, b.x) + reach) + grid, 0, n - 1);
+  const z0 = clamp(Math.floor(Math.min(a.z, b.z) - reach) + grid, 0, n - 1), z1 = clamp(Math.ceil(Math.max(a.z, b.z) + reach) + grid, 0, n - 1);
+  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1e-9;
+  for (let j = z0; j <= z1; j++)
+    for (let i = x0; i <= x1; i++) {
+      const px = i - grid - a.x, pz = j - grid - a.z, t = clamp((px * dx + pz * dz) / l2, 0, 1), d = Math.hypot(px - dx * t, pz - dz * t);
+      if (d <= reach) put(j * n + i, d, t);
+    }
+}
+/** Punto in cui due segmenti si incrociano. */
+function crossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2 | null {
+  const rx = b.x - a.x, rz = b.z - a.z, sx = d.x - c.x, sz = d.z - c.z, den = rx * sz - rz * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * sz - (c.z - a.z) * sx) / den, u = ((c.x - a.x) * rz - (c.z - a.z) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { x: a.x + rx * t, z: a.z + rz * t } : null;
+}
+const turnBox = (s: Pick<Site, 'x' | 'z' | 'turn'>, x: number, z: number, hx: number, hz: number): Box => {
+  const [cx, cz] = s.turn === 0 ? [x, z] : s.turn === 1 ? [z, -x] : s.turn === 2 ? [-x, -z] : [-z, x], [a, b] = s.turn % 2 ? [hz, hx] : [hx, hz];
+  return { x0: s.x + cx - a, x1: s.x + cx + a, z0: s.z + cz - b, z1: s.z + cz + b };
+};
+/** Ingombri di un luogo, nelle sue coordinate: [x, z, mezza larghezza, mezza profondità]. */
+export const SITE_BOXES: Record<SiteKind, [number, number, number, number][]> = {
+  cabin: [[0, 0, 2.6, 2.1], [3.3, 1.2, 0.45, 0.9]],
+  camp: [[-2.6, 0.6, 1.1, 1.3], [2.5, 0.9, 1.1, 1.3], [0, -1.4, 0.45, 0.45]],
+  picnic: [[-1.9, 0, 0.9, 0.85], [2.1, 0.6, 0.9, 0.85]],
+};
+
+function build(seed: number, size: Size, arena: boolean): World {
+  const { half, grid } = size, n = grid * 2 + 1;
   // sequenze separate per geografia e vegetazione
   const geo = new Rng(`dc:v${GENERATOR_VERSION}:${seed}:geo`);
   const veg = new Rng(`dc:v${GENERATOR_VERSION}:${seed}:veg`);
   const salt = geo.int(1, 1e6);
 
-  const paths: Vec2[][] = GATES.map((g) => {
-    const pts: Vec2[] = [{ x: g.x * 0.55, z: g.z * 0.55 }, g];
-    let a = Math.atan2(g.z, g.x) + geo.range(-0.25, 0.25), x = g.x, z = g.z;
-    while (Math.max(Math.abs(x), Math.abs(z)) < HALF - 14) {
-      a += geo.range(-0.45, 0.45);
-      // non torna indietro verso il villaggio
-      const out = Math.atan2(z, x);
-      a = out + clamp(Math.atan2(Math.sin(a - out), Math.cos(a - out)), -1, 1);
-      x += Math.cos(a) * 9; z += Math.sin(a) * 9;
-      pts.push({ x, z });
-    }
-    return pts;
-  });
-  // un raccordo tra due sentieri, diverso ogni mese
-  const [p, q] = geo.shuffle([0, 1, 2, 3]);
-  const from = paths[p][Math.min(6, paths[p].length - 1)], to = paths[q][Math.min(6, paths[q].length - 1)];
-  if (Math.hypot((from.x + to.x) / 2, (from.z + to.z) / 2) > VILLAGE_R + 8) paths.push([from, to]);
+  // nelle arene il terreno è simmetrico rispetto al centro: distanze e pendii uguali per le due squadre
+  const noise = (f: (x: number, z: number) => number) => (arena ? (x: number, z: number) => 0.5 + (f(x, z) + f(-x, -z) - 1) * 0.7 : f);
+  const wide = noise((x, z) => fbm2(x / 260 - 4.1, z / 260 + 9.6, salt + 7, 2));
+  const mid = noise((x, z) => fbm2(x / 85 + 31.7, z / 85 - 12.3, salt, 4));
+  const fine = noise((x, z) => valueNoise2(x / 11, z / 11, salt + 313));
+  const flat = (x: number, z: number): number => {
+    if (!arena) return smoothstep(VILLAGE_R + 1, VILLAGE_R + 60, Math.hypot(x, z));
+    return smoothstep(5, 26, Math.min(Math.hypot(x, z - half + 9), Math.hypot(x, z + half - 9)));
+  };
+  const relief = (x: number, z: number): number => {
+    let h = arena ? (mid(x, z) - 0.5) * 13 : (wide(x, z) - 0.5) * 78 + (mid(x, z) - 0.5) * 17;
+    // pendii ai margini della mappa
+    const m = Math.max(Math.abs(x), Math.abs(z)), rim = arena ? 10 : 26;
+    if (m > half - rim) h += ((m - (half - rim)) / rim) ** 1.5 * (arena ? 3 : 9) * (0.8 + 0.5 * mid(x, z));
+    return h * flat(x, z);
+  };
+  const natural = (x: number, z: number): number => relief(x, z) + (fine(x, z) - 0.5) * 0.7 * flat(x, z);
 
-  const ponds: Pond[] = [];
-  for (let k = 0; k < 40 && ponds.length < 3; k++) {
-    const a = geo.range(0, Math.PI * 2), d = geo.range(45, 95), r = geo.range(5, 10);
-    const x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (pathDistance(paths, x, z) < r + 6 || ponds.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 12)) continue;
-    ponds.push({ x, z, r, level: 0 });
+  // ruscelli: scendono lungo il pendio fino a una conca, che diventa un laghetto, o fuori dalla mappa
+  const ponds: Pond[] = [], streams: Stream[] = [];
+  const clearOf = (x: number, z: number, r: number) => ponds.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r) && streams.every((s) => s.pts.every((o) => Math.hypot(o.x - x, o.z - z) > r));
+  if (!arena) {
+    for (let k = 0; k < 400 && streams.length < 9; k++) {
+      // la sorgente sta in alto: il punto migliore fra alcuni sorteggiati
+      let x = 0, z = 0, a = 0, low = Infinity, top = -Infinity, climbs = 0;
+      for (let i = 0; i < 5; i++) { const u = geo.range(-half * 0.9, half * 0.9), v = geo.range(-half * 0.9, half * 0.9), h = relief(u, v); if (h > top) { top = h; x = u; z = v; } }
+      for (let i = 0; i < 16; i++) { const b = (i / 16) * Math.PI * 2, h = relief(x + Math.cos(b) * 14, z + Math.sin(b) * 14); if (h < low) { low = h; a = b; } }
+      const pts = [{ x, z, level: 0, w: 0.7 }];
+      let ok = true, out = false;
+      while (pts.length < 110) {
+        const here = relief(x, z);
+        let best = a, lowest = Infinity;
+        for (let i = -4; i <= 4; i++) { const b = a + i * 0.24, h = relief(x + Math.cos(b) * 13, z + Math.sin(b) * 13) + Math.abs(i) * 0.05; if (h < lowest) { lowest = h; best = b; } }
+        if (lowest > here + 0.1 && (lowest > here + 0.8 || ++climbs > 6)) break;
+        a = a + clamp(best - a, -0.55, 0.55) + geo.range(-0.12, 0.12);
+        x += Math.cos(a) * 6; z += Math.sin(a) * 6;
+        if (Math.hypot(x, z) < VILLAGE_R + 40 || !clearOf(x, z, 32)) { ok = false; break; }
+        pts.push({ x, z, level: 0, w: Math.min(1.7, 0.7 + pts.length * 0.03) });
+        if (Math.max(Math.abs(x), Math.abs(z)) > grid + 2) { out = true; break; }
+      }
+      if (!ok || pts.length < 26) continue;
+      let level = Infinity;
+      for (const p of pts) p.level = level = Math.min(level, natural(p.x, p.z) - 0.45);
+      const end = pts[pts.length - 1], r = geo.range(8, 17);
+      if (!out && Math.max(Math.abs(x), Math.abs(z)) > half - r * 2 - 6) continue;
+      if (!out) ponds.push({ x: end.x, z: end.z, r, level: end.level });
+      streams.push({ pts });
+    }
+    for (let k = 0; k < 300 && ponds.length < 16; k++) {
+      const r = geo.range(5, 13), x = geo.range(-half * 0.92, half * 0.92), z = geo.range(-half * 0.92, half * 0.92);
+      if (Math.hypot(x, z) < VILLAGE_R + r + 22 || !clearOf(x, z, r + 18)) continue;
+      ponds.push({ x, z, r, level: natural(x, z) - 0.35 });
+    }
+  } else {
+    const a = geo.range(-0.5, 0.5) + (geo.chance(0.5) ? Math.PI : 0), d = half * geo.range(0.35, 0.6), r = geo.range(4, 6.5);
+    for (const s of [1, -1]) { const x = Math.cos(a) * d * s, z = Math.sin(a) * d * s; ponds.push({ x, z, r, level: natural(x, z) - 0.35 }); }
   }
 
-  const natural = (x: number, z: number): number => {
-    let h = (fbm2(x / 85 + 31.7, z / 85 - 12.3, salt, 4) - 0.5) * 17;
-    h += (valueNoise2(x / 11, z / 11, salt + 313) - 0.5) * 0.7;
-    // pendii ai margini della mappa
-    const m = Math.max(Math.abs(x), Math.abs(z));
-    if (m > HALF - 12) h += ((m - (HALF - 12)) / 12) ** 1.5 * 3.2 * (0.8 + 0.5 * valueNoise2(x / 25, z / 25, salt + 71));
-    return h * smoothstep(VILLAGE_R + 1, VILLAGE_R + 24, Math.hypot(x, z));
+  // sentieri: camminate casuali che aggirano i laghetti e scavalcano i ruscelli
+  const paths: Vec2[][] = [];
+  const aside = (p: Vec2): Vec2 => { for (const o of ponds) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1, m = o.r + 7; if (d < m) return { x: o.x + (dx / d) * m, z: o.z + (dz / d) * m }; } return p; };
+  /** Cammina da un punto all'altro serpeggiando. */
+  const wander = (from: Vec2, to: Vec2): Vec2[] => {
+    const pts = [from];
+    let p = from, sway = 0;
+    for (let k = 0; k < 200; k++) {
+      const d = Math.hypot(to.x - p.x, to.z - p.z);
+      if (d < 13) break;
+      sway = clamp(sway + geo.range(-0.4, 0.4), -0.9, 0.9);
+      const a = Math.atan2(to.z - p.z, to.x - p.x) + sway * Math.min(1, d / 60);
+      pts.push((p = aside({ x: p.x + Math.cos(a) * 9, z: p.z + Math.sin(a) * 9 })));
+    }
+    pts.push(to);
+    return pts;
   };
-  for (const o of ponds) o.level = natural(o.x, o.z) - 0.35;
-  const heights = new Float32Array(GRID_N * GRID_N);
-  for (let j = 0; j < GRID_N; j++)
-    for (let i = 0; i < GRID_N; i++) {
-      const x = i - GRID, z = j - GRID;
-      let h = natural(x, z);
-      for (const o of ponds) {
-        const d = Math.hypot(x - o.x, z - o.z) / o.r;
-        if (d < 2) h = d < 1 ? o.level + 0.25 - 1.5 * smoothstep(1, 0.5, d) : lerp(h, o.level + 0.25, smoothstep(2, 1, d));
+  if (!arena) {
+    const rim = half - 22, trunks = GATES.map((g) => {
+      const a = Math.atan2(g.z, g.x) + geo.range(-0.3, 0.3), k = rim / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+      const first = { x: g.x * 1.7, z: g.z * 1.7 };
+      return [{ x: g.x * 0.55, z: g.z * 0.55 }, g, ...wander(first, { x: Math.cos(a) * k, z: Math.sin(a) * k })];
+    });
+    paths.push(...trunks);
+    // raccordi fra sentieri vicini e diramazioni verso gli angoli, diversi ogni mese
+    const order = [...trunks].sort((p, q) => Math.atan2(p[1].z, p[1].x) - Math.atan2(q[1].z, q[1].x));
+    order.forEach((p, i) => {
+      const q = order[(i + 1) % order.length];
+      for (const f of [geo.range(0.22, 0.38), geo.range(0.55, 0.85)]) {
+        const a = p[Math.floor(p.length * f)], b = q[Math.floor(q.length * geo.range(f - 0.08, f + 0.08))];
+        const m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, k = Math.max(1, (Math.hypot(a.x, a.z) * 0.9) / (Math.hypot(m.x, m.z) || 1)), lim = rim / Math.max(Math.abs(m.x * k), Math.abs(m.z * k), rim);
+        const via = aside({ x: m.x * k * lim, z: m.z * k * lim }), arc = wander(a, via);
+        paths.push([...arc, ...wander(via, b).slice(1)]);
+        if (f > 0.5) paths.push(wander(via, aside({ x: Math.sign(via.x || 1) * geo.range(rim * 0.7, rim), z: Math.sign(via.z || 1) * geo.range(rim * 0.7, rim) })));
       }
-      heights[j * GRID_N + i] = h;
+    });
+  } else {
+    const a = arenaStart(size, 0), way = wander({ x: 0, z: a.z }, { x: 0, z: 0 });
+    paths.push([...way, ...way.slice(0, -1).reverse().map((p) => ({ x: -p.x, z: -p.z }))]);
+  }
+
+  // ponti dove un sentiero incontra un ruscello
+  const bridges: Bridge[] = [];
+  for (const p of [...paths])
+    for (let i = 1; i < p.length; i++)
+      for (const s of streams)
+        for (let j = 1; j < s.pts.length; j++) {
+          const a = s.pts[j - 1], b = s.pts[j], c = crossing(p[i - 1], p[i], a, b);
+          if (!c || bridges.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 16)) continue;
+          // sempre di traverso al ruscello, nel verso del sentiero
+          let rot = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2;
+          if (Math.sin(rot) * (p[i].x - p[i - 1].x) + Math.cos(rot) * (p[i].z - p[i - 1].z) < 0) rot += Math.PI;
+          const o = { ...c, rot, half: a.w + 1.9, y: a.level + 0.85 }, sx = Math.sin(rot) * 6, sz = Math.cos(rot) * 6;
+          bridges.push(o);
+          paths.push([{ x: c.x - sx, z: c.z - sz }, { x: c.x + sx, z: c.z + sz }]);
+        }
+
+  // baite, campeggi e aree picnic lungo i sentieri
+  const sites: Site[] = [];
+  if (!arena) {
+    const spots = geo.shuffle(paths.flatMap((p) => p.slice(3, -2).map((c, i) => ({ a: c, b: p[i + 4] ?? c }))));
+    const wanted: SiteKind[] = [...Array<SiteKind>(14).fill('cabin'), ...Array<SiteKind>(9).fill('camp'), ...Array<SiteKind>(13).fill('picnic')];
+    for (const { a, b } of spots) {
+      if (!wanted.length) break;
+      const l = Math.hypot(b.x - a.x, b.z - a.z);
+      if (l < 4) continue;
+      const s = geo.chance(0.5) ? 1 : -1, x = a.x - ((b.z - a.z) / l) * 9.5 * s, z = a.z + ((b.x - a.x) / l) * 9.5 * s;
+      if (Math.hypot(x, z) < VILLAGE_R + 30 || Math.max(Math.abs(x), Math.abs(z)) > half - 34 || !clearOf(x, z, 15) || sites.some((o) => Math.hypot(o.x - x, o.z - z) < 55)) continue;
+      if ([[8, 0], [-8, 0], [0, 8], [0, -8]].some(([dx, dz]) => Math.abs(natural(x + dx, z + dz) - natural(x, z)) > 3.2)) continue;
+      // la facciata (−z) guarda il sentiero
+      const dx = a.x - x, dz = a.z - z, turn = (Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 0 : 2) : dx < 0 ? 1 : 3) as Site['turn'];
+      sites.push({ kind: wanted.pop()!, x, z, turn, y: natural(x, z) });
+    }
+  }
+
+  const heights = new Float32Array(n * n);
+  if (arena) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = natural(i - grid, j - grid);
+  else {
+    // i rilievi si campionano ogni 2 m: la grana fine si aggiunge metro per metro
+    const c = grid + 1, coarse = new Float32Array(c * c);
+    for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) coarse[j * c + i] = natural(i * 2 - grid, j * 2 - grid);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const a = (j >> 1) * c + (i >> 1), r = i & 1, d = j & 1 ? c : 0;
+        heights[j * n + i] = (coarse[a] + coarse[a + r] + coarse[a + d] + coarse[a + d + r]) / 4;
+      }
+  }
+  for (const s of sites)
+    strokes(n, grid, s, { x: s.x + 0.001, z: s.z }, 13, (k, d) => { heights[k] = lerp(heights[k], s.y, smoothstep(12.5, 6, d)); });
+
+  // acqua: prima le sponde, poi la distanza dalla riva
+  const shoreF = new Float32Array(n * n).fill(7.9);
+  const bank = new Float32Array(n * n).fill(99), bankY = new Float32Array(n * n);
+  for (const s of streams)
+    for (let i = 1; i < s.pts.length; i++) {
+      const a = s.pts[i - 1], b = s.pts[i];
+      strokes(n, grid, a, b, 11, (k, d, t) => { const e = d - lerp(a.w, b.w, t); if (e < bank[k]) { bank[k] = e; bankY[k] = lerp(a.level, b.level, t); } });
+    }
+  for (let k = 0; k < bank.length; k++) {
+    if (bank[k] > 9) continue;
+    const e = bank[k], y = bankY[k];
+    heights[k] = e < 0.6 ? y + 0.3 - 0.75 * smoothstep(0.6, -0.9, e) : lerp(y + 0.3, heights[k], smoothstep(0.6, 9, e));
+    shoreF[k] = Math.min(shoreF[k], e);
+  }
+  for (const o of ponds)
+    strokes(n, grid, o, { x: o.x + 0.001, z: o.z }, o.r * 2 + 8, (k, d) => {
+      const q = d / o.r;
+      if (q < 2) heights[k] = q < 1 ? Math.min(o.level + 0.25 - 1.5 * smoothstep(1, 0.5, q), bank[k] < 0 ? heights[k] : Infinity) : lerp(heights[k], o.level + 0.25, smoothstep(2, 1, q) * smoothstep(-0.5, 1.5, bank[k]));
+      shoreF[k] = Math.min(shoreF[k], d - o.r * 0.97);
+    });
+  const shore = new Int8Array(n * n);
+  for (let k = 0; k < shore.length; k++) shore[k] = clamp(Math.round(shoreF[k] * 16), -127, 127);
+
+  const path = new Uint8Array(n * n).fill(255);
+  for (const p of paths) for (let i = 1; i < p.length; i++) strokes(n, grid, p[i - 1], p[i], 12, (k, d) => { path[k] = Math.min(path[k], Math.round(d * 20)); });
+  // il ponte poggia sul terreno: le due testate si raccordano al piano
+  for (const b of bridges)
+    for (const s of [-1, 1]) {
+      const x = b.x + Math.sin(b.rot) * (b.half + 0.6) * s, z = b.z + Math.cos(b.rot) * (b.half + 0.6) * s;
+      strokes(n, grid, { x, z }, { x: x + 0.001, z }, 4.5, (k, d) => { if (shoreF[k] > 0.2) heights[k] = lerp(heights[k], b.y, smoothstep(4.5, 1.2, d)); });
     }
 
-  const pathF = buildPathField({ paths });
-  const trees: Tree[] = [], rocks: Tree[] = [];
-  const STEP = 4.2, n = Math.floor((GRID - 6) / STEP);
-  for (let j = -n; j <= n; j++)
-    for (let i = -n; i <= n; i++) {
-      const x = (i + veg.range(-0.4, 0.4)) * STEP, z = (j + veg.range(-0.4, 0.4)) * STEP;
-      const roll = veg.next(), s = veg.range(0.6, 1.05), rot = veg.range(0, 6.283), v = veg.next();
-      if (Math.hypot(x, z) < VILLAGE_R + 5) continue;
-      if (pathF[cell(z) * GRID_N + cell(x)] < 2.4 || ponds.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.5)) continue;
-      const m = Math.max(Math.abs(x), Math.abs(z));
-      const wood = Math.max(smoothstep(0.42, 0.62, fbm2(x / 48 + 7.7, z / 48 - 3.1, salt + 19, 3)) * 0.75, smoothstep(HALF - 8, HALF + 4, m)) + 0.03;
-      if (roll < wood) trees.push({ x, z, s, rot, variant: v < 0.36 ? 0 : v < 0.6 ? 1 : v < 0.75 ? 2 : v < 0.84 ? 3 : v < 0.97 ? 4 : 5 });
-      else if (roll > 0.975) rocks.push({ x, z, s: 0.4 + v * 0.9, rot, variant: 0 });
+  const w: World = {
+    seed, half, grid, n, arena, heights, path, shore, paths, ponds, streams, bridges, sites, trees: [], rocks: [],
+    colliders: [...(arena ? [] : COLLIDERS), ...sites.flatMap((s) => SITE_BOXES[s.kind].map(([x, z, a, b]) => turnBox(s, x, z, a, b)))], walkable: new Uint8Array(n * n),
+  };
+
+  const STEP = 4.2, m = Math.floor((grid - 2) / STEP), wood = noise((x, z) => fbm2(x / (arena ? 30 : 48) + 7.7, z / (arena ? 30 : 48) - 3.1, salt + 19, 3));
+  // grandi radure e grandi boschi si alternano sulla mappa del mese
+  const zone = (x: number, z: number) => (arena ? 0 : (valueNoise2(x / 170 + 3.3, z / 170 - 8.2, salt + 23) - 0.5) * 0.34);
+  const plant = (x: number, z: number): void => {
+    const roll = veg.next(), s = veg.range(0.6, 1.05), rot = veg.range(0, 6.283), v = veg.next();
+    if (arena ? Math.min(Math.hypot(x, z - half + 9), Math.hypot(x, z + half - 9)) < 9 : Math.hypot(x, z) < VILLAGE_R + 5) return;
+    if (path[at(w, x, z)] < 48 || shore[at(w, x, z)] < 24) return;
+    if (sites.some((o) => Math.abs(o.x - x) < 7.5 && Math.abs(o.z - z) < 7.5)) return;
+    const e = Math.max(Math.abs(x), Math.abs(z)), k = Math.max(smoothstep(0.42, 0.62, wood(x, z) + zone(x, z)) * 0.72, smoothstep(half - 8, half + 4, e)) + 0.03;
+    const list = roll < k ? w.trees : roll > 0.978 ? w.rocks : null;
+    if (!list) return;
+    const t: Tree = list === w.trees ? { x, z, s, rot, variant: v < 0.36 ? 0 : v < 0.6 ? 1 : v < 0.75 ? 2 : v < 0.84 ? 3 : v < 0.97 ? 4 : 5 } : { x, z, s: 0.4 + v * 0.9, rot, variant: 0 };
+    list.push(t);
+    if (arena) list.push({ ...t, x: -x, z: -z });
+  };
+  for (let j = arena ? 0 : -m; j <= m; j++)
+    for (let i = -m; i <= m; i++) {
+      if (arena && j === 0 && i <= 0) continue;
+      plant((i + veg.range(-0.4, 0.4)) * STEP, (j + veg.range(-0.4, 0.4)) * STEP);
     }
 
-  const w: World = { seed, heights, paths, ponds, trees, rocks, walkable: new Uint8Array(GRID_N * GRID_N) };
   floodWalkable(w);
   return w;
 }
 
 export function heightAt(w: World, x: number, z: number): number {
-  const fx = clamp(x + GRID, 0, GRID_N - 1.001), fz = clamp(z + GRID, 0, GRID_N - 1.001);
-  const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, k = j * GRID_N + i, h = w.heights;
-  return h[k] + (h[k + 1] - h[k]) * tx + (h[k + GRID_N] - h[k]) * tz + (h[k] - h[k + 1] - h[k + GRID_N] + h[k + GRID_N + 1]) * tx * tz;
+  const N = w.n, fx = clamp(x + w.grid, 0, N - 1.001), fz = clamp(z + w.grid, 0, N - 1.001);
+  const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, k = j * N + i, h = w.heights;
+  return h[k] + (h[k + 1] - h[k]) * tx + (h[k + N] - h[k]) * tz + (h[k] - h[k + 1] - h[k + N] + h[k + N + 1]) * tx * tz;
 }
+/** Distanza dalla riva (m): negativa dentro l'acqua, al massimo 7,9. */
+export function shoreAt(w: World, x: number, z: number): number {
+  const N = w.n, fx = clamp(x + w.grid, 0, N - 1.001), fz = clamp(z + w.grid, 0, N - 1.001);
+  const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, k = j * N + i, s = w.shore;
+  return (s[k] + (s[k + 1] - s[k]) * tx + (s[k + N] - s[k]) * tz + (s[k] - s[k + 1] - s[k + N] + s[k + N + 1]) * tx * tz) / 16;
+}
+/** Distanza dal centro del sentiero (m), al massimo 12,75. */
+export const pathAt = (w: World, x: number, z: number): number => w.path[at(w, x, z)] / 20;
+export const inWater = (w: World, x: number, z: number): boolean => shoreAt(w, x, z) < 0;
 
-export const inWater = (w: World, x: number, z: number): boolean => w.ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.r * 0.98);
+/** Ponte sotto i piedi, se c'è. */
+export function bridgeAt(w: World, x: number, z: number, margin = 0): Bridge | null {
+  for (const b of w.bridges) {
+    const dx = x - b.x, dz = z - b.z;
+    if (Math.abs(dx) > 7 || Math.abs(dz) > 7) continue;
+    const s = Math.sin(b.rot), c = Math.cos(b.rot);
+    if (Math.abs(dx * s + dz * c) < b.half + 0.2 && Math.abs(dx * c - dz * s) < BRIDGE_HALF_WIDTH + margin) return b;
+  }
+  return null;
+}
+/** Quota su cui si cammina: terreno, assito dei ponti, pavimento della stazione. */
+export function floorAt(w: World, x: number, z: number): number {
+  const h = heightAt(w, x, z);
+  if (!w.arena && x > STATION.x0 && x < STATION.x1 && z > STATION.z0 && z < STATION.z1) return h + 0.06;
+  const b = bridgeAt(w, x, z);
+  return b ? Math.max(h, b.y + 0.06) : h;
+}
 
 /** Mineralizzazione del suolo, 0..1. Due terreni: terra bruna di bosco e terra rossa ferrosa. */
 export function mineralAt(w: World, x: number, z: number): number {
-  return lerp(0.12, 0.8, smoothstep(0.47, 0.53, valueNoise2(x / 34 + 0.5, z / 34 + 0.5, (w.seed ^ 0x51a7) | 0)));
+  const salt = (w.seed ^ 0x51a7) | 0, f = (a: number, b: number) => valueNoise2(a / 34 + 0.5, b / 34 + 0.5, salt);
+  return lerp(0.12, 0.8, smoothstep(0.47, 0.53, w.arena ? 0.5 + (f(x, z) + f(-x, -z) - 1) * 0.7 : f(x, z)));
 }
 export type Soil = 'brown' | 'red';
 export const soilAt = (w: World, x: number, z: number): Soil => (mineralAt(w, x, z) > 0.46 ? 'red' : 'brown');
 
-export const inVillage = (x: number, z: number): boolean => Math.hypot(x, z) < VILLAGE_R + 1;
-
-function blocked(w: World, x: number, z: number): boolean {
-  return Math.max(Math.abs(x), Math.abs(z)) > HALF || inWater(w, x, z)
-    || COLLIDERS.some((b) => x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3);
-}
+export const inVillage = (w: World, x: number, z: number): boolean => !w.arena && Math.hypot(x, z) < VILLAGE_R + 1;
 
 function floodWalkable(w: World): void {
-  const queue = [cell(SPAWN.z) * GRID_N + cell(SPAWN.x)];
-  w.walkable[queue[0]] = 1;
+  const { n, grid, half, walkable } = w, open = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (Math.max(Math.abs(i - grid), Math.abs(j - grid)) <= half && w.shore[j * n + i] > 0) open[j * n + i] = 1;
+  for (const b of w.colliders)
+    for (let j = Math.ceil(b.z0 - 0.3) + grid; j <= Math.floor(b.z1 + 0.3) + grid; j++) for (let i = Math.ceil(b.x0 - 0.3) + grid; i <= Math.floor(b.x1 + 0.3) + grid; i++) open[j * n + i] = 0;
+  // sui ponti si passa: collegano le due rive
+  const deck = new Set<number>();
+  for (const b of w.bridges) for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) if (bridgeAt(w, Math.round(b.x) + i, Math.round(b.z) + j, 0.3)) deck.add(at(w, Math.round(b.x) + i, Math.round(b.z) + j));
+  const starts = w.arena ? [arenaStart(w, 0), arenaStart(w, 1)] : [SPAWN];
+  const queue = starts.map((s) => at(w, s.x, s.z));
+  for (const k of queue) walkable[k] = 1;
   while (queue.length) {
     const k = queue.pop()!;
-    for (const o of [k - 1, k + 1, k - GRID_N, k + GRID_N]) {
-      if (o < 0 || o >= w.walkable.length || w.walkable[o]) continue;
-      if (blocked(w, (o % GRID_N) - GRID, Math.floor(o / GRID_N) - GRID) || Math.abs(w.heights[o] - w.heights[k]) > 1.1) continue;
-      w.walkable[o] = 1;
+    for (const o of [k - 1, k + 1, k - n, k + n]) {
+      if (o < 0 || o >= walkable.length || walkable[o]) continue;
+      if (!deck.has(o) && !(open[o] && (deck.has(k) || Math.abs(w.heights[o] - w.heights[k]) <= 1.1))) continue;
+      walkable[o] = 1;
       queue.push(o);
     }
   }
 }
 
-/** Si può scavare qui? Esclude villaggio, acqua, radici, massi e punti irraggiungibili. */
+/** Si può scavare qui? Esclude villaggio, acqua, ponti, edifici, radici, massi e punti irraggiungibili. */
 export function diggable(w: World, x: number, z: number, trees: TreeIndex): boolean {
-  if (inVillage(x, z) || Math.max(Math.abs(x), Math.abs(z)) > HALF - 1.5 || inWater(w, x, z)) return false;
-  if (!w.walkable[cell(z) * GRID_N + cell(x)]) return false;
-  return !trees.near(x, z, 1.2).some((t) => Math.hypot(t.x - x, t.z - z) < (t.rock ? t.s * 1.05 : 0.45));
+  if (inVillage(w, x, z) || Math.max(Math.abs(x), Math.abs(z)) > w.half - 1.5 || shoreAt(w, x, z) < 0.15) return false;
+  if (!w.walkable[at(w, x, z)] || bridgeAt(w, x, z, 0.3)) return false;
+  return !trees.near(x, z, 1.2).some((t) => Math.hypot(t.x - x, t.z - z) < (t.rock ? t.s * 1.05 : 0.45)) && !trees.boxes(x, z).some((b) => x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25);
 }
 
-/** Tronchi e massi per celle da 4 m: collisioni e divieti di scavo. */
+/** Tronchi, massi ed edifici per celle: collisioni e divieti di scavo. */
 export class TreeIndex {
   private cells = new Map<number, { x: number; z: number; s: number; rock: boolean }[]>();
+  private walls = new Map<number, Box[]>();
   constructor(w: World) {
     for (const t of w.trees) this.add({ x: t.x, z: t.z, s: t.s, rock: false });
     for (const t of w.rocks) this.add({ x: t.x, z: t.z, s: t.s, rock: true });
+    for (const b of w.colliders)
+      for (let j = Math.floor((b.z0 - 1) / 8); j <= Math.floor((b.z1 + 1) / 8); j++) for (let i = Math.floor((b.x0 - 1) / 8); i <= Math.floor((b.x1 + 1) / 8); i++) { const k = this.key(i, j), l = this.walls.get(k); if (l) l.push(b); else this.walls.set(k, [b]); }
   }
   private key(i: number, j: number): number { return (j + 500) * 1000 + i + 500; }
   private add(t: { x: number; z: number; s: number; rock: boolean }): void {
@@ -222,6 +441,8 @@ export class TreeIndex {
     const l = this.cells.get(k);
     if (l) l.push(t); else this.cells.set(k, [t]);
   }
+  /** Muri e ingombri entro un metro dal punto. */
+  boxes(x: number, z: number): readonly Box[] { return this.walls.get(this.key(Math.floor(x / 8), Math.floor(z / 8))) ?? []; }
   near(x: number, z: number, r: number): { x: number; z: number; s: number; rock: boolean }[] {
     const out = [];
     for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++)
@@ -232,15 +453,23 @@ export class TreeIndex {
 
 /** Sposta un personaggio fuori da muri, tronchi, fontana e acqua. */
 export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.3): Vec2 {
-  x = clamp(x, -HALF + 1, HALF - 1); z = clamp(z, -HALF + 1, HALF - 1);
+  x = clamp(x, -w.half + 1, w.half - 1); z = clamp(z, -w.half + 1, w.half - 1);
   const round = (cx: number, cz: number, cr: number) => {
     const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1e-6;
     if (d < cr + r) { x = cx + (dx / d) * (cr + r); z = cz + (dz / d) * (cr + r); }
   };
   for (const t of trees.near(x, z, 2)) round(t.x, t.z, t.rock ? t.s * 0.75 : 0.25);
-  for (const p of w.ponds) round(p.x, p.z, p.r - 0.3);
-  round(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r);
-  for (const b of COLLIDERS) {
+  const deck = bridgeAt(w, x, z);
+  if (!deck) for (let k = 0; k < 3; k++) {
+    // la riva respinge lungo il gradiente
+    const s = shoreAt(w, x, z);
+    if (s >= 0.02) break;
+    const gx = shoreAt(w, x + 0.6, z) - shoreAt(w, x - 0.6, z), gz = shoreAt(w, x, z + 0.6) - shoreAt(w, x, z - 0.6), l = Math.hypot(gx, gz);
+    if (l < 1e-3) break;
+    x += (gx / l) * (0.04 - s); z += (gz / l) * (0.04 - s);
+  }
+  if (!w.arena) round(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r);
+  for (const b of trees.boxes(x, z)) {
     const px = clamp(x, b.x0, b.x1), pz = clamp(z, b.z0, b.z1);
     if (px === x && pz === z) {
       const m = Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z);

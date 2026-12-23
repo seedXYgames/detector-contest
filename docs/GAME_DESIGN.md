@@ -1,35 +1,52 @@
 # Detector Contest: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
-Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.1 realizza davvero.
+Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.2 realizza davvero.
 
-## Cosa c'è (0.1)
+## Cosa c'è (0.2)
 
-- Mappa del mese di 240 × 240 m: 303 reperti e 260 rottami, un solo pezzo unico. Elenco pubblico nella stazione, posizioni segrete.
+- Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.001 reperti (un solo pezzo unico) e 12.800 rottami. Elenco pubblico nella stazione, posizioni segrete.
 - Segnale simulato: ID da 0 a 99, tono di ferro e tono buono, profondità, terra rossa, orientamento del pezzo, ferro vicino, meteo.
 - Scavo con buche vere, zolla, pinpointer, copertura; la chiazza scura svanisce in 5-10 minuti.
 - Ogni pezzo può essere raccolto una volta sola, anche se due giocatori lo prendono insieme o la connessione cade.
 - Villaggio con emporio, banco di prova, abiti con camerino, angolo Club, inventario del mese.
 - Giorno e notte, sole, nuvole, vento, nebbia, pioggia, neve, torcia a batterie.
-- Guida al segnale, zaino, ritrovamenti, Club, classifiche totale e mensile, chat, registro, celebrazione dei pezzi rari.
+- Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
+- Gradi nei Club: responsabile, vice, membro.
+- 22 traguardi con premio in monete.
+- Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
+- Comandi per telefono e tablet; carta con dintorni e mappa intera.
+- Guida al segnale, zaino, ritrovamenti, classifiche totale, mensile e dei Club, chat, registro, celebrazione dei pezzi rari.
+
+## Modalità god (per le prove)
+
+In chat: `\god` per entrare, `\gode` per uscire. Mostra ogni pezzo sepolto con un puntatore del colore della sua rarità, sul terreno e sulla mappa; da vicino compaiono nome e profondità. Vale anche nei terreni di gara.
+Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer del server o per i nomi utente SeedXY elencati in `GOD_PLAYERS`: il codice è pubblico, senza questo limite chiunque potrebbe barare.
 
 ## Scelte da confermare
 
-Punti lasciati aperti dal documento, decisi per poter provare il gioco. Quasi tutti sono numeri in `src/shared/catalog.ts`.
+Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri sono quasi tutti in `src/shared/catalog.ts`, `rank.ts` e `achievements.ts`.
 
 | Tema | Scelta attuale |
 | --- | --- |
-| Da dove viene il denaro | l'emporio compra i reperti |
+| Da dove viene il denaro | l'emporio compra i reperti; i traguardi danno monete |
 | Punti | comune 5, non comune 12, raro 40, eccezionale 100, unico 250 |
 | Metal detector | Grillo (iniziale), Tasso 180, Gufo 650 |
 | Torcia | 15 minuti per batteria, 5 monete |
 | Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra |
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |
+| Durata di una gara | 15 minuti (`MATCH_MINUTES`) |
+| Condizioni di gara | sempre giorno e sereno, stessi strumenti per tutti: Tasso, Vanghetta, Pungiglione; i pezzi trovati restano nel Dungeon |
+| Piazzamento | 5 partite in ciascun formato; la stima numerica resta sul server |
+| Guerre tra Club | formazioni pari, da 1 a 5 per parte; vincere più volte in 7 giorni contro lo stesso Club vale sempre meno |
+| Abbandono | vale come sconfitta; se una parte intera resta scollegata per 2 minuti perde |
+| Riavvio del server | le gare in corso si annullano, senza vincitori |
+| Coda | si esce allontanandosi più di 9 metri dal portone |
+| Vice del Club | accetta le richieste e allontana i membri semplici; nomine e guerre restano al responsabile |
 
 ## Cosa manca
 
-- Dungeon: guerre tra Club, Ranked 1 contro 1 e 5 contro 5, rango. L'edificio c'è, il portone è chiuso.
-- Mappa a grandezza piena, gradi nei Club, traguardi.
-- Account SeedXY: oggi il personaggio è legato al browser (una chiave segreta salvata lì). Chi cancella i dati del browser lo perde.
-- Comandi per telefono e tablet.
+- Un indirizzo pubblico: il gioco va messo su un server (vedi README).
+- L'accesso SeedXY va provato con un account vero e, una volta online, il dominio del gioco va autorizzato in Firebase.
+- Prove su schede grafiche e telefoni veri, e con molti giocatori insieme.

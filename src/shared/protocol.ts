@@ -1,14 +1,18 @@
 // Messaggi tra browser e server (JSON su WebSocket).
 import type { Body, Outfit, Rarity, ToolSlot } from './catalog';
 import type { Scoop } from './holes';
+import type { Mode, Rank, Ranked } from './rank';
 import type { Weather } from './signal';
+import type { ArenaSize } from './world';
 
 export type Tool = 'detector' | 'digger' | 'pinpointer';
 
 // ---------------------------------------------------------------- dal browser
 
 export type ClientMessage =
-  | { t: 'hello'; token: string; name?: string; body?: Body }
+  | { t: 'hello'; token: string; name?: string; body?: Body; /** accesso con l'account SeedXY: gettone firmato e nome utente scelto */ account?: { token: string; username: string | null } }
+  /** la mappa ricevuta è stata caricata */
+  | { t: 'ready'; area: string }
   | { t: 'move'; x: number; z: number; yaw: number; tool: Tool }
   /** tratto percorso dalla piastra dall'ultimo invio: punti [x, z, direzione] equispaziati nel tempo */
   | { t: 'coil'; p: [number, number, number][] }
@@ -22,7 +26,10 @@ export type ClientMessage =
 export interface PlayerView {
   id: number; name: string; club: string | null; x: number; z: number; yaw: number; tool: Tool;
   coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string;
+  badge: Badge | null; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
+/** Rango sopra il nome; `rank` nullo = in piazzamento. */
+export interface Badge { mode: Ranked; rank: Rank | null }
 export interface SeenItem { id: string; x: number; z: number; /** m sotto la superficie; null = nella zolla */ depth: number | null }
 export interface HoleView {
   id: number; x: number; z: number; scoops: Scoop[]; clod: { x: number; z: number }; open: boolean;
@@ -30,8 +37,9 @@ export interface HoleView {
   fade?: { left: number; total: number };
   seen: SeenItem[];
 }
+export interface Standing { rank: Rank | null; /** partite di piazzamento già giocate */ games: number; wins: number; losses: number; draws: number }
 export interface Profile {
-  id: number; name: string; money: number; xp: number; points: number; club: { id: number; name: string; leader: boolean } | null;
+  id: number; name: string; /** personaggio legato all'account SeedXY */ account: boolean; ranks: Record<Ranked, Standing>; shown: Ranked; money: number; xp: number; points: number; club: { id: number; name: string; leader: boolean; vice: boolean } | null;
   equipped: Record<ToolSlot, string>; tools: string[]; batteries: number; charge: number; torch: boolean;
   wear: string[]; outfit: Outfit; body: Body;
 }
@@ -42,13 +50,34 @@ export type LogEntry =
   | { kind: 'chat'; at: number; name: string; text: string }
   | { kind: 'find'; at: number; name: string; type: string; rarity: Rarity };
 export interface SkyView { weather: Weather; /** differenza fra l'orologio del server e quello del browser si ricava da `now` */ now: number }
-export interface ClubView { id: number; name: string; open: boolean; leader: string; members: string[]; mine: boolean; pending: boolean; requests?: { id: number; name: string }[] }
+export type Role = 'leader' | 'vice' | 'member';
+export interface ClubView {
+  id: number; name: string; open: boolean; leader: string; members: { id: number; name: string; role: Role; online: boolean }[]; mine: boolean; pending: boolean;
+  /** rango di guerra: punti e guerre disputate */
+  rank: Rank; rating: number; wars: number; requests?: { id: number; name: string }[];
+}
+export interface WarSide { club: number; name: string; rank: Rank; line: { id: number; name: string; here: boolean }[]; ok: boolean; leader: string }
+export interface WarView { id: number; state: 'sent' | 'accepted'; /** 0 = chi ha dichiarato la guerra */ mine: 0 | 1; sides: [WarSide, WarSide]; minutes: number }
+export interface WarRow { id: number; at: number; clubs: [string, string]; points: [number, number]; finds: [number, number]; winner: 0 | 1 | -1; delta: [number, number] }
+export interface MatchRow { id: number; mode: Mode; at: number; result: 'won' | 'lost' | 'draw'; points: [number, number]; finds: [number, number] }
+export interface QueueView { mode: Ranked; waiting: number; since: number }
+export interface DungeonView { minutes: number; queue: QueueView | null; online: Record<Ranked, number>; wars: WarView[]; history: MatchRow[] }
+export interface MateView { id: number; name: string; side: 0 | 1; ready: boolean; here: boolean; points: number; count: number }
+export interface MatchView {
+  id: number; mode: Mode; state: 'loading' | 'countdown' | 'playing' | 'over'; mine: 0 | 1; names: [string, string]; minutes: number;
+  /** ora del server: partenza e scadenza della fase in corso */
+  startsAt: number; endsAt: number; score: [{ points: number; count: number }, { points: number; count: number }]; mates: MateView[];
+  result?: { winner: 0 | 1 | -1; best: { player: string; type: string; points: number } | null; before?: Rank | null; after?: Rank | null; games?: number; delta?: [number, number]; void?: boolean };
+}
+export type GodItem = [id: string, type: number, x: number, z: number, depth: number];
+export interface AchievementView { key: string; have: number; at: number | null }
 export interface BoardRow { rank: number; name: string; points: number; me: boolean }
 
 export type ServerMessage =
-  | { t: 'needName'; reason?: string }
-  | { t: 'welcome'; first: boolean; month: string; seed: number; profile: Profile; holes: HoleView[]; log: LogEntry[]; sky: SkyView; x: number; z: number }
-  | { t: 'players'; list: PlayerView[] }
+  | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }
+  | { t: 'welcome'; first: boolean; month: string; /** «month:…» oppure «match:…» */ area: string; arena: ArenaSize | null; seed: number; profile: Profile; holes: HoleView[]; log: LogEntry[]; sky: SkyView; x: number; z: number }
+  /** `all` = elenco completo: chi non compare è uscito; altrimenti solo chi è nei dintorni */
+  | { t: 'players'; list: PlayerView[]; all: boolean }
   | { t: 'place'; x: number; z: number }
   /** letture arrivate dallo strumento, in ordine: [ID, intensità, quota buona] */
   | { t: 'signal'; r: [number, number, number][] }
@@ -57,9 +86,17 @@ export type ServerMessage =
   | { t: 'holeGone'; id: number }
   | { t: 'log'; entry: LogEntry }
   /** evento globale per i ritrovamenti da Raro in su */
-  | { t: 'beam'; x: number; z: number; name: string; type: string; rarity: Rarity }
+  | { t: 'beam'; /** falso per chi è in gara: annuncio senza fascio */ here: boolean; x: number; z: number; name: string; type: string; rarity: Rarity }
   | { t: 'profile'; profile: Profile }
   | { t: 'sky'; sky: SkyView }
   | { t: 'club' }
+  /** qualcosa è cambiato al Dungeon: code, guerre, presenze */
+  | { t: 'dungeon'; note?: 'warSent' | 'warRefused' | 'warAccepted' | 'warOff' | 'queueLeft'; club?: string }
+  | { t: 'match'; match: MatchView | null }
+  | { t: 'flag'; x: number; z: number; name: string }
+  | { t: 'achievement'; key: string }
+  /** modalità god: pezzi ancora sepolti o esposti, [codice, indice in FINDS, x, z, profondità]; null = spenta */
+  | { t: 'god'; items: GodItem[] | null; /** aggiorna un solo pezzo */ one?: boolean }
+  | { t: 'godGone'; id: string }
   | { t: 'bye'; reason: 'elsewhere' }
   | { t: 'res'; id: string; ok: boolean; err?: string; data?: unknown };

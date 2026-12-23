@@ -9,8 +9,6 @@ const S = {
   resume: ['Riprendi la ricerca', 'Back to the search'],
   look: ['Il tuo cercatore', 'Your digger'],
   skin: ['Carnagione', 'Skin'], hair: ['Capelli', 'Hair'], build: ['Corporatura', 'Build'],
-  nameLength: ['Il nome deve avere da 2 a 16 caratteri.', 'The name must be 2 to 16 characters long.'],
-  nameTaken: ['Questo nome è già preso.', 'This name is already taken.'],
   hello: ['Ciao, {n}! Buona ricerca.', 'Hello, {n}! Happy hunting.'],
   offline: ['Connessione persa. Riprovo…', 'Connection lost. Retrying…'],
   noServer: ['Il server del mondo non risponde. Riprovo tra poco…', 'The world server is not answering. Retrying shortly…'],
@@ -40,7 +38,7 @@ const S = {
   character: ['Personaggio', 'Character'], equipment: ['Equipaggiamento', 'Equipment'], bag: ['Zaino', 'Backpack'],
   myFinds: ['I miei ritrovamenti', 'My finds'], othersFinds: ['Ritrovamenti di tutti', 'Everyone’s finds'],
   level: ['Livello', 'Level'], money: ['Denaro', 'Money'], points: ['Punti', 'Points'], noClub: ['Senza Club', 'No Club'],
-  rank: ['Rango competitivo', 'Competitive rank'], rankSoon: ['Arriva con il Dungeon', 'Coming with the Dungeon'],
+  rank: ['Rango competitivo', 'Competitive rank'],
   equip: ['Usa', 'Use'], equipped: ['In uso', 'In use'], owned: ['Tuo', 'Yours'], change: ['Cambia batteria', 'Change battery'],
   emptyBag: ['Lo zaino è vuoto. Fuori dal villaggio, invece, il terreno è pieno.', 'Your backpack is empty. The ground outside the village is not.'],
   noFinds: ['Ancora nessun ritrovamento.', 'No finds yet.'],
@@ -61,7 +59,7 @@ const S = {
   ledgerIntro: ['{n} pezzi sepolti per {m}. Ognuno si trova una volta sola.', '{n} pieces buried for {m}. Each can be found only once.'],
   copies: ['{n} esemplari', '{n} pieces'], onlyOne: ['Un solo esemplare', 'Only one'],
 
-  clubIntro: ['Cerca in compagnia. Da qui, più avanti, partiranno anche le sfide tra Club.', 'Search in good company. Later on, Club challenges will start here too.'],
+  clubIntro: ['Cerca in compagnia e sfida gli altri Club: ogni guerra si gioca nel Dungeon e sposta il rango dei due Club.', 'Search in good company and challenge other Clubs: every war is played in the Dungeon and moves both Clubs’ rank.'],
   createClub: ['Crea un Club', 'Create a Club'], clubNameLabel: ['Nome del Club', 'Club name'], openClub: ['Aperto a tutti', 'Open to everyone'], closedClub: ['Con approvazione', 'By approval'],
   join: ['Iscriviti', 'Join'], apply: ['Invia richiesta', 'Send request'], withdraw: ['Ritira richiesta', 'Withdraw request'], pending: ['In attesa di risposta', 'Waiting for an answer'],
   leaveClub: ['Lascia il Club', 'Leave the Club'], members: ['Membri', 'Members'], leader: ['Responsabile', 'Leader'], requests: ['Richieste', 'Requests'], accept: ['Accetta', 'Accept'], decline: ['Rifiuta', 'Decline'],
@@ -69,17 +67,55 @@ const S = {
   atClub: ['Raggiungi l’angolo Club nella stazione per crearne uno o iscriverti.', 'Go to the Club corner in the station to create or join one.'],
 
   overall: ['Assoluta', 'All time'], thisMonth: ['Mese corrente', 'This month'],
-  dungeonSoon: ['Il portone è chiuso. Qui si svolgeranno le guerre tra Club e le gare Ranked, nella prossima versione.', 'The door is shut. Club wars and Ranked matches will take place here in the next version.'],
-  war: ['Guerra tra Club', 'Club war'], r1: ['Ranked 1 contro 1', 'Ranked 1v1'], r5: ['Ranked 5 contro 5', 'Ranked 5v5'], soon: ['Prossima versione', 'Next version'],
+  war: ['Guerra tra Club', 'Club war'], r1: ['Ranked 1 contro 1', 'Ranked 1v1'], r5: ['Ranked 5 contro 5', 'Ranked 5v5'],
   write: ['Scrivi a tutti…', 'Write to everyone…'], send: ['Invia', 'Send'],
 
   volume: ['Volume', 'Volume'], language: ['Lingua', 'Language'], quality: ['Qualità grafica', 'Graphics quality'], low: ['Bassa', 'Low'], high: ['Alta', 'High'],
-  softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità del mouse', 'Mouse sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
+  softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità dello sguardo', 'Look sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
   keys: [
     'WASD|muoviti;Maiusc|corri;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Q|pianta un segno;E|raccogli, esamina, apri;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa',
     'WASD|move;Shift|run;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Q|place a marker;E|pick up, check, open;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map',
   ],
-  mapNote: ['Il villaggio è al centro. Le zone rossastre sono terra mineralizzata: i segnali sono più incerti.', 'The village is in the middle. Reddish areas are mineralised soil: signals are less certain.'],
+  mapNote: ['Il villaggio è al centro della mappa. Le zone rossastre sono terra mineralizzata: i segnali sono più incerti.', 'The village is in the middle. Reddish areas are mineralised soil: signals are less certain.'],
+
+  touchKeys: [
+    'Leva a sinistra|cammina, spingila a fondo per correre;Trascina sullo schermo|guarda;Cerchio a destra|guida la piastra, oppure scava;1 2 3|tocca lo strumento da usare;Pulsanti in basso|raccogli, esamina, ricopri, apri;In alto|menu, chat, segno, torcia, batteria',
+    'Left stick|walk, push it all the way to run;Drag on the screen|look;Right circle|guide the coil, or dig;1 2 3|tap the tool to use;Buttons at the bottom|pick up, check, fill in, open;At the top|menu, chat, marker, torch, battery',
+  ],
+  marker: ['Pianta un segno', 'Place a marker'], padCoil: ['Guida la piastra', 'Guide the coil'], padProbe: ['Punta la sonda', 'Aim the probe'],
+  markedTeam: ['Segno piantato. Lo vede tutta la squadra.', 'Marker placed. Your whole team can see it.'], mateMarked: ['{n} ha piantato un segno', '{n} placed a marker'],
+  mapNear: ['Dintorni', 'Nearby'], mapAll: ['Tutta la mappa', 'Whole map'], mapArena: ['Il terreno di gara è lo stesso per le due parti e cambia a ogni partita.', 'The match ground is the same for both sides and changes every match.'],
+
+  account: ['Account SeedXY', 'SeedXY account'], signIn: ['Accedi con SeedXY', 'Sign in with SeedXY'], signedAs: ['Sei collegato come {n}', 'Signed in as {n}'], manageAccount: ['Gestisci account', 'Manage account'],
+  guestNote: ['Il personaggio vive solo in questo browser. Accedi per ritrovarlo su ogni dispositivo.', 'Your character lives in this browser only. Sign in to find it on every device.'],
+  accountOff: ['L’accesso SeedXY ora non è raggiungibile: il personaggio resta salvato per questo browser.', 'SeedXY sign-in cannot be reached right now: your character is saved for this browser.'],
+  fixedName: ['Il tuo nome utente SeedXY', 'Your SeedXY username'], signInFirst: ['Il personaggio di questo browser è legato a un account SeedXY. Accedi per usarlo.', 'This browser’s character belongs to a SeedXY account. Sign in to use it.'], newGuest: ['Gioca con un personaggio nuovo', 'Play with a new character'],
+
+  achievement: ['Traguardo', 'Achievement'], achievements: ['Traguardi', 'Achievements'], plusCoins: ['+{n} monete', '+{n} coins'], goalsDone: ['{n} traguardi su {m}', '{n} of {m} achievements'],
+  godOn: ['Modalità god: {n} pezzi in vista. \\gode per uscire.', 'God mode: {n} pieces in view. \\gode to leave.'], godOff: ['Modalità god spenta.', 'God mode off.'],
+
+  t_iron: ['Ferro', 'Iron'], t_bronze: ['Bronzo', 'Bronze'], t_silver: ['Argento', 'Silver'], t_gold: ['Oro', 'Gold'], t_platinum: ['Platino', 'Platinum'], t_emerald: ['Smeraldo', 'Emerald'], t_diamond: ['Diamante', 'Diamond'],
+  t_master: ['Master', 'Master'], t_grandmaster: ['Grandmaster', 'Grandmaster'], t_challenger: ['Challenger', 'Challenger'], placement: ['In piazzamento', 'In placement'],
+  m1: ['1v1', '1v1'], m5: ['5v5', '5v5'], tally: ['{w} {w|vinta|vinte} · {l} {l|persa|perse} · {d} pari', '{w} won · {l} lost · {d} drawn'], showRank: ['Mostra sopra il nome', 'Show above my name'], shownRank: ['Sopra il nome', 'Above my name'],
+  vice: ['Vice', 'Deputy'], member: ['Membro', 'Member'], makeVice: ['Nomina vice', 'Make deputy'], unvice: ['Togli vice', 'Remove as deputy'], makeLeader: ['Passa la guida', 'Hand over'], remove: ['Allontana', 'Remove'],
+  online: ['Collegato', 'Online'], offlineNow: ['Non collegato', 'Offline'], warsN: ['{n} {n|guerra|guerre}', '{n} {n|war|wars}'],
+  declareWar: ['Dichiara guerra', 'Declare war'], warDeclared: ['Sfida inviata a {n}.', 'Challenge sent to {n}.'], warPending: ['Sfida aperta', 'Open challenge'], warsTab: ['Guerre tra Club', 'Club wars'], lastWars: ['Ultime guerre', 'Latest wars'], noWars: ['Nessuna guerra conclusa.', 'No finished wars.'],
+
+  dungeonIntro: ['Oltre il portone c’è un terreno di gara con pezzi propri. Stessi strumenti per tutti, {n} {n|minuto|minuti}: vince chi raccoglie più punti.', 'Beyond the door lies a match ground with its own pieces. Same tools for everyone, {n} {n|minute|minutes}: most points wins.'],
+  goDungeon: ['Per giocare raggiungi il portone del Dungeon, a ovest della piazza.', 'To play, go to the Dungeon door, west of the square.'],
+  r1Note: ['Un avversario del tuo livello.', 'One opponent of your level.'], r5Note: ['Due squadre equilibrate, formate dal gioco.', 'Two balanced teams, put together by the game.'], warNote: ['Formazioni pari, da 1 a {n} membri per Club.', 'Even line-ups, 1 to {n} members per Club.'],
+  warNoClub: ['Serve un Club.', 'You need a Club.'], chooseRival: ['Scegli l’avversario', 'Choose a rival'], waitingN: ['In attesa: {n} su {m}', 'Waiting: {n} of {m}'], findMatch: ['Cerca partita', 'Find a match'], leaveQueue: ['Esci dalla coda', 'Leave the queue'], inQueue: ['In coda da {t}', 'Queuing for {t}'],
+  yourWars: ['Le guerre del tuo Club', 'Your Club’s wars'], warAsked: ['{n} vi sfida.', '{n} challenges you.'], warWaiting: ['{n} deve ancora rispondere.', '{n} has not answered yet.'], confirmed: ['Confermato', 'Confirmed'], atGate: ['al portone', 'at the door'], notAtGate: ['non è al portone', 'not at the door'],
+  noLine: ['Formazione da scegliere', 'No line-up yet'], pickLine: ['Chi gioca (al massimo {n})', 'Who plays ({n} at most)'], needEven: ['Le due formazioni devono avere lo stesso numero di giocatori.', 'Both line-ups need the same number of players.'], needHere: ['Tutti i partecipanti devono raggiungere il portone.', 'All participants must reach the door.'],
+  needThem: ['Manca la conferma dell’altro Club.', 'Waiting for the other Club to confirm.'], needLeader: ['Manca la conferma dei responsabili.', 'Waiting for the leaders to confirm.'], allSet: ['Tutti presenti: conferma per iniziare.', 'Everyone is here: confirm to start.'], startWar: ['Conferma e inizia', 'Confirm and start'], withdrawWar: ['Ritira la sfida', 'Call off the challenge'],
+  history: ['Le tue ultime gare', 'Your latest matches'], noMatches: ['Ancora nessuna gara.', 'No matches yet.'], res_won: ['Vinta', 'Won'], res_lost: ['Persa', 'Lost'], res_draw: ['Pari', 'Draw'],
+  n_warSent: ['{n} dichiara guerra al tuo Club! Rispondi dal Dungeon.', '{n} declares war on your Club! Answer from the Dungeon.'], n_warRefused: ['{n} ha rifiutato la sfida.', '{n} declined the challenge.'], n_warAccepted: ['{n} ha accettato la sfida: scegli la formazione.', '{n} accepted the challenge: choose your line-up.'], n_warOff: ['{n} ha ritirato la sfida.', '{n} called off the challenge.'], n_queueLeft: ['Ti sei allontanato dal Dungeon: sei fuori dalla coda.', 'You walked away from the Dungeon: you left the queue.'],
+
+  yourTeam: ['La tua squadra', 'Your team'], otherTeam: ['Avversari', 'Opponents'], findsN: ['{n} {n|pezzo|pezzi}', '{n} {n|piece|pieces}'], matchRules: ['{n} {n|minuto|minuti}, stessi strumenti per tutti. Vince chi fa più punti; a pari punti, chi ha più pezzi. I ritrovamenti restano nel Dungeon.', '{n} {n|minute|minutes}, same tools for everyone. Most points wins; if tied, most pieces. Finds stay in the Dungeon.'],
+  waitingAll: ['Si aspetta che tutti siano pronti…', 'Waiting for everyone to be ready…'], go: ['Via!', 'Go!'], youWon: ['Vittoria!', 'Victory!'], youLost: ['Sconfitta', 'Defeat'], draw: ['Pareggio', 'Draw'],
+  promoted: ['Sei salito!', 'You moved up!'], demoted: ['Sei sceso', 'You moved down'], clubPoints: ['Punti del Club: {n}', 'Club rating: {n}'], bestPiece: ['Pezzo migliore', 'Best piece'], matchKeep: ['I pezzi della gara restano qui: contano solo per il risultato.', 'Match pieces stay here: they only count towards the result.'],
+  theyLeft: ['Gli avversari hanno abbandonato la gara.', 'Your opponents left the match.'], weLeft: ['La gara è stata abbandonata.', 'The match was abandoned.'], sure: ['Tocca di nuovo per confermare', 'Tap again to confirm'],
+  matchVoid: ['Gara annullata', 'Match cancelled'], matchVoidWhy: ['Non tutti sono riusciti a entrare: nessuna vittoria, nessuna sconfitta.', 'Not everyone made it in: no win, no loss.'], backToTown: ['Torna al villaggio', 'Back to the village'], quitMatch: ['Abbandona la gara', 'Leave the match'], quitSure: ['Vale come sconfitta: conferma', 'Counts as a loss: confirm'],
 
   brown: ['Terra bruna', 'Brown soil'], red: ['Terra rossa', 'Red soil'], soil: ['Terreno', 'Soil'], direction: ['Direzione della passata', 'Sweep direction'], length: ['Lunghezza della passata', 'Sweep length'],
   offset: ['Spostamento laterale', 'Sideways offset'], nailBeside: ['Chiodo accanto', 'Nail beside it'], replay: ['Riascolta', 'Play again'], mine: ['Il tuo', 'Yours'], reveal: ['Mostra gli scavi', 'Show the digs'],
@@ -106,6 +142,9 @@ const S = {
   e_notHere: ['Avvicinati al bancone.', 'Step up to the counter.'], e_money: ['Non hai abbastanza monete.', 'You do not have enough coins.'], e_owned: ['Ce l’hai già.', 'You already have it.'], e_notYours: ['Non è tuo.', 'It is not yours.'],
   e_flat: ['La batteria è scarica. Premi B per cambiarla.', 'The battery is flat. Press B to change it.'], e_noBattery: ['Non hai batterie di scorta.', 'You have no spare batteries.'],
   e_clubName: ['Il nome del Club deve avere da 3 a 24 caratteri.', 'The Club name must be 3 to 24 characters long.'], e_hasClub: ['Fai già parte di un Club.', 'You are already in a Club.'], e_nameTaken: ['Questo nome è già preso.', 'This name is already taken.'],
+  e_nameLength: ['Il nome deve avere da 2 a 16 caratteri.', 'The name must be 2 to 16 characters long.'], e_command: ['Comando sconosciuto.', 'Unknown command.'], e_daylight: ['In gara è giorno: la torcia non serve.', 'Matches are played by day: no torch needed.'],
+  e_notDungeon: ['Avvicinati al portone del Dungeon.', 'Step up to the Dungeon door.'], e_notStarted: ['La gara non è ancora cominciata.', 'The match has not started yet.'], e_timeUp: ['Tempo scaduto.', 'Time is up.'],
+  e_noWar: ['Questa sfida non è più aperta.', 'This challenge is no longer open.'], e_warOpen: ['C’è già una sfida aperta con questo Club.', 'There is already an open challenge with this Club.'], e_warUneven: ['Le formazioni devono essere pari.', 'Line-ups must be even.'], e_warMissing: ['Non sono ancora tutti al portone.', 'Not everyone is at the door yet.'],
   e_notLeader: ['Può farlo solo il responsabile.', 'Only the leader can do that.'], e_noRequest: ['La richiesta non c’è più.', 'The request is gone.'],
 } satisfies Record<string, [string, string]>;
 
@@ -117,7 +156,8 @@ export function setLang(l: Lang): void { lang = l; document.documentElement.lang
 export const detectLang = (browser: string): Lang => (/^it\b/i.test(browser) ? 'it' : 'en');
 
 export function t(key: Key, v: Record<string, string | number> = {}): string {
-  return S[key][lang === 'it' ? 0 : 1].replace(/\{(\w)\}/g, (_, k) => String(v[k] ?? ''));
+  // {n|pezzo|pezzi} sceglie fra singolare e plurale
+  return S[key][lang === 'it' ? 0 : 1].replace(/\{(\w)\|([^|]*)\|([^}]*)\}/g, (_, k, one, many) => (Number(v[k]) === 1 ? one : many)).replace(/\{(\w)\}/g, (_, k) => String(v[k] ?? ''));
 }
 export const name = (x: Text): string => x[lang];
 export const errorText = (code: string | undefined): string => (`e_${code}` in S ? t(`e_${code}` as Key) : t('e_bad'));

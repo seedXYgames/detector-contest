@@ -3,7 +3,7 @@
 <a href="https://seedxygames.github.io/"><img src="https://seedxygames.github.io/assets/images/seedxy-card.png" alt="SeedXY Games" width="360"></a>
 
 Gioco online di metal detector per browser: una mappa condivisa, tesori nuovi ogni mese, ogni pezzo si trova una volta sola.
-Questa è la versione 0.1, il primo prototipo. Cosa contiene e cosa manca: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+Questa è la versione 0.2. Cosa contiene e cosa manca: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
 
 Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLite · WebSocket per il server.
 
@@ -16,6 +16,9 @@ Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLit
 
 Durante lo sviluppo servono due terminali: `npm run dev:server` e `npm run dev` (pagina su `http://localhost:5173`).
 Prima di pubblicare: `npm test` e `npm run typecheck`.
+
+Per le prove, in chat `\god` mostra tutti i pezzi sepolti, sul terreno e sulla mappa; `\gode` torna alla normalità. Funziona da `localhost`; su un server online solo per i nomi in `GOD_PLAYERS`.
+Per provare il Dungeon da soli bastano due finestre con personaggi diversi e `MATCH_MINUTES=1 npm start`.
 
 ## Metterlo online
 
@@ -37,15 +40,22 @@ Davanti serve HTTPS (di solito lo fornisce il servizio di hosting).
 | `DIST_DIR` | `./dist` | pagina compilata |
 | `ALLOWED_ORIGINS` | vuoto | altri siti da cui si può giocare, separati da virgola |
 | `WORLD_TZ` | `Europe/Rome` | fuso che decide quando comincia il mese |
+| `MATCH_MINUTES` | `15` | durata delle gare nel Dungeon, da 1 a 60 |
+| `GOD_PLAYERS` | vuoto | nomi utente SeedXY che possono usare `\god`, separati da virgola |
 
 `/health` risponde con il mese attivo e i giocatori collegati. Se la pagina è ospitata altrove, si compila con `VITE_SERVER_URL=wss://indirizzo/ws`.
+
+### Account SeedXY
+
+La pagina usa lo stesso accesso del sito (`seedxy-auth.js`). Il server verifica da sé il gettone Firebase del progetto `seedxy-games` e lega il personaggio all'account; se il sito non risponde si gioca con il personaggio del browser.
+Il dominio su cui gira il gioco va aggiunto in Firebase, in Authentication › Settings › Authorized domains.
 
 ## Struttura
 
 | Percorso | Contenuto |
 | --- | --- |
-| `src/shared/` | regole comuni a gioco e server: mappa del mese, segnale, buche, catalogo, messaggi |
-| `server/` | mondo condiviso: sepoltura, scavo, denaro, Club, classifiche, chat, archivio |
+| `src/shared/` | regole comuni a gioco e server: mappa del mese e terreni di gara, segnale, buche, catalogo, rango, traguardi, messaggi |
+| `server/` | mondo condiviso: sepoltura, scavo, denaro, Club, Dungeon, account, classifiche, chat, archivio |
 | `src/client/` | grafica, suoni, interfaccia, testi in italiano e in inglese |
 | `src/main.ts` | ciclo di gioco e comandi |
 | `tests/` | prove automatiche |

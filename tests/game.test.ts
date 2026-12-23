@@ -2,13 +2,18 @@ import { copyFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { Accounts } from '../server/account';
+import { arenaStock, bury } from '../server/bury';
 import { Db } from '../server/db';
 import { Game, type Session } from '../server/game';
-import { DETECTORS, FINDS, REWARD } from '../src/shared/catalog';
+import { ACHIEVEMENTS } from '../src/shared/achievements';
+import { DETECTORS, findType, FINDS, REWARD } from '../src/shared/catalog';
 import { gameHour } from '../src/shared/clock';
 import type { ServerMessage } from '../src/shared/protocol';
+import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
-import { COLLIDERS, generateWorld, mineralAt, PLACES, VILLAGE_R } from '../src/shared/world';
+import { COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, heightAt, mineralAt, PLACES, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -19,7 +24,7 @@ class Player {
   inbox: ServerMessage[] = [];
   s!: Session;
   constructor(readonly name: string, readonly token = name.padEnd(40, '#')) { this.join(); }
-  join(): void { this.s = game.hello({ t: 'hello', token: this.token, name: this.name }, { send: (m) => { this.inbox.push(structuredClone(m)); }, close: () => {} })!; }
+  join(trusted = false): void { this.s = game.hello({ t: 'hello', token: this.token, name: this.name, body: { skin: 0, build: 1, hair: 0 } }, { send: (m) => { this.inbox.push(structuredClone(m)); }, close: () => {} }, null, trusted)!; }
   go(x: number, z: number): this { this.s.view.x = x; this.s.view.z = z; return this; }
   visit(p: keyof typeof PLACES): this { return this.go(PLACES[p].x, PLACES[p].z); }
   req(op: string, args: Record<string, unknown> = {}, id = `r${++n}`): { ok: boolean; err?: string; data?: any } {
@@ -46,6 +51,7 @@ const unearth = (p: Player, it: any): number => {
   expect(p.req('sift', { hole }).data.found).toBeGreaterThan(0);
   return hole;
 };
+const AWARDS = (...keys: string[]) => ACHIEVEMENTS.filter((a) => keys.includes(a.key)).reduce((s, a) => s + a.coins, 0);
 const dig = (p: Player, type: string) => { const it = item(type); const hole = unearth(p, it); return { it, hole, take: (id?: string) => p.req('take', { item: it.id, month: game.month }, id) }; };
 
 // il mondo di gennaio si genera una volta; ogni prova parte da una sua copia
@@ -57,17 +63,48 @@ afterEach(() => { try { game.db.close(); } catch { /* già chiuso */ } });
 describe('mappa del mese', () => {
   it('due mesi hanno paesaggi diversi, villaggio identico e reperti sempre riconoscibili', () => {
     const a = generateWorld(1), b = generateWorld(2);
-    expect(generateWorld(1).heights).toEqual(a.heights);
+    expect(Buffer.from(generateWorld(1).heights.buffer).equals(Buffer.from(a.heights.buffer))).toBe(true);
     expect(a.paths).not.toEqual(b.paths);
-    for (let z = -20; z <= 20; z++) for (let x = -20; x <= 20; x++) if (Math.hypot(x, z) < VILLAGE_R) expect(a.heights[(z + 160) * 321 + x + 160]).toBeCloseTo(b.heights[(z + 160) * 321 + x + 160], 9);
+    for (let z = -20; z <= 20; z++) for (let x = -20; x <= 20; x++) if (Math.hypot(x, z) < VILLAGE_R) expect(heightAt(a, x, z)).toBeCloseTo(heightAt(b, x, z), 9);
     expect(COLLIDERS.length).toBeGreaterThan(5);
     const all = game.db.all('SELECT * FROM items');
-    for (const f of FINDS) expect(all.filter((i) => i.type === f.key)).toHaveLength(f.count);
+    for (const f of FINDS) expect(all.reduce((k, i) => k + (i.type === f.key ? 1 : 0), 0), f.key).toBe(f.count);
     const best = DETECTORS.at(-1)!;
-    for (const i of all) {
-      const m = mineralAt(game.world, i.x, i.z);
-      expect(i.depth).toBeLessThan(reachOf(i.type, best, m));
-      if (!['junk'].includes(FINDS.find((f) => f.key === i.type)!.rarity)) expect(findGoodPass(i as any, all as any, best, m), i.id).not.toBeNull();
+    const w = game.world, trees = new TreeIndex(w);
+    for (const [k, i] of all.entries()) {
+      const m = mineralAt(w, i.x, i.z);
+      if (!(i.depth < reachOf(i.type, best, m)) || !diggable(w, i.x, i.z, trees)) throw new Error(`fuori portata: ${i.id}`);
+      if (k % 60 === 0 && FINDS.find((f) => f.key === i.type)!.rarity !== 'junk') expect(findGoodPass(i as any, all as any, best, m), i.id).not.toBeNull();
+    }
+    // nessuna zona da 100 m resta vuota
+    const zones = new Map<number, number>();
+    for (const i of all) { const k = Math.floor((i.z + 700) / 100) * 14 + Math.floor((i.x + 700) / 100); zones.set(k, (zones.get(k) ?? 0) + 1); }
+    expect(zones.size).toBe(14 * 14);
+    expect(Math.min(...zones.values())).toBeGreaterThan(80);
+  }, 30000);
+
+  it('mappa intera: ruscelli con ponti, baite, campeggi, aree picnic, e da ogni sentiero si torna al villaggio', () => {
+    for (const seed of [3, 11, 27]) {
+      const w = generateWorld(seed);
+      expect(w.half).toBe(700);
+      expect(w.streams.length).toBeGreaterThan(3); expect(w.ponds.length).toBeGreaterThan(8); expect(w.bridges.length).toBeGreaterThan(0);
+      for (const k of ['cabin', 'camp', 'picnic']) expect(w.sites.filter((s) => s.kind === k).length).toBeGreaterThan(5);
+      const cells = w.walkable.reduce((a, v) => a + v, 0);
+      expect(cells / 1401 ** 2).toBeGreaterThan(0.95);
+      const pts = w.paths.flat(), on = (x: number, z: number) => w.walkable[Math.round(z + w.grid) * w.n + Math.round(x + w.grid)];
+      expect(pts.filter((p) => on(p.x, p.z)).length / pts.length).toBeGreaterThan(0.97);
+      // sul ponte si cammina, accanto no
+      const trees = new TreeIndex(w);
+      for (const b of w.bridges) { expect(collide(w, trees, b.x, b.z)).toEqual({ x: b.x, z: b.z }); expect(floorAt(w, b.x, b.z)).toBeGreaterThan(heightAt(w, b.x, b.z) + 0.3); }
+    }
+  }, 30000);
+
+  it('le due metà di un’arena offrono lo stesso valore, senza pezzi unici', () => {
+    for (const size of ['duel', 'team'] as const) {
+      const w = generateArena(9, size), items = bury(w, arenaStock(size), 'g1', 'prova'), sum = (side: number) => items.filter((i) => Math.sign(i.z) === side).reduce((a, i) => a + REWARD[findType(i.type).rarity].points, 0);
+      expect(sum(-1)).toBe(sum(1));
+      expect(items.some((i) => findType(i.type).rarity === 'unique')).toBe(false);
+      for (const [x, z] of [[10, 20], [-31, 44], [5, 50]]) expect(heightAt(w, x, z)).toBeCloseTo(heightAt(w, -x, -z), 4);
     }
   });
 
@@ -94,8 +131,8 @@ describe('mappa del mese', () => {
     expect(p.req('sell', { items: [coin.it.id] }).ok).toBe(true);
     expect(p.req('boards').data.monthly[0].points).toBe(0);
     expect(p.req('boards').data.total[0].points).toBe(REWARD.common.points);
-    expect(p.profile.money).toBe(6);
-  });
+    expect(p.profile.money).toBe(6 + 10);
+  }, 30000);
 });
 
 describe('scavo e recupero', () => {
@@ -147,7 +184,7 @@ describe('scavo e recupero', () => {
     expect(p.req('sell', { items: [f.it.id] }).err).toBe('notYours');
     expect(p.req('buyTool', { key: 'gufo' }).ok).toBe(true);
     restart(); p.join();
-    expect(p.profile.money).toBe(1500 - 650);
+    expect(p.profile.money).toBe(1500 - 650 + AWARDS('first', 'unique', 'level5', 'earned'));
     expect(p.profile.equipped.detector).toBe('gufo');
     expect(p.req('bag').data).toHaveLength(0);
     expect(p.req('myFinds').data[0]).toMatchObject({ type: 'three-swallows', sold: true });
@@ -259,10 +296,307 @@ describe('emporio e comunità', () => {
   it('nomi unici e nessun salto di posizione', () => {
     const a = new Player('Marta');
     const seen: ServerMessage[] = [];
-    expect(game.hello({ t: 'hello', token: 'y'.repeat(40), name: 'marta' }, { send: (m) => { seen.push(m); }, close: () => {} })).toBeNull();
+    expect(game.hello({ t: 'hello', token: 'y'.repeat(40), name: 'marta', body: { skin: 0, build: 0, hair: 0 } }, { send: (m) => { seen.push(m); }, close: () => {} })).toBeNull();
     expect(seen[0]).toEqual({ t: 'needName', reason: 'nameTaken' });
     clock += 100;
     game.handle(a.s, { t: 'move', x: 40, z: 40, yaw: 0, tool: 'detector' });
     expect(a.got('place')).toHaveLength(1);
+  });
+});
+
+describe('Dungeon', () => {
+  const door = (p: Player) => p.go(PLACES.dungeon.x + 1, PLACES.dungeon.z);
+  const team = (n: number, tag: string) => Array.from({ length: n }, (_, i) => door(new Player(`${tag}${i + 1}`)));
+  const tick = (ms = 1000) => { clock += ms; game.tick(); };
+  const match = (p: Player) => p.got('match').at(-1)!.match;
+  const ready = (list: Player[]) => { for (const p of list) game.handle(p.s, { t: 'ready', area: p.s.area.key }); };
+  const begin = (list: Player[]) => { ready(list); tick(5000); };
+  const mmr = (p: Player, mode: string, v?: number, games = 9): number => {
+    if (v !== undefined) game.db.run('INSERT INTO ratings VALUES (?, ?, ?, ?, 0, 0, 0) ON CONFLICT DO UPDATE SET mmr = excluded.mmr, games = excluded.games', p.s.player, mode, v, games);
+    return game.db.get('SELECT mmr FROM ratings WHERE player = ? AND mode = ?', p.s.player, mode)?.mmr ?? NaN;
+  };
+  /** Recupera un pezzo buono dell'arena; `last` si ferma con il pezzo esposto. */
+  const grab = (p: Player, stop = false, rarity = 'common'): string => {
+    const f = p.s.area.field, it = [...f.items.values()].find((i) => i.state === 'buried' && findType(i.type).rarity === rarity)!;
+    p.go(it.x + 1, it.z);
+    let hole = 0;
+    while (f.items.get(it.id)!.state === 'buried') { const r = p.req('dig', { x: it.x, z: it.z }); expect(r.ok, r.err).toBe(true); hole = r.data.hole; }
+    p.req('sift', { hole });
+    if (!stop) expect(p.req('take', { item: it.id, month: '' }).ok).toBe(true);
+    return it.id;
+  };
+  const clubs = (size = 2) => {
+    const a = team(size, 'Alfa'), b = team(size, 'Beta');
+    for (const [l, name] of [[a, 'Le Talpe'], [b, 'I Lombrichi']] as const) {
+      for (const p of l) p.visit('club');
+      expect(l[0].req('clubCreate', { name, open: true }).ok).toBe(true);
+      for (const p of l.slice(1)) expect(p.req('clubJoin', { club: l[0].profile.club!.id }).ok).toBe(true);
+      for (const p of l) door(p);
+    }
+    return { a, b };
+  };
+  const wars = (p: Player) => p.req('dungeon').data.wars;
+  const rating = (p: Player) => game.db.get('SELECT rating FROM clubs WHERE id = ?', p.profile.club!.id)!.rating;
+  const war = (a: Player[], b: Player[]) => {
+    expect(a[0].req('warDeclare', { club: b[0].profile.club!.id }).ok).toBe(true);
+    const id = wars(b[0])[0].id;
+    expect(b[0].req('warAnswer', { war: id, accept: true }).ok).toBe(true);
+    for (const l of [a, b]) expect(l[0].req('warLine', { war: id, players: l.map((p) => p.s.player) }).ok).toBe(true);
+    return id;
+  };
+
+  it('una sfida rifiutata si chiude senza vittoria né teletrasporto', () => {
+    const { a, b } = clubs();
+    expect(a[1].req('warDeclare', { club: b[0].profile.club!.id }).err).toBe('notLeader');
+    a[0].req('warDeclare', { club: b[0].profile.club!.id });
+    expect(b[0].got('dungeon').some((m) => m.note === 'warSent' && m.club === 'Le Talpe')).toBe(true);
+    const [w] = wars(b[0]);
+    expect(w).toMatchObject({ state: 'sent', mine: 1 });
+    b[0].req('warAnswer', { war: w.id, accept: false });
+    expect(wars(a[0])).toHaveLength(0);
+    expect(rating(a[0])).toBe(1000);
+    expect(a[0].s.area).toBe(game.main);
+    expect(game.db.all('SELECT * FROM matches')).toHaveLength(0);
+  });
+
+  it('se manca un partecipante lo si vede, e il tempo parte solo quando tutti hanno caricato', () => {
+    const { a, b } = clubs(), id = war(a, b);
+    b[1].go(60, 60);
+    expect(a[0].req('warReady', { war: id }).err).toBe('warMissing');
+    expect(wars(a[0])[0].sides[1].line.map((p: any) => p.here)).toEqual([true, false]);
+    door(b[1]);
+    expect(a[0].req('warReady', { war: id }).ok).toBe(true);
+    expect(a[0].s.area).toBe(game.main);
+    expect(b[0].req('warReady', { war: id }).ok).toBe(true);
+    const all = [...a, ...b];
+    expect(new Set(all.map((p) => p.s.area.key)).size).toBe(1);
+    ready(all.slice(0, 3)); tick(20000);
+    expect(match(a[0])).toMatchObject({ state: 'loading', endsAt: 0 });
+    expect(match(a[0])!.mates.filter((m) => !m.ready).map((m) => m.name)).toEqual(['Beta2']);
+    expect(a[0].req('dig', { x: a[0].s.view.x, z: a[0].s.view.z + 1 }).err).toBe('notStarted');
+    ready([b[1]]);
+    expect(match(a[0])).toMatchObject({ state: 'countdown' });
+    tick(5000);
+    expect(match(b[1])).toMatchObject({ state: 'playing' });
+    expect(match(b[1])!.endsAt - match(b[1])!.startsAt).toBe(15 * MIN);
+  });
+
+  it('la guerra cambia solo il rango dei Club; la Ranked 5v5 solo quello personale', () => {
+    const { a, b } = clubs(5), id = war(a, b), before = a[0].req('boards').data.total;
+    a[0].req('warReady', { war: id }); b[0].req('warReady', { war: id });
+    begin([...a, ...b]);
+    const left = game.db.get("SELECT count(*) AS n FROM items WHERE state <> 'taken'")!.n;
+    grab(a[1]);
+    expect(match(b[0])!.score).toEqual([{ points: 5, count: 1 }, { points: 0, count: 0 }]);
+    expect(a[2].s.view).toMatchObject({ badge: null, clubRank: { tier: 'silver', div: 4 } });
+    tick(15 * MIN);
+    expect(match(a[0])!.result).toMatchObject({ winner: 0, delta: [20, -20], best: { player: 'Alfa2', points: 5 } });
+    expect([rating(a[0]), rating(b[0])]).toEqual([1020, 980]);
+    expect(game.db.all('SELECT * FROM ratings')).toHaveLength(0);
+    // nulla passa alla caccia del mese
+    expect(a[1].req('bag').data).toHaveLength(0);
+    expect(a[0].req('boards').data.total).toEqual(before);
+    expect(game.db.get("SELECT count(*) AS n FROM items WHERE state <> 'taken'")!.n).toBe(left);
+    tick(60000);
+    expect(a[0].s.area).toBe(game.main);
+    expect(Math.hypot(a[0].s.view.x - PLACES.dungeon.x, a[0].s.view.z - PLACES.dungeon.z)).toBeLessThan(4);
+
+    // gli stessi cinque perdono una Ranked: il Club non si muove
+    for (const p of [...a, ...b]) { door(p); expect(p.req('queue', { mode: 'r5' }).ok).toBe(true); }
+    tick();
+    const m = game.dungeon.matchOf(a[0].s.player)!;
+    expect(m.mode).toBe('r5');
+    begin([...a, ...b]); grab([...a, ...b].find((p) => m.mates.get(p.s.player)!.side === 1)!);
+    tick(15 * MIN);
+    expect(game.db.all("SELECT * FROM ratings WHERE mode = 'r5'")).toHaveLength(10);
+    expect(game.db.all('SELECT * FROM ratings')).toHaveLength(10);
+    expect([rating(a[0]), rating(b[0])]).toEqual([1020, 980]);
+  });
+
+  it('rivincere contro lo stesso Club in pochi giorni vale sempre meno', () => {
+    const { a, b } = clubs(1), gains: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const was = rating(a[0]), id = war(a, b);
+      a[0].req('warReady', { war: id }); b[0].req('warReady', { war: id });
+      begin([a[0], b[0]]); grab(a[0]); tick(15 * MIN); gains.push(rating(a[0]) - was); tick(60000); door(a[0]); door(b[0]);
+    }
+    expect(gains[0]).toBeGreaterThan(gains[1]); expect(gains[1]).toBeGreaterThan(gains[2]); expect(gains[2]).toBeGreaterThan(0);
+    expect(a[0].req('boards').data.clubs[0]).toMatchObject({ name: 'Le Talpe', wars: 3, rank: 1 });
+  });
+
+  it('senza Club si gioca in coda, e il risultato si conta una volta sola', () => {
+    const [a, b] = team(2, 'Solo');
+    expect(a.go(60, 60).req('queue', { mode: 'r1' }).err).toBe('notDungeon');
+    door(a); a.req('queue', { mode: 'r1' }); tick();
+    expect(a.s.area).toBe(game.main);
+    b.req('queue', { mode: 'r1' }); tick();
+    expect(a.s.area).toBe(b.s.area);
+    expect(a.s.view.badge).toEqual({ mode: 'r1', rank: null });
+    begin([a, b]); grab(a);
+    tick(15 * MIN); tick(); tick();
+    expect(mmr(a, 'r1')).toBeGreaterThan(1000); expect(mmr(b, 'r1')).toBeLessThan(1000);
+    expect(a.profile.ranks.r1).toMatchObject({ games: 1, wins: 1, rank: null });
+    expect(a.profile.ranks.r5.games).toBe(0);
+    // la stima numerica non esce mai dal server
+    expect(JSON.stringify(a.inbox)).not.toMatch(/mmr/i);
+    expect(a.got('achievement').map((m) => m.key)).toContain('ranked');
+    expect(a.req('dungeon').data.history[0]).toMatchObject({ result: 'won', points: [5, 0] });
+  });
+
+  it('chi esce dalla coda o si allontana dal portone non viene chiamato', () => {
+    const [a, b, c] = team(3, 'Solo');
+    a.req('queue', { mode: 'r1' }); a.go(40, 40); tick();
+    expect(a.got('dungeon').some((m) => m.note === 'queueLeft')).toBe(true);
+    b.req('queue', { mode: 'r1' }); b.req('unqueue'); c.req('queue', { mode: 'r1' }); tick();
+    expect(game.dungeon.matches.size).toBe(0);
+  });
+
+  it('un’esperta dei duelli entra nel piazzamento a squadre e conserva il rango del duello', () => {
+    const p = team(10, 'G');
+    mmr(p[0], 'r1', 1850);
+    for (const x of p) x.req('queue', { mode: 'r5' });
+    tick();
+    expect(p[0].s.view.badge).toEqual({ mode: 'r5', rank: null });
+    begin(p); grab(p[0]); tick(15 * MIN);
+    expect(p[0].profile.ranks.r5).toMatchObject({ rank: null, games: 1 });
+    expect(p[0].profile.ranks.r1.rank).toEqual({ tier: 'diamond', div: 3 });
+    expect(mmr(p[0], 'r1')).toBe(1850);
+  });
+
+  it('due esperti e otto principianti: un esperto per parte; nei duelli il più vicino, entro un limite', () => {
+    const q = (list: number[], since = 0) => list.map((mmr, i) => ({ id: i, mmr, since }));
+    for (const list of [[1900, 1850, 800, 820, 790, 810, 805, 795, 815, 800], [800, 1900, 805, 790, 1900, 800, 800, 795, 810, 820]]) {
+      const [x, y] = splitTeams(gatherTen(q(list))!);
+      expect(x).toHaveLength(5); expect(y).toHaveLength(5);
+      expect(x.filter((p) => p.mmr > 1500)).toHaveLength(1); expect(y.filter((p) => p.mmr > 1500)).toHaveLength(1);
+    }
+    expect(gatherTen(q([1, 2, 3]))).toBeNull();
+    expect(pairUp(q([1000, 1090, 1500, 1540]), 0)!.map((p) => p.mmr)).toEqual([1500, 1540]);
+    expect(pairUp(q([1000, 1300]), 0)).toBeNull();
+    expect(pairUp(q([1000, 1300]), 30000)).not.toBeNull();
+    expect(pairUp(q([800, 1900]), 3600_000)).toBeNull();
+  });
+
+  it('allo scadere un pezzo conteso va a uno solo, e dopo lo zero a nessuno', () => {
+    const [a, b] = team(2, 'Solo');
+    for (const p of [a, b]) p.req('queue', { mode: 'r1' });
+    tick(); begin([a, b]);
+    const id = grab(a, true), late = grab(a, true), end = match(a)!.endsAt;
+    const it1 = a.s.area.field.items.get(id)!;
+    clock = end - 2500; a.go(it1.x + 1, it1.z); b.go(it1.x, it1.z + 1);
+    expect(a.req('take', { item: id, month: '' }).ok).toBe(true);
+    expect(b.req('take', { item: id, month: '' }).err).toBe('taken');
+    clock = end - 1000; const it2 = a.s.area.field.items.get(late)!; a.go(it2.x + 1, it2.z);
+    expect(a.req('take', { item: late, month: '' }).err).toBe('timeUp'); // la richiesta arriva esattamente allo zero
+    game.tick();
+    expect(match(a)!.score).toEqual([a, b].map((p) => ({ points: p === a ? 5 : 0, count: p === a ? 1 : 0 })).sort((x) => (match(a)!.mine === 0 ? (x.count ? -1 : 1) : x.count ? 1 : -1)));
+    expect(game.db.all('SELECT * FROM match_finds')).toHaveLength(1);
+    expect(game.db.all('SELECT * FROM finds')).toHaveLength(0);
+  });
+
+  it('vince il valore, poi il numero di pezzi', () => {
+    expect(winnerOf({ points: 80, count: 4 }, { points: 75, count: 6 })).toBe(0);
+    expect(winnerOf({ points: 80, count: 4 }, { points: 80, count: 6 })).toBe(1);
+    expect(winnerOf({ points: 80, count: 4 }, { points: 80, count: 4 })).toBe(-1);
+  });
+
+  it('da Oro I a Platino IV: chi è in città vede subito il nuovo rango', () => {
+    const [a, b] = team(2, 'Solo'), c = new Player('Osservatrice');
+    mmr(a, 'r1', 1390); mmr(b, 'r1', 1390);
+    expect(rankOf(1390)).toEqual({ tier: 'gold', div: 1 });
+    for (const p of [a, b]) p.req('queue', { mode: 'r1' });
+    tick(); begin([a, b]); grab(a); tick(15 * MIN);
+    expect(match(a)!.result).toMatchObject({ before: { tier: 'gold', div: 1 }, after: { tier: 'platinum', div: 4 } });
+    a.req('matchQuit'); b.req('matchQuit');
+    game.sendPlayers();
+    expect(c.got('players').at(-1)!.list.find((v) => v.name === 'Solo1')!.badge).toEqual({ mode: 'r1', rank: { tier: 'platinum', div: 4 } });
+    a.req('showRank', { mode: 'r5' });
+    expect(a.s.view.badge).toBeNull();
+    expect(game.dungeon.matches.size).toBe(0);
+  });
+
+  it('chi cade rientra nella stessa gara; chi abbandona la perde; un riavvio la annulla', () => {
+    const [a, b] = team(2, 'Solo');
+    const both = () => { for (const p of [a, b]) { door(p); p.req('queue', { mode: 'r1' }); } tick(); begin([a, b]); };
+    both();
+    const area = a.s.area;
+    game.leave(a.s); a.join();
+    expect(a.s.area).toBe(area);
+    a.req('matchQuit');
+    expect(match(b)!.result!.winner).toBe(match(b)!.mine);
+    b.req('matchQuit'); both();
+    const was = mmr(b, 'r1');
+    restart(); a.join(); b.join(); tick(20 * MIN);
+    expect(a.s.area).toBe(game.main);
+    expect(mmr(b, 'r1')).toBe(was);
+    expect(game.db.get('SELECT state FROM matches ORDER BY id DESC LIMIT 1')!.state).toBe('cancelled');
+  });
+
+  it('gradi nel Club: il responsabile nomina un vice, che accoglie e allontana i membri', () => {
+    const { a } = clubs(3), id = a[0].profile.club!.id;
+    expect(a[1].req('clubRole', { player: a[2].s.player, role: 'vice' }).err).toBe('notLeader');
+    expect(a[0].req('clubRole', { player: a[1].s.player, role: 'vice' }).ok).toBe(true);
+    expect(a[1].req('clubRemove', { player: a[0].s.player }).err).toBe('notLeader');
+    expect(a[1].req('clubRemove', { player: a[2].s.player }).ok).toBe(true);
+    expect(a[2].profile.club).toBeNull();
+    a[0].req('clubLeave');
+    expect(a[1].profile.club).toMatchObject({ id, leader: true, vice: false });
+  });
+});
+
+describe('traguardi, account e modalità god', () => {
+  it('un traguardo si sblocca una volta sola e paga le sue monete', () => {
+    const p = new Player('Marta');
+    dig(p, 'copper-coin').take(); dig(p, 'copper-coin').take();
+    expect(p.got('achievement').filter((m) => m.key === 'first')).toHaveLength(1);
+    const list = p.req('achievements').data;
+    expect(list.find((x: any) => x.key === 'good25')).toMatchObject({ have: 2, at: null });
+    expect(p.profile.money).toBe(game.db.all('SELECT key FROM achievements').reduce((a, r) => a + AWARDS(r.key), 0));
+  });
+
+  it('il personaggio del browser passa all’account e prende il nome utente', () => {
+    const hello = (token: string, account: any, name?: string) => { const seen: ServerMessage[] = []; const s = game.hello({ t: 'hello', token: token.padEnd(40, '#'), name, body: { skin: 1, build: 1, hair: 1 } }, { send: (m) => { seen.push(m); }, close: () => {} }, account); return { s, seen }; };
+    const guest = new Player('Marta', 'a'.padEnd(40, '#')), rival = new Player('Marta_99');
+    const id = guest.s.player;
+    const linked = hello('a', { uid: 'U1', name: 'marta_99' });
+    expect(linked.s!.player).toBe(id);
+    expect(game.profile(id)).toMatchObject({ name: 'marta_99', account: true });
+    expect(rival.profile.name).toBe('Marta_99 2');
+    // da un altro computer basta l'account; senza account il personaggio resta chiuso
+    expect(hello('altrove', { uid: 'U1', name: 'marta_99' }).s!.player).toBe(id);
+    expect(hello('a', null).seen[0]).toMatchObject({ t: 'needName', reason: 'signIn' });
+    // un secondo account sullo stesso browser ha un personaggio suo
+    expect(hello('a', { uid: 'U2', name: 'Ugo_1' }).s!.player).not.toBe(id);
+  });
+
+  it('il gettone dell’account vale solo se firmato, del progetto giusto e non scaduto', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }), other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const now = 1_800_000_000_000, enc = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const token = (body: object = {}, key = privateKey, head: object = {}) => {
+      const data = `${enc({ alg: 'RS256', kid: 'k1', ...head })}.${enc({ aud: 'seedxy-games', iss: 'https://securetoken.google.com/seedxy-games', sub: 'U1', iat: now / 1000 - 10, exp: now / 1000 + 600, ...body })}`;
+      return `${data}.${sign('RSA-SHA256', Buffer.from(data), key).toString('base64url')}`;
+    };
+    const fetch = (async (url: string) => new Response(JSON.stringify(url.includes('/usernames/') ? { fields: { uid: { stringValue: 'U1' }, name: { stringValue: 'Marta_99' } } } : { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1' }] }))) as typeof globalThis.fetch;
+    const accounts = new Accounts({ fetch, now: () => now });
+    expect(await accounts.check(token(), 'marta_99')).toEqual({ uid: 'U1', name: 'Marta_99' });
+    expect(await accounts.check(token({ sub: 'U2' }), 'marta_99')).toEqual({ uid: 'U2', name: null });
+    for (const bad of [token({}, other.privateKey), token({ aud: 'altro' }), token({ iss: 'altro' }), token({ exp: now / 1000 - 1 }), token({}, privateKey, { alg: 'none' }), token({}, privateKey, { kid: 'k9' }), 'x.y.z', '', null])
+      expect(await accounts.check(bad, 'marta_99')).toBeNull();
+  });
+
+  it('\\god mostra tutti i pezzi solo a chi è autorizzato e non passa dalla chat', () => {
+    const p = new Player('Marta'), q = new Player('Ugo');
+    expect(q.req('chat', { text: '\\god' }).err).toBe('command');
+    expect(q.got('god')).toHaveLength(0);
+    game.leave(p.s); p.join(true);
+    expect(p.req('chat', { text: '\\god' }).ok).toBe(true);
+    const all = p.got('god').at(-1)!.items!;
+    expect(all).toHaveLength(FINDS.reduce((a, f) => a + f.count, 0));
+    const f = dig(p, 'copper-coin'); f.take();
+    expect(p.got('godGone').map((m) => m.id)).toContain(f.it.id);
+    expect(q.got('godGone')).toHaveLength(0);
+    p.req('chat', { text: '\\gode' });
+    expect(p.got('god').at(-1)!.items).toBeNull();
+    expect(q.got('log').some((m) => m.entry.kind === 'chat')).toBe(false);
   });
 });

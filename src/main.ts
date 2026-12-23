@@ -5,31 +5,36 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
+import { AccountLink } from './client/account';
 import { ICONS } from './client/art';
 import { Sound } from './client/audio';
-import { button, el } from './client/dom';
+import { button, el, icon } from './client/dom';
 import { Environment } from './client/environment';
 import { Figure } from './client/figure';
 import { Geo } from './client/geo';
+import { God } from './client/god';
 import { Ground } from './client/ground';
 import { Hud, type Prompt } from './client/hud';
 import { detectLang, errorText, getLang, name, setLang, t } from './client/i18n';
+import { MatchHud } from './client/matchHud';
 import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
+import { rankName, rankSvg } from './client/rank';
+import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, SKINS, type Body, type Lang, type Outfit } from './shared/catalog';
+import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, SKINS, type Body, type Lang, type Outfit } from './shared/catalog';
 import { gameHour } from './shared/clock';
 import type { HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool } from './shared/protocol';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { COLLIDERS, collide, generateWorld, heightAt, inVillage, PLACE_REACH, PLACES, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { collide, floorAt, generateArena, generateWorld, heightAt, inVillage, PLACE_REACH, PLACES, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ui = document.getElementById('ui-root') as HTMLDivElement;
 const SETTINGS = 'dc.settings.v1';
 const saved = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS) ?? '{}'); } catch { return {}; } })() as Partial<Settings & { lang: Lang }>;
-const settings: Settings = { volume: saved.volume ?? 0.7, quality: saved.quality ?? 'high', softFlash: saved.softFlash ?? matchMedia('(prefers-reduced-motion: reduce)').matches, sensitivity: saved.sensitivity ?? 1 };
+const settings: Settings = { volume: saved.volume ?? 0.7, quality: saved.quality ?? (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'), softFlash: saved.softFlash ?? matchMedia('(prefers-reduced-motion: reduce)').matches, sensitivity: saved.sensitivity ?? 1 };
 setLang(saved.lang ?? detectLang(navigator.language));
 
 // ---------------------------------------------------------------- scena
@@ -38,17 +43,24 @@ const engine = new Engine(canvas, true, { stencil: false, powerPreference: 'high
 const scene = new Scene(engine);
 scene.skipPointerMovePicking = true;
 const camera = new TargetCamera('cam', new Vector3(6, 5, -14), scene);
-camera.minZ = 0.06; camera.maxZ = 900; camera.fov = 0.95; camera.rotation.set(0.2, -0.3, 0); camera.inputs?.clear();
+camera.minZ = 0.06; camera.maxZ = 1400; camera.rotation.set(0.2, -0.3, 0); camera.inputs?.clear();
+/** In verticale il campo visivo si allarga, altrimenti dal telefono si vedrebbe solo una striscia. */
+function resize(): void { engine.resize(); const a = innerWidth / innerHeight; camera.fov = a >= 1 ? 0.95 : clamp(2 * Math.atan(Math.tan(0.36) / a), 0.95, 1.4); }
+resize();
 const env = new Environment(scene);
 const village = new Village(scene);
 for (const m of village.meshes) env.cast(m);
 const figureMat = new StandardMaterial('figure', scene);
 figureMat.specularColor.set(0.06, 0.06, 0.05); figureMat.maxSimultaneousLights = 8;
 const sound = new Sound();
+const god = new God(scene);
 
-let world: World = generateWorld(1);
+// un terreno qualsiasi finché il server non manda quello vero
+let world: World = generateArena(1, 'duel');
 let trees = new TreeIndex(world);
 let ground: Ground | null = null;
+/** area caricata: la mappa del mese oppure il terreno di una gara */
+let area = '';
 let month = '', profile: Profile | null = null, clockSkew = 0, weather: Weather = 'sun';
 let playing = false;
 
@@ -66,7 +78,7 @@ const keys = new Set<string>();
 
 // zolle, reperti esposti, segni e fasci di luce
 const clods = new Map<number, Mesh[]>();
-const markers: Mesh[] = [];
+const markers: { m: Mesh; mate: boolean }[] = [];
 const beams: { m: Mesh; mat: StandardMaterial; t: number }[] = [];
 
 function showHole(h: HoleView): void {
@@ -92,13 +104,18 @@ function seenPos(h: HoleView, s: SeenItem, i: number): Vector3 {
   const a = Math.atan2(h.z - s.z, h.x - s.x);
   return new Vector3(s.x + Math.cos(a) * 0.05, heightAt(world, s.x, s.z) - s.depth, s.z + Math.sin(a) * 0.05);
 }
-function plantMarker(x: number, z: number): void {
-  const g = new Geo(1); g.beam([0, -0.1, 0], [0, 0.42, 0], 0.014, 0xf0e2c4); g.tri([0, 0.42, 0], [0, 0.29, 0], [0.15, 0.355, 0], 0xe0642c, [0, 0, 1]); g.tri([0, 0.42, 0], [0, 0.29, 0], [0.15, 0.355, 0], 0xe0642c, [0, 0, -1]);
+/** Tre segni propri e, in gara, quelli dei compagni di squadra. */
+function plantMarker(x: number, z: number, mate = ''): void {
+  const g = new Geo(1), c = mate ? 0x3fa2c9 : 0xe0642c;
+  g.beam([0, -0.1, 0], [0, 0.42, 0], 0.014, 0xf0e2c4); g.tri([0, 0.42, 0], [0, 0.29, 0], [0.15, 0.355, 0], c, [0, 0, 1]); g.tri([0, 0.42, 0], [0, 0.29, 0], [0.15, 0.355, 0], c, [0, 0, -1]);
   const m = g.build('marker', scene, figureMat); m.position.set(x, heightAt(world, x, z), z);
-  markers.push(m);
-  if (markers.length > 3) markers.shift()!.dispose();
-  hud.toast(t('marked'));
+  markers.push({ m, mate: !!mate });
+  const same = markers.filter((k) => k.mate === !!mate);
+  if (same.length > (mate ? 12 : 3)) { same[0].m.dispose(); markers.splice(markers.indexOf(same[0]), 1); }
+  hud.toast(mate ? t('mateMarked', { n: mate }) : t(matchHud.view && matchHud.view.mates.length > 2 ? 'markedTeam' : 'marked'));
 }
+/** Segno nel punto cercato; in gara lo vedono anche i compagni. */
+function mark(): void { const p = me.tool === 'detector' ? coil : aim; plantMarker(p.x, p.z); if (world.arena) void act('flag', { x: p.x, z: p.z }); }
 function launchBeam(x: number, z: number, unique: boolean): void {
   const g = new Geo(1); g.jit = 0; g.segs = 16; g.cyl(0, 60, 0, 0.35, 1.6, 120, 0xffffff, 'y', 16, false); g.cyl(0, 60, 0, 1.1, 3.6, 120, 0xffffff, 'y', 16, false);
   const mat = new StandardMaterial('beam', scene);
@@ -109,26 +126,32 @@ function launchBeam(x: number, z: number, unique: boolean): void {
 
 // ---------------------------------------------------------------- interfaccia
 
-const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void act('chat', { text }); lock(); });
+const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void act('chat', { text }); lock(); }, (k) => setTool(k));
+const matchHud = new MatchHud(() => void act('matchQuit'), (go) => (go ? sound.celebrate('uncommon') : sound.click()));
+hud.root.append(matchHud.root);
 const host: Host = {
-  net: undefined as unknown as Net, sound, settings,
+  net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
-  at: (p) => Math.hypot(PLACES[p].x - me.x, PLACES[p].z - me.z) <= PLACE_REACH,
+  god, match: () => matchHud.view, now: () => Date.now() + clockSkew,
+  at: (p) => !world.arena && Math.hypot(PLACES[p].x - me.x, PLACES[p].z - me.z) <= PLACE_REACH,
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
   showSelf: (on) => { selfView = on; orbit = 0; },
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify({ ...settings, lang: getLang() })); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
-  setLanguage: (l) => { setLang(l); village.relabel(); hud.setTool(me.tool); host.saveSettings(); },
+  setLanguage: (l) => { setLang(l); ui.lang = l; village.relabel(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; host.saveSettings(); },
   openChat: () => openChat(),
 };
-const panels = new Panels(host, () => lock());
+const panels = new Panels(host, () => { screenName(); lock(); });
 const gate = el('div', { class: 'gate' });
 const labels = el('div', { class: 'labels' });
-ui.append(labels, hud.root, panels.root, gate);
+ui.append(god.root, labels, hud.root, panels.root, gate);
+ui.lang = getLang();
+/** Il pulsante dell'account SeedXY si mostra solo sulle schermate di menu, mai durante la ricerca. */
+function screenName(): void { if (!gate.hidden || panels.current === 'menu' || panels.current === 'settings') ui.dataset.screen = 'menu'; else delete ui.dataset.screen; }
 
 let appliedQuality = '';
-function applyQuality(): void { appliedQuality = settings.quality; env.setQuality(settings.quality); engine.setHardwareScalingLevel(settings.quality === 'high' ? 1 / Math.min(devicePixelRatio, 1.5) : 1.25); }
+function applyQuality(): void { appliedQuality = settings.quality; env.setQuality(settings.quality); ground?.setQuality(settings.quality); engine.setHardwareScalingLevel(settings.quality === 'high' ? 1 / Math.min(devicePixelRatio, 1.5) : 1.25); }
 applyQuality();
 
 async function act(op: string, args: Record<string, unknown> = {}): Promise<Reply> {
@@ -136,11 +159,13 @@ async function act(op: string, args: Record<string, unknown> = {}): Promise<Repl
   if (!r.ok && r.err !== 'slow') hud.toast(errorText(r.err));
   return r;
 }
-function dressMe(): void { if (profile) figure.dress(profile.body, tryOutfit ?? profile.outfit, profile.equipped.detector); }
+function dressMe(): void { if (profile) figure.dress(profile.body, tryOutfit ?? profile.outfit, kit()?.detector ?? 'grillo'); }
+/** Strumenti in mano: in gara sono uguali per tutti. */
+const kit = () => (world.arena ? ARENA_KIT : profile?.equipped);
 
 /** Schermata iniziale: nome e aspetto la prima volta, poi solo «Entra». */
-function showGate(kind: 'wait' | 'name' | 'ready', note = ''): void {
-  gate.hidden = false;
+function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', note = '', fixed = ''): void {
+  gate.hidden = false; screenName();
   const logo = el('div', { class: 'logo' }, 'DETECTOR', el('br'), 'CONTEST');
   const studio = el('a', { class: 'studio', href: 'https://seedxygames.github.io/', target: '_blank', rel: 'noopener' }, el('img', { src: './seedxy.svg', alt: 'SeedXY Games' }));
   let form: Node = el('p', { class: 'note' }, note || t('loading'));
@@ -153,34 +178,48 @@ function showGate(kind: 'wait' | 'name' | 'ready', note = ''): void {
       draw();
       return el('div', { class: 'slider' }, el('span', {}, label), g);
     };
-    form = el('form', { class: 'form', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); net.hello(input.value, body); } } }, input, note && el('p', { class: 'err', role: 'alert' }, note), row(t('skin'), SKINS.length, 'skin', SKINS), row(t('hair'), HAIRS.length, 'hair', HAIRS), row(t('build'), 3, 'build'), el('button', { class: 'primary big' }, t('play')));
-  } else if (kind === 'ready') form = button(t('play'), start, { class: 'primary big' });
-  gate.replaceChildren(el('div', { class: 'gatebox' }, logo, el('p', { class: 'tag' }, t('tagline')), form, studio));
+    form = el('form', { class: 'form', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); void net.hello(fixed || input.value, body); } } }, fixed ? el('p', {}, el('b', { class: 'fixed' }, fixed), el('small', { class: 'dim' }, t('fixedName'))) : input, note && el('p', { class: 'err', role: 'alert' }, note), row(t('skin'), SKINS.length, 'skin', SKINS), row(t('hair'), HAIRS.length, 'hair', HAIRS), row(t('build'), 3, 'build'), el('button', { class: 'primary big' }, t('play')));
+  } else if (kind === 'signIn') form = el('div', { class: 'form' }, el('p', {}, t('signInFirst')), button(t('newGuest'), () => net.newGuest()));
+  else if (kind === 'ready') form = button(t('play'), start, { class: 'primary big' });
+  const access = kind === 'wait' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
+  gate.replaceChildren(el('div', { class: 'gatebox' }, logo, el('p', { class: 'tag' }, t('tagline')), form, access, studio));
 }
-function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; hud.root.hidden = false; playing = true; lock(); }
-showGate('wait');
+function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; screenName(); hud.root.hidden = false; playing = true; lock(); }
 
 // ---------------------------------------------------------------- server
 
-const net: Net = (host.net = new Net(receive, () => { hud.setNet(t('offline')); if (!playing) showGate('wait', t('noServer')); }));
+const account: AccountLink = (host.account = new AccountLink(() => net.restart()));
+const net: Net = (host.net = new Net(receive, () => { hud.setNet(t('offline')); if (!playing) showGate('wait', t('noServer')); }, () => account.proof()));
+showGate('wait');
+
+/** Torna alla schermata iniziale. */
+function out(): void { playing = false; document.exitPointerLock(); panels.close(); hud.root.hidden = true; }
 
 function receive(m: ServerMessage): void {
   switch (m.t) {
-    case 'needName': showGate('name', m.reason ? errorText(m.reason) === errorText('bad') ? t('nameLength') : errorText(m.reason) : ''); break;
+    case 'needName': out(); if (m.reason === 'signIn') showGate('signIn'); else showGate('name', m.reason ? errorText(m.reason) : '', m.fixed); break;
     case 'welcome': {
-      const changed = m.month !== month;
-      if (changed) {
-        if (month) hud.toast(t('newMonth'));
-        month = m.month; world = generateWorld(m.seed); trees = new TreeIndex(world);
-        ground?.dispose(); ground = new Ground(scene, world); env.load(world);
-        for (const k of markers.splice(0)) k.dispose();
+      if (m.area !== area) {
+        if (month && m.month !== month) hud.toast(t('newMonth'));
+        area = m.area; world = m.arena ? generateArena(m.seed, m.arena) : generateWorld(m.seed); trees = new TreeIndex(world);
+        ground?.dispose(); ground = new Ground(scene, world); ground.setQuality(settings.quality); env.load(world); village.setVisible(!world.arena);
+        for (const k of markers.splice(0)) k.m.dispose();
+        for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
+        for (const id of [...others.keys()]) forget(id);
+        ground.update(m.x, m.z, true);
+        sound.quiet(); holding = false; keys.clear(); panels.close();
+        // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
+        me.yaw = me.body = world.arena ? Math.atan2(-m.x, -m.z) : Math.hypot(m.x - PLACES.dungeon.x, m.z - PLACES.dungeon.z) < 6 ? Math.PI / 2 : 0; me.pitch = 0.42;
       }
+      month = m.month; god.set(null); if (!m.arena) matchHud.set(null);
+      hud.root.classList.toggle('arena', !!m.arena);
+      net.send({ t: 'ready', area });
       for (const l of clods.values()) for (const k of l) k.dispose();
       clods.clear();
       for (const id of [...ground!.holes.keys()]) ground!.remove(id);
       profile = m.profile; dressMe(); hud.setProfile(m.profile);
       clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
-      me.x = m.x; me.z = m.z; coil.x = m.x; coil.z = m.z + 1; coil.lastX = coil.x; coil.lastZ = coil.z;
+      me.x = m.x; me.z = m.z; coil.x = m.x + Math.sin(me.yaw); coil.z = m.z + Math.cos(me.yaw); coil.lastX = coil.x; coil.lastZ = coil.z;
       for (const h of m.holes) showHole(h);
       hud.log.replaceChildren(); for (const e of m.log) hud.add(e, true);
       hud.setNet(null); hud.setTool(me.tool);
@@ -188,14 +227,14 @@ function receive(m: ServerMessage): void {
       if (!playing || m.first) hud.toast(t('hello', { n: m.profile.name }));
       break;
     }
-    case 'players': syncPlayers(m.list); break;
+    case 'players': syncPlayers(m.list, m.all); break;
     case 'place': me.x = m.x; me.z = m.z; break;
     case 'signal': playSignal(m.r); break;
     case 'pin': pinValue = m.v; break;
     case 'hole': showHole(m.hole); break;
     case 'holeGone': ground!.remove(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
-    case 'log': hud.add(m.entry); if (m.entry.kind === 'find' && m.entry.name !== profile?.name && !isCelebrated(m.entry.rarity)) sound.click(); break;
-    case 'beam': launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash); sound.celebrate(m.rarity); break;
+    case 'log': hud.add(m.entry, false, world.arena); if (m.entry.kind === 'find' && m.entry.name !== profile?.name && !isCelebrated(m.entry.rarity)) sound.click(); break;
+    case 'beam': if (!m.here) { hud.find(m.name, m.type, m.rarity); break; } launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash); sound.celebrate(m.rarity); break;
     case 'profile': {
       const low = m.profile.torch && m.profile.charge < 0.15;
       if (low && !warned) hud.toast(t('torchLow'));
@@ -208,7 +247,23 @@ function receive(m: ServerMessage): void {
     }
     case 'sky': clockSkew = m.sky.now - Date.now(); weather = m.sky.weather; break;
     case 'club': panels.refresh(); break;
-    case 'bye': playing = false; document.exitPointerLock(); hud.root.hidden = true; showGate('wait', t('elsewhere')); break;
+    case 'dungeon': if (m.note) { hud.toast(t(`n_${m.note}`, { n: m.club ?? '' })); if (m.note !== 'queueLeft') sound.click(); } panels.refresh('dungeon'); break;
+    case 'match': {
+      const over = m.match?.state === 'over' && matchHud.view?.state !== 'over';
+      matchHud.set(m.match);
+      // a gara finita il mouse serve per leggere il riepilogo e uscire
+      if (over) { sound.quiet(); panels.close(); document.exitPointerLock(); if (!m.match!.result?.void) sound.celebrate(m.match!.result?.winner === m.match!.mine ? 'exceptional' : 'uncommon'); }
+      break;
+    }
+    case 'flag': plantMarker(m.x, m.z, m.name); sound.click(); break;
+    case 'achievement': hud.achievement(m.key); sound.coins(); panels.refresh(); break;
+    case 'god': {
+      const was = god.on; god.set(m.items, m.one);
+      if (!m.one && was !== god.on) hud.toast(t(god.on ? 'godOn' : 'godOff', { n: god.items.size }));
+      panels.refresh('map'); break;
+    }
+    case 'godGone': god.remove(m.id); break;
+    case 'bye': out(); showGate('wait', t('elsewhere')); break;
   }
 }
 
@@ -220,7 +275,8 @@ function playSignal(r: [number, number, number][]): void {
   r.forEach(([id, s, good], i) => signalTimers.push(window.setTimeout(() => { if (me.tool !== 'detector') return; sound.signal(id, s, good); hud.signal(id, s, good); }, (i / r.length) * span)));
 }
 
-function syncPlayers(list: PlayerView[]): void {
+function forget(id: number): void { const o = others.get(id); if (o) { o.f.dispose(); o.label.remove(); others.delete(id); } }
+function syncPlayers(list: PlayerView[], all: boolean): void {
   const seen = new Set<number>();
   for (const v of list) {
     if (v.id === profile?.id) continue;
@@ -229,35 +285,54 @@ function syncPlayers(list: PlayerView[]): void {
     if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null }; others.set(v.id, o); labels.append(o.label); }
     o.view = v;
     o.f.dress(v.body, v.outfit, v.detector);
-    const text = v.club ? `${v.name} · ${v.club}` : v.name;
-    if (o.label.textContent !== text) o.label.textContent = text;
+    // sopra il nome il rango del formato mostrato; durante una guerra quello del Club
+    const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([v.name, v.club, v.badge, v.clubRank, v.side]);
+    if (o.label.dataset.k === k) continue;
+    o.label.dataset.k = k;
+    o.label.className = `tagname${v.side === undefined ? '' : v.side === matchHud.view?.mine ? ' ally' : ' rival'}`;
+    o.label.replaceChildren(...(v.clubRank || v.badge ? [el('div', { class: 'over' }, icon(rankSvg(rank)), rankName(rank), el('small', {}, v.clubRank ? t('club') : t(v.badge!.mode === 'r1' ? 'm1' : 'm5')))] : []), el('div', {}, v.club ? `${v.name} · ${v.club}` : v.name));
   }
-  for (const [id, o] of others) if (!seen.has(id)) { o.f.dispose(); o.label.remove(); others.delete(id); }
+  if (all) for (const id of [...others.keys()]) if (!seen.has(id)) forget(id);
 }
 
 // ---------------------------------------------------------------- comandi
 
-function lock(): void { if (playing && !panels.current && hud.chat.hidden) canvas.requestPointerLock()?.catch?.(() => { /* il giocatore cliccherà per riprendere */ }); }
+const touch: Touch = new Touch(canvas, {
+  look: (dx, dy) => { if (selfView) orbit += dx * 0.01; else look(dx * 2.2, dy * 2.2); },
+  coil: (dx, dy) => { if (me.tool === 'detector') guide(dx * 3.4, dy * 3.4); else look(dx * 1.1, dy * 1.1); },
+  hold: (on) => { holding = on && me.tool === 'detector' && playing; },
+  dig: () => { if (steady()) void dig(); }, marker: () => { if (steady()) mark(); }, menu: () => openPanel('menu'), chat: () => (hud.chat.hidden ? openChat() : hud.openChat(false)),
+  torch: toggleTorch, battery: changeBattery,
+});
+hud.root.append(touch.root);
+/** Il giocatore ha il controllo del personaggio: nessuna schermata aperta. */
+const steady = () => playing && !panels.current && hud.chat.hidden && (touch.on || locked());
+
+function lock(): void { if (playing && !touch.on && !panels.current && hud.chat.hidden) canvas.requestPointerLock()?.catch?.(() => { /* il giocatore cliccherà per riprendere */ }); }
 const locked = () => document.pointerLockElement === canvas;
 function openChat(): void { keys.clear(); document.exitPointerLock(); hud.openChat(true); }
 function openPanel(id: Parameters<Panels['open']>[0]): void { keys.clear(); holding = false; document.exitPointerLock(); panels.open(id); }
 
+canvas.addEventListener('pointerdown', () => { if (!hud.chat.hidden) hud.openChat(false); });
 canvas.addEventListener('mousedown', (e) => {
-  if (!playing) return;
+  if (!playing || touch.on) return;
   sound.start();
   if (!locked()) return lock();
   if (e.button === 0) { holding = true; if (me.tool === 'digger') void dig(); }
 });
 addEventListener('mouseup', () => { holding = false; });
+function look(dx: number, dy: number): void { const k = 0.0022 * settings.sensitivity; me.yaw += dx * k; me.pitch = clamp(me.pitch + dy * k, -0.5, 1.35); }
+/** La piastra segue la mano; la vista resta ferma. */
+function guide(mx: number, my: number): void {
+  const k = 0.0022 * 0.9 * settings.sensitivity, c = Math.cos(me.yaw), s = Math.sin(me.yaw), dx = mx * k, dz = -my * k;
+  moveCoil(coil.x + dx * c + dz * s, coil.z - dx * s + dz * c);
+}
 addEventListener('mousemove', (e) => {
   if (!locked()) { if (selfView && e.buttons) orbit += e.movementX * 0.01; return; }
-  const k = 0.0022 * settings.sensitivity;
-  if (holding && me.tool === 'detector') {
-    // la piastra segue la mano; la vista resta ferma
-    const c = Math.cos(me.yaw), s = Math.sin(me.yaw), dx = e.movementX * k * 0.9, dz = -e.movementY * k * 0.9;
-    moveCoil(coil.x + dx * c + dz * s, coil.z - dx * s + dz * c);
-  } else { me.yaw += e.movementX * k; me.pitch = clamp(me.pitch + e.movementY * k, -0.5, 1.35); }
+  if (holding && me.tool === 'detector') guide(e.movementX, e.movementY); else look(e.movementX, e.movementY);
 });
+function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.click(); }); }
+function changeBattery(): void { void act('battery').then((r) => { if (r.ok) sound.click(); }); }
 addEventListener('keydown', (e) => {
   if (!playing || !hud.chat.hidden) return;
   if (e.code === 'Escape' && panels.current) { panels.close(); return; }
@@ -265,9 +340,7 @@ addEventListener('keydown', (e) => {
   if (panels.current || e.repeat || e.ctrlKey || e.metaKey) return;
   keys.add(e.code);
   if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer');
-  if (e.code === 'KeyF') void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.click(); });
-  if (e.code === 'KeyB') void act('battery').then((r) => { if (r.ok) sound.click(); });
-  if (e.code === 'KeyQ') { const p = me.tool === 'detector' ? coil : aim; plantMarker(p.x, p.z); }
+  if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ') mark();
   if (e.code === 'KeyE') void interact();
   if (e.code === 'KeyR') void coverHole();
   if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyM') openPanel('map'); if (e.code === 'KeyI') openPanel('inventory');
@@ -275,13 +348,13 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); holding = false; });
-addEventListener('resize', () => engine.resize());
+addEventListener('resize', resize);
 
-function setTool(k: Tool): void { if (me.tool === k) return; me.tool = k; sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') { coil.x = me.x + Math.sin(me.yaw) * 1.1; coil.z = me.z + Math.cos(me.yaw) * 1.1; coil.lastX = coil.x; coil.lastZ = coil.z; } }
+function setTool(k: Tool): void { if (me.tool === k) return; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') { coil.x = me.x + Math.sin(me.yaw) * 1.1; coil.z = me.z + Math.cos(me.yaw) * 1.1; coil.lastX = coil.x; coil.lastZ = coil.z; } }
 
 let digging = false;
 async function dig(): Promise<void> {
-  if (digging) return;
+  if (digging || !matchHud.live(Date.now() + clockSkew)) return;
   digging = true; figure.dig(); setTimeout(() => sound.dig(), 160);
   await act('dig', { x: aim.x, z: aim.z });
   setTimeout(() => { digging = false; }, 330);
@@ -293,6 +366,7 @@ function nearHole(): HoleView | null {
 }
 function nearPlace(): PlaceId | null { for (const p of Object.keys(PLACES) as PlaceId[]) if (host.at(p) && (p !== 'ledger' || Math.hypot(PLACES[p].x - me.x, PLACES[p].z - me.z) < 1.6)) return p; return null; }
 async function interact(): Promise<void> {
+  if (matchHud.view?.state === 'over') { void act('matchQuit'); return; }
   const p = nearPlace();
   if (p) return openPanel(panelOf(p));
   const h = nearHole();
@@ -314,12 +388,14 @@ function moveCoil(x: number, z: number): void {
 }
 
 function updateMe(dt: number): void {
-  const free = locked() && !panels.current;
+  // prima del via e a tempo scaduto si resta fermi al proprio posto
+  const free = steady() && matchHud.live(Date.now() + clockSkew);
   let fx = 0, fz = 0;
   if (free) { if (keys.has('KeyW') || keys.has('ArrowUp')) fz++; if (keys.has('KeyS') || keys.has('ArrowDown')) fz--; if (keys.has('KeyD') || keys.has('ArrowRight')) fx++; if (keys.has('KeyA') || keys.has('ArrowLeft')) fx--; }
-  const run = keys.has('ShiftLeft') || keys.has('ShiftRight'), l = Math.hypot(fx, fz) || 1;
+  if (free && touch.on && (touch.x || touch.y)) { fx = touch.x; fz = touch.y; }
+  const run = touch.run || keys.has('ShiftLeft') || keys.has('ShiftRight'), l = Math.max(1, Math.hypot(fx, fz));
   // con il detector in mano si cammina piano: la piastra deve coprire il terreno
-  const max = run ? 4.6 : holding && me.tool === 'detector' ? 0.7 : me.tool === 'detector' && !inVillage(me.x, me.z) ? 1.15 : 2.4;
+  const max = run ? 4.6 : holding && me.tool === 'detector' ? 0.7 : me.tool === 'detector' && !inVillage(world, me.x, me.z) ? 1.15 : 2.4;
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), tx = ((fx * c + fz * s) / l) * max, tz = ((-fx * s + fz * c) / l) * max, k = 1 - Math.exp(-dt * 10);
   me.vx += (tx - me.vx) * k; me.vz += (tz - me.vz) * k;
   const px = me.x, pz = me.z, p = collide(world, trees, me.x + me.vx * dt, me.z + me.vz * dt);
@@ -359,7 +435,7 @@ function sendCoil(now: number): void {
 const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
 let dist = 3;
 function updateCamera(dt: number): void {
-  const y = heightAt(world, me.x, me.z);
+  const y = floorAt(world, me.x, me.z);
   if (selfView) {
     // camerino: il personaggio a figura intera nella metà sinistra dello schermo
     const a = me.body + orbit;
@@ -370,15 +446,16 @@ function updateCamera(dt: number): void {
     return;
   }
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
-  const side = me.tool === 'detector' ? 0.5 : 0.62, goal = me.tool === 'detector' ? 2.7 : 1.55;
+  // sullo schermo in verticale il personaggio resta più al centro
+  const side = (me.tool === 'detector' ? 0.5 : 0.62) * clamp(canvas.clientWidth / canvas.clientHeight, 0.3, 1), goal = me.tool === 'detector' ? 2.7 : 1.55;
   dist += (goal - dist) * (1 - Math.exp(-dt * 7));
   pivot.set(me.x + c * side, y + 1.32, me.z - s * side);
   ray.set(s * cp, -sp, c * cp);
   let d = dist;
   for (let k = 0.15; k <= dist; k += 0.1) {
     const x = pivot.x - ray.x * k, z = pivot.z - ray.z * k, h = pivot.y - ray.y * k;
-    const wall = COLLIDERS.some((b) => b.x1 - b.x0 + b.z1 - b.z0 > 4.5 && x > b.x0 - 0.12 && x < b.x1 + 0.12 && z > b.z0 - 0.12 && z < b.z1 + 0.12 && h < 3.4);
-    const roof = x > -9 && x < 9 && z > 8 && z < 18 && h > 3 && me.z > 8;
+    const wall = trees.boxes(x, z).some((b) => b.x1 - b.x0 + b.z1 - b.z0 > 4.5 && x > b.x0 - 0.12 && x < b.x1 + 0.12 && z > b.z0 - 0.12 && z < b.z1 + 0.12 && h < y + 3.4);
+    const roof = !world.arena && x > -9 && x < 9 && z > 8 && z < 18 && h > 3 && me.z > 8;
     if (wall || roof || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
@@ -406,17 +483,19 @@ let last = performance.now(), lastMove = 0, lastProbe = 0, stepAt = 0;
 function frame(): void {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  const serverNow = Date.now() + clockSkew, hour = gameHour(serverNow);
-  if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, weather, camera.position, camera.position, false, () => false); scene.render(); return; }
+  // le gare si giocano sempre di giorno e con il sereno
+  const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow), sky: Weather = world.arena ? 'sun' : weather;
+  if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, false, () => false); scene.render(); return; }
   if (playing) updateMe(dt);
   updateCamera(dt);
   if (!playing) { me.yaw += dt * 0.06; me.pitch = 0.12; }
   updateAim();
 
-  const y = heightAt(world, me.x, me.z), target = selfView || !playing ? null : me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z) : aim;
-  figure.pose(dt, me.x, y + (inside(me.x, me.z) ? 0.06 : 0), me.z, me.body, me.speed, me.tool, target);
+  ground.update(me.x, me.z);
+  const y = floorAt(world, me.x, me.z), target = selfView || !playing ? null : me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z) : aim;
+  figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target);
   figure.setVisible(playing && (selfView || Vector3.Distance(camera.position, pivot) > 0.7));
-  const digger = profile?.equipped.digger;
+  const digger = kit()?.digger;
   ring.setEnabled(playing && me.tool === 'digger' && !selfView);
   if (ring.isEnabled()) { ring.position.set(aim.x, ground.height(aim.x, aim.z) + 0.025, aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; ring.scaling.set(r, 1, r); }
 
@@ -427,21 +506,25 @@ function frame(): void {
     if (me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
     if (me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
     hud.drawTrace();
-    hud.setLockNote(!locked() && !panels.current && hud.chat.hidden);
+    hud.setLockNote(!touch.on && !locked() && !panels.current && hud.chat.hidden && matchHud.view?.state !== 'over');
+    matchHud.update(serverNow);
     const place = nearPlace(), h = nearHole(), list: Prompt[] = [];
-    if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}` });
-    else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift') }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover }); }
-    if (me.tool === 'digger' && !inVillage(aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
+    const go = () => void interact();
+    if (matchHud.view?.state === 'over') list.push({ key: 'E', label: t('backToTown'), run: go });
+    else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
+    else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
+    if (me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     hud.setPrompts(panels.current ? [] : list);
   }
 
   // altri giocatori: moto continuo fra un aggiornamento e l'altro
+  god.update(world, me.x, me.z, selfView, project);
   const vp = scene.getTransformMatrix(), W = canvas.clientWidth, H = canvas.clientHeight, view = camera.viewport.toGlobal(W, H);
   for (const o of others.values()) {
     const v = o.view, k = 1 - Math.exp(-dt * 9), ox = o.x, oz = o.z;
     o.x += (v.x - o.x) * k; o.z += (v.z - o.z) * k; o.yaw += Math.atan2(Math.sin(v.yaw - o.yaw), Math.cos(v.yaw - o.yaw)) * k;
     o.speed += ((dt > 0 ? Math.hypot(o.x - ox, o.z - oz) / dt : 0) - o.speed) * 0.2;
-    const oy = heightAt(world, o.x, o.z) + (inside(o.x, o.z) ? 0.06 : 0);
+    const oy = floorAt(world, o.x, o.z);
     if (v.coil) { const c = new Vector3(v.coil[0], heightAt(world, v.coil[0], v.coil[1]), v.coil[1]); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
     o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, v.tool === 'detector' ? o.coil : new Vector3(o.x + Math.sin(o.yaw) * 0.8, oy, o.z + Math.cos(o.yaw) * 0.8));
     const s = Vector3.Project(new Vector3(o.x, oy + 1.55, o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
@@ -456,19 +539,22 @@ function frame(): void {
     if (b.t > 8) { b.m.dispose(); b.mat.dispose(); beams.splice(i, 1); }
   }
 
-  const torch = !!profile?.torch;
+  const torch = !!profile?.torch && !world.arena;
   // la torcia segue lo sguardo e raggiunge il fondo della buca
   env.torch.position.set(me.x + Math.cos(me.yaw) * 0.25, y + 1.25, me.z - Math.sin(me.yaw) * 0.25);
   const look = me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z).scale(0.55).add(new Vector3(me.x + Math.sin(me.yaw) * 5, y - Math.sin(me.pitch - 0.35) * 4, me.z + Math.cos(me.yaw) * 5).scale(0.45)) : aim;
   env.torch.direction.copyFrom(look.subtract(env.torch.position)).normalize();
-  env.update(dt, hour, weather, camera.position, new Vector3(me.x, y, me.z), torch, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
+  env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), torch, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
   village.update(env.day);
-  ground.update();
-  hud.setClock(hour, weather, env.day > 0.4);
+  hud.setClock(hour, sky, env.day > 0.4);
   sound.ambience(env.weather.wind, env.weather.precipType === 'rain' ? env.weather.precip : 0, env.day, hudTalking());
   scene.render();
 }
-const inside = (x: number, z: number) => x > -9 && x < 9 && z > 8 && z < 18;
+/** Posizione sullo schermo di un punto del mondo; null se è alle spalle. */
+function project(x: number, y: number, z: number): { x: number; y: number } | null {
+  const p = Vector3.Project(new Vector3(x, y, z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight));
+  return p.z > 0 && p.z < 1 ? p : null;
+}
 const hudTalking = () => pinValue > 0 && me.tool === 'pinpointer';
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.quiet(); keys.clear(); } });
@@ -476,4 +562,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { me, coil, aim, settings, env, net, engine, scene, frame, setTool, moveCoil, act, others, openPanel, panels, dig, interact, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, act, others, openPanel, panels, dig, interact, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
