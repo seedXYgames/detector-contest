@@ -27,7 +27,7 @@ import { gameHour } from './shared/clock';
 import type { HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool } from './shared/protocol';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { collide, floorAt, generateArena, generateWorld, heightAt, inVillage, PLACE_REACH, PLACES, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, PLACE_REACH, PLACES, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -219,7 +219,7 @@ function receive(m: ServerMessage): void {
       for (const id of [...ground!.holes.keys()]) ground!.remove(id);
       profile = m.profile; dressMe(); hud.setProfile(m.profile);
       clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
-      me.x = m.x; me.z = m.z; coil.x = m.x + Math.sin(me.yaw); coil.z = m.z + Math.cos(me.yaw); coil.lastX = coil.x; coil.lastZ = coil.z;
+      me.x = m.x; me.z = m.z; restCoil();
       for (const h of m.holes) showHole(h);
       hud.log.replaceChildren(); for (const e of m.log) hud.add(e, true);
       hud.setNet(null); hud.setTool(me.tool);
@@ -350,7 +350,7 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); holding = false; });
 addEventListener('resize', resize);
 
-function setTool(k: Tool): void { if (me.tool === k) return; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') { coil.x = me.x + Math.sin(me.yaw) * 1.1; coil.z = me.z + Math.cos(me.yaw) * 1.1; coil.lastX = coil.x; coil.lastZ = coil.z; } }
+function setTool(k: Tool): void { if (me.tool === k) return; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
 
 let digging = false;
 async function dig(): Promise<void> {
@@ -384,7 +384,16 @@ function moveCoil(x: number, z: number): void {
   let dx = x - me.x, dz = z - me.z;
   const d = Math.hypot(dx, dz) || 1e-6, r = clamp(d, 0.45, 2);
   dx *= r / d; dz *= r / d;
-  coil.x = me.x + dx; coil.z = me.z + dz;
+  const to = { x: me.x + dx, z: me.z + dz };
+  let p = slideCoil(world, trees, coil, to);
+  // rimasta oltre un muro o un tronco mentre si cammina: riparte dal giocatore
+  if (Math.hypot(p.x - me.x, p.z - me.z) > 2.05 || !clearLine(world, trees, me, p)) p = slideCoil(world, trees, me, to);
+  coil.x = p.x; coil.z = p.z;
+}
+/** Piastra appena impugnata, davanti al giocatore. */
+function restCoil(): void {
+  const p = slideCoil(world, trees, me, { x: me.x + Math.sin(me.yaw) * 1.1, z: me.z + Math.cos(me.yaw) * 1.1 });
+  coil.x = coil.lastX = p.x; coil.z = coil.lastZ = p.z;
 }
 
 function updateMe(dt: number): void {

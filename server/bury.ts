@@ -2,7 +2,7 @@
 import { ARENA_SHARE, ARENA_STOCK, DETECTORS, FIND, FINDS, type FindType } from '../src/shared/catalog';
 import { Rng } from '../src/shared/rng';
 import { findGoodPass, IRON_MAX, reachOf, type Target } from '../src/shared/signal';
-import { arenaStart, diggable, mineralAt, TreeIndex, type ArenaSize, type World } from '../src/shared/world';
+import { arenaStart, BURY_GAP, diggable, mineralAt, TreeIndex, type ArenaSize, type World } from '../src/shared/world';
 
 export interface Buried extends Target { id: string }
 export type Stock = [FindType, number][];
@@ -22,6 +22,16 @@ export function arenaStock(size: ArenaSize): Stock {
   for (const [r, q] of Object.entries(ARENA_SHARE)) share(pool(r as FindType['rarity']), good * q!);
   share(pool('junk'), junk);
   return out;
+}
+
+/** Punto libero più vicino per un pezzo che si trova sotto o contro un oggetto; null se nei dintorni non ce n'è. */
+export function resettle(world: World, trees: TreeIndex, it: Target, taken: (x: number, z: number) => boolean): { x: number; z: number; depth: number } | null {
+  for (let k = 1; k < 900; k++) {
+    // spirale a passo costante attorno al posto di prima
+    const d = 0.3 * Math.sqrt(k), x = it.x + Math.cos(k * 2.39996) * d, z = it.z + Math.sin(k * 2.39996) * d;
+    if (diggable(world, x, z, trees, BURY_GAP) && !taken(x, z)) return { x, z, depth: Math.min(it.depth, reachOf(it.type, DETECTORS[DETECTORS.length - 1], mineralAt(world, x, z)) * 0.95) };
+  }
+  return null;
 }
 
 export function bury(world: World, stock: Stock, prefix: string, secret: string): Buried[] {
@@ -52,7 +62,7 @@ export function bury(world: World, stock: Stock, prefix: string, secret: string)
   };
 
   const starts = world.arena ? [arenaStart(world, 0), arenaStart(world, 1)] : [];
-  const free = (x: number, z: number) => diggable(world, x, z, trees) && !starts.some((s) => Math.hypot(s.x - x, s.z - z) < 5);
+  const free = (x: number, z: number) => diggable(world, x, z, trees, BURY_GAP) && !starts.some((s) => Math.hypot(s.x - x, s.z - z) < 5);
   const side = Math.floor((world.half * 2) / ZONE), step = (world.half * 2) / side;
   const zones: { x: number; z: number }[] = [];
   for (let j = 0; j < side; j++)

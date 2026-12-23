@@ -4,7 +4,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { DUNGEON, FOUNTAIN, HOUSES, STATION, type Box } from '../shared/world';
+import { BENCHES, DUNGEON, FOUNTAIN, HOUSES, LAMPS, PLANTERS, PUMPS, STATION, type Box } from '../shared/world';
 import { Geo } from './geo';
 import { t, type Key } from './i18n';
 
@@ -29,13 +29,13 @@ export class Village {
     g.cyl(FOUNTAIN.x, 0.25, FOUNTAIN.z, 1.55, 1.45, 0.5, STONE); g.cyl(0, 0.52, 0, 1.25, 1.25, 0.05, 0x4f9aa8); g.cyl(0, 0.8, 0, 0.22, 0.14, 1.1, STONE); g.cyl(0, 1.38, 0, 0.12, 0.55, 0.18, COPPER);
     g.segs = 8;
     // lampioni, panchine, fioriere
-    for (const [x, z] of [[-3.6, 3.4], [3.6, 3.4], [-12.6, -2.2], [10, -5], [-3, -14], [3, -14]]) {
+    for (const [x, z] of LAMPS) {
       g.cyl(x, 1.45, z, 0.06, 0.045, 2.9, DARK); g.frustum(x, z, 2.85, 0.16, 0.16, 3.2, 0.32, 0.32, TEAL); lit.box(x, 3.02, z, 0.24, 0.26, 0.24, 0xffdf9a); g.frustum(x, z, 3.2, 0.42, 0.42, 3.42, 0.08, 0.08, COPPER);
     }
-    for (const [x, z, a] of [[-3.4, -3, 0.9], [3.4, -3, -0.9], [0, 6, 0]]) {
+    for (const [x, z, a] of BENCHES) {
       g.push().tr(x, 0, z).ry(a); g.box(0, 0.42, 0, 1.5, 0.07, 0.42, WOOD); g.box(0, 0.75, 0.2, 1.5, 0.3, 0.06, WOOD); g.box(-0.6, 0.2, 0, 0.08, 0.42, 0.4, DARK); g.box(0.6, 0.2, 0, 0.08, 0.42, 0.4, DARK); g.pop();
     }
-    for (const [x, z] of [[-3.4, 7.5], [3.4, 7.5], [-7, 7.4], [7, 7.4]]) {
+    for (const [x, z] of PLANTERS) {
       g.box(x, 0.2, z, 1, 0.4, 0.5, COPPER);
       for (let i = 0; i < 5; i++) g.sphere(x - 0.36 + i * 0.18, 0.5 + (i % 2) * 0.06, z + (i % 3) * 0.06, 0.13, 0.13, 0.13, [0x5c8a45, 0xe0a93f, 0xc9584a][i % 3], 5, 4);
     }
@@ -77,7 +77,7 @@ export class Village {
     g.box(6, 5.4, 14.5, 0.8, 1.6, 0.8, STONE);
     g.box(0, 4.35, z0 - 0.08, 7.5, 1.2, 0.12, COPPER); for (const x of [-3.4, 3.4]) g.box(x, 3.6, z0 - 0.08, 0.12, 1, 0.12, DARK);
     // pompe: la vecchia stazione di servizio
-    for (const x of [-11.2, 11.2]) { g.box(x, 0.1, 9, 1, 0.2, 1.6, STONE); g.box(x, 0.95, 9, 0.6, 1.5, 0.5, x < 0 ? HONEY : TEAL); g.box(x, 1.35, 8.73, 0.42, 0.4, 0.04, CREAM); g.sphere(x, 1.95, 9, 0.24, 0.24, 0.24, CREAM); g.beam([x + 0.32, 1.4, 9], [x + 0.42, 0.5, 8.9], 0.05, DARK); }
+    for (const [x] of PUMPS) { g.box(x, 0.1, 9, 1, 0.2, 1.6, STONE); g.box(x, 0.95, 9, 0.6, 1.5, 0.5, x < 0 ? HONEY : TEAL); g.box(x, 1.35, 8.73, 0.42, 0.4, 0.04, CREAM); g.sphere(x, 1.95, 9, 0.24, 0.24, 0.24, CREAM); g.beam([x + 0.32, 1.4, 9], [x + 0.42, 0.5, 8.9], 0.05, DARK); }
 
     // banconi
     const counter = (x: number, c: number) => { g.box(x, 0.5, 15.5, 5.2, 1, 0.8, c); g.box(x, 1.03, 15.5, 5.4, 0.08, 0.95, 0xd9b27a); g.box(x, 1.75, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 1.05, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 2.35, 17.45, 5.4, 0.08, 0.5, WOOD); };

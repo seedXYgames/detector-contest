@@ -13,7 +13,7 @@ import { gameHour } from '../src/shared/clock';
 import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
-import { COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, heightAt, mineralAt, PLACES, TreeIndex, VILLAGE_R } from '../src/shared/world';
+import { BURY_GAP, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, heightAt, mineralAt, PLACES, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -97,6 +97,48 @@ describe('mappa del mese', () => {
       const trees = new TreeIndex(w);
       for (const b of w.bridges) { expect(collide(w, trees, b.x, b.z)).toEqual({ x: b.x, z: b.z }); expect(floorAt(w, b.x, b.z)).toBeGreaterThan(heightAt(w, b.x, b.z) + 0.3); }
     }
+  }, 30000);
+
+  it('niente è sepolto sotto case, legna, tende o sassi, e la piastra non ci passa sopra', () => {
+    const w = game.world, trees = new TreeIndex(w), all = game.db.all('SELECT * FROM items');
+    for (const i of all) if (solidGap(w, trees, i.x, i.z) < BURY_GAP - 1e-6) throw new Error(`troppo vicino a un oggetto: ${i.id}`);
+    for (const size of ['duel', 'team'] as const) {
+      const a = generateArena(4, size), at = new TreeIndex(a);
+      for (const i of bury(a, arenaStock(size), 'g2', 'prova')) expect(solidGap(a, at, i.x, i.z)).toBeGreaterThanOrEqual(BURY_GAP - 1e-6);
+    }
+    // il tronco su cui ci si siede nei campeggi è un oggetto come gli altri
+    const camp = w.sites.find((s) => s.kind === 'camp')!, rock = w.rocks.find((r) => Math.hypot(r.x, r.z) > 60)!, tree = w.trees[0];
+    const log = { x: camp.x + Math.sin((camp.turn * Math.PI) / 2) * 0.2, z: camp.z + Math.cos((camp.turn * Math.PI) / 2) * 0.2 };
+    for (const o of [log, rock, tree, ...w.sites.filter((s) => s.kind === 'cabin').slice(0, 3)]) {
+      expect(solidGap(w, trees, o.x, o.z)).toBeLessThan(0);
+      for (let k = 0; k < 16; k++) {
+        const c = Math.cos(k * 0.3927), s = Math.sin(k * 0.3927), from = { x: o.x + c * 5, z: o.z + s * 5 };
+        if (solidGap(w, trees, from.x, from.z) < 0.2) continue;
+        const p = slideCoil(w, trees, from, { x: o.x - c * 5, z: o.z - s * 5 });
+        expect(solidGap(w, trees, p.x, p.z)).toBeGreaterThan(COIL_R - 0.02);
+      }
+    }
+  }, 30000);
+
+  it('un pezzo già sepolto sotto un sasso si sposta lì accanto alla riapertura, una volta sola', () => {
+    const w = game.world, rock = w.rocks.find((r) => Math.hypot(r.x, r.z) > 60 && diggable(w, r.x + r.s + 1, r.z, new TreeIndex(w)))!, it = item('copper-coin'), before = game.db.all('SELECT * FROM items').length;
+    game.db.run('UPDATE items SET x = ?, z = ?, depth = 0.05 WHERE id = ?', rock.x, rock.z, it.id);
+    restart();
+    const row = () => game.db.get('SELECT * FROM items WHERE id = ?', it.id)!, moved = row();
+    expect(solidGap(w, new TreeIndex(w), moved.x, moved.z)).toBeGreaterThanOrEqual(BURY_GAP - 1e-6);
+    expect(Math.hypot(moved.x - rock.x, moved.z - rock.z)).toBeLessThan(9);
+    expect(game.db.all('SELECT * FROM items')).toHaveLength(before);
+    restart();
+    expect(row()).toEqual(moved);
+    // la piastra tenuta sopra un sasso non legge nulla, nemmeno se sotto ci fosse un pezzo
+    const p = new Player('Marta'), read = (x: number, z: number) => {
+      p.go(x + 1, z);
+      for (let k = 0; k < 60; k++) { if (k === 30) p.inbox = []; clock += 60; game.handle(p.s, { t: 'coil', p: [[x + Math.sin(k / 3) * 0.1, z, 0]] }); }
+      return Math.max(...p.got('signal').flatMap((m) => m.r.map((r) => r[1])));
+    };
+    expect(read(moved.x, moved.z)).toBeGreaterThan(0.1);
+    (game as any).main.field.addItem({ ...moved, id: 'sotto', x: rock.x, z: rock.z });
+    expect(read(rock.x, rock.z)).toBe(0);
   }, 30000);
 
   it('le due metà di un’arena offrono lo stesso valore, senza pezzi unici', () => {

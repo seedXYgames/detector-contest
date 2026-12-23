@@ -10,6 +10,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.2 
 - Scavo con buche vere, zolla, pinpointer, copertura; la chiazza scura svanisce in 5-10 minuti.
 - Ogni pezzo può essere raccolto una volta sola, anche se due giocatori lo prendono insieme o la connessione cade.
 - Villaggio con emporio, banco di prova, abiti con camerino, angolo Club, inventario del mese.
+- Case, legna, tende, tavoli, tronchi e sassi sono ostacoli: la piastra ci scivola contro senza salirci, lì non si scava e i pezzi stanno ad almeno 60 cm. Nei mondi già sepolti i pezzi coperti si spostano da soli lì accanto al primo avvio.
 - Giorno e notte, sole, nuvole, vento, nebbia, pioggia, neve, torcia a batterie.
 - Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.

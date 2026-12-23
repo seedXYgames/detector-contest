@@ -1,10 +1,11 @@
 // Un terreno scavabile: reperti, buche e zolle. Lo usano sia la mappa del mese (salvata nell'archivio) sia le arene
 // del Dungeon (temporanee, solo in memoria). Le modifiche in memoria avvengono dopo la conferma del salvataggio.
 import type { DiggerModel } from '../src/shared/catalog';
+import { resettle } from './bury';
 import { deepest, dugAt, HOLE_REACH, MAX_DEPTH, type Scoop } from '../src/shared/holes';
 import type { HoleView } from '../src/shared/protocol';
 import type { Target } from '../src/shared/signal';
-import { diggable, inVillage, TreeIndex, type World } from '../src/shared/world';
+import { diggable, inVillage, solidGap, TreeIndex, type World } from '../src/shared/world';
 
 /** Rifiuto previsto di una richiesta: il codice viene tradotto dal browser. */
 export class Refusal extends Error {}
@@ -41,6 +42,19 @@ export class Field {
   constructor(readonly world: World, private store: Store, private show: Show, private now: () => number) { this.trees = new TreeIndex(world); }
 
   addItem(it: Item): void { this.items.set(it.id, it); this.index(it); }
+  /** Sposta sotto terra i pezzi finiti sotto un oggetto o contro di esso, dove la piastra non arriva. */
+  freeCovered(): number {
+    let n = 0;
+    for (const it of [...this.items.values()]) {
+      if (it.state !== 'buried' || diggable(this.world, it.x, it.z, this.trees)) continue;
+      const to = resettle(this.world, this.trees, it, (x, z) => this.around(x, z).some((o) => o !== it && Math.hypot(o.x - x, o.z - z) < 1));
+      if (!to) continue;
+      this.unindex(it);
+      const moved: Item = { ...it, ...to };
+      this.addItem(moved); this.store.item(moved); n++;
+    }
+    return n;
+  }
   private index(it: Item): void { const k = keyOf(it.x, it.z, 1), c = this.cells.get(k); if (c) c.add(it); else this.cells.set(k, new Set([it])); }
   private unindex(it: Item): void { this.cells.get(keyOf(it.x, it.z, 1))?.delete(it); }
   setHole(h: Hole): void {
@@ -102,7 +116,9 @@ export class Field {
     for (const h of near) if (h.closedAt !== null && Math.hypot(h.x - x, h.z - z) < 0.75) { this.store.gone(h.id); after.push(() => this.forget(h.id)); }
     const scoop: Scoop = { x: +x.toFixed(3), z: +z.toFixed(3), r: tool.radius, d: tool.bite };
     if (!hole) {
-      const a = Math.atan2(z - who.z, x - who.x) + 1.35;
+      // la zolla va di lato, dove non c'è un sasso o un tronco a coprirla
+      const side = Math.atan2(z - who.z, x - who.x) + 1.35, room = (a: number) => solidGap(this.world, this.trees, x + Math.cos(a) * 0.72, z + Math.sin(a) * 0.72);
+      const a = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI].map((d) => side + d).find((d) => room(d) > 0.25) ?? side;
       const fresh = { x: scoop.x, z: scoop.z, scoops: [], clod: { x: x + Math.cos(a) * 0.72, z: z + Math.sin(a) * 0.72 }, closedAt: null, fadeUntil: null };
       hole = { id: this.store.open(fresh, who.player, this.now()), ...fresh };
     } else hole = { ...hole, scoops: [...hole.scoops] };

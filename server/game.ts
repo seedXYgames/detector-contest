@@ -9,7 +9,7 @@ import { gameHour, levelOf, monthKey } from '../src/shared/clock';
 import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool } from '../src/shared/protocol';
 import { rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { bury, monthStock } from './bury';
 import { Db, type Row } from './db';
@@ -122,6 +122,8 @@ export class Game {
       f.addItem({ id: r.id, type: r.type, x: r.x, z: r.z, depth: r.depth, angle: r.angle, salt: r.salt, state: r.state, hole: r.hole });
     for (const r of this.db.all('SELECT * FROM holes WHERE month = ? AND gone = 0', month))
       f.setHole({ id: r.id, x: r.x, z: r.z, scoops: JSON.parse(r.scoops), clod: { x: r.clod_x, z: r.clod_z }, closedAt: r.closed_at, fadeUntil: r.fade_until });
+    // mappe sepolte prima che tende, legna e sassi facessero da ostacolo
+    this.db.tx(() => { const n = f.freeCovered(); if (n) this.log('resettled', null, { items: n }, month); });
     const old = this.main as Area | undefined;
     this.month = month; this.main = area;
     for (const s of this.sessions) if (s.area === old) s.area = area;
@@ -374,9 +376,10 @@ export class Game {
     m.p.forEach((p, i) => {
       const x = num(p?.[0]), z = num(p?.[1]), dir = num(p?.[2]);
       if (Math.hypot(x - v.x, z - v.z) > REACH.coil) return;
+      // sopra un oggetto la piastra non può stare: niente lettura
       v.coil = [+x.toFixed(3), +z.toFixed(3)];
       // in paese non c'è nulla da cercare: lo strumento tace
-      const r = quiet || inVillage(f.world, x, z) ? QUIET : respond(f.targetsAround(x, z), { x, z, dir }, model, mineralAt(f.world, x, z), match ? 'sun' : this.weather);
+      const r = quiet || inVillage(f.world, x, z) || solidGap(f.world, f.trees, x, z) < COIL_R - 0.05 ? QUIET : respond(f.targetsAround(x, z), { x, z, dir }, model, mineralAt(f.world, x, z), match ? 'sun' : this.weather);
       s.instrument.push(t - span * (1 - (i + 1) / m.p.length), r);
     });
     const r = s.instrument.drain(t, model);

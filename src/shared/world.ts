@@ -43,6 +43,15 @@ export const PLACES: Record<PlaceId, Vec2> = {
   dungeon: { x: -13.2, z: -6 },
 };
 export const PLACE_REACH = 2.4;
+/** Arredi della piazza, condivisi da disegno e ostacoli. Panchine: [x, z, rotazione]. */
+export const LAMPS: [number, number][] = [[-3.6, 3.4], [3.6, 3.4], [-12.6, -2.2], [10, -5], [-3, -14], [3, -14]];
+export const BENCHES: [number, number, number][] = [[-3.4, -3, 0.9], [3.4, -3, -0.9], [0, 6, 0]];
+export const PLANTERS: [number, number][] = [[-3.4, 7.5], [3.4, 7.5], [-7, 7.4], [7, 7.4]];
+export const PUMPS: [number, number][] = [[-11.2, 9], [11.2, 9]];
+const POSTS: { x: number; z: number; r: number }[] = [
+  ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })),
+  ...BENCHES.flatMap(([x, z, a]) => [-0.5, 0, 0.5].map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r: 0.3 }))),
+];
 const WALL = 0.3;
 /** Muri e banconi del villaggio. */
 export const COLLIDERS: Box[] = [
@@ -57,6 +66,8 @@ export const COLLIDERS: Box[] = [
   { x0: 7.8, x1: 8.7, z0: 9, z1: 11.4 }, // angolo Club
   { x0: -1.2, x1: 1.2, z0: 17, z1: 17.7 }, // inventario pubblico
   DUNGEON, ...HOUSES,
+  ...PLANTERS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.25, z1: z + 0.25 })),
+  ...PUMPS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.8, z1: z + 0.8 })),
 ];
 /** Uscite del villaggio da cui partono i sentieri. */
 const GATES: Vec2[] = [{ x: 0, z: -24 }, { x: 24, z: 2 }, { x: -24, z: 4 }, { x: 14, z: 20 }];
@@ -131,8 +142,8 @@ const turnBox = (s: Pick<Site, 'x' | 'z' | 'turn'>, x: number, z: number, hx: nu
 };
 /** Ingombri di un luogo, nelle sue coordinate: [x, z, mezza larghezza, mezza profondità]. */
 export const SITE_BOXES: Record<SiteKind, [number, number, number, number][]> = {
-  cabin: [[0, 0, 2.6, 2.1], [3.3, 1.2, 0.45, 0.9]],
-  camp: [[-2.6, 0.6, 1.1, 1.3], [2.5, 0.9, 1.1, 1.3], [0, -1.4, 0.45, 0.45]],
+  cabin: [[0, 0, 2.75, 2.25], [3.3, 1.15, 0.45, 0.9]],
+  camp: [[-2.6, 0.6, 1.1, 1.3], [2.5, 0.9, 1.1, 1.3], [0, -1.4, 0.6, 0.6], [0, 0.2, 0.88, 0.22]],
   picnic: [[-1.9, 0, 0.9, 0.85], [2.1, 0.6, 0.9, 0.85]],
 };
 
@@ -418,11 +429,57 @@ function floodWalkable(w: World): void {
   }
 }
 
-/** Si può scavare qui? Esclude villaggio, acqua, ponti, edifici, radici, massi e punti irraggiungibili. */
-export function diggable(w: World, x: number, z: number, trees: TreeIndex): boolean {
+/** Raggio d'ingombro al suolo di un tronco o di un masso. */
+const footprint = (t: { s: number; rock: boolean }): number => (t.rock ? t.s : 0.27 * t.s);
+/** Ingombro della piastra del metal detector. */
+export const COIL_R = 0.17;
+/** Spazio libero richiesto fra un oggetto e uno scavo, e fra un oggetto e un pezzo appena sepolto: la piastra deve poterci passare sopra per intero. */
+export const DIG_GAP = 0.2, BURY_GAP = 0.6;
+
+/** Distanza (m) dal bordo dell'oggetto solido più vicino: case, tronchi, massi, tende, legna, tavoli. Negativa = dentro. Oltre 1 m non conta. */
+export function solidGap(w: World, trees: TreeIndex, x: number, z: number): number {
+  let g = 1;
+  for (const t of trees.near(x, z, 2.4)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 1) for (const p of [FOUNTAIN, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
+  for (const b of trees.boxes(x, z)) {
+    const dx = Math.max(b.x0 - x, x - b.x1), dz = Math.max(b.z0 - z, z - b.z1);
+    g = Math.min(g, dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz));
+  }
+  return g;
+}
+
+/** Nessun oggetto solido fra due punti? */
+export function clearLine(w: World, trees: TreeIndex, a: Vec2, b: Vec2): boolean {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08);
+  for (let k = 1; k < n; k++) if (solidGap(w, trees, a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n) < 0) return false;
+  return true;
+}
+
+/** Porta la piastra da un punto a un altro facendola scorrere lungo gli oggetti, senza attraversarli né salirci sopra. */
+export function slideCoil(w: World, trees: TreeIndex, from: Vec2, to: Vec2): Vec2 {
+  const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.05)), sx = (to.x - from.x) / n, sz = (to.z - from.z) / n;
+  let { x, z } = from;
+  for (let k = 0; k < n; k++) {
+    let nx = x + sx, nz = z + sz;
+    for (let i = 0; i < 4; i++) {
+      const g = solidGap(w, trees, nx, nz);
+      if (g >= COIL_R) break;
+      // si esce lungo la direzione in cui l'oggetto si allontana
+      const e = 0.01, gx = solidGap(w, trees, nx + e, nz) - solidGap(w, trees, nx - e, nz), gz = solidGap(w, trees, nx, nz + e) - solidGap(w, trees, nx, nz - e), l = Math.hypot(gx, gz);
+      if (l < 1e-6) break;
+      nx += (gx / l) * (COIL_R - g + 0.002); nz += (gz / l) * (COIL_R - g + 0.002);
+    }
+    if (solidGap(w, trees, nx, nz) < COIL_R - 0.01) break; // incastrata fra due oggetti: resta dov'era
+    x = nx; z = nz;
+  }
+  return { x, z };
+}
+
+/** Si può scavare qui? Esclude villaggio, acqua, ponti, oggetti solidi (con il margine `gap`) e punti irraggiungibili. */
+export function diggable(w: World, x: number, z: number, trees: TreeIndex, gap = DIG_GAP): boolean {
   if (inVillage(w, x, z) || Math.max(Math.abs(x), Math.abs(z)) > w.half - 1.5 || shoreAt(w, x, z) < 0.15) return false;
   if (!w.walkable[at(w, x, z)] || bridgeAt(w, x, z, 0.3)) return false;
-  return !trees.near(x, z, 1.2).some((t) => Math.hypot(t.x - x, t.z - z) < (t.rock ? t.s * 1.05 : 0.45)) && !trees.boxes(x, z).some((b) => x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25);
+  return solidGap(w, trees, x, z) >= gap;
 }
 
 /** Tronchi, massi ed edifici per celle: collisioni e divieti di scavo. */
@@ -458,7 +515,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1e-6;
     if (d < cr + r) { x = cx + (dx / d) * (cr + r); z = cz + (dz / d) * (cr + r); }
   };
-  for (const t of trees.near(x, z, 2)) round(t.x, t.z, t.rock ? t.s * 0.75 : 0.25);
+  for (const t of trees.near(x, z, 2)) round(t.x, t.z, footprint(t));
   const deck = bridgeAt(w, x, z);
   if (!deck) for (let k = 0; k < 3; k++) {
     // la riva respinge lungo il gradiente
@@ -468,7 +525,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     if (l < 1e-3) break;
     x += (gx / l) * (0.04 - s); z += (gz / l) * (0.04 - s);
   }
-  if (!w.arena) round(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 1) for (const p of [FOUNTAIN, ...POSTS]) round(p.x, p.z, p.r);
   for (const b of trees.boxes(x, z)) {
     const px = clamp(x, b.x0, b.x1), pz = clamp(z, b.z0, b.z1);
     if (px === x && pz === z) {

@@ -189,10 +189,16 @@ export function buildCover(kind: number): VertexData {
       b.tri(p0, p1, p2, 0, -5, 0); b.tri(p1, p2, p3, 0, -5, 0);
     }
   } else { // cespuglio basso
-    blob(b, r, 0, 0.22, 0, 0.4, 0.3, [0.05, 0.09, 0.05], [0.085, 0.13, 0.065], 5);
-    blob(b, r, 0.3, 0.16, 0.18, 0.27, 0.2, [0.05, 0.09, 0.05], [0.09, 0.13, 0.06], 5);
+    // foglie larghe e chiare: una massa tonda e scura si scambia per un sasso
+    const c: C3 = [0.17, 0.27, 0.09];
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4 + r.next() * 0.5, f = (i + 0.5) / 16, len = 0.14 + 0.28 * f, y = 0.42 - 0.26 * f + 0.06 * r.next(), w = 0.075 + 0.03 * r.next();
+      const ca = Math.cos(a), sa = Math.sin(a), k = 0.8 + 0.4 * r.next();
+      const p0 = b.v(0, 0.02, 0, c, 0.5), p1 = b.v(ca * len * 0.6 - sa * w, y, sa * len * 0.6 + ca * w, c, 0.85 * k), p2 = b.v(ca * len * 0.6 + sa * w, y, sa * len * 0.6 - ca * w, c, 0.95 * k), p3 = b.v(ca * len * 1.3, y + 0.05, sa * len * 1.3, c, 1.35 * k);
+      b.tri(p0, p1, p2, 0, -5, 0); b.tri(p1, p2, p3, 0, -5, 0);
+    }
   }
-  return b.data(kind === 2 ? 0.3 : 1.5);
+  return b.data(1.5);
 }
 
 export function writeMatrix(m: Float32Array, o: number, x: number, y: number, z: number, rot: number, sx: number, sy: number, sz: number): void {
