@@ -235,6 +235,7 @@ export class Figure {
   onDirt: ((at: Vector3, right: Vector3, toss: boolean) => void) | null = null;
   /** 1 = in ginocchio, chino verso terra */
   private low = 0;
+  get kneeling(): number { return this.low; }
   private lean = 0;
   private lump: Mesh | null = null;
   cheer(): void { this.cheerT = 0; }

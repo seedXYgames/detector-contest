@@ -84,6 +84,8 @@ resize();
 let zooming = false, zoom = 0;
 /** Tasto sinistro in ricerca: 0 = terza persona, 1 = dagli occhi del personaggio, chino sui propri piedi. */
 let peer = 0;
+/** Da dove guarda in prima persona: avanti rispetto ai piedi, altezza, inclinazione e giro rispetto alla visuale. */
+const eye = { f: 0.2, h: 1.18, p: 1.06, a: 0 };
 /** Dove si trovava il cursore alla pressione: finché il mouse non si muove la piastra resta dov'è. */
 let still: { x: number; y: number } | null = null;
 // i materiali fotografici servono a tutto ciò che si disegna: si caricano prima della scena
@@ -575,6 +577,11 @@ const steady = () => playing && !panels.current && hud.chat.hidden;
 /** Si sta passando la piastra a mano, col mouse: mai in paese né con il detector in spalla. */
 const searching = () => holding && !touch.on && !selfView && drive.id === null && me.tool === 'detector' && !figure.shouldered && !hop.up && steady();
 
+/** Pinpointer in uso: in ginocchio. Muovendosi, o con il tasto destro, la vista torna alle spalle. */
+const probing = () => me.tool === 'pinpointer' && !touch.on && !selfView && !orbiting && drive.id === null && !hop.up && steady() && figure.kneeling > (peer ? 0.5 : 0.93);
+/** Vanga in uso: da quando si punta a terra a quando ha rovesciato la terra. */
+const spading = () => me.tool === 'digger' && !touch.on && !selfView && drive.id === null && !hop.up && steady() && (!!thrust || (digging && shoved));
+
 const pointer={x:0,y:0};
 let orbiting=false, range=4.8;
 function releaseMouse() {
@@ -667,9 +674,11 @@ function setTool(k: Tool): void { if (drive.id !== null) return; if (me.tool ===
 let digging = false;
 /** Vanga puntata in un punto: si affonda spingendo il mouse in avanti, con il tasto premuto. */
 let thrust: { at: Vector3; d: number; dug: boolean } | null = null, hinted = 0;
+/** ultimo punto in cui si è puntata la vanga, e se la scavata in corso è stata spinta a mano */
+const planted = new Vector3(); let shoved = false;
 /** Pixel di spinta per affondare la lama. */
 const THRUST = 95;
-function plantSpade(): void { updateAim(); thrust = { at: aim.clone(), d: 0, dug: false }; }
+function plantSpade(): void { updateAim(); thrust = { at: aim.clone(), d: 0, dug: false }; planted.copyFrom(aim); }
 function pushSpade(dy: number): void {
   if (!thrust || digging) return;
   thrust.d = clamp(thrust.d - dy / THRUST, 0, 1);
@@ -689,7 +698,7 @@ function keepSpade(): void {
 async function dig(pushed = false): Promise<boolean> {
   if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return false;
   const start = performance.now(), { x, z } = aim, rest = () => Math.max(0, DIG_COOLDOWN - (performance.now() - start));
-  digging = true; figure.dig(pushed); hud.cool(DIG_COOLDOWN);
+  digging = true; shoved = pushed; figure.dig(pushed); hud.cool(DIG_COOLDOWN);
   // la buca si apre quando la pala affonda, non quando si alza
   await new Promise((ok) => setTimeout(ok, pushed ? 30 : 300));
   sound.dig();
@@ -830,9 +839,14 @@ const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
 let dist = 4.8;
 function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
-  const near = searching();
+  const pin = probing(), spade = spading(), near = pin || spade || searching();
+  if (near) {
+    const px = planted.x - me.x, pz = planted.z - me.z, a = Math.atan2(px, pz) - me.yaw;
+    const [f, h, p, turn] = pin ? [0.43, 0.9, 1.3, 0] : spade ? [0.3, 1.12, clamp(Math.atan2(1.12, Math.hypot(px, pz) - 0.3), 0.8, 1.25), Math.atan2(Math.sin(a), Math.cos(a))] : [0.2, 1.18, 1.06, 0], k = peer ? 1 - Math.exp(-dt * 10) : 1;
+    eye.f += (f - eye.f) * k; eye.h += (h - eye.h) * k; eye.p += (p - eye.p) * k; eye.a += (turn - eye.a) * k;
+  }
   // in prima persona la mano guida l'asta: il puntatore sparisce
-  document.body.classList.toggle('steering', near || !!thrust);
+  document.body.classList.toggle('steering', near && !pin);
   if (!steady() || near) zooming = false;
   peer = clamp(peer + (near ? dt : -dt) / 0.32, 0, 1);
   zoom += ((zooming && !selfView ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
@@ -875,10 +889,10 @@ function updateCamera(dt: number): void {
   camera.rotation.set(me.pitch, me.yaw, 0);
   if (!lean) return;
   // dagli occhi, chini in avanti: in basso i piedi, al centro la piastra; nel tragitto si passa sopra la testa
-  want.set(me.x + s * 0.2, y + 1.18, me.z + c * 0.2);
+  want.set(me.x + Math.sin(me.yaw + eye.a) * eye.f, y + eye.h, me.z + Math.cos(me.yaw + eye.a) * eye.f);
   Vector3.LerpToRef(camera.position, want, lean, camera.position);
   camera.position.y += Math.sin(lean * Math.PI) * 0.45;
-  camera.rotation.x = me.pitch + (1.06 - me.pitch) * lean;
+  camera.rotation.x = me.pitch + (eye.p - me.pitch) * lean; camera.rotation.y = me.yaw + eye.a * lean;
 }
 
 /** Punto del suolo sotto il mirino, dentro la portata del braccio. */
@@ -893,7 +907,13 @@ function updateAim(): void {
     if (onClod || y <= ground!.height(x, z)) { aim.set(x, y, z); hit = true; break; }
   }
   if (!hit) aim.set(me.x + Math.sin(me.yaw) * 1.6, 0, me.z + Math.cos(me.yaw) * 1.6);
-  const ax = aim.x - me.x, az = aim.z - me.z, d = Math.hypot(ax, az), r = clamp(d, 0.4, me.tool === 'pinpointer' ? 0.66 : 2.2);
+  let ax = aim.x - me.x, az = aim.z - me.z, d = Math.hypot(ax, az);
+  if (me.tool === 'pinpointer' && peer) {
+    // in ginocchio si tasta davanti a sé: con il cursore sui piedi o più indietro il personaggio non si volta
+    const to = Math.atan2(ax, az) - me.yaw, w = Math.atan2(Math.sin(to), Math.cos(to)), a = me.yaw + (d < 0.2 ? 0 : clamp(Math.abs(w) > 2.5 ? 0 : w, -1.1, 1.1));
+    if (d < 0.2 || Math.abs(w) > 1.1) { d = Math.max(d, 0.001); ax = Math.sin(a) * d; az = Math.cos(a) * d; aim.x = me.x + ax; aim.z = me.z + az; hit = false; }
+  }
+  const r = clamp(d, 0.4, me.tool === 'pinpointer' ? 0.66 : me.tool === 'digger' ? 1.1 : 2.2);
   if (Math.abs(d - r) > 0.001) { aim.x = me.x + (ax / (d || 1)) * r; aim.z = me.z + (az / (d || 1)) * r; hit = false; }
   if (!hit) aim.y = ground!.height(aim.x, aim.z);
 }
