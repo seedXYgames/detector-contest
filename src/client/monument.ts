@@ -18,7 +18,6 @@ export const PLAQUE = { z: -1.075, name: 1.22, deed: 0.9 };
 
 export class Monument {
   readonly meshes: Mesh[] = [];
-  private gold: StandardMaterial;
   constructor(scene: Scene, stone: Material) {
     const g = new Geo(23); g.jit = 0.02; g.paint(BUILD.ashlar, PALE, MARBLE).paint(BUILD.stone, ROCK);
     // rosa dei venti nel lastricato e tre gradini
@@ -32,15 +31,9 @@ export class Monument {
     g.box(0, 1.1, -1.03, 1.62, 0.72, 0.05, 0x4a3420); for (const s of [-1, 1]) { g.box(0, 1.1 + s * 0.35, -1.06, 1.66, 0.035, 0.05, GOLD); g.box(s * 0.815, 1.1, -1.06, 0.035, 0.73, 0.05, GOLD); }
     const base = g.build('monument', scene, stone); base.receiveShadows = true; base.freezeWorldMatrix(); this.meshes.push(base);
 
-    const metal = (name: string) => { const m = new StandardMaterial(name, scene); m.specularColor.set(0.06, 0.06, 0.05); m.maxSimultaneousLights = 8; torchLit(m); new Coat(m); return m; };
-    const bronze = metal('hero-bronze'); this.gold = metal('hero-gold');
-    for (const part of ['bronze', 'gold'] as const) {
-      const m = new Mesh(`hero-${part}`, scene); m.material = part === 'gold' ? this.gold : bronze; m.isPickable = false; m.receiveShadows = part === 'bronze';
-      m.position.set(0, TOP + 0.1, 0); m.rotation.y = Math.PI; m.scaling.setAll(SIZE);
-      wearShape(m, { kind: 'hero', part }, 2, (x) => { x.refreshBoundingInfo(); x.freezeWorldMatrix(); });
-      this.meshes.push(m);
-    }
+    const mat = new StandardMaterial('hero', scene), m = new Mesh('hero', scene); mat.specularColor.set(0.04, 0.04, 0.04); mat.maxSimultaneousLights = 8; torchLit(mat); new Coat(mat);
+    m.material = mat; m.isPickable = false; m.receiveShadows = true; m.position.set(0, TOP + 0.1, 0); m.rotation.y = Math.PI; m.scaling.setAll(SIZE);
+    wearShape(m, { kind: 'hero' }, 2, (x) => { x.refreshBoundingInfo(); x.freezeWorldMatrix(); });
+    this.meshes.push(m);
   }
-  /** Di notte il Graal resta appena luminoso. */
-  update(day: number): void { const k = 0.1 + 0.3 * (1 - day); this.gold.emissiveColor.set(k, k * 0.72, k * 0.3); }
 }

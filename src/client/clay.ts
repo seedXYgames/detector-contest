@@ -154,7 +154,7 @@ export class Soft extends Geo {
       if (Math.hypot(vx, vy, vz) < 1e-7) { vx = -Math.sin(a); vy = 0; vz = Math.cos(a); }
       const l0 = Math.hypot(vx, vy, vz); vx /= l0; vy /= l0; vz /= l0;
       let X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx; const l = -(Math.hypot(X, Y, Z) || 1); X /= l; Y /= l; Z /= l;
-      if (profile[i][0] < 1e-6) { X = Z = 0; Y = i ? 1 : -1; }
+      if (profile[i][0] < 1e-6) { X = Z = 0; Y = i ? -1 : 1; } // sotto si salva cambiato di segno
       s.pos.push(...p); s.nor.push(-X, -Y, -Z);
     }
     // verso l'esterno: il profilo sale, quindi basta controllare un punto di mezza altezza

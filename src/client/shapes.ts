@@ -6,7 +6,7 @@ import { Rough, Soft } from './clay';
 import { detectorParts } from './detectors';
 import type { Geo } from './geo';
 import { sculptKeeper, type KeeperPart } from './keeperShapes';
-import { sculptHero, type HeroPart } from './heroShape';
+import { sculptHero } from './heroShape';
 import { partKey, sculpt, type PartName } from './people';
 import { probeParts, spadeParts, torchParts } from './tools';
 
@@ -15,13 +15,13 @@ export type PartJob = { kind: 'person'; part: PartName; body: Body; outfit: Outf
 /** Più pezzi in un modello solo, ognuno legato al proprio osso. */
 export interface DollJob { kind: 'doll'; of: PartJob[]; /** per chi è molto lontano */ faint?: boolean }
 /** La statua della piazza. */
-export interface HeroJob { kind: 'hero'; part: HeroPart }
+export interface HeroJob { kind: 'hero' }
 export type Job = PartJob | DollJob | HeroJob;
 export interface Shape { pos: Float32Array; nor: Float32Array; col: Float32Array; idx: Uint32Array; bone?: Float32Array }
 
 /** Chi è vestito uguale chiede lo stesso pezzo. */
 export const jobKey = (j: Job): string => j.kind === 'doll' ? `doll${j.faint ? '-faint' : ''}|${j.of.map(jobKey).join('|')}`
-  : j.kind === 'hero' ? `hero/${j.part}` : (j.kind === 'keeper' ? `keeper/${j.id}/${j.part}` : j.kind === 'tool' ? `tool/${j.part}/${j.key}` : partKey(j.part, j.body, j.outfit, j.equipped)) + (j.low ? '/far' : '');
+  : j.kind === 'hero' ? 'hero' : (j.kind === 'keeper' ? `keeper/${j.id}/${j.part}` : j.kind === 'tool' ? `tool/${j.part}/${j.key}` : partKey(j.part, j.body, j.outfit, j.equipped)) + (j.low ? '/far' : '');
 
 function tool(part: ToolPart, key: string, low: boolean): Geo {
   const G = low ? Rough : Soft;
@@ -44,7 +44,7 @@ function light(p: PartJob, faint: boolean): Shape {
 }
 export function carve(j: Job): Shape {
   if (j.kind === 'doll') return assemble(j.of.map((p) => light(p, !!j.faint)));
-  const g = j.kind === 'hero' ? sculptHero(j.part) : j.kind === 'keeper' ? sculptKeeper(j.id, j.part, j.low) : j.kind === 'tool' ? tool(j.part, j.key, j.low) : sculpt(j.part, j.body, j.outfit, j.equipped, j.low);
+  const g = j.kind === 'hero' ? sculptHero() : j.kind === 'keeper' ? sculptKeeper(j.id, j.part, j.low) : j.kind === 'tool' ? tool(j.part, j.key, j.low) : sculpt(j.part, j.body, j.outfit, j.equipped, j.low);
   return { pos: new Float32Array(g.pos), nor: new Float32Array(g.nor), col: new Float32Array(g.col), idx: new Uint32Array(g.idx) };
 }
 

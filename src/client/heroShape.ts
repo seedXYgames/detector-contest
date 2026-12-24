@@ -1,13 +1,13 @@
-// La statua della piazza: un cercatore d'altri tempi, scolpito con gli stessi pezzi dei personaggi e fuso nel bronzo, che alza il Graal.
+// La statua della piazza: un cercatore d'altri tempi, scolpito con gli stessi pezzi dei personaggi e tutto di pietra: alza il Graal, ha la pala in mano e il metal detector sulla schiena.
 import type { Body, Outfit } from '../shared/catalog';
 import { Clay, Soft, Stuff } from './clay';
+import { detectorParts } from './detectors';
 import type { Geo, V3 } from './geo';
 import { drawFace, drawHat, hipX, KNEE, looks, measure, neck, RIG, sculpt, shoulderX, type PartName } from './people';
 
-export type HeroPart = 'bronze' | 'gold';
 const BODY: Body = { sex: 'male', skin: 0, build: 1, hair: 6, cut: 2, beard: 4, nose: 2, specs: 0 };
 const OUTFIT: Outfit = { top: { key: 'wear-sash', color: 6 }, legs: { key: 'wear-hunter', color: 7 }, boots: { key: 'wear-steel', color: 7 } };
-const METAL = (Stuff.Metal + 1) / 16;
+const GRAIN = (Stuff.Leather + 1) / 16;
 const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 /** Raccoglie i pezzi già in posa. */
@@ -36,28 +36,28 @@ class Cast {
       for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
         const u = i / n, v = j / m, p = at(u, v), a = at(u + e, v), b = at(u, v + e), x = [a[0] - p[0], a[1] - p[1], a[2] - p[2]], y = [b[0] - p[0], b[1] - p[1], b[2] - p[2]];
         const k = unit([s * (x[1] * y[2] - x[2] * y[1]), s * (x[2] * y[0] - x[0] * y[2]), s * (x[0] * y[1] - x[1] * y[0])]), l = lum(u, v);
-        this.pos.push(p[0] + k[0] * 0.008, p[1] + k[1] * 0.008, p[2] + k[2] * 0.008); this.nor.push(...k); this.col.push(l, l, l, METAL);
+        this.pos.push(p[0] + k[0] * 0.008, p[1] + k[1] * 0.008, p[2] + k[2] * 0.008); this.nor.push(...k); this.col.push(l, l, l, GRAIN);
       }
       for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = o + i * (m + 1) + j, b = a + m + 1; if (s > 0) this.idx.push(a, a + 1, b, a + 1, b + 1, b); else this.idx.push(a, b, a + 1, a + 1, b, b + 1); }
     }
   }
 }
-/** Bronzo antico: più scuro negli incavi, lucido dove sporge, con il verderame a chiazze. */
-function bronze(c: Cast): Cast {
+/** Pietra scolpita: chiara dove sporge, scura negli incavi, con le colature della pioggia e qualche macchia di lichene. */
+function stone(c: Cast): Cast {
   for (let i = 0, q = 0; i < c.pos.length; i += 3, q += 4) {
-    const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2], l = 0.3 * c.col[q] + 0.59 * c.col[q + 1] + 0.11 * c.col[q + 2], k = 0.42 + 0.85 * Math.sqrt(l);
-    const spot = 0.5 + 0.28 * Math.sin(x * 9 + 2.3 * Math.sin(y * 6 + z * 5)) + 0.22 * Math.sin(y * 17 + 1.9 * Math.sin(x * 13 - z * 11)), g = Math.min(0.75, Math.max(0, spot - 0.42) * 1.1 + 0.4 * Math.max(0, 0.45 - l));
-    const m = (a: number, b: number) => (a + (b - a) * g) * k;
-    c.col[q] = m(0.6, 0.27); c.col[q + 1] = m(0.4, 0.5); c.col[q + 2] = m(0.19, 0.42); c.col[q + 3] = METAL;
+    const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2], l = Math.min(1, 0.3 * c.col[q] + 0.59 * c.col[q + 1] + 0.11 * c.col[q + 2]), up = c.nor[i + 1];
+    const run = 0.5 + 0.5 * Math.sin(x * 38 + 2 * Math.sin(z * 31) + Math.sin(y * 5)), spot = 0.5 + 0.28 * Math.sin(x * 9 + 2.3 * Math.sin(y * 6 + z * 5)) + 0.22 * Math.sin(y * 17 + 1.9 * Math.sin(x * 13 - z * 11));
+    const k = (0.5 + 0.5 * Math.sqrt(l)) * (1 - 0.13 * run * Math.max(0, 1 - Math.abs(up))) * (0.94 + 0.12 * spot), g = Math.max(0, spot - 0.72) * (0.6 + 0.6 * Math.max(0, up));
+    c.col[q] = 0.74 * k * (1 - 0.5 * g); c.col[q + 1] = 0.715 * k * (1 - 0.2 * g); c.col[q + 2] = 0.66 * k * (1 - 0.6 * g); c.col[q + 3] = GRAIN;
   }
   return c;
 }
 /** Dove sta il pugno alzato, in unità del personaggio: lì comincia il Graal. */
 const HIP = hipX(1), SIDE = shoulderX(1), SHOULDER: V3 = [SIDE, RIG.shoulder, 0], RAISE: [V3, V3] = [[0.62, 0.62, 0.12], [0.16, 1, 0.1]], REACH = 1.06;
 
-export function sculptHero(part: HeroPart): Cast {
+export function sculptHero(): Cast {
   const c = new Cast(), piece = (n: PartName) => sculpt(n, BODY, OUTFIT, false, false);
-  if (part === 'gold') { const fist = new Cast().arm(() => new Soft(), 'R', SHOULDER, ...RAISE, REACH); c.put(grail(), fist); return c; }
+  c.put(grail(), new Cast().arm(() => new Soft(), 'R', SHOULDER, ...RAISE, REACH));
   // un piede sullo scoglio, l'altro ben piantato
   const step = 0.88, knee: V3 = [-HIP, RIG.hip - Math.cos(step) * KNEE, Math.sin(step) * KNEE];
   c.put(piece('legR'), [HIP, RIG.hip, -0.01], 0, 0.16); c.put(piece('shinR'), [HIP, RIG.hip - KNEE, -0.01], 0, 0.3);
@@ -77,9 +77,12 @@ export function sculptHero(part: HeroPart): Cast {
   // mantello mosso dal vento
   c.drape(44, 34, (u, v) => {
     const a = (u - 0.5) * 2, w = 0.15 + 0.27 * v ** 0.8, fold = Math.sin(u * 27 + v * 2.2) * (0.006 + 0.034 * v), gust = v * v;
-    return [a * w - 0.16 * gust, 0.965 - 0.05 * a * a - 0.83 * v + 0.05 * gust * Math.sin(u * 5), -0.095 + 0.065 * a * a * (1 - v) - 0.05 * v - 0.17 * gust + fold - 0.03 * Math.sin(v * Math.PI)];
+    return [a * w - 0.16 * gust, 0.995 - 0.05 * a * a - 0.85 * v + 0.05 * gust * Math.sin(u * 5), -0.13 + 0.07 * a * a * (1 - v) - 0.05 * v - 0.17 * gust + fold - 0.03 * Math.sin(v * Math.PI)];
   }, (u, v) => 0.42 + 0.26 * Math.sin(u * 27 + v * 2.2 + Math.PI) * Math.min(1, v * 2));
-  return bronze(c);
+  // il metal detector di traverso sulla schiena, con la piastra sopra la spalla sinistra
+  const gear = detectorParts('grillo', Soft), from: V3 = [0.2, 0.44, -0.33], to: V3 = [-0.44, 1.5, -0.2], way: V3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  c.put(gear.shaft, from, -Math.atan2(way[1], Math.hypot(way[0], way[2])), Math.atan2(way[0], way[2]), 0, Math.hypot(...way)); c.put(gear.coil, to, Math.PI / 2 - 0.15, 0.12, 0.5);
+  return stone(c);
 }
 /** Il calice, dritto, con la base nel pugno: gambo a nodi, coppa sbalzata con gemme e raggiera. */
 function grail(): Soft {

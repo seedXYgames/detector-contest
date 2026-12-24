@@ -25,7 +25,7 @@ const KEEP = 0x99917f, SLATE = 0x5f6b70, SLATE_PLUM = 0x5c5566, OAK = 0x5a4030, 
 export class Village {
   private signs: { mesh: Mesh; tex: DynamicTexture; key: Key; look: SignLook }[] = [];
   private lit: StandardMaterial; private glass: StandardMaterial;
-  private monument: Monument; private relics: Relics;
+   private relics: Relics;
   readonly meshes: Mesh[] = [];
 
   constructor(private scene: Scene) {
@@ -44,7 +44,7 @@ export class Village {
     this.glass = new StandardMaterial('glass', scene);
     this.glass.alpha = 0.3; this.glass.specularColor.set(0.9, 0.9, 0.85); this.glass.specularPower = 90; this.glass.maxSimultaneousLights = 8; this.glass.backFaceCulling = false;
     const panes = glass.build('glass', scene, this.glass); panes.freezeWorldMatrix(); this.panes = panes;
-    this.monument = new Monument(scene, mat); this.meshes.push(...this.monument.meshes);
+    this.meshes.push(...new Monument(scene, mat).meshes);
     this.relics = new Relics(scene);
 
     const wood: SignLook = { board: '#3a2418', edge: '#c8963f', ink: '#f3d58a' }, stone: SignLook = { board: '', edge: '', ink: '#7a5a1e' };
@@ -478,7 +478,7 @@ export class Village {
   update(day: number, dt = 0): void {
     const night = 1 - day, k = 0.35 + 0.65 * night;
     this.lit.emissiveColor.set(0.95 * k, 0.72 * k, 0.38 * k); this.glass.emissiveColor.set(0.1 + 0.85 * night, 0.12 + 0.5 * night, 0.13 + 0.12 * night);
-    this.monument.update(day); this.relics.update(dt);
+    this.relics.update(dt);
   }
 }
 interface SignLook { /** vuoto = lettere direttamente sulla pietra */ board: string; edge: string; ink: string }

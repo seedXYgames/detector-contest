@@ -234,16 +234,18 @@ export interface Parts { body: Soft; pack: Soft; head: Soft; lids: Soft; legL: S
 export type PartName = keyof Parts;
 /** Ginocchio sotto l'anca nel modello di partenza, dove la gamba si piega. */
 const JOINT = 0.17;
-/** Proporzioni del corpo, le stesse degli abitanti del villaggio: testa piccola, gambe e braccia lunghe, busto stretto. I pezzi si scolpiscono in grande e si portano a misura qui. */
-export const BUILD = { head: 0.7, girth: 0.8, depth: 0.82, rise: 0.19, thigh: 1.85, shin: 1.22, arm: 1.22 } as const;
+/** Proporzioni del corpo, da eroe: testa piccola, gambe e braccia lunghe, vita stretta, petto e spalle larghi. I pezzi si scolpiscono in grande e si portano a misura qui. */
+export const BUILD = { head: 0.66, girth: 0.8, depth: 0.82, rise: 0.221, thigh: 1.95, shin: 1.28, arm: 1.22 } as const;
 export const KNEE = JOINT * BUILD.thigh;
 /** Dove si attaccano i pezzi: anche, spalle e collo, e la lunghezza di ognuno dei due segmenti del braccio. */
 export const RIG = { hip: 0.227 * BUILD.shin + KNEE, shoulder: 0.7 + BUILD.rise, neck: 0.77 + BUILD.rise, arm: 0.175 * BUILD.arm } as const;
 export const hipX = (w: number): number => (0.112 + (w - 1) * 0.1) * BUILD.girth;
-export const shoulderX = (w: number): number => 0.222 * w * BUILD.girth;
+export const shoulderX = (w: number): number => 0.25 * w * BUILD.girth;
 export function measure<G extends { pos: number[]; nor: number[] }>(name: PartName, g: G): G {
-  const k = name.slice(0, 3), B = BUILD, [x, y, z] = k === 'hea' || k === 'lid' ? [B.head, B.head, B.head] : k === 'leg' ? [B.girth, B.thigh, 0.84] : k === 'shi' ? [0.85, B.shin, 0.88] : k === 'arm' || k === 'wri' ? [0.86, 0.86, B.arm] : [B.girth, 1, B.depth], up = k === 'bod' || k === 'pac' ? B.rise : 0;
+  const k = name.slice(0, 3), B = BUILD, [x, y, z] = k === 'hea' || k === 'lid' ? [B.head, B.head, B.head] : k === 'leg' ? [B.girth, B.thigh, 0.84] : k === 'shi' ? [0.85, B.shin, 0.88] : k === 'arm' || k === 'wri' ? k === 'arm' ? [0.98, 0.98, B.arm] : [0.92, 0.92, B.arm] : [B.girth, 1, B.depth], up = k === 'bod' || k === 'pac' ? B.rise : 0;
   for (let i = 0; i < g.pos.length; i += 3) {
+    // petto largo e vita stretta: gli spallacci e le cuciture seguono la stessa curva
+    if (k === 'bod') { const t = Math.max(0, Math.min(1, (g.pos[i + 1] - 0.48) / 0.2)), q = t * t * (3 - 2 * t); g.pos[i] *= 0.95 + 0.2 * q; g.pos[i + 2] *= 1 + 0.1 * q; }
     g.pos[i] *= x; g.pos[i + 1] = g.pos[i + 1] * y + up; g.pos[i + 2] *= z;
     const a = g.nor[i] / x, b = g.nor[i + 1] / y, c = g.nor[i + 2] / z, l = Math.hypot(a, b, c) || 1; g.nor[i] = a / l; g.nor[i + 1] = b / l; g.nor[i + 2] = c / l;
   }
@@ -351,7 +353,7 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
 }
 
 /** Collo: si infila nel colletto. */
-export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.03, -0.012, 0.098, 0.092, 0.2, skin); }
+export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.03, -0.012, 0.118, 0.105, 0.2, skin); }
 
 function drawPack(g: Soft, kind: string): void {
   const canvas = 0x8f7043, c = new Clay().box(0, 0.6, -0.248, 0.31, 0.36, 0.2, 0.075).ell(0, 0.55, -0.27, 0.165, 0.14, 0.13, 0.05).warp(folds(0.56, 0.16, 58, 0.0045));

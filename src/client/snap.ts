@@ -11,7 +11,7 @@ export interface Snap { w: number; h: number; data: Uint8ClampedArray<ArrayBuffe
 
 type Frame = { x: number; y: number; half: number };
 /** Inquadrature fisse; le altre si adattano a ciò che si vede. */
-const FRAMES: Partial<Record<SnapJob['view'], Frame>> = { face: { x: 0, y: 1.12, half: 0.256 }, close: { x: -0.06, y: 1.093, half: 0.14 }, patch: { x: 0.042, y: 0.849, half: 0.075 }, keeper: { x: 0, y: 1.58, half: 0.5 } };
+const FRAMES: Partial<Record<SnapJob['view'], Frame>> = { face: { x: 0, y: 1.143, half: 0.244 }, close: { x: -0.056, y: 1.116, half: 0.133 }, patch: { x: 0.047, y: 0.88, half: 0.08 }, keeper: { x: 0, y: 1.58, half: 0.5 } };
 const TURN: Record<SnapJob['view'], number> = { face: 0.42, close: 0.5, hat: 0.5, top: 0.38, legs: 0.45, boots: 0.75, patch: 0.1, full: 0.4, keeper: 0.3 };
 
 class Stage {

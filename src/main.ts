@@ -801,20 +801,22 @@ function updateMe(dt: number): void {
   me.x = p.x; me.z = p.z;
   me.speed = dt > 0 ? Math.hypot(me.x - px, me.z - pz) / dt : 0;
   const moving = me.speed > 0.15;
-  // il corpo guarda avanti; si gira verso la direzione di marcia quando corre
+  // il corpo si gira verso dove si va e cammina sempre dritto; solo guidando la piastra in prima persona si può andare di lato
   const side=Math.atan2(coil.x-me.x,coil.z-me.z), ahead=moving?me.yaw:me.body, twist=Math.atan2(Math.sin(side-ahead),Math.cos(side-ahead));
   // con la piastra in mano il busto resta fermo e accompagna solo le passate larghe
   const face=holding && me.tool==='detector' && !figure.shouldered?side-clamp(twist,-0.75,0.75)
-    :moving?(run?Math.atan2(me.vx,me.vz):me.yaw)
+    :thrust?Math.atan2(thrust.at.x-me.x,thrust.at.z-me.z)
+    :moving?Math.atan2(me.vx,me.vz)
     :me.tool!=='detector'&&me.tool!=='none'&&!orbiting?Math.atan2(aim.x-me.x,aim.z-me.z):me.body;
-  me.body += Math.atan2(Math.sin(face - me.body), Math.cos(face - me.body)) * (1 - Math.exp(-dt * 9));
+  me.body += Math.atan2(Math.sin(face - me.body), Math.cos(face - me.body)) * (1 - Math.exp(-dt * 11));
 
   if (me.tool !== 'detector') return;
   if (holding) sweep(dt, me.x - px, me.z - pz);
   else if (moving && !run) {
     coil.phase += (dt * Math.PI * 2) / 1.5;
-    const a = Math.sin(coil.phase) * 0.72, tX = me.x + Math.sin(me.yaw + a) * 1.15, tZ = me.z + Math.cos(me.yaw + a) * 1.15, q = 1 - Math.exp(-dt * 16);
-    moveCoil(coil.x + (tX - coil.x) * q, coil.z + (tZ - coil.z) * q);
+    // girandosi la piastra fa il giro attorno al corpo, senza passarci attraverso
+    const now = Math.atan2(coil.x - me.x, coil.z - me.z), to = me.body + Math.sin(coil.phase) * 0.72 - now, q = 1 - Math.exp(-dt * 16), a = now + Math.atan2(Math.sin(to), Math.cos(to)) * q, r = Math.hypot(coil.x - me.x, coil.z - me.z);
+    moveCoil(me.x + Math.sin(a) * (r + (1.15 - r) * q), me.z + Math.cos(a) * (r + (1.15 - r) * q));
   } else {
     // da fermi la piastra resta dov'è, ma torna davanti se ci si gira
     const off = Math.atan2(coil.x - me.x, coil.z - me.z) - me.body, d = Math.atan2(Math.sin(off), Math.cos(off));
@@ -913,6 +915,8 @@ function updateAim(): void {
     const to = Math.atan2(ax, az) - me.yaw, w = Math.atan2(Math.sin(to), Math.cos(to)), a = me.yaw + (d < 0.2 ? 0 : clamp(Math.abs(w) > 2.5 ? 0 : w, -1.1, 1.1));
     if (d < 0.2 || Math.abs(w) > 1.1) { d = Math.max(d, 0.001); ax = Math.sin(a) * d; az = Math.cos(a) * d; aim.x = me.x + ax; aim.z = me.z + az; hit = false; }
   }
+  // camminando il pinpointer sta davanti al corpo
+  if (me.tool === 'pinpointer' && me.speed > 0.35) { d = 0.6; ax = Math.sin(me.body) * d; az = Math.cos(me.body) * d; aim.x = me.x + ax; aim.z = me.z + az; hit = false; }
   const r = clamp(d, 0.4, me.tool === 'pinpointer' ? 0.66 : me.tool === 'digger' ? 1.1 : 2.2);
   if (Math.abs(d - r) > 0.001) { aim.x = me.x + (ax / (d || 1)) * r; aim.z = me.z + (az / (d || 1)) * r; hit = false; }
   if (!hit) aim.y = ground!.height(aim.x, aim.z);
@@ -944,7 +948,7 @@ function frame(): void {
   keepSpade();
 
   ground.update(me.x, me.z);
-  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : aim;
+  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !thrust && !digging ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
@@ -968,7 +972,7 @@ function frame(): void {
     if (riding) sound.quiet(); else if (me.tool === 'detector' && (figure.shouldered || hop.up)) { sound.quiet(); coil.lastX = coil.x; coil.lastZ = coil.z; } else if (me.tool === 'detector' && !panels.current) sendCoil(now); else if (me.tool === 'detector') sound.quiet();
     if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; net.send({ t: 'probe', x: aim.x, y: aim.y - heightAt(world, aim.x, aim.z), z: aim.z }); }
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
-    if (!riding && !hop.up && me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
+    if (!riding && !hop.up && me.speed > 0.3 && figure.steps !== stepAt) { stepAt = figure.steps; sound.step(); }
     journal.hidden = mapButton.hidden = !!panels.current || !hud.chat.hidden;
     if (!mapButton.hidden && now - lastMap > 100) {
       drawMap(mini, host, world.arena ? 0 : 85, true,miniQuest);

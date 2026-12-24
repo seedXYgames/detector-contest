@@ -48,7 +48,9 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - La statua gotica tolta dalla fontana è conservata in `reserve/gothic_statue` per usi futuri.
 - Al centro della piazza, al posto della fontana, c'è il monumento a Baldo Terranova, cercatore del passato che alza il Santo Graal (`heroShape.ts`, stessi pezzi dei personaggi). Ai lati un pozzo e la bancarella dell'antiquario, solo decorativi.
 - Il posteggio dei caddy è contro il fianco sinistro della stazione, per chi ne esce. All'avvio il server trasloca lì i caddy che avevano il vecchio posto in piazza.
-- I giocatori hanno le proporzioni degli abitanti (`BUILD` e `RIG` in `people.ts`); abiti e oggetti seguono da soli.
+- Il personaggio si gira sempre verso dove va e cammina dritto; di lato solo guidando la piastra in prima persona. Falcata, cadenza e bacino sono calcolati insieme (`stride` in `figure.ts`), così i piedi non scivolano.
+- La statua è tutta di pietra: Graal, pala e metal detector sulla schiena.
+- I giocatori hanno proporzioni da eroe, vicine a quelle degli abitanti (`BUILD` e `RIG` in `people.ts`); abiti e oggetti seguono da soli.
 - Salto con la barra spaziatrice (pulsante su telefono); in aria lo strumento tace.
 - Caddy, batterie e vestiario non mostrano l’ID. I ranghi 1v1 e 5v5 stanno accanto al nome nell’inventario.
 - Suoni del bosco secondo ora, meteo e distanza dall’acqua (`src/client/nature.ts`, ricette di The Dark Seed). Nessun fiatone.
