@@ -247,7 +247,7 @@ export class Figure {
     const tuck = Math.min(1, air * 3);
     if (!this.root.isEnabled()) this.root.setEnabled(true);
     this.root.position.set(x, y, z); this.root.rotation.y = yaw;
-    if (seated) { target = null; speed = 0; }
+    if (seated) { target = null; speed = 0; } else if (tool === 'none') target = null;
     this.shoulder(dt, speed, tool === 'detector' && !!target);
     this.phase += dt * (4 + speed * 3.2); this.glint += dt * 4;
     this.digT = Math.min(1, this.digT + dt * 2.8); this.cheerT += dt; this.sadT += dt;

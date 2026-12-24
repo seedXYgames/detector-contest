@@ -52,6 +52,8 @@ export interface Host {
   /** veste il personaggio in scena senza comprare nulla; null = torna com’era */
   tryOn(o: Outfit | null): void;
   showSelf(on: boolean): void;
+  /** gira il personaggio nell'inventario */
+  turn(dx: number): void;
   toast(text: string): void;
   saveSettings(): void;
   setLanguage(l: 'it' | 'en'): void;
@@ -70,6 +72,8 @@ export class Panels {
   current: PanelId | null = null;
   private body = el('div', { class: 'panel-body' });
   private token = 0;
+  /** riquadro dell'inventario attraverso cui si vede il personaggio */
+  stage: HTMLElement | null = null;
   private readonly activities: Activities;
   private readonly frame: Frame;
   /** pulsante del mouse premuto: ridisegnare adesso farebbe perdere il clic */
@@ -97,10 +101,11 @@ export class Panels {
     this.forge.reset();
     this.current = id;
     this.root.hidden = false;
-    const side = id === 'wear' || id === 'inventory';
-    this.h.showSelf(side);
+    const side = id === 'wear', duo = id === 'inventory';
+    this.stage = null;
+    this.h.showSelf(side || duo);
     this.sure = false;
-    this.root.className = `overlay ${side ? 'side' : ''}`;
+    this.root.className = `overlay ${side ? 'side' : duo ? 'duo' : ''}`;
     this.body = el('div', { class: 'panel-body' });
     const title = el('h2', {}, t(id as Key));
     this.root.replaceChildren(el('div', { class: `panel p-${id}`, role: 'dialog', 'aria-label': t(id as Key) },
@@ -130,9 +135,10 @@ export class Panels {
     const nodes = await this.content(id);
     if (this.down) await new Promise<void>((ok) => addEventListener('pointerup', () => setTimeout(ok), { once: true }));
     if (mine !== this.token || this.current !== id) return;
-    const y = this.body.scrollTop, focus = (document.activeElement as HTMLInputElement | null)?.name, typed = focus ? (document.activeElement as HTMLInputElement).value : '';
+    const y = this.body.scrollTop, inner = this.body.querySelector('.packing')?.scrollTop ?? 0, focus = (document.activeElement as HTMLInputElement | null)?.name, typed = focus ? (document.activeElement as HTMLInputElement).value : '';
     this.body.replaceChildren(...nodes);
     this.body.scrollTop = y;
+    const list = this.body.querySelector('.packing'); if (list) list.scrollTop = inner;
     // non perdere ciò che si sta scrivendo
     if (focus) { const i = this.body.querySelector<HTMLInputElement>(`[name="${focus}"]`); if (i) { i.value = typed; i.focus(); } }
   }
@@ -165,7 +171,7 @@ export class Panels {
 
   private menu(): Node[] {
     return [
-      el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).filter(k => k !== 'map' && k !== 'quests' && k !== 'settings' && k !== 'museum').map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
+      el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).filter(k => k !== 'map' && k !== 'quests' && k !== 'settings' && k !== 'museum' && k !== 'chat').map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
       el('div', { class: 'row menuActions' }, button(t('map'), () => this.open('map')), button(t('guide'), () => this.open('guide')), button(t('settings'), () => this.open('settings')), button(t('resume'), () => this.close(), { class: 'primary' }), this.h.match() && this.quit()),
     ];
   }
@@ -233,28 +239,34 @@ export class Panels {
   private async inventory(): Promise<Node[]> {
     const p = this.h.profile(), lv = levelOf(p.xp), a = xpForLevel(lv), b = xpForLevel(lv + 1);
     const bag = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
-    const worn = (slot: ToolSlot) => {
+    const worn = (slot: ToolSlot, at: string) => {
       const x = TOOLS[slot].find((o) => o.key === p.equipped[slot])!;
-      return el('div', { class: `slot b-${toolRarity(x.key)}` }, icon(gearIcon(x.key)), el('b', {}, t(slot)),
+      return el('div', { class: `slot ${at} b-${toolRarity(x.key)}` }, icon(gearIcon(x.key)), el('b', {}, t(slot)),
         el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), `${name(x.name)} +${p.upgrades[x.key] ?? 0}`), el('small', { class: 'dim' }, p.serials?.[x.key]));
     };
     const shown = this.kind === 'gear' ? [this.grid(spare.map((x) => this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), () => this.act('equip', { key: x.key }))), 10)]
       : this.kind === 'quest' ? [this.grid(this.mapTiles(), 10)]
         : [sel && this.card(sel.type,sel.serial, el('div', { class: 'line' }, money(findType(sel.type).value), el('small', { class: 'dim' }, sel.serial))),
           this.grid(bag.map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id })), 10)];
-    return [
+    const stage = el('div', { class: 'mirror', on: {
+      pointerdown: (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) stage.setPointerCapture(e.pointerId); },
+      pointermove: (e: PointerEvent) => { if (stage.hasPointerCapture(e.pointerId)) this.h.turn(e.movementX); },
+    } },
+      worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'),
+      el('div', { class: 'br' },
+        el('div', { class: 'slot small' }, icon(gearIcon('marker')), el('div', {}, el('b', {}, t('markers')), el('span', {}, t('spareN', { n: p.markers })))),
+        el('div', { class: 'slot' }, icon(gearIcon('torch')), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
+      el('small', { class: 'turnHint' }, t('dragTurn')));
+    this.stage = stage;
+    return [stage, el('div', { class: 'packing' },
       el('section', { class: 'who' }, el('div', {}, el('div', { class: 'line' }, el('h3', {}, p.name), this.ranks()), el('p', {}, p.club ? p.club.name : t('noClub'))),
         el('dl', {}, el('dt', {}, t('money')), el('dd', {}, money(p.money)), el('dt', {}, t('points')), el('dd', {}, num(p.points))),
         bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${p.xp} / ${b} XP`)),
       ...(p.career ? [career(this.frame)] : []),
-      el('h3', {}, t('worn')),
-      el('div', { class: 'slots worn' }, worn('detector'), worn('digger'), worn('pinpointer'),
-        el('div', { class: 'slot' }, icon(gearIcon('torch')), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' })),
-        el('div', { class: 'slot' }, icon(gearIcon('marker')), el('b', {}, t('markers')), el('span', {}, t('spareN', { n: p.markers })))),
       this.bagTitle(p),
       this.kinds(spare.length, bag.length),
       ...(shown.filter(Boolean) as Node[]),
-    ];
+    )];
   }
 
   /** Ranghi 1v1 e 5v5 accanto al nome: un tocco sceglie quale mostrare sopra la testa. */

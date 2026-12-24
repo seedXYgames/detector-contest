@@ -58,5 +58,5 @@ export class Touch {
     this.setTool(this.pad.dataset.tool ?? 'detector');
   }
   /** La zona sotto il pollice destro guida la piastra o la sonda, oppure scava. */
-  setTool(k: string): void { this.pad.dataset.tool = k; this.pad.replaceChildren(icon(k === 'digger' ? ICONS.dig : k === 'pinpointer' ? ICONS.pinpointer : ICONS.detector), el('span', {}, t(k === 'digger' ? 'dig' : k === 'pinpointer' ? 'padProbe' : 'padCoil'))); }
+  setTool(k: string): void { this.pad.dataset.tool = k; this.pad.hidden = k === 'none'; this.pad.replaceChildren(icon(k === 'digger' ? ICONS.dig : k === 'pinpointer' ? ICONS.pinpointer : ICONS.detector), el('span', {}, t(k === 'digger' ? 'dig' : k === 'pinpointer' ? 'padProbe' : 'padCoil'))); }
 }

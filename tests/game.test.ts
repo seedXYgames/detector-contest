@@ -29,7 +29,7 @@ class Player {
   go(x: number, z: number): this { this.s.view.x = x; this.s.view.z = z; return this; }
   visit(p: keyof typeof PLACES): this { return this.go(PLACES[p].x, PLACES[p].z); }
   req(op: string, args: Record<string, unknown> = {}, id = `r${++n}`): { ok: boolean; err?: string; data?: any } {
-    clock += 1000;
+    clock += op === 'dig' ? 1500 : 1000;
     game.handle(this.s, { t: 'req', id, op, args });
     return this.inbox.filter((m) => m.t === 'res').at(-1) as any;
   }

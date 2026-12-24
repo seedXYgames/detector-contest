@@ -10,6 +10,8 @@ import { Wildlife } from './client/wildlife';
 // Ciclo di gioco: comandi, telecamera, strumenti e collegamento fra scena, interfaccia e server.
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -49,7 +51,7 @@ import { Flags } from './client/flags';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit } from './shared/catalog';
+import { ARENA_KIT, DEFAULT_OUTFIT, DIG_COOLDOWN, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
@@ -217,6 +219,7 @@ const host: Host = {
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
   showSelf: (on) => { selfView = on; orbit = 0; },
+  turn: (dx) => { orbit += dx * 0.01; },
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
   setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
@@ -598,6 +601,7 @@ function guide(mx: number, my: number): void {
 }
 addEventListener('pointermove', (e) => {
   if(e.pointerType==='touch')return;
+  if(selfView && panels.current==='inventory')return;
   if(selfView && e.buttons){orbit+=e.movementX*0.01;return;}
   if(!steady()||touch.on)return;
   track(e);
@@ -630,14 +634,19 @@ addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyZ') z
 addEventListener('blur', () => { keys.clear(); releaseMouse(); zooming=false; });
 addEventListener('resize', resize);
 
-function setTool(k: Tool): void { if (me.tool === k || drive.id !== null) return; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
+/** Ripremere lo strumento che si ha in mano lo ripone. */
+function setTool(k: Tool): void { if (drive.id !== null) return; if (me.tool === k) k = 'none'; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
 
 let digging = false;
 async function dig(): Promise<boolean> {
   if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return false;
+  const start = performance.now();
   digging = true; figure.dig(); setTimeout(() => sound.dig(), 160);
   const r = await act('dig', { x: aim.x, z: aim.z });
-  setTimeout(() => { digging = false; }, 330);
+  // l'attesa si conta da quando si è scavato, non da quando ha risposto il server
+  const rest = Math.max(0, DIG_COOLDOWN - (performance.now() - start));
+  if (r.ok) hud.cool(rest);
+  setTimeout(() => { digging = false; }, r.ok ? rest : 330);
   return r.ok;
 }
 function nearHole(): HoleView | null {
@@ -740,7 +749,7 @@ function updateMe(dt: number): void {
   // con la piastra in mano il busto resta fermo e accompagna solo le passate larghe
   const face=holding && me.tool==='detector' && !figure.shouldered?side-clamp(twist,-0.75,0.75)
     :moving?(run?Math.atan2(me.vx,me.vz):me.yaw)
-    :me.tool!=='detector'&&!orbiting?Math.atan2(aim.x-me.x,aim.z-me.z):me.body;
+    :me.tool!=='detector'&&me.tool!=='none'&&!orbiting?Math.atan2(aim.x-me.x,aim.z-me.z):me.body;
   me.body += Math.atan2(Math.sin(face - me.body), Math.cos(face - me.body)) * (1 - Math.exp(-dt * 9));
 
   if (me.tool !== 'detector') return;
@@ -771,6 +780,33 @@ function sendCoil(now: number): void {
 
 const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
 let dist = 4.8;
+/** Fondale dietro al personaggio nell'inventario: copre case e alberi alle sue spalle. */
+const NEAR = camera.minZ, backdrop = CreatePlane('backdrop', { size: 1 }, scene);
+{
+  const tex = new DynamicTexture('backdrop', 256, scene, false), g = tex.getContext() as CanvasRenderingContext2D, r = g.createRadialGradient(128, 112, 10, 128, 128, 180);
+  r.addColorStop(0, '#d9c79c'); r.addColorStop(0.55, '#8fa595'); r.addColorStop(1, '#2f5358'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); tex.update();
+  const m = new StandardMaterial('backdrop', scene); m.emissiveTexture = tex; m.disableLighting = true; m.fogEnabled = false; m.diffuseColor.set(0, 0, 0); m.specularColor.set(0, 0, 0);
+  backdrop.material = m; backdrop.isPickable = false; backdrop.setEnabled(false);
+}
+let frameBox = new DOMRect(0, 0, 1, 1);
+/** Il personaggio a figura intera, al centro del riquadro dell'inventario. */
+function portrait(y: number): void {
+  const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null;
+  if (box?.width) frameBox = box; else if (frameBox.width < 2) frameBox = new DOMRect(0, 0, innerWidth / 2, innerHeight);
+  const b = frameBox, a = me.body + orbit - 0.3, focal = innerHeight / (2 * Math.tan(camera.fov / 2));
+  const distance = Math.max(2.1 * focal / b.height, 1.25 * focal / b.width, 1.9);
+  camera.rotation.set(0.1, a + Math.PI, 0);
+  const f = camera.getDirection(Vector3.Forward()), r = camera.getDirection(Vector3.Right()), u = camera.getDirection(Vector3.Up());
+  // direzione che passa per il centro del riquadro
+  f.addInPlace(r.scale((b.x + b.width / 2 - innerWidth / 2) / focal)).addInPlace(u.scale((innerHeight / 2 - b.y - b.height / 2) / focal));
+  want.set(me.x, y + 0.74, me.z).subtractInPlace(f.scale(distance));
+  camera.position.copyFrom(want);
+  // ciò che sta fra la vista e il personaggio non si disegna
+  camera.minZ = Math.max(NEAR, distance - 1.1);
+  const deep = distance + 1.3;
+  backdrop.position.copyFrom(want).addInPlace(f.scale(deep)); backdrop.rotation.copyFrom(camera.rotation);
+  backdrop.scaling.set((b.width + 8) * deep / focal, (b.height + 8) * deep / focal, 1);
+}
 function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
   const near = searching();
@@ -779,6 +815,9 @@ function updateCamera(dt: number): void {
   zoom += ((zooming && !selfView ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
   const lean = peer * peer * (3 - 2 * peer);
   camera.fov = (wide + (Math.max(wide, 1.18) - wide) * lean) * (1 - 0.63 * zoom);
+  const posing = selfView && panels.current === 'inventory';
+  env.studio = posing; backdrop.setEnabled(posing); camera.minZ = NEAR;
+  if (posing) return portrait(y);
   if (selfView) {
     // camerino: il personaggio a figura intera nella metà sinistra dello schermo
     const a = me.body + orbit - 0.3, narrow = innerWidth <= 720;
@@ -870,7 +909,7 @@ function frame(): void {
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
-  figure.town = playing && inVillage(world, me.x, me.z);
+  figure.town = playing && (inVillage(world, me.x, me.z) || (selfView && panels.current === 'inventory'));
   if (selfView) figure.slopeX=figure.slopeZ=0;
   figure.eyes = peer > 0.45;
   figure.torch = !!profile?.torch && !world.arena && !selfView && !riding; figure.gaze = figure.torch ? gaze() : null;

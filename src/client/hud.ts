@@ -1,6 +1,7 @@
 // Ciò che resta sullo schermo durante la ricerca: strumento attivo, ora, meteo, torcia, registro.
 import { ACHIEVEMENT } from '../shared/achievements';
 import { findType, isCelebrated, isNotable, type Rarity } from '../shared/catalog';
+import type { ToolSlot } from '../shared/catalog';
 import type { LogEntry, Profile, Tool, TestView } from '../shared/protocol';
 import { IRON_MAX, type Weather } from '../shared/signal';
 import { findArt, ICONS, MEDAL, weatherIcon } from './art';
@@ -35,7 +36,7 @@ export class Hud {
     this.meter.append(el('div', { class: 'screen' }, this.idEl, this.kind, el('div', { class: 'bars' }, ...this.bars)), this.trace);
     this.pinEl.append(el('b', {}, 'PIN'), el('div', { class: 'track' }, this.pinFill));
     this.torch.append(icon(ICONS.torch), el('div', { class: 'track' }, this.torchBar), this.spare);
-    const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool', on: { click: () => onTool(k) } }, el('kbd', {}, i + 1), icon(ICONS[k])))));
+    const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool', on: { click: () => onTool(k) } }, el('kbd', {}, i + 1), icon(ICONS[k as ToolSlot])))));
     this.chat.append(this.chatInput);
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
@@ -79,6 +80,8 @@ export class Hud {
     this.meter.hidden = k !== 'detector'; this.pinEl.hidden = k !== 'pinpointer';
     this.samples = [];
   }
+  /** Attesa prima della prossima scavata. */
+  cool(ms: number): void { this.tools.digger.append(el('i', { class: 'cool', style: `animation-duration:${ms}ms`, on: { animationend: (e: Event) => (e.target as HTMLElement).remove() } })); }
   /** Alla guida gli strumenti si ripongono: resta la velocità. */
   ride(kmh: number | null): void {
     this.root.classList.toggle('riding', kmh !== null);

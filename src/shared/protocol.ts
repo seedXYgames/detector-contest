@@ -5,7 +5,8 @@ import type { Mode, Rank, Ranked } from './rank';
 import type { Weather } from './signal';
 import type { ArenaSize } from './world';
 
-export type Tool = 'detector' | 'digger' | 'pinpointer';
+/** 'none' = mani vuote */
+export type Tool = 'detector' | 'digger' | 'pinpointer' | 'none';
 
 // ---------------------------------------------------------------- dal browser
 

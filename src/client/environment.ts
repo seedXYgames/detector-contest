@@ -165,6 +165,7 @@ export class Environment {
     const p = skyColors(sky, w, this.pal);
     this.hemi.intensity = p.ambientIntensity * 0.95;
     this.hemi.diffuse.set(...p.ambientColor); this.hemi.groundColor.set(...p.groundColor);
+    if (this.studio) { this.hemi.intensity = Math.max(this.hemi.intensity, 0.92); this.hemi.diffuse.set(1, 0.98, 0.94); this.hemi.groundColor.set(0.5, 0.46, 0.42); }
     const dir = this.sun.direction.set(-p.lightDir[0], -Math.max(0.28, p.lightDir[1]), -p.lightDir[2]).normalize();
     this.sun.intensity = p.lightIntensity * (p.lightIsSun ? 1.1 : 0.9); this.sun.diffuse.set(...p.lightColor); this.sun.specular.set(...p.lightColor);
     const L = LOOKS[this.quality], R = L.shadowRange || 42, snap = (R * 2) / (L.shadowMap || 1024);
@@ -195,6 +196,8 @@ export class Environment {
     this.lamps.forEach((l, i) => { l.intensity = i === 3 && this.fireside ? this.fireside * (0.35 + 0.95 * glow) : !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : i === this.lent ? (this.lentPower + 0.25 * glow) : glow * 1.1; });
   }
 
+  /** Luce chiara per guardarsi nell'inventario, anche di notte. */
+  studio = false;
   private lent = -1; private lentPower = 0; private fireside = 0;
   /** Le luci sono contate: quella della piazza si presta alla sala in cui si entra (camino, Hall of Fame, magazzino). */
   indoor(x: number, z: number, fire: number, camp: { at: readonly number[]; glow: number } | null = null): void {

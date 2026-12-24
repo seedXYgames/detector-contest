@@ -2,7 +2,7 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { BATTERY_PRICE, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST } from '../src/shared/quests';
@@ -188,7 +188,7 @@ class Bot {
       for (let i = 0, bad = 0; i < 12 && bad < 3 && !out(); i++) {
         const r = this.ask('dig', { x: x + range(-0.05, 0.05), z: z + range(-0.05, 0.05) });
         if (r.ok) hole = r.data.hole; else bad++;
-        yield range(550, 950);
+        yield range(DIG_COOLDOWN, DIG_COOLDOWN + 500);
       }
       if (now()?.state === 'clod') { this.ask('sift', { hole: now()!.hole }); yield range(500, 1000); }
       const it = now();

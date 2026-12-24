@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, MARKERS_MAX, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
+  BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, MARKERS_MAX, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
@@ -54,7 +54,8 @@ const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], [
 const WEATHER_MINUTES = [4, 14] as const;
 const MAX_SPEED = 6;
 const REACH = { coil: 1.5, dig: 2.6, probe: 2.8, hand: 2.8 };
-const DIG_PAUSE = 380;
+/** Fra una scavata e l'altra; al giocatore ne vengono chiesti DIG_COOLDOWN, qui si tollera il ritardo della rete. */
+const DIG_PAUSE = DIG_COOLDOWN - 100;
 const MINUTE = 60000;
 const TYPE_INDEX = new Map(FINDS.map((f, i) => [f.key, i]));
 /** Entro questa distanza (m) i movimenti degli altri arrivano in tempo reale. */
@@ -515,7 +516,7 @@ export class Game {
     const dt = Math.min(1000, t - s.lastMove);
     s.lastMove = t;
     v.yaw = num(m.yaw);
-    if (m.tool === 'detector' || m.tool === 'digger' || m.tool === 'pinpointer') v.tool = m.tool satisfies Tool;
+    if (m.tool === 'detector' || m.tool === 'digger' || m.tool === 'pinpointer' || m.tool === 'none') v.tool = m.tool satisfies Tool;
     if (v.tool !== 'detector') v.coil = null;
     if (m.up === true && v.ride === undefined) v.up = true; else delete v.up;
     const f = s.area.field, match = s.area.match, top = v.ride === undefined ? MAX_SPEED : CADDY.top * 1.2;

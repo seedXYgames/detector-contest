@@ -183,7 +183,7 @@ body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(
 .stockTile strong { color: #155950; }
 .stockTile:enabled:hover { background: #fff0c9; } .stockTile[aria-pressed=true] { background: #fbe3a6; color: var(--ink); }
 .b-junk { --rim: #8b8f92; } .b-common { --rim: #b9a57c; } .b-uncommon { --rim: #45ad6b; } .b-rare { --rim: #4f94d4; } .b-exceptional { --rim: #a355d6; } .b-unique { --rim: #e0a81a; }
-.worn { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .worn .slot { padding: 7px; font-size: 12px; overflow-wrap: anywhere; } .worn .slot .bar { grid-template-columns: 1fr auto; } .worn .slot .bar > span:first-child { display: none; } .slot[class*=b-] { border: 3px solid var(--rim); } @media (max-width: 480px) { .worn { grid-template-columns: 1fr 1fr; } }
+.slot[class*=b-] { border: 3px solid var(--rim); }
 .p-inventory .tabs button, .p-warehouse .tabs button { padding: 5px 9px; font-size: 13px; } .p-inventory .who { padding: 9px 12px; } .p-inventory .who dl { margin: 4px 0; } .p-inventory h3 { margin: 10px 0 6px; }
 .rim { border: 2.5px solid var(--rim); border-radius: 10px; } .pic.rim { background: #fffaf0; padding: 2px; flex: none; } .card[class*=b-] { border-color: var(--rim); }
 .tagname.flag { color: #ffb3dc; font-size: 13px; } .tagname.flag.mine { color: #ffc08a; }
@@ -279,3 +279,19 @@ body.orbiting > canvas { cursor:grabbing!important; }
 @media (max-width: 860px) { .smithy { grid-template-columns: 1fr; } .rack { grid-auto-flow: column; grid-auto-columns: 170px; overflow-x: auto; padding-bottom: 4px; } .deal { grid-template-columns: auto 1fr; } .wares { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
 @media (max-width: 620px) { .benchTop { grid-template-columns: 1fr; } .shopHead .v-keeper { width: 74px; height: 74px; } .till { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .working :is(.hammer, .piece3d, .halo), .fresh.won .piece3d, .fresh.won .plus, .fresh.lost, .fresh.lost .piece3d, .fresh .verdict { animation: none; } .fresh.won::after { display: none; } }
+/* Inventario: a sinistra il personaggio da girare con l'equipaggiamento agli angoli, a destra statistiche e oggetti. Il riquadro è una finestra sulla scena. */
+.overlay.duo { background: none; }
+.duo .panel { width: min(1040px, 100%); height: min(780px, 100%); background: none; box-shadow: 0 0 0 3px var(--copper), 0 0 0 200vmax #0d2228b8; }
+.duo .panel > header { background: var(--paper) url(/textures/parchment.webp) center / 2048px; border-bottom: 3px solid var(--copper); }
+.duo .panel-body { flex: 1; min-height: 0; overflow: hidden; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.packing { min-height: 0; overflow: auto; padding: 14px 18px 18px; background: var(--paper) url(/textures/parchment.webp) center / 2048px; border-left: 3px solid var(--copper); }
+.mirror { position: relative; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; box-shadow: inset 0 0 60px #0d222866; } .mirror:active { cursor: grabbing; }
+.mirror .slot { width: 128px; padding: 7px; gap: 2px; font-size: 12px; justify-items: center; text-align: center; overflow-wrap: anywhere; pointer-events: none; } .mirror .slot button { pointer-events: auto; }
+.mirror .slot .bar { grid-template-columns: 1fr auto; font-size: 11px; } .mirror .slot .bar > span:first-child { display: none; }
+.mirror > * { position: absolute; } .mirror .tl { top: 12px; left: 12px; } .mirror .tr { top: 12px; right: 12px; } .mirror .bl { bottom: 12px; left: 12px; }
+.mirror .br { bottom: 12px; right: 12px; display: grid; gap: 6px; pointer-events: none; } .mirror .slot.small { grid-template-columns: auto 1fr; align-items: center; text-align: left; } .mirror .slot.small svg { width: 32px; height: 32px; } .mirror .slot.small div { display: grid; }
+.turnHint { bottom: 12px; left: 50%; transform: translateX(-50%); padding: 3px 10px; border-radius: 9px; background: #0d2228a6; color: var(--cream); pointer-events: none; white-space: nowrap; }
+@media (max-width: 720px) { .duo .panel-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46% minmax(0, 1fr); } .packing { border-left: 0; border-top: 3px solid var(--copper); } .mirror .slot { width: 96px; font-size: 10.5px; padding: 4px; } .mirror .slot > .i svg { width: 36px; height: 36px; } .turnHint { display: none; } }
+@media (max-height: 620px) { .mirror .slot { width: 104px; font-size: 11px; padding: 4px; } .mirror .slot > .i svg { width: 38px; height: 38px; } }
+/* attesa fra una scavata e l'altra */
+.tool { position: relative; overflow: hidden; } .tool .cool { position: absolute; inset: 0; background: #0d2228a6; transform-origin: right; animation: cool linear forwards; } @keyframes cool { to { transform: scaleX(0); } }
