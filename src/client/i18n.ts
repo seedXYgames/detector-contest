@@ -2,6 +2,20 @@
 import type { Lang, Text } from '../shared/catalog';
 
 const S = {
+  social:['Comunità','Community'], friends:['Amici','Friends'], party:['Gruppo','Party'], inspect:['Ispeziona','Inspect'],
+  private:['Privato','Private'], global:['Globale','Global'], local:['Vicini · 35 m','Nearby · 35 m'],
+  addFriend:['Aggiungi amico','Add friend'], unfriend:['Rimuovi amico','Unfriend'], acceptFriend:['Accetta amicizia','Accept friend'],
+  joinParty:['Entra nel gruppo','Join party'], leaveParty:['Lascia gruppo','Leave party'], inviteParty:['Invita nel gruppo','Invite to party'],
+  wave:['Saluta','Wave'], cheer:['Esulta','Cheer'], sad:['Dispiacere','Sad'],
+  social_friend:['{n} ti ha chiesto l’amicizia','Friend request from {n}'], social_invite:['{n} ti invita in gruppo','Party invitation from {n}'],
+  social_joined:['{n} è entrato nel gruppo','{n} joined the party'], social_left:['{n} ha lasciato il gruppo','{n} left the party'],
+  e_party:['Controlla il gruppo o l’invito. Massimo 5 giocatori.','Check your party or invitation. Up to 5 players.'],
+  firstSignal:['Il primo segnale','First signal'], returnOttone:['Torna da Ottone alla stazione per il premio.','Return to Ottone at the station for your reward.'],
+  collectPrize:['Riscuoti','Claim'], seasons:['Albo d’oro','Hall of champions'], clubFinds:['Reperti dei Club','Club finds'],
+  monthPrizes:['Premi mensili','Monthly awards'], economy:['Economia','Economy'], tutorial:['Tutorial','Tutorial'],
+  e_toolLevel:['Livello insufficiente per questo strumento.','Your level is too low for this tool.'],
+  needLevel:['Richiede livello {n}','Requires level {n}'], dailyTasks:['Giornaliere e settimanali','Daily and weekly'],
+  firstHint:['Parla con Ottone alla stazione · J','Speak to Ottone at the station · J'],
   loading: ['Il villaggio si sveglia…', 'The village is waking up…'],
   playersOnline: ['{n|giocatore|giocatori} online', '{n|player|players} online'], piecesLeft: ['Pezzi ancora da trovare', 'Pieces still to be found'],
   top10: ['Top 10', 'Top 10'], topLevel: ['Livello', 'Level'], topRank: ['Rank', 'Rank'], topClub: ['Club', 'Clubs'], noTop: ['Ancora nessuno in classifica.', 'Nobody is ranked yet.'], lv: ['Lv {n}', 'Lv {n}'],
@@ -30,7 +44,6 @@ const S = {
   leftToFind: ['rimasti', 'left'], leftTitle: ['Pezzi ancora da trovare, rottami esclusi', 'Pieces still to be found, scrap excluded'], leftHere: ['Ancora da trovare: {n} {n|pezzo|pezzi}', 'Still to be found: {n} {n|piece|pieces}'], leftOf: ['{n} da trovare su {m}', '{n} left of {m}'],
   torchLow: ['La batteria della torcia sta per finire.', 'The torch battery is almost flat.'],
   marked: ['Marker piantato. Lo vedi solo tu.', 'Marker placed. Only you can see it.'],
-  clickToPlay: ['Clicca per riprendere il controllo', 'Click to take control again'],
 
   menu: ['Menu', 'Menu'], close: ['Chiudi', 'Close'], back: ['Indietro', 'Back'],
   inventory: ['Inventario', 'Inventory'], map: ['Mappa', 'Map'], finds: ['Ritrovamenti', 'Finds'],
@@ -74,8 +87,8 @@ const S = {
   volume: ['Volume', 'Volume'], language: ['Lingua', 'Language'], quality: ['Qualità grafica', 'Graphics quality'], low: ['Bassa', 'Low'], medium: ['Media', 'Medium'], high: ['Alta', 'High'],
   softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità dello sguardo', 'Look sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
   keys: [
-    'WASD|muoviti;Maiusc|corri;Barra spaziatrice|salta;W S A D|sul caddy: accelera, frena, sterza;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Tasto destro o Z|zoom;Q|pianta o togli un marker (lo vedono tutti);E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa;J|missioni e mappe del tesoro',
-    'WASD|move;Shift|run;Space bar|jump;W S A D|on a caddy: accelerate, brake, steer;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Right button or Z|zoom;Q|place or remove a marker (everyone sees it);E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map;J|missions and treasure maps',
+    'WASD|muoviti;Maiusc|corri;Barra spaziatrice|salta;W S A D|sul caddy: accelera, frena, sterza;Tasto destro|trascina per ruotare la visuale;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Rotella|distanza della visuale;Z|zoom;Q|pianta o togli un marker (lo vedono tutti);E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa;J|missioni e mappe del tesoro',
+    'WASD|move;Shift|run;Space bar|jump;W S A D|on a caddy: accelerate, brake, steer;Right button|drag to orbit;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Wheel|camera distance;Z|zoom;Q|place or remove a marker (everyone sees it);E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map;J|missions and treasure maps',
   ],
 
   touchKeys: [

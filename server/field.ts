@@ -5,7 +5,8 @@ import { resettle } from './bury';
 import { deepest, dugAt, HOLE_REACH, MAX_DEPTH, type Scoop } from '../src/shared/holes';
 import type { HoleView } from '../src/shared/protocol';
 import type { Target } from '../src/shared/signal';
-import { diggable, inVillage, solidGap, TreeIndex, type World } from '../src/shared/world';
+import {coilPlane} from '../src/shared/coil';
+import { heightAt, diggable, inVillage, solidGap, TreeIndex, type World } from '../src/shared/world';
 
 /** Rifiuto previsto di una richiesta: il codice viene tradotto dal browser. */
 export class Refusal extends Error {}
@@ -17,6 +18,7 @@ export interface Hole { id: number; x: number; z: number; scoops: Scoop[]; clod:
 
 /** Dove finiscono le modifiche del terreno. */
 export interface Store {
+  serial?(id:string):string;
   item(it: Item): void;
   /** crea la buca e ne restituisce il numero */
   open(h: Omit<Hole, 'id'>, player: number, at: number): number;
@@ -83,12 +85,14 @@ export class Field {
   }
   /** Bersagli come li sente lo strumento adesso: terra già tolta e pezzi finiti nella zolla. */
   targetsAround(x: number, z: number): Target[] {
+    const nearby=this.holesNear(x,z).filter(h=>h.closedAt===null);
+    const sink=nearby.length?Math.max(0,heightAt(this.world,x,z)-coilPlane(x,z,(a,b)=>heightAt(this.world,a,b)-nearby.reduce((d,h)=>Math.max(d,dugAt(h,a,b)),0)).y):0;
     return this.around(x, z).map((it) => {
       if (it.hole !== null && it.state !== 'buried' && it.state !== 'wall') {
         const c = this.holes.get(it.hole)!.clod;
         return { ...it, x: c.x, z: c.z, depth: 0.05 };
       }
-      return { ...it, depth: Math.max(0.01, it.depth - 0.75 * this.removedAt(it.x, it.z)) };
+      return { ...it, depth: Math.max(0.01, it.depth - sink) };
     });
   }
   /** Distanze dei pezzi dalla punta del pinpointer. */
@@ -180,7 +184,7 @@ export class Field {
     return {
       id: h.id, x: h.x, z: h.z, scoops: h.scoops, clod: h.clod, open: h.closedAt === null,
       ...(h.fadeUntil !== null ? { fade: { left: Math.max(0, h.fadeUntil - t), total: h.fadeUntil - h.closedAt! } } : {}),
-      seen: h.closedAt === null ? this.inHole(h).filter((i) => i.state === 'seen' || i.state === 'wall').map((i) => ({ id: i.id, x: i.x, z: i.z, depth: i.state === 'wall' ? i.depth : null })) : [],
+      seen: h.closedAt === null ? this.inHole(h).filter((i) => i.state === 'seen' || i.state === 'wall').map((i) => ({ id: i.id, type:i.type, serial:this.store.serial?.(i.id), x: i.x, z: i.z, depth: i.state === 'wall' ? i.depth : null })) : [],
     };
   }
   views(): HoleView[] { return [...this.holes.values()].map((h) => this.view(h)); }

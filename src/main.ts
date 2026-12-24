@@ -1,3 +1,9 @@
+import {coilPlane} from './shared/coil';
+import { model } from './client/metalwork';
+import { finish } from './shared/finish';
+import { objective } from './client/community';
+import { PODIUM } from './shared/world';
+import { titles, type Channel, type Winner } from './shared/career';
 import { choice } from './client/guide';
 import { Ufo } from './client/ufo';
 import { Wildlife } from './client/wildlife';
@@ -27,7 +33,7 @@ import { campFire, hearthAt, hearthFire, patrolAt } from './client/hearth';
 import { PIT } from './client/camp';
 import { Tracks } from './client/tracks';
 import { Keeper, KEEPERS } from './client/keepers';
-import { drawMap } from './client/mapView';
+import { drawMap,questMark,questPin } from './client/mapView';
 import { Lobby, logo, waiting } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
@@ -70,7 +76,7 @@ camera.minZ = 0.06; camera.maxZ = 1400; camera.rotation.set(0.1, -0.1, 0); camer
 let wide = 0.95;
 function resize(): void { engine.resize(); const a = innerWidth / innerHeight; wide = a >= 1 ? 0.95 : clamp(2 * Math.atan(Math.tan(0.36) / a), 0.95, 1.4); }
 resize();
-/** Tasto destro (o Z): zoom per guardare lontano, visto con gli occhi del personaggio. */
+/** Z: zoom per guardare lontano, visto con gli occhi del personaggio. */
 let zooming = false, zoom = 0;
 // i materiali fotografici servono a tutto ciò che si disegna: si caricano prima della scena
 {
@@ -100,7 +106,7 @@ let area = '';
 let month = '', profile: Profile | null = null, clockSkew = 0, weather: Weather = 'sun';
 let playing = false;
 
-const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.42, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
+const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.61, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
 /** Prove visive dalla chat: neve e ora del giorno, solo per chi le chiede. */
 const trial = { snow: false, shift: 0 };
 const ufo = new Ufo(scene);
@@ -152,8 +158,8 @@ function showHole(h: HoleView): void {
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.14 + (i % 4) * 0.045; g.sphere(Math.cos(a) * r * vol, 0.03 + (i % 3) * 0.02, Math.sin(a) * r * vol, 0.06, 0.05, 0.055, i % 2 ? 0x6b4730 : 0x49301f, 5, 4); }
     const m = g.build('clod', scene, figureMat); m.position.set(h.clod.x, y, h.clod.z); m.receiveShadows = true; env.cast(m); list.push(m);
     h.seen.forEach((s, i) => {
-      const k = new Geo(5); k.sphere(0, 0, 0, 0.036, 0.022, 0.032, 0xd9b45a, 6, 4); k.box(0.02, 0.012, 0.01, 0.03, 0.012, 0.02, 0x6b4730);
-      const p = k.build('seen', scene, figureMat), q = seenPos(h, s, i); p.position.copyFrom(q); list.push(p);
+      const key=s.type??'copper-coin', {tone,grade}=finish(key,s.serial), k=model(key,tone,grade);
+      const p = k.build('seen', scene, figureMat), q = seenPos(h, s, i); p.scaling.setAll(0.113); p.rotation.set(-1.06,i*2.4,0); p.position.copyFrom(q); list.push(p);
     });
     clods.set(h.id, list);
   }
@@ -194,7 +200,7 @@ function launchBeam(x: number, z: number, unique: boolean): void {
 
 // ---------------------------------------------------------------- interfaccia
 
-const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void sendChat(text); lock(); }, (k) => setTool(k));
+const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void sendChat(text); }, (k) => setTool(k));
 const matchHud = new MatchHud(() => void act('matchQuit'), (go) => (go ? sound.celebrate('uncommon') : sound.click()));
 hud.root.append(matchHud.root);
 const host: Host = {
@@ -208,17 +214,59 @@ const host: Host = {
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
   setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
+  party:()=>party,
+  whisper: (id,n) => { panels.close(); openChat(id,n); },
+  gesture: action => { panels.close(); void act('emote',{action}); },
   openChat: () => openChat(),
 };
-const mini = el('canvas', { width: 220, height: 220 });
+const mini = el('canvas', { width: 296, height: 296 });
 const mapButton = button(mini, () => openPanel('map'), { class: 'minimap', 'aria-label': t('map'), title: t('map') + ' (M)' });
-hud.root.append(mapButton);
+const journal = button(icon(PINS.quests),()=>openPanel('quests'),{class:'journal','aria-label':t('quests'),title:t('quests')+' (J)'});
+const channel=el('select',{'aria-label':t('chat')});
+channel.addEventListener('keydown',e=>{e.stopPropagation(); if(e.key==='Escape'){hud.openChat(false);}});
+hud.chat.prepend(channel);
+let peerId:number|undefined, peerName='', party:number[]=[];
+const miniQuest=questPin();
+mapButton.append(miniQuest);
+hud.root.append(mapButton,journal);
 let lastMap = -Infinity;
-const panels = new Panels(host, () => { screenName(); lock(); });
+const panels = new Panels(host, () => { screenName(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
 const labels = el('div', { class: 'labels' });
+const champions: {statue:Figure; tag:HTMLElement; mat:StandardMaterial; rank:number}[]=[];
+async function podium(season:string) {
+  for(const x of champions.splice(0)){x.statue.dispose();x.mat.dispose();x.tag.remove();}
+  if(world.arena) return;
+  const r=await net.request('seasons',{podium:true});
+  if(!r.ok || month!==season || world.arena) return;
+  const previous=new Date(season+'-01T00:00:00Z');
+  previous.setUTCMonth(previous.getUTCMonth()-1);
+  if(r.data.month!==previous.toISOString().slice(0,7)) return;
+  for(const w of r.data.winners.slice(0,3) as Winner[]) {
+    const {x,z,h}=PODIUM[w.rank-1],mat=new StandardMaterial('medal',scene);
+    mat.diffuseColor.set(...([[0.94,0.57,0.11],[0.68,0.79,0.88],[0.74,0.32,0.14]][w.rank-1] as [number,number,number]));
+    mat.specularPower=48;mat.specularColor.setAll(0.85);
+    const statue=new Figure(scene,mat,m=>{m.useVertexColors=false;});
+    statue.dress(w.body,w.outfit,'grillo');
+    if(w.rank===1) statue.cheer(); else statue.wave();
+    statue.pose(0.16,x,h+0.04,z,0,0,'detector',null);
+    const tag=el('div',{class:'tagname keeper'},'#'+w.rank+' '+w.name);
+    tag.hidden=true;labels.append(tag);champions.push({statue,tag,mat,rank:w.rank});
+  }
+}
 const flags = new Flags(scene, figureMat, labels);
-const nameKeepers = (): void => { for (const { k, label } of keepers) label.replaceChildren(el('div', {}, k.name), el('small', {}, t(k.id))); };
+function nameKeepers():void {
+  const stage=profile?.career?.tutorial, mark=questMark(stage);
+  const key=getLang()+mark;
+  if (journal.dataset.key===key) return;
+  journal.dataset.key=key;
+  journal.dataset.mark=mark;
+  journal.title=t('quests')+' (J)'; journal.setAttribute('aria-label',t('quests'));
+  for(const {k,label} of keepers) {
+    label.replaceChildren(el('div',{},k.name),el('small',{},t(k.id)));
+    if(k.id==='tools' && mark) label.prepend(el('b',{class:'questMark'},mark));
+  }
+}
 nameKeepers(); for (const x of keepers) x.label.style.display = 'none'; labels.append(...keepers.map((x) => x.label));
 ui.append(god.root, labels, hud.root, panels.root, gate);
 ui.lang = getLang();
@@ -237,7 +285,7 @@ async function sendChat(text: string): Promise<void> {
   const at = /^\\ora(?:\s+(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text.trim());
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
   if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
-  const reply = await act('chat', { text });
+  const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
   if (!reply.ok) return;
   if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: num(1_000_000_000) }));
   if (reply.data === 'help') {
@@ -304,17 +352,17 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string =
   lobby.draw();
   gate.replaceChildren(el('div', { class: 'entry' }, lobby.world, el('div', { class: 'gatebox' }, logo(), form, access, studio), lobby.tops));
 }
-function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; screenName(); hud.root.hidden = false; playing = true; lock(); }
+function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; screenName(); hud.root.hidden = false; playing = true; if(drive.id===null)me.pitch=0.61; }
 
 // ---------------------------------------------------------------- server
 
 const account: AccountLink = (host.account = new AccountLink(() => net.restart()));
-const net: Net = (host.net = new Net(receive, () => { hud.setNet(t('offline')); lobby.set(null); if (!playing) showGate('wait', () => t('noServer')); }, () => account.proof()));
+const net: Net = (host.net = new Net(receive, () => { party=[]; hud.setNet(t('offline')); lobby.set(null); if (!playing) showGate('wait', () => t('noServer')); }, () => account.proof()));
 showGate('wait');
 setInterval(() => { if (!gate.hidden && !document.hidden) net.lobby(); }, 5000);
 
 /** Torna alla schermata iniziale. */
-function out(): void { playing = false; document.exitPointerLock(); panels.close(); hud.root.hidden = true; }
+function out(): void { playing = false; releaseMouse(); panels.close(); hud.root.hidden = true; }
 
 function receive(m: ServerMessage): void {
   switch (m.t) {
@@ -333,7 +381,7 @@ function receive(m: ServerMessage): void {
         ground.update(m.x, m.z, true);
         sound.quiet(); holding = false; keys.clear(); panels.close();
         // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
-        me.yaw = me.body = world.arena ? Math.atan2(-m.x, -m.z) : Math.hypot(m.x - PLACES.dungeon.x, m.z - PLACES.dungeon.z) < 6 ? Math.PI / 2 : 0; me.pitch = 0.42;
+        me.yaw = me.body = world.arena ? Math.atan2(-m.x, -m.z) : Math.hypot(m.x - PLACES.dungeon.x, m.z - PLACES.dungeon.z) < 6 ? Math.PI / 2 : 0; me.pitch = 0.61;
       }
       month = m.month; god.set(null); if (!m.arena) matchHud.set(null);
       hud.root.classList.toggle('arena', !!m.arena);
@@ -341,14 +389,25 @@ function receive(m: ServerMessage): void {
       for (const l of clods.values()) for (const k of l) k.dispose();
       clods.clear();
       for (const id of [...ground!.holes.keys()]) ground!.remove(id);
-      profile = m.profile; dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
+      profile = m.profile; nameKeepers(); dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
       clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
       me.x = m.x; me.z = m.z; restCoil();
+      void podium(month);
       for (const h of m.holes) showHole(h);
       hud.log.replaceChildren(); for (const e of m.log) hud.add(e, true);
       hud.setNet(null); hud.setTool(me.tool);
       if (!playing) { if (m.first) start(); else showGate('ready'); }
+      if(m.first && profile?.career?.tutorial===0) hud.toast(t('firstHint'));
       if (!playing || m.first) hud.toast(t('hello', { n: m.profile.name }));
+      break;
+    }
+    case 'social':
+      party=m.party;
+      if(m.note && m.name) hud.toast(t(`social_${m.note}`,{n:m.name}));
+      panels.refresh('social'); break;
+    case 'emote': {
+      const f=m.player===profile?.id?figure:others.get(m.player)?.f;
+      if(m.action==='wave') f?.wave(); else if(m.action==='cheer') f?.cheer(); else f?.sigh();
       break;
     }
     case 'players': syncPlayers(m.list, m.all); break;
@@ -365,15 +424,17 @@ function receive(m: ServerMessage): void {
       if (e.kind === 'find' && isNotable(e.rarity) && (world.arena || !isCelebrated(e.rarity))) sound.celebrate(e.rarity, e.name === profile?.name ? 1 : 0.5);
       break;
     }
-    case 'beam': launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash); sound.celebrate(m.rarity); break;
+    case 'beam': launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash,m.serial); sound.celebrate(m.rarity); break;
     case 'profile': {
+      const stage=m.profile.career?.tutorial;
+      if (stage && stage!==profile?.career?.tutorial && !panels.current) hud.toast(t('firstSignal')+' · '+objective(stage));
       const low = m.profile.torch && m.profile.charge < 0.15;
       if (low && !warned) hud.toast(t('torchLow'));
       warned = low;
       if (profile?.torch && m.profile.torch && m.profile.batteries < profile.batteries && m.profile.charge > profile.charge) { sound.torch(); hud.toast(t('batterySwapped', { n: m.profile.batteries })); }
       // il consumo della torcia arriva ogni secondo: non deve ridisegnare le schermate
       const same = profile && JSON.stringify({ ...profile, charge: 0 }) === JSON.stringify({ ...m.profile, charge: 0 });
-      profile = m.profile; dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
+      profile = m.profile; nameKeepers(); dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
       if (!same) panels.refresh();
       break;
     }
@@ -384,7 +445,7 @@ function receive(m: ServerMessage): void {
       const over = m.match?.state === 'over' && matchHud.view?.state !== 'over';
       matchHud.set(m.match);
       // a gara finita il mouse serve per leggere il riepilogo e uscire
-      if (over) { sound.quiet(); panels.close(); document.exitPointerLock(); if (!m.match!.result?.void) sound.celebrate(m.match!.result?.winner === m.match!.mine ? 'exceptional' : 'uncommon'); }
+      if (over) { sound.quiet(); panels.close(); releaseMouse(); if (!m.match!.result?.void) sound.celebrate(m.match!.result?.winner === m.match!.mine ? 'exceptional' : 'uncommon'); }
       break;
     }
     case 'flag': plantMarker(m.x, m.z, m.name); sound.click(); break;
@@ -458,11 +519,12 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     o.f.levels = v.boosts ?? {};
     o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
     // sopra il nome il rango del formato mostrato; durante una guerra quello del Club
-    const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([v.name, v.level, v.club, v.badge, v.clubRank, v.side]);
+    const mate=party.includes(v.id);
+    const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([mate,v.title,v.name, v.level, v.club, v.badge, v.clubRank, v.side]);
     if (o.label.dataset.k === k) continue;
     o.label.dataset.k = k;
     o.label.className = `tagname${v.side === undefined ? '' : v.side === matchHud.view?.mine ? ' ally' : ' rival'}`;
-    o.label.replaceChildren(...(v.clubRank || v.badge ? [el('div', { class: 'over' }, icon(rankSvg(rank)), rankName(rank), el('small', {}, v.clubRank ? t('club') : t(v.badge!.mode === 'r1' ? 'm1' : 'm5')))] : []), el('div', {}, `Lv ${v.level} ${v.name}`, v.club && el('span', { class: 'club' }, ` [${v.club}]`)));
+    o.label.replaceChildren(...(v.title||mate?[el('small',{class:'over'}, mate?'◆ '+t('party')+' · ':'',name(titles[v.title??0]))]:[]),...(v.clubRank || v.badge ? [el('div', { class: 'over' }, icon(rankSvg(rank)), rankName(rank), el('small', {}, v.clubRank ? t('club') : t(v.badge!.mode === 'r1' ? 'm1' : 'm5')))] : []), el('div', {}, `Lv ${v.level} ${v.name}`, v.club && el('span', { class: 'club' }, ` [${v.club}]`)));
   }
   if (all) for (const id of [...others.keys()]) if (!seen.has(id)) forget(id);
 }
@@ -478,22 +540,52 @@ const touch: Touch = new Touch(canvas, {
 });
 hud.root.append(touch.root);
 /** Il giocatore ha il controllo del personaggio: nessuna schermata aperta. */
-const steady = () => playing && !panels.current && hud.chat.hidden && (touch.on || locked());
+const steady = () => playing && !panels.current && hud.chat.hidden;
 
-function lock(): void { if (playing && !touch.on && !panels.current && hud.chat.hidden) canvas.requestPointerLock()?.catch?.(() => { /* il giocatore cliccherà per riprendere */ }); }
-const locked = () => document.pointerLockElement === canvas;
-function openChat(): void { keys.clear(); document.exitPointerLock(); hud.openChat(true); }
-function openPanel(id: Parameters<Panels['open']>[0]): void { keys.clear(); holding = false; document.exitPointerLock(); panels.open(id); }
+const pointer={x:0,y:0};
+let orbiting=false, range=4.8;
+function releaseMouse() {
+  holding=orbiting=false;
+  document.body.classList.remove('orbiting');
+}
+function track(e:MouseEvent) {
+  const rect=canvas.getBoundingClientRect();
+  pointer.x=(2*(e.clientX-rect.left)/rect.width-1)*rect.width/rect.height;
+  pointer.y=1-2*(e.clientY-rect.top)/rect.height;
+}
+canvas.addEventListener('wheel',e=>{
+  if(!steady()||touch.on)return;
+  e.preventDefault();
+  range=clamp(range*Math.exp(clamp(e.deltaY*(e.deltaMode?0.038:0.0013),-0.4,0.4)),1.6,10);
+},{passive:false});
+function openChat(id?:number,n?:string): void {
+  if(id && n) {peerId=id; peerName=n;}
+  const old=channel.value, options:Channel[]=['global','local','club','party'];
+  if(peerId) options.push('private');
+  channel.replaceChildren(...options.map(c=>el('option',{value:c},t(c)+(c==='private'?' · '+peerName:''))));
+  channel.value=id?'private':old||'global';
+  keys.clear(); releaseMouse(); hud.openChat(true);
+}
+function openPanel(id: Parameters<Panels['open']>[0]): void { keys.clear(); holding = false; releaseMouse(); panels.open(id); }
 
 canvas.addEventListener('pointerdown', () => { if (!hud.chat.hidden) hud.openChat(false); });
-canvas.addEventListener('mousedown', (e) => {
-  if (!playing || touch.on) return;
+canvas.addEventListener('pointerdown', (e) => {
+  if (!playing || touch.on || e.pointerType==='touch') return;
   sound.start();
-  if (!locked()) return lock();
-  if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { zooming = true; return; }
-  if (e.button === 0 && drive.id === null) { holding = true; if (me.tool === 'digger') void dig(); }
+  if(!steady()) return;
+  canvas.setPointerCapture(e.pointerId);
+  track(e);
+  if(e.button===2 || (e.ctrlKey && e.button===0)){
+    orbiting=true; document.body.classList.add('orbiting');return;
+  }
+  if(e.button===0 && drive.id===null){
+    holding=true;
+    if(me.tool==='detector')moveCoil(coil.x,coil.z);
+    if(me.tool==='digger'){updateAim();void dig();}
+  }
 });
-addEventListener('mouseup', (e) => { if (e.button === 2 || (!e.buttons && !keys.has('KeyZ'))) zooming = false; if (e.button === 0) holding = false; });
+canvas.addEventListener('pointercancel',releaseMouse);
+addEventListener('pointerup',e=>{if(!e.buttons)releaseMouse();else if(e.button===0)holding=false;else if(e.button===2){orbiting=false;document.body.classList.remove('orbiting');}});
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function look(dx: number, dy: number): void { drive.looked = performance.now(); const k = 0.0022 * settings.sensitivity * (camera.fov / wide); me.yaw += dx * k; me.pitch = clamp(me.pitch + dy * k, -0.5, 1.35); }
 /** La piastra segue la mano; la vista resta ferma. */
@@ -501,14 +593,19 @@ function guide(mx: number, my: number): void {
   const k = 0.0022 * 0.9 * settings.sensitivity, c = Math.cos(me.yaw), s = Math.sin(me.yaw), dx = mx * k, dz = -my * k;
   moveCoil(coil.x + dx * c + dz * s, coil.z - dx * s + dz * c);
 }
-addEventListener('mousemove', (e) => {
-  if (!locked()) { if (selfView && e.buttons) orbit += e.movementX * 0.01; return; }
-  if (holding && me.tool === 'detector') guide(e.movementX, e.movementY); else look(e.movementX, e.movementY);
+addEventListener('pointermove', (e) => {
+  if(e.pointerType==='touch')return;
+  if(selfView && e.buttons){orbit+=e.movementX*0.01;return;}
+  if(!steady()||touch.on)return;
+  track(e);
+  if(orbiting)look(e.movementX*1.6,e.movementY*1.6);
+  else if(holding && me.tool==='detector')guide(e.movementX*1.45,e.movementY*1.45);
 });
 function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
 function changeBattery(): void { if (profile?.charge) return hud.toast(t('e_charged')); void act('battery').then((r) => { if (r.ok) sound.click(); }); }
 addEventListener('keydown', (e) => {
   if (!playing || !hud.chat.hidden) return;
+  if(e.code==='KeyJ' && !e.repeat && panels.current==='quests'){panels.close();return;}
   if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (!panels.current || panels.current === 'map')) {
     if (panels.current) panels.close(); else openPanel('map');
     return;
@@ -527,7 +624,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyZ') zooming = false; });
-addEventListener('blur', () => { keys.clear(); holding = zooming = false; });
+addEventListener('blur', () => { keys.clear(); releaseMouse(); zooming=false; });
 addEventListener('resize', resize);
 
 function setTool(k: Tool): void { if (me.tool === k || drive.id !== null) return; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
@@ -562,14 +659,24 @@ async function coverHole(): Promise<void> { if (drive.id !== null) return; const
 
 // ---------------------------------------------------------------- ciclo
 
+function plateAt(x:number,z:number,actor:Figure){
+  const q=coilPlane(x,z,(a,b)=>ground!.height(a,b));
+  actor.slopeX=q.sx;actor.slopeZ=q.sz;
+  return new Vector3(x,q.y,z);
+}
 function moveCoil(x: number, z: number): void {
   let dx = x - me.x, dz = z - me.z;
-  const d = Math.hypot(dx, dz) || 1e-6, r = clamp(d, 0.45, 2);
+  if(Math.hypot(dx,dz)<0.001){dx=Math.sin(me.yaw);dz=Math.cos(me.yaw);}
+  const limit=holding?1:1.15;
+  const d=Math.hypot(dx,dz),r=clamp(d,0.45,limit);
   dx *= r / d; dz *= r / d;
   const to = { x: me.x + dx, z: me.z + dz };
   let p = slideCoil(world, trees, coil, to);
   // rimasta oltre un muro o un tronco mentre si cammina: riparte dal giocatore
-  if (Math.hypot(p.x - me.x, p.z - me.z) > 2.05 || !clearLine(world, trees, me, p)) p = slideCoil(world, trees, me, to);
+  if (Math.hypot(p.x - me.x, p.z - me.z) > limit+0.001 || !clearLine(world, trees, me, p)) p = slideCoil(world, trees, me, to);
+  const gap=Math.hypot(p.x-me.x,p.z-me.z);
+  if(gap>limit)p=slideCoil(world,trees,me,{x:me.x+(p.x-me.x)*limit/gap,z:me.z+(p.z-me.z)*limit/gap});
+  if(Math.hypot(p.x-me.x,p.z-me.z)>limit)p=slideCoil(world,trees,me,{x:me.x+dx*0.94,z:me.z+dz*0.94});
   coil.x = p.x; coil.z = p.z;
 }
 /** Piastra appena impugnata, davanti al giocatore. */
@@ -611,7 +718,9 @@ function updateMe(dt: number): void {
   me.speed = dt > 0 ? Math.hypot(me.x - px, me.z - pz) / dt : 0;
   const moving = me.speed > 0.15;
   // il corpo guarda avanti; si gira verso la direzione di marcia quando corre
-  const face = run && moving ? Math.atan2(me.vx, me.vz) : me.yaw;
+  const face=holding && me.tool==='detector'?Math.atan2(coil.x-me.x,coil.z-me.z)
+    :moving?(run?Math.atan2(me.vx,me.vz):me.yaw)
+    :me.tool!=='detector'&&!orbiting?Math.atan2(aim.x-me.x,aim.z-me.z):me.body;
   me.body += Math.atan2(Math.sin(face - me.body), Math.cos(face - me.body)) * (1 - Math.exp(-dt * 9));
 
   if (me.tool !== 'detector') return;
@@ -622,8 +731,8 @@ function updateMe(dt: number): void {
     moveCoil(coil.x + (tX - coil.x) * q, coil.z + (tZ - coil.z) * q);
   } else {
     // da fermi la piastra resta dov'è, ma torna davanti se ci si gira
-    const off = Math.atan2(coil.x - me.x, coil.z - me.z) - me.yaw, d = Math.atan2(Math.sin(off), Math.cos(off));
-    if (Math.abs(d) > 1.1 || run) moveCoil(me.x + Math.sin(me.yaw + clamp(d, -1, 1)) * 1.1, me.z + Math.cos(me.yaw + clamp(d, -1, 1)) * 1.1);
+    const off = Math.atan2(coil.x - me.x, coil.z - me.z) - me.body, d = Math.atan2(Math.sin(off), Math.cos(off));
+    if (Math.abs(d) > 1.1 || run) moveCoil(me.x + Math.sin(me.body + clamp(d, -1, 1)) * 1.1, me.z + Math.cos(me.body + clamp(d, -1, 1)) * 1.1);
     else moveCoil(coil.x, coil.z);
   }
 }
@@ -637,11 +746,11 @@ function sendCoil(now: number): void {
   const n = clamp(Math.ceil(d / 0.018), 2, 12), p: [number, number, number][] = [];
   for (let i = 1; i <= n; i++) p.push([+(coil.lastX + (dx * i) / n).toFixed(4), +(coil.lastZ + (dz * i) / n).toFixed(4), +coil.dir.toFixed(3)]);
   coil.lastX = coil.x; coil.lastZ = coil.z;
-  net.send({ t: 'coil', p });
+  net.send({ t: 'coil', p,manual:holding });
 }
 
 const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
-let dist = 3;
+let dist = 4.8;
 function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
   if (!steady()) zooming = false;
@@ -662,7 +771,7 @@ function updateCamera(dt: number): void {
   }
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
   // sullo schermo in verticale il personaggio resta più al centro
-  let side = drive.id !== null ? 0 : (me.tool === 'detector' ? 0.5 : 0.62) * clamp(canvas.clientWidth / canvas.clientHeight, 0.3, 1), goal = drive.id !== null ? 5.2 : me.tool === 'detector' ? 2.7 : 1.55, high = drive.id !== null ? 1.9 : 1.32;
+  let side=0, goal=drive.id!==null?Math.max(4,range+1):range, high=drive.id!==null?1.55:0.84+zoom*0.44;
   // con lo zoom la vista passa agli occhi del personaggio, che così non copre nulla
   side *= 1 - zoom;
   dist += ((zooming ? 0.2 : goal) - dist) * (1 - Math.exp(-dt * (zooming ? 11 : 7)));
@@ -677,7 +786,8 @@ function updateCamera(dt: number): void {
     const eave = drive.id !== null && x > -10 && x < 10 && z > 6.4 && z < 19.6 && h > 2.8;
     // dentro il magazzino e la Hall of Fame la vista resta sotto il soffitto e non attraversa la facciata
     const hall = !world.arena && z < -8 && HALLS.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 && z < b.z1 + 0.1 && (h > (b === WAREHOUSE ? 3 : 3.9) || (z > b.z1 - 0.4 && (h > (b === WAREHOUSE ? 2.4 : 3) || Math.abs(x - (b.x0 + b.x1) / 2) > doorOf(b) - 0.1))));
-    if (wall || hall || roof || eave || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
+    const fountain=!world.arena && Math.hypot(x,z)<1.86 && h<3.65;
+    if (wall || hall || roof || eave || fountain || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
   camera.rotation.set(me.pitch, me.yaw, 0);
@@ -685,9 +795,11 @@ function updateCamera(dt: number): void {
 
 /** Punto del suolo sotto il mirino, dentro la portata del braccio. */
 function updateAim(): void {
-  const p = camera.position, dy = -Math.sin(me.pitch), cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dz = Math.cos(me.yaw) * cp;
+  const p=camera.position,cp=Math.cos(me.pitch),sp=Math.sin(me.pitch),s=Math.sin(me.yaw),c=Math.cos(me.yaw);
+  const lens=touch.on||orbiting?0:Math.tan(camera.fov/2),right=pointer.x*lens,up=pointer.y*lens;
+  const dx=s*(cp+up*sp)+right*c, dz=c*(cp+up*sp)-right*s, dy=-sp+up*cp;
   let hit = false; onClod = false;
-  for (let k = 0.5; k < 7; k += 0.02) {
+  for (let k = 0.5; k < dist+4; k += 0.025) {
     const x = p.x + dx * k, y = p.y + dy * k, z = p.z + dz * k;
     if (me.tool === 'pinpointer') for (const h of ground!.holes.values()) if (h.open && Math.hypot(h.clod.x - x, h.clod.z - z) < 0.24 && y < heightAt(world, x, z) + 0.16) onClod = true;
     if (onClod || y <= ground!.height(x, z)) { aim.set(x, y, z); hit = true; break; }
@@ -723,11 +835,12 @@ function frame(): void {
   updateAim();
 
   ground.update(me.x, me.z);
-  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z) : aim;
+  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
   figure.town = playing && inVillage(world, me.x, me.z);
+  if (selfView) figure.slopeX=figure.slopeZ=0;
   if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
   else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
@@ -742,14 +855,14 @@ function frame(): void {
     if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; net.send({ t: 'probe', x: aim.x, y: aim.y - heightAt(world, aim.x, aim.z), z: aim.z }); }
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
     if (!riding && !hop.up && me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
-    mapButton.hidden = !!panels.current || !hud.chat.hidden;
+    journal.hidden = mapButton.hidden = !!panels.current || !hud.chat.hidden;
     if (!mapButton.hidden && now - lastMap > 100) {
-      drawMap(mini, host, world.arena ? 0 : 85, true);
+      drawMap(mini, host, world.arena ? 0 : 85, true,miniQuest);
       lastMap = now;
     }
     hud.drawTrace();
     hud.setGoals(goals());
-    hud.setLockNote(!touch.on && !locked() && !panels.current && hud.chat.hidden && matchHud.view?.state !== 'over');
+
     matchHud.update(serverNow);
     const place = nearPlace(), h = nearHole(), list: Prompt[] = [];
     const go = () => void interact();
@@ -773,7 +886,7 @@ function frame(): void {
     o.speed += ((dt > 0 ? Math.hypot(o.x - ox, o.z - oz) / dt : 0) - o.speed) * 0.2;
     const oy = floorAt(world, o.x, o.z);
     if (v.up && !o.up) leap(o.hop); o.up = !!v.up; fly(o.hop, dt);
-    if (v.coil) { const c = new Vector3(v.coil[0], heightAt(world, v.coil[0], v.coil[1]), v.coil[1]); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
+    if (v.coil) { const c = plateAt(v.coil[0],v.coil[1],o.f); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
     o.f.town = inVillage(world, o.x, o.z);
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
@@ -825,6 +938,13 @@ function frame(): void {
   tracks.update(dt);
   if (town) village.update(env.day, dt);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
+  for(const {statue,tag,rank} of champions) {
+    const {x,z,h}=PODIUM[rank-1],near=town && Math.hypot(me.x-x,me.z-z)<14;
+    statue.setVisible(near);
+    const point=near && playing && !selfView && me.z<-10.5 ? project(x,h+1.85,z) : null;
+    tag.hidden=!point;
+    if(point) tag.style.transform=`translate(${point.x}px,${point.y}px) translate(-50%,-100%)`;
+  }
   for (const { k, label } of keepers) {
     const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, errand = k.id === 'dungeon' ? patrolAt(Date.now() + clockSkew) : hearth.errand?.who === k.id ? hearth.errand : null, floor = here ? floorAt(world, k.x, k.z) : 0;
     if (here) k.update(dt, floor, far < 6 ? me : null, errand); else k.hide();

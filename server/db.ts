@@ -6,6 +6,13 @@ import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS friendships (sender INTEGER, recipient INTEGER, accepted INTEGER DEFAULT 0, PRIMARY KEY(sender,recipient));
+CREATE INDEX IF NOT EXISTS friendships_to ON friendships(recipient);
+CREATE TABLE IF NOT EXISTS career (player INTEGER PRIMARY KEY, tutorial INTEGER DEFAULT 0, milestone INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS podium (month TEXT, rank INTEGER, player INTEGER, name TEXT, points INTEGER, coins INTEGER, body TEXT, outfit TEXT, PRIMARY KEY(month,player), UNIQUE(month,rank));
+CREATE INDEX IF NOT EXISTS medals ON podium(player,month);
+CREATE TABLE IF NOT EXISTS club_scores (month TEXT, club INTEGER, name TEXT, points INTEGER, pieces INTEGER, PRIMARY KEY(month,club));
+CREATE TABLE IF NOT EXISTS find_clubs (item TEXT PRIMARY KEY, club INTEGER);
 CREATE TABLE IF NOT EXISTS worlds (
   month TEXT PRIMARY KEY, seed INTEGER NOT NULL, secret TEXT NOT NULL, generator INTEGER NOT NULL,
   prepared_at INTEGER NOT NULL, active_from INTEGER, closed_at INTEGER);

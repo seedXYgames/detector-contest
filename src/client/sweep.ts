@@ -2,7 +2,7 @@
 // Usa la stessa simulazione della ricerca; serve alla guida.
 import { findType, type DetectorModel } from '../shared/catalog';
 import { IRON_MAX, respond, type Reading, type Target, type Weather } from '../shared/signal';
-import { findArt } from './art';
+import { portraitUrl } from './art';
 import type { Sound } from './audio';
 import { el } from './dom';
 import { t } from './i18n';
@@ -19,7 +19,7 @@ function image(type: string): HTMLImageElement {
   let i = images.get(type);
   if (!i) {
     i = new Image();
-    i.src = `data:image/svg+xml,${encodeURIComponent(findArt(type).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"'))}`;
+    i.src = portraitUrl(type);
     images.set(type, i);
   }
   return i;
@@ -76,7 +76,7 @@ export class Sweep {
     const at = (a: number): [number, number] => [X0 + (dx * a - dz * s.off) * M, Y0 - (dz * a + dx * s.off) * M];
     c.save();
     c.beginPath(); c.arc(X0, Y0, R, 0, 7); c.fillStyle = s.mineral > 0.46 ? '#a9593a' : '#7a5638'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#173f47'; c.stroke(); c.clip();
-    if (!s.hidden) for (const o of s.targets) { const im = image(o.type); if (im.complete && im.naturalWidth) c.drawImage(im, X0 + o.x * M - 13, Y0 - o.z * M - 13, 26, 26); }
+    if (!s.hidden) for (const o of s.targets) { const im = image(o.type); if (im.complete && im.naturalWidth) c.drawImage(im, 0, im.height/2, im.width/4, im.height/4, X0 + o.x * M - 13, Y0 - o.z * M - 13, 26, 26); }
     const [ax, ay] = at(-s.half), [bx, by] = at(s.half), [px, py] = at(u);
     c.strokeStyle = '#fff4dd'; c.fillStyle = '#fff4dd'; c.lineWidth = 4; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
     // punta di freccia: da che parte va la piastra
@@ -104,7 +104,7 @@ export class Sweep {
         // più il pezzo è lontano dal piano della passata, più è sbiadito
         c.globalAlpha = Math.max(0.3, 1 - Math.abs(v) * 4);
         const im = image(o.type), z = 34;
-        if (im.complete && im.naturalWidth) c.drawImage(im, X(u) - z / 2, Y(o.depth) - z / 2 + 6, z, z);
+        if (im.complete && im.naturalWidth) c.drawImage(im, 0, im.height/2, im.width/4, im.height/4, X(u) - z / 2, Y(o.depth) - z / 2 + 6, z, z);
         c.globalAlpha = 1;
       }
     const u = -s.half + k * 2 * s.half;

@@ -2,10 +2,10 @@
 // Il browser riceve il seme della geografia; la distribuzione dei reperti resta sul server.
 import { clamp, fbm2, lerp, Rng, smoothstep, valueNoise2 } from './rng';
 
-export const GENERATOR_VERSION = 2;
+export const GENERATOR_VERSION = 3;
 /** Metà lato dell'area esplorabile e della griglia da 1 m (multiplo di 32). */
 export interface Size { half: number; grid: number }
-export const MONTH_SIZE: Size = { half: 700, grid: 704 };
+export const MONTH_SIZE: Size = { half: 933, grid: 960 };
 /** Arene del Dungeon: più piccole, senza villaggio. */
 export const ARENA_SIZES = { duel: { half: 40, grid: 64 }, team: { half: 59, grid: 64 } } satisfies Record<string, Size>;
 export type ArenaSize = keyof typeof ARENA_SIZES;
@@ -70,11 +70,12 @@ export function hallWalls(b: Box): Box[] {
 export const STORE_DESK: Box = { x0: -10.4, x1: -5.6, z0: -21, z1: -20.1 };
 /** Teche della Hall of Fame: [x, z, reperto]; l'ultima, al centro della sala, custodisce il pezzo unico. */
 export const CASES: [number, number, string][] = [
-  ...['copper-coin', 'brass-button', 'thimble', 'goat-bell', 'copper-ring'].map((k, i) => [6.15, -12.4 - i * 1.65, k] as [number, number, string]),
-  ...['silver-coin', 'belt-buckle', 'swimmer-medal', 'silver-whistle', 'gilded-compass'].map((k, i) => [16.35, -12.4 - i * 1.65, k] as [number, number, string]),
+  ...['eclipse-coin', 'duke-ring', 'royal-cup', 'wild-crown', 'ruby-ring'].map((k, i) => [6.15, -12.4 - i * 1.65, k] as [number, number, string]),
+  ...['oath-blade', 'aurora-pin', 'empire-plate', 'heart-lake', 'gilded-compass'].map((k, i) => [16.35, -12.4 - i * 1.65, k] as [number, number, string]),
   [11.25, -17.4, 'three-swallows'],
 ];
 /** Piedistalli con le sculture ai lati della sala. */
+export const PODIUM = [{x:11.25,z:-19.55,h:1.04},{x:10.15,z:-19.55,h:0.74},{x:12.35,z:-19.55,h:0.52}];
 export const PEDESTALS: [number, number, string, number][] = [[8.9, -19.8, 'marble_bust_01', 1.25], [13.6, -19.8, 'bronze_whale_statue', 0.6]];
 /** Camino della stazione, contro il muro di sinistra. */
 export const HEARTH = { x: -8.2, z: 13.35, half: 0.95 };
@@ -103,6 +104,7 @@ export const FURNITURE: [string, number, number, number, number, number?, number
 const POSTS: { x: number; z: number; r: number }[] = [
   ...FURNITURE.flatMap(([, x, z, a, r, , row]) => (row ?? [0]).map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r }))),
   ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })),
+  ...PODIUM.map(({x,z})=>({x,z,r:0.46})),
   ...CASES.map(([x, z]) => ({ x, z, r: 0.5 })), ...PEDESTALS.map(([x, z]) => ({ x, z, r: 0.38 })),
   ...BEDS.arcs.flatMap(([a, b]) => Array.from({ length: 7 }, (_, i) => { const t = ((a + ((b - a) * i) / 6) * Math.PI) / 180; return { x: Math.cos(t) * BEDS.r, z: Math.sin(t) * BEDS.r, r: BEDS.half }; })),
   ...(['warehouse', 'museum'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),

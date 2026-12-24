@@ -4,7 +4,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, MUSEUM, PEDESTALS, PLANTERS, PORCH, STATION, STORE_DESK, TOWERS, WAREHOUSE, type KeeperId } from '../shared/world';
+import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, MUSEUM, PODIUM, PEDESTALS, PLANTERS, PORCH, STATION, STORE_DESK, TOWERS, WAREHOUSE, type KeeperId } from '../shared/world';
 import { DAIS } from './keepers';
 import { Fountain } from './fountain';
 import { Geo, type V3 } from './geo';
@@ -244,6 +244,11 @@ export class Village {
       for (const a of [-1, 1]) { g.box(x, h + tall, z + (a * (s - 0.03)) / 2, s, 0.03, 0.03, GOLD); g.box(x + (a * (s - 0.03)) / 2, h + tall, z, 0.03, 0.03, s, GOLD); }
       glass.box(x, h + tall / 2 + 0.03, z, s - 0.05, tall - 0.04, s - 0.05, 0xd8ecee); for (const a of [-1, 1]) lit.box(x, h + tall - 0.03, z + a * (s / 2 - 0.05), s - 0.12, 0.018, 0.018, 0xfff0cc);
       const side = big ? 0 : x < cx ? 1 : -1; if (side) g.box(x + side * (s / 2 - 0.02), 0.72, z, 0.03, 0.16, 0.36, GOLD); else g.box(x, 0.82, z + s / 2 - 0.02, 0.4, 0.16, 0.03, GOLD);
+    }
+    for(const [i,{x,z,h}] of PODIUM.entries()) {
+      g.box(x,h/2,z,0.94,h,0.88,MARBLE);
+      g.box(x,h,z,1,0.08,0.94,[GOLD,WHITE,0xb8733a][i]);
+      for(let j=0;j<=i;j++) g.box(x+(j-i/2)*0.085,h/2,z+0.45,0.04,0.2,0.03,BEAM);
     }
     for (const [x, z, model, scale] of PEDESTALS) { g.box(x, 0.1, z, 0.66, 0.12, 0.66, PALE); g.box(x, 0.5, z, 0.52, 0.8, 0.52, MARBLE); g.box(x, 0.94, z, 0.62, 0.08, 0.62, PALE); props.push({ model, x, y: 0.98, z, yaw: 0, scale }); }
     const hang = (model: string, x: number, y: number, z: number, yaw: number, scale: number) => props.push({ model, x, y, z, yaw, scale });

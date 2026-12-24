@@ -23,7 +23,7 @@ export class Hud {
   readonly log = el('ul', { class: 'log', 'aria-live': 'polite' });
   readonly chat = el('form', { class: 'chat', hidden: true }); readonly chatInput = el('input', { maxlength: 200, autocomplete: 'off' });
   private toasts = el('div', { class: 'toasts', role: 'status' }); private banner = el('div', { class: 'banner', hidden: true });
-  private net = el('div', { class: 'net', hidden: true }); private lockNote = el('div', { class: 'locknote', hidden: true });
+  private net = el('div', { class: 'net', hidden: true });
   private speed = el('b', { class: 'speed' });
   private left = el('div', { class: 'chip remain' });
   private goals = el('div', { class: 'goals' }); private goalText: { arrow: HTMLElement; text: HTMLElement; box: HTMLElement }[] = [];
@@ -40,7 +40,7 @@ export class Hud {
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
     this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), this.left, el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch), this.goals,
-      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, el('div', { class: 'deck' }, slots, this.meter, this.pinEl), this.speed), this.toasts, this.banner, this.net, this.lockNote, this.test);
+      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, el('div', { class: 'deck' }, slots, this.meter, this.pinEl), this.speed), this.toasts, this.banner, this.net, this.test);
   }
 
   setClock(hour: number, w: Weather, day: boolean): void {
@@ -108,17 +108,17 @@ export class Hud {
     this.prompts.replaceChildren(...list.map((p) => el(p.run ? 'button' : 'span', { class: 'prompt', ...(p.run ? { type: 'button', tabindex: -1, on: { click: p.run } } : {}) }, el('kbd', {}, p.key), p.icon ? icon(p.icon) : null, p.label)));
   }
   add(e: LogEntry, quiet = false, arena = false): void {
-    const li = e.kind === 'chat' ? el('li', { class: 'c' }, el('b', {}, e.name), ' ', e.text) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
+    const li = e.kind === 'chat' ? el('li', { class: 'c' }, e.channel && el('small',{},'['+t(e.channel)+(e.peer?' → '+e.peer:'')+'] '),el('b', {}, e.name), ' ', e.text) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
     if (quiet) li.classList.add('old'); else setTimeout(() => li.classList.add('old'), 12000);
     this.log.append(li);
     // chat e ritrovamenti hanno limiti separati
     for (const s of ['.c', '.f,.j']) { const all = this.log.querySelectorAll(s); if (all.length > 60) all[0].remove(); }
     this.log.scrollTop = 1e6;
     // i comuni restano nel registro; dal raro in su, sulla mappa, c'è l'annuncio in primo piano
-    if (!quiet && e.kind === 'find' && isNotable(e.rarity) && (arena || !isCelebrated(e.rarity))) this.find(e.name, e.type, e.rarity);
+    if (!quiet && e.kind === 'find' && isNotable(e.rarity) && (arena || !isCelebrated(e.rarity))) this.find(e.name, e.type, e.rarity,e.serial);
   }
   /** Notifica di ritrovamento, dal non comune in su. */
-  find(who: string, type: string, r: Rarity): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)))), 5000); }
+  find(who: string, type: string, r: Rarity,serial?:string): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type,serial), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)))), 5000); }
   achievement(key: string): void {
     const a = ACHIEVEMENT.get(key);
     if (a) this.push(el('div', { class: 'toast find medal' }, icon(MEDAL, 'pic s'), el('div', {}, el('small', {}, t('achievement')), el('b', {}, name(a.name)), el('small', {}, t('plusCoins', { n: a.coins })))), 6500);
@@ -126,12 +126,11 @@ export class Hud {
   toast(text: string): void { this.push(el('div', { class: 'toast' }, text), 3200); }
   private push(e: HTMLElement, ms: number): void { this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild!.remove(); setTimeout(() => e.remove(), ms); }
   /** Annuncio in primo piano per i ritrovamenti da Raro in su, con il fascio di luce in piccolo. */
-  celebrate(who: string, type: string, r: Rarity, soft: boolean): void {
-    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name))));
+  celebrate(who: string, type: string, r: Rarity, soft: boolean,serial?:string): void {
+    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type,serial), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name))));
     this.banner.hidden = false;
     clearTimeout(this.bannerTimer); this.bannerTimer = window.setTimeout(() => { this.banner.hidden = true; }, 8000);
   }
   setNet(text: string | null): void { this.net.hidden = !text; this.net.textContent = text ?? ''; }
-  setLockNote(on: boolean): void { this.lockNote.hidden = !on; this.lockNote.textContent = t('clickToPlay'); }
   openChat(on: boolean): void { this.chat.hidden = !on; this.log.classList.toggle('all', on); this.chatInput.placeholder = t('write'); if (on) { this.chatInput.value = ''; this.chatInput.focus(); this.log.scrollTop = 1e6; } else this.chatInput.blur(); }
 }

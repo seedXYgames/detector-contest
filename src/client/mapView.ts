@@ -1,13 +1,14 @@
 // Carta del mondo: terreno, boschi, acque, sentieri, luoghi, caddy e giocatori. I pezzi sepolti solo in modalità god.
 // Alberi e massi non si segnano uno per uno: i puntini si scambiavano per reperti.
-import { DUNGEON, HALLS, PLACES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
+import { KEEPER_AT, DUNGEON, HALLS, PLACES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
 import type { MarkerView, PlayerView, TreasureView } from '../shared/protocol';
-import { el } from './dom';
+import { el,icon } from './dom';
+import { PINS } from './art';
 import { MINE, THEIRS } from './flags';
 import type { God } from './god';
 import { t } from './i18n';
 
-interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[]; markers(): { list: MarkerView[]; me: number } }
+interface Source { profile():{career?:{tutorial:number}}; party?():number[]; world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[]; markers(): { list: MarkerView[]; me: number } }
 /** `span` = metà del lato corto della carta, che può essere larga quanto si vuole. */
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
@@ -39,6 +40,12 @@ function pennant(g: CanvasRenderingContext2D, x: number, y: number, color: strin
   g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#fbf1d8'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 18); g.stroke();
   g.beginPath(); g.moveTo(x, y - 19); g.lineTo(x + 14, y - 13.5); g.lineTo(x, y - 8); g.closePath(); g.lineWidth = 4; g.stroke(); g.fillStyle = color; g.fill();
   g.lineWidth = 2.5; g.strokeStyle = '#173f47'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 19); g.stroke();
+}
+export function questMark(stage?:number) {
+  return stage===0?'?':stage===7?'!':'';
+}
+export function questPin() {
+  return el('span',{class:'questPin',hidden:true},icon(PINS.quests));
 }
 export function mapLegend(): HTMLElement {
   return el('p', { class: 'maplegend' }, ...(['caddy', 'cabin', 'camp', 'picnic'] as Sign[]).map((k) => { const c = el('canvas', { width: 22, height: 22 }); sign(c.getContext('2d')!, k, 11, 11); return el('span', {}, c, t(k)); }),
@@ -77,9 +84,9 @@ function terrain(w: World, cx: number, cz: number, span: number, W: number, H: n
 }
 
 /** `span` = metà del lato mostrato attorno al giocatore; 0 = tutta la mappa. */
-export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = false): void {
+export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = false, pin?:HTMLElement): void {
   const w = h.world(), me = h.me(), W = c.width, H = c.height, S = Math.min(W, H), g = c.getContext('2d')!, R = span || w.half;
-  const keep = (v: number, side: number) => { const q = (R * side) / S; return mini && span ? v : span && q < w.half ? Math.max(-w.half + q, Math.min(w.half - q, v)) : 0; }, cx = keep(me.x, W), cz = keep(me.z, H);
+  const keep = (v: number, side: number) => { const q = (R * side) / S; return span && q < w.half ? Math.max(-w.half + q, Math.min(w.half - q, v)) : 0; }, cx = keep(me.x, W), cz = keep(me.z, H);
   if (!base || base.world !== w || base.span !== R || base.canvas.width !== W || base.canvas.height !== H || Math.hypot(base.cx - cx, base.cz - cz) > R * 0.2) base = { world: w, cx, cz, span: R, canvas: terrain(w, cx, cz, R, W, H) };
   const b = base, k = S / (2 * R), P = (x: number, z: number): [number, number] => [(x - b.cx) * k + W / 2, (b.cz - z) * k + H / 2];
   g.drawImage(b.canvas, 0, 0);
@@ -116,7 +123,7 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   for (const p of h.players()) {
     const [x, y] = P(p.x, p.z);
     if (x < 0 || y < 0 || x > W || y > H) continue;
-    g.fillStyle = p.side === undefined ? '#2f7f86' : p.side ? '#8c3b8f' : '#2f7f86'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = !w.arena && h.party?.().includes(p.id) ? '#94da32' : p.side === undefined ? '#2f7f86' : p.side ? '#8c3b8f' : '#2f7f86'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke();
     if (mini) continue;
     g.strokeText(p.name, x + 11, y + 6); g.fillStyle = '#173f47'; g.fillText(p.name, x + 11, y + 6);
   }
@@ -137,6 +144,20 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   const [x, y] = P(me.x, me.z);
   g.save(); g.translate(x, y); g.rotate(me.yaw); g.fillStyle = '#e0642c'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();
+  if(pin) {
+    const stage=h.profile()?.career?.tutorial;
+    const dest=KEEPER_AT.tools;
+    const [a,b]=P(dest.x,dest.z);
+    pin.hidden=w.arena || stage===undefined || stage===8 || a<0 || b<0 || a>W || b>H;
+    if(!pin.hidden){
+      const mark=questMark(stage);
+      if(pin.dataset.mark!==mark)pin.dataset.mark=mark;
+      pin.title='Ottone · '+t('firstSignal');
+      pin.style.left=(100*a/W)+'%';
+      pin.style.top=(100*b/H)+'%';
+      pin.classList.toggle('below',b<H*0.25);
+    }
+  }
   if (mini) return;
   // scala: quanto misura un tratto della carta
   const len = R > 400 ? 200 : R > 100 ? 50 : 20;

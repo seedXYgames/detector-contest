@@ -82,19 +82,19 @@ describe('mappa del mese', () => {
     }
     // nessuna zona da 100 m resta vuota
     const zones = new Map<number, number>();
-    for (const i of all) { const k = Math.floor((i.z + 700) / 100) * 14 + Math.floor((i.x + 700) / 100); zones.set(k, (zones.get(k) ?? 0) + 1); }
-    expect(zones.size).toBe(14 * 14);
-    expect(Math.min(...zones.values())).toBeGreaterThan(80);
+    for (const i of all) { const k = Math.floor((i.z + w.half) / (w.half/9)) * 18 + Math.floor((i.x + w.half) / (w.half/9)); zones.set(k, (zones.get(k) ?? 0) + 1); }
+    expect(zones.size).toBe(18 * 18);
+    expect(Math.min(...zones.values())).toBeGreaterThan(40);
   }, 30000);
 
   it('mappa intera: ruscelli con ponti, baite, campeggi, aree picnic, e da ogni sentiero si torna al villaggio', () => {
     for (const seed of [3, 11, 27]) {
       const w = generateWorld(seed);
-      expect(w.half).toBe(700);
+      expect(w.half).toBe(933);
       expect(w.streams.length).toBeGreaterThan(3); expect(w.ponds.length).toBeGreaterThan(8); expect(w.bridges.length).toBeGreaterThan(0);
       for (const k of ['cabin', 'camp', 'picnic']) expect(w.sites.filter((s) => s.kind === k).length).toBeGreaterThan(5);
       const cells = w.walkable.reduce((a, v) => a + v, 0);
-      expect(cells / 1401 ** 2).toBeGreaterThan(0.95);
+      expect(cells / (w.half*2+1) ** 2).toBeGreaterThan(0.95);
       const pts = w.paths.flat(), on = (x: number, z: number) => w.walkable[Math.round(z + w.grid) * w.n + Math.round(x + w.grid)];
       expect(pts.filter((p) => on(p.x, p.z)).length / pts.length).toBeGreaterThan(0.97);
       // sul ponte si cammina, accanto no
@@ -177,13 +177,17 @@ describe('mappa del mese', () => {
     expect(p.req('sell', { items: [coin.it.id] }).ok).toBe(true);
     expect(p.req('boards').data.monthly[0].points).toBe(0);
     expect(p.req('boards').data.total[0].points).toBe(REWARD.common.points);
-    expect(p.profile.money).toBe(6 + 10);
+    expect(p.profile.money).toBe(6 + 10 + 1500);
+    expect(p.profile.wear).toContain('gold');
+    expect(p.req('seasons').data.winners[0]).toMatchObject({name:p.name,rank:1,month:'2027-01'});
   }, 30000);
 });
 
 describe('scavo e recupero', () => {
   it('il pezzo finisce nella zolla: il pinpointer risponde lì e in un posto solo', () => {
-    const p = new Player('Marta'), it0 = item('copper-coin');
+    const p = new Player('Marta');
+    const it0 = [...game.main.field.items.values()].find(i => i.type === 'copper-coin' &&
+      game.main.field.around(i.x,i.z).every(o => i.id === o.id || Math.hypot(i.x-o.x,i.z-o.z) > 1))!;
     p.go(it0.x + 1, it0.z);
     let hole = 0;
     while (game.db.get('SELECT state FROM items WHERE id = ?', it0.id)!.state === 'buried') hole = p.req('dig', { x: it0.x, z: it0.z }).data.hole;
@@ -237,8 +241,8 @@ describe('scavo e recupero', () => {
     expect(p.profile.equipped.detector).toBe('gufo');
     expect(p.req('bag').data).toHaveLength(0);
     expect(p.req('myFinds').data[0]).toMatchObject({ type: 'three-swallows', sold: true });
-    expect(game.db.all("SELECT id FROM items WHERE type='three-swallows' AND state <> 'taken'")).toHaveLength(4);
-    expect(p.req('ledger').data.types.find((t: any) => t.type === 'three-swallows').total).toBe(5);
+    expect(game.db.all("SELECT id FROM items WHERE type='three-swallows' AND state <> 'taken'")).toHaveLength(0);
+    expect(p.req('ledger').data.types.find((t: any) => t.type === 'three-swallows').total).toBe(1);
   });
 
   it('chi lascia la buca aperta la ritrova; un altro la ricopre e il pezzo torna sottoterra', () => {
@@ -659,11 +663,11 @@ describe('traguardi, account e modalità god', () => {
     expect(p.go(100, 100).req('chat', { text: '\\teleport' }).ok).toBe(true);
     expect(p.s.view).toMatchObject(SPAWN);
     expect(p.got('place').at(-1)).toMatchObject(SPAWN);
-    expect(p.profile.money).toBe(balance + 20000);
+    expect(p.profile.money).toBe(balance + 2_000_000_000);
     expect(q.profile.money).toBe(balance);
     expect(q.got('log').some(m => m.entry.kind === 'chat')).toBe(false);
     restart(); p.join();
-    expect(p.profile.money).toBe(balance + 20000);
+    expect(p.profile.money).toBe(balance + 2_000_000_000);
   });
 
   it('\\god mostra tutti i pezzi solo a chi è autorizzato e non passa dalla chat', () => {
@@ -700,12 +704,12 @@ describe('pezzi rimasti', () => {
 
 it('integra le vecchie scorte senza duplicare i reperti al riavvio', () => {
   const saved = item('three-swallows');
-  game.db.run("DELETE FROM items WHERE type='three-swallows' AND id<>?", saved.id);
+  game.db.run("DELETE FROM items WHERE type='wild-crown'");
   game.db.run("DELETE FROM items WHERE type='iron-nail' AND id NOT IN (SELECT id FROM items WHERE type='iron-nail' LIMIT 6500)");
   restart();
   restart();
   expect(game.db.get('SELECT * FROM items WHERE id=?', saved.id)).toEqual(saved);
-  expect(game.db.get("SELECT count(*) n FROM items WHERE type='three-swallows'")!.n).toBe(5);
+  expect(game.db.get("SELECT count(*) n FROM items WHERE type IN ('three-swallows','wild-crown','eclipse-coin','oath-blade','heart-lake')")!.n).toBe(5);
   expect(game.db.get("SELECT count(*) n FROM items WHERE type='iron-nail'")!.n).toBe(15000);
 });
 
@@ -714,10 +718,12 @@ describe('Magazzino e Hall of Fame', () => {
     const { world, trees } = game.main.field;
     for (const { x, z } of [PLACES.warehouse, PLACES.museum]) {
       for (let i=0; i<=42; i++) {
-        const pos = -14 + (z + 14)*i/42;
+        const start = x===PLACES.museum.x ? -8 : -14;
+        const pos = start + (z-start)*i/42;
         expect(collide(world, trees, x, pos)).toEqual({ x, z: pos });
       }
-      expect(rollCaddy(world, trees, x, -15.5, Math.PI).z).toBeGreaterThan(-15.5);
+      const front=x===PLACES.museum.x ? -10.5 : -15.5;
+      expect(rollCaddy(world, trees, x, front, Math.PI).z).toBeGreaterThan(front);
     }
   });
 
@@ -752,6 +758,8 @@ describe('Magazzino e Hall of Fame', () => {
     expect(move('warehouse', { item }).err).toBe('notHere');
     p.visit('warehouse');
     expect(move('warehouse', { item }).ok).toBe(true);
+    expect(p.visit('tools').req('buyTool', {key:'gufo'}).err).toBe('toolLevel');
+    game.db.run('UPDATE players SET xp=640 WHERE id=?',p.s.player);
     expect(p.visit('tools').req('buyTool', { key: 'gufo' }).ok).toBe(true);
     expect(p.req('equip', { key: 'gufo' }).ok).toBe(true);
     expect(p.profile.bagUsed).toBe(BAG_CAPACITY);
@@ -926,3 +934,117 @@ describe('caddy', () => {
     expect(spots()[0]).toEqual(home);
   });
 });
+
+describe('Ottone e progressione', () => {
+  it('richiede il dialogo, una passata reale, scavo, ritrovamento, copertura e vendita', () => {
+    const p=new Player('Anna');
+    expect(p.req('tutorial').err).toBe('notHere');
+    expect(p.visit('tools').req('tutorial').ok).toBe(true);
+    expect(p.req('tutorial',{claim:true}).ok).toBe(false);
+    const target=game.db.get("SELECT * FROM items WHERE type='copper-coin' AND depth<0.13 AND state='buried' LIMIT 1")!;
+    p.go(target.x+1,target.z);
+    for(let i=0;i<60;i++) {
+      clock+=60;
+      game.handle(p.s,{t:'coil',p:[[target.x+Math.sin(i/3)*0.1,target.z,0]]});
+    }
+    expect(p.profile.career.tutorial).toBe(3);
+    const hole=unearth(p,target);
+    expect(p.req('take',{item:target.id,month:game.month}).ok).toBe(true);
+    expect(p.req('cover',{hole}).ok).toBe(true);
+    restart(); p.join();
+    expect(p.profile.career.tutorial).toBe(6);
+    expect(p.visit('tools').req('sell',{items:[target.id]}).ok).toBe(true);
+    expect(p.profile.career.tutorial).toBe(7);
+    const before=p.profile.money;
+    expect(p.req('tutorial',{claim:true}).ok).toBe(true);
+    expect(p.req('tutorial',{claim:true}).ok).toBe(false);
+    expect(p.profile.money).toBe(before+50);
+    expect(p.profile.wear).toContain('first-signal');
+  });
+  it('assegna premi ogni cinque livelli e protegge le esclusive',()=>{
+    const p=new Player('Mila').visit('wear');
+    expect(p.req('milestone').ok).toBe(false);
+    expect(p.req('buyWear',{keys:['gold'],outfit:p.profile.outfit}).ok).toBe(false);
+    game.db.run('UPDATE players SET xp=3240 WHERE id=?',p.s.player);
+    expect(p.req('milestone').data.level).toBe(5);
+    expect(p.req('milestone').data.level).toBe(10);
+    expect(p.req('milestone').ok).toBe(false);
+    expect(p.profile.wear).toEqual(expect.arrayContaining(['trail','summit']));
+    expect(p.profile.money).toBe(300);
+  });
+});
+
+describe('Comunità',()=>{
+  it('mantiene amici, scioglie i gruppi e separa i canali',()=>{
+    const a=new Player('Luna'), b=new Player('Leo'), c=new Player('Nico').go(200,100);
+    const send=(channel:string)=>a.req('chat',{channel,target:b.s.player,text:'ciao'}).ok;
+    const chat=(p:Player)=>p.got('log').filter(x=>x.entry.kind==='chat').length;
+    expect(send('private')).toBe(true);
+    expect(send('local')).toBe(true);
+    expect(send('party')).toBe(false);
+    expect(chat(c)).toBe(0);
+    expect(chat(b)).toBe(2);
+    expect(a.req('social',{action:'friend',target:b.s.player}).ok).toBe(true);
+    expect(b.req('social',{action:'accept',target:a.s.player}).ok).toBe(true);
+    expect(a.req('social',{action:'invite',target:b.s.player}).ok).toBe(true);
+    expect(c.req('social',{action:'join',target:a.s.player}).ok).toBe(false);
+    expect(b.req('social',{action:'join',target:a.s.player}).ok).toBe(true);
+    expect(send('party')).toBe(true);
+    expect(chat(c)).toBe(0);
+    expect(chat(b)).toBe(3);
+    expect(a.req('inspect',{target:b.s.player}).data.tools).toHaveLength(3);
+    expect(a.req('emote',{action:'wave'}).ok).toBe(true);
+    expect(b.got('emote').at(-1)?.action).toBe('wave');
+    game.leave(b.s);
+    expect(a.req('contacts').data.party).toHaveLength(0);
+    restart();a.join();
+    expect(a.req('contacts').data.people[0]).toMatchObject({name:'Leo',friend:'friends',online:false});
+    expect(a.got('welcome').at(-1)!.log.some(x=>x.kind==='chat')).toBe(false);
+  });
+  it('conta i reperti per il Club al momento dello scavo e separa la chat',()=>{
+    const a=new Player('Luna').visit('club'), b=new Player('Leo').visit('club'), c=new Player('Nico');
+    expect(a.req('clubCreate',{name:'Nord',open:true}).ok).toBe(true);
+    expect(b.req('clubJoin',{club:a.profile.club!.id}).ok).toBe(true);
+    expect(a.req('chat',{text:'ciao',channel:'club'}).ok).toBe(true);
+    expect(b.got('log').at(-1)?.entry.kind).toBe('chat');
+    expect(c.got('log').some(x=>x.entry.kind==='chat')).toBe(false);
+    dig(b,'copper-coin').take();
+    expect(a.req('boards').data.clubFinds[0]).toMatchObject({name:'Nord',points:5});
+    expect(a.req('economy').data.income).toBeGreaterThan(0);
+  });
+});
+
+it('rifornisce solo i comuni e non comuni a metà mese, una volta al giorno',()=>{
+  const counts=game.main.field.items;
+  for(const [id,it] of counts) if(['common','uncommon'].includes(findType(it.type).rarity)) counts.delete(id);
+  const old=counts.size;
+  clock+=5*24*60*MIN;
+  game.tick();
+  expect(counts.size-old).toBeGreaterThan(480);
+  expect(counts.size-old).toBeLessThanOrEqual(500);
+  const rows=game.db.all("SELECT type FROM items WHERE src LIKE 'stock-%'");
+  expect(rows.every(x=>['common','uncommon'].includes(findType(x.type).rarity))).toBe(true);
+  clock+=2*MIN;
+  game.tick();
+  expect(counts.size-old).toBe(rows.length);
+});
+
+it('calcola il tempo al primo +9 e distingue vendite e spese del mese',()=>{
+  const p=new Player('Gilda');
+  game.log('sell',p.s.player,{total:55});
+  game.log('buy',p.s.player,{key:'gufo',price:650});
+  clock+=30*MIN;
+  game.log('upgrade',p.s.player,{level:9,price:2025});
+  const result=p.req('economy').data;
+  expect(result).toMatchObject({income:55,spent:2675,firstMax:30,times:[{tool:'gufo',minutes:0}]});
+});
+
+it('migra la mappa del mese conservando la matricola dei pezzi trovati senza duplicare gli unici',()=>{
+  const p=new Player('Pietra'),piece=dig(p,'three-swallows'),result=piece.take();
+  expect(result.ok).toBe(true);
+  game.db.run('UPDATE worlds SET generator=2 WHERE month=?',game.month);
+  restart();p.join();
+  expect(p.req('bag').data).toContainEqual(expect.objectContaining({id:piece.it.id,serial:result.data.serial}));
+  expect(game.db.get("SELECT count(*) n FROM items WHERE type='three-swallows'")!.n).toBe(1);
+  expect(game.db.get("SELECT count(distinct type) n FROM items")!.n).toBe(FINDS.length);
+},15000);

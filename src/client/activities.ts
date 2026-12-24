@@ -1,4 +1,5 @@
 // Schermate di collezione, missioni, mappe del tesoro, aste e scambi.
+import { Community, tutorial } from './community';
 import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
 import { SERIES, SERIES_BY_KEY, wanted } from '../shared/collection';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
@@ -32,17 +33,19 @@ export function clueText(c: Clue): string {
 }
 
 export class Activities {
-  constructor(private f: Frame) {}
+  readonly community: Community;
+  constructor(private f: Frame) {this.community=new Community(f);}
   private get h(): Host { return this.f.h; }
   private async read<T>(op: string, args: Record<string, unknown> = {}): Promise<T | undefined> { const r = await this.h.net.request(op, args); return r.ok ? (r.data as T) : undefined; }
-  private row(type: string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, pic(type), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity)), ...right); }
+  private row(type: string, serial:string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, pic(type,serial), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity)), ...right); }
 
   // ------------------------------------------------------------ collezione
 
-  private museumTab: 'mine' | 'others' = 'others';
+  private museumTab: 'mine' | 'others' | 'seasons' = 'others';
   private visiting: number | null = null;
   async museum(): Promise<Node[]> {
-    const tabs = this.f.tabs([['mine', t('myMuseum')], ['others', t('otherMuseums')]], this.museumTab, (v) => { this.museumTab = v; this.visiting = null; });
+    const tabs = this.f.tabs([['mine', t('myMuseum')], ['others', t('otherMuseums')],['seasons',t('seasons')]], this.museumTab, (v) => { this.museumTab = v; this.visiting = null; });
+    if(this.museumTab==='seasons') return [tabs,...await this.community.history()];
     if (this.museumTab === 'others' && this.visiting === null) {
       const rows = ((await this.read<MuseumRow[]>('museums')) ?? []).filter((r) => !r.me);
       return [tabs, rows.length ? el('ul', { class: 'list' }, ...rows.map((r) => el('li', {}, el('div', {}, el('b', {}, r.name), r.club && el('span', { class: 'dim' }, ` [${r.club}]`)),
@@ -62,11 +65,11 @@ export class Activities {
       useful.length > 0 && el('div', { class: 'row gap' }, button(t('showUseful', { n: useful.length }), () => show(useful), { class: 'primary' })),
       v.mine && el('p', { class: 'dim' }, t('publicDisplay')),
       el('h3', {}, `${t('onShow')} (${v.items.length})`),
-      v.items.length ? el('ul', { class: 'list' }, ...v.items.map(i => this.row(i.type,
+      v.items.length ? el('ul', { class: 'list' }, ...v.items.map(i => this.row(i.type,i.serial,
         el('span', { class: 'dim', title: t('foundBy') }, [i.serial, i.by].filter(Boolean).join(' · ')),
         v.mine && button(t(full ? 'bagFull' : 'takeBack'), () => void this.f.act('museumBack', { items: [i.id] }), { class: 'small', disabled: full })))) : el('p', { class: 'empty' }, t('emptyMuseum')),
       v.mine && el('h3', {}, `${t('bag')} (${bag.length})`),
-      v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type, el('span', {}, i.serial),
+      v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type,i.serial, el('span', {}, i.serial),
         button(t('exhibit'), () => show([i.id]), { class: 'small' })))) : el('p', { class: 'empty' }, t('emptyBag'))),
       el('h3', {}, `${t('series')} (${v.done.length}/${SERIES.length})`),
       el('div', { class: 'cards' }, ...SERIES.map((s) => {
@@ -80,10 +83,11 @@ export class Activities {
 
   // ------------------------------------------------------------ missioni e mappe
 
-  private questTab: 'quests' | 'maps' = 'quests';
+  private questTab: 'quests' | 'maps' | 'tutorial' = 'tutorial';
   async quests(): Promise<Node[]> {
     const maps = this.h.maps(), d = await this.read<QuestsView>('quests');
-    const tabs = this.f.tabs([['quests', t('quests')], ['maps', `${t('treasureMaps')}${maps.length ? ` (${maps.length})` : ''}`]], this.questTab, (v) => { this.questTab = v; });
+    const tabs = this.f.tabs([['tutorial', t('tutorial')],['quests', t('dailyTasks')], ['maps', `${t('treasureMaps')}${maps.length ? ` (${maps.length})` : ''}`]], this.questTab, (v) => { this.questTab = v; });
+    if(this.questTab==='tutorial') return [tabs,tutorial(this.f)];
     if (this.questTab === 'maps') return [tabs, ...this.maps(maps)];
     if (!d) return [tabs];
     const now = () => this.h.now(), list = (l: QuestView[]) => el('div', { class: 'cards wide' }, ...l.map((v) => {
@@ -112,7 +116,7 @@ export class Activities {
 
   marketTab: 'auctions' | 'sell' | 'trade' | 'offers' = 'auctions';
   private bids = new Map<number, string>();
-  private lot = { type: '', min: '', buyout: '', minutes: 60 };
+  private lot = { id: '', min: '', buyout: '', minutes: 60 };
   private deal = { to: 0, give: {} as Counts, want: {} as Counts, pay: '', ask: '' };
   async market(): Promise<Node[]> {
     const m = await this.read<MarketView>('market'), waiting = m?.offers.filter((o) => !o.mine).length ?? 0;
@@ -140,27 +144,27 @@ export class Activities {
         const field = this.number(`bid-${a.id}`, t('bidFrom', { n: a.next }), this.bids.get(a.id) ?? String(a.next), (v) => this.bids.set(a.id, v), a.next);
         // un'offerta scritta prima di un rilancio altrui sale al nuovo minimo
         if (Number(field.value) < a.next) field.value = String(a.next);
-        return this.row(a.type, el('div', { class: 'lot' }, el('span', { class: 'dim' }, `${a.serial} · ${a.mine ? t('yourLot') : a.seller} · `, countdown(() => this.h.now(), a.endsAt)),
+        return this.row(a.type,a.serial, el('div', { class: 'lot' }, el('span', { class: 'dim' }, `${a.serial} · ${a.mine ? t('yourLot') : a.seller} · `, countdown(() => this.h.now(), a.endsAt)),
           el('span', {}, a.bid === null ? t('startsAt') : a.leading ? t('youLead') : `${a.bidder}: `, money(a.bid ?? a.next))),
           a.mine ? (a.bid === null ? button(t('withdrawLot'), () => void this.f.act('auctionOff', { auction: a.id }), { class: 'small' }) : null)
             : el('div', { class: 'line' }, !a.leading && field, !a.leading && button(t('bid'), () => void bid(a.id, Math.round(Number(field.value))), { class: 'small primary' }), a.buyout !== null && button(t('buyNow', { n: a.buyout }), () => void bid(a.id, a.buyout!), { class: 'small' })));
       })) : el('p', { class: 'empty' }, t('noAuctions')),
       m.history.length > 0 && el('h3', {}, t('auctionHistory')),
-      m.history.length > 0 && el('ul', { class: 'list' }, ...m.history.map((x) => this.row(x.type, el('span', { class: 'dim' }, x.serial, ' · ', t(`h_${x.kind}`)), x.kind !== 'unsold' && money(x.price), el('time', {}, when(x.at))))),
+      m.history.length > 0 && el('ul', { class: 'list' }, ...m.history.map((x) => this.row(x.type,x.serial, el('span', { class: 'dim' }, x.serial, ' · ', t(`h_${x.kind}`)), x.kind !== 'unsold' && money(x.price), el('time', {}, when(x.at))))),
     ]);
   }
   private async sell(m: MarketView): Promise<Node[]> {
     const items = (await this.read<BagItem[]>('bag')) ?? [];
-    const bag = grouped(items), s = this.lot, picked = bag.find(([k]) => k === s.type), open = m.auctions.filter((a) => a.mine).length;
-    const pick = (type: string) => { s.type = type; s.min = String(findType(type).value); s.buyout = ''; this.f.redraw(); };
+    const s = this.lot, picked = items.find(i=>i.id===s.id), open = m.auctions.filter((a) => a.mine).length;
+    const pick = (type: string,id:string) => { s.id = id; s.min = String(findType(type).value); s.buyout = ''; this.f.redraw(); };
     const go = async () => {
-      const r = await this.f.act('auction', { item: picked![1][0], min: Math.round(Number(s.min)), buyout: s.buyout ? Math.round(Number(s.buyout)) : null, minutes: s.minutes });
-      if (r.ok) { s.type = ''; this.marketTab = 'auctions'; this.h.toast(t('auctionOpen')); this.f.redraw(); }
+      const r = await this.f.act('auction', { item: picked!.id, min: Math.round(Number(s.min)), buyout: s.buyout ? Math.round(Number(s.buyout)) : null, minutes: s.minutes });
+      if (r.ok) { s.id = ''; this.marketTab = 'auctions'; this.h.toast(t('auctionOpen')); this.f.redraw(); }
     };
     return tidy([el('p', { class: 'lead' }, t('sellIntro', { n: open })),
-      bag.length ? el('div', { class: 'choice' }, ...bag.map(([type, ids]) => el('button', { type: 'button', class: 'piece', 'aria-pressed': type === s.type ? 'true' : 'false', on: { click: () => pick(type) } }, pic(type), `${name(findType(type).name)} ×${ids.length}`))) : el('p', { class: 'empty' }, t('emptyBag')),
-      picked && el('div', { class: 'form lotform' }, el('b', {}, items.find(i => i.id === picked[1][0])?.serial), el('label', {}, t('minPrice'), this.number('lot-min', t('minPrice'), s.min, (v) => { s.min = v; })), el('label', {}, t('buyoutPrice'), this.number('lot-buy', t('optional'), s.buyout, (v) => { s.buyout = v; })),
-        choice(t('duration'), [[10, t('min10')], [60, t('hour1')], [720, t('hour12')]], s.minutes, (v) => { s.minutes = v; }), el('p', { class: 'dim' }, t('shopValue'), ' ', money(findType(s.type).value)), button(t('startAuction'), () => void go(), { class: 'primary' }))]);
+      items.length ? el('div', { class: 'choice' }, ...items.map(({type,id,serial}) => el('button', { type: 'button', class: 'piece', 'aria-pressed': id === s.id ? 'true' : 'false', on: { click: () => pick(type,id) } }, pic(type,serial), `${name(findType(type).name)} · ${serial}`))) : el('p', { class: 'empty' }, t('emptyBag')),
+      picked && el('div', { class: 'form lotform' }, el('b', {}, picked.serial), el('label', {}, t('minPrice'), this.number('lot-min', t('minPrice'), s.min, (v) => { s.min = v; })), el('label', {}, t('buyoutPrice'), this.number('lot-buy', t('optional'), s.buyout, (v) => { s.buyout = v; })),
+        choice(t('duration'), [[10, t('min10')], [60, t('hour1')], [720, t('hour12')]], s.minutes, (v) => { s.minutes = v; }), el('p', { class: 'dim' }, t('shopValue'), ' ', money(findType(picked.type).value)), button(t('startAuction'), () => void go(), { class: 'primary' }))]);
   }
   private async trade(): Promise<Node[]> {
     const d = this.deal, people = (await this.read<{ id: number; name: string }[]>('traders')) ?? [];

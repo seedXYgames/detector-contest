@@ -18,7 +18,7 @@ export const REWARD: Record<Rarity, { xp: number; points: number }> = {
   unique: { xp: 800, points: 250 },
 };
 
-export type Art = 'coin' | 'button' | 'thimble' | 'bell' | 'ring' | 'buckle' | 'medal' | 'whistle' | 'compass' | 'fibula' | 'nail' | 'cap' | 'scrap';
+export type Art = 'coin' | 'ring' | 'chain' | 'seal' | 'plate' | 'brooch' | 'key' | 'crown' | 'goblet' | 'dagger' | 'compass' | 'buckle' | 'nail' | 'cap' | 'scrap';
 
 export interface FindType {
   key: string;
@@ -39,62 +39,82 @@ export interface FindType {
   depth: [number, number];
 }
 
+type RelicSpec = [string, Art, Rarity, number, number, number, string, string, string];
+const relics: RelicSpec[] = [
+  ["copper-coin", "coin", "common", 1150, 6, 64, "#b8733a", "Monetina di rame", "Copper coin"],
+  ["brass-button", "seal", "common", 1350, 4, 56, "#c79a3c", "Sigillo della posta", "Postal seal"],
+  ["thimble", "ring", "common", 1350, 7, 51, "#c9b27a", "Fede d’ottone", "Brass wedding band"],
+  ["goat-bell", "plate", "common", 1350, 9, 68, "#b08a45", "Targa dell’alpeggio", "Alpine plaque"],
+  ["oak-penny", "coin", "common", 1350, 5, 61, "#987244", "Soldo della quercia", "Oak penny"],
+  ["harbor-token", "coin", "common", 1350, 6, 60, "#c48857", "Gettone del porto", "Harbour token"],
+  ["sun-penny", "coin", "common", 1350, 7, 67, "#cf944c", "Obolo del sole", "Sun obol"],
+  ["iron-key", "key", "common", 1350, 5, 47, "#918778", "Chiave della locanda", "Inn key"],
+  ["bronze-chain", "chain", "common", 1350, 9, 57, "#b9784d", "Girocollo di bronzo", "Bronze choker"],
+  ["reed-ring", "ring", "common", 1350, 6, 54, "#b59364", "Anello di canna", "Reed band"],
+  ["dog-tag", "plate", "common", 1350, 7, 59, "#a4acaf", "Piastrina del reggimento", "Regimental tag"],
+  ["pine-brooch", "brooch", "common", 1350, 9, 55, "#b29a4f", "Spilla di pino", "Pine brooch"],
+  ["silver-coin", "coin", "uncommon", 300, 26, 80, "#c9ced3", "Moneta d’argento del mulino", "Silver mill coin"],
+  ["copper-ring", "ring", "uncommon", 300, 30, 49, "#c07a44", "Anello di rame intrecciato", "Braided copper ring"],
+  ["belt-buckle", "buckle", "uncommon", 300, 24, 59, "#a98a4a", "Fibbia del postino", "Postman’s buckle"],
+  ["rose-seal", "seal", "uncommon", 300, 27, 67, "#cb8b78", "Sigillo della rosa", "Rose seal"],
+  ["stag-tag", "plate", "uncommon", 300, 25, 62, "#bca268", "Targa del cervo", "Stag plaque"],
+  ["twin-key", "key", "uncommon", 300, 29, 73, "#ba9451", "Chiave a doppia mappa", "Double bit key"],
+  ["star-chain", "chain", "uncommon", 300, 32, 68, "#c1c9d4", "Collana della stella", "Star necklace"],
+  ["moon-band", "ring", "uncommon", 300, 25, 72, "#d0d9eb", "Anello lunare", "Moon ring"],
+  ["rail-token", "coin", "uncommon", 300, 23, 71, "#c29b46", "Gettone della ferrovia", "Rail token"],
+  ["lily-penny", "coin", "uncommon", 300, 28, 82, "#c6d0df", "Denaro del giglio", "Lily denier"],
+  ["amber-pin", "brooch", "uncommon", 300, 31, 71, "#ca8c35", "Spilla d’ambra", "Amber brooch"],
+  ["cross-pendant", "chain", "uncommon", 300, 33, 67, "#c19348", "Croce del pellegrino", "Pilgrim cross"],
+  ["swimmer-medal", "seal", "rare", 28, 120, 83, "#d6b257", "Medaglia della traversata", "Lake crossing medal"],
+  ["silver-whistle", "plate", "rare", 32, 110, 75, "#d3d8db", "Targa d’argento della stazione", "Silver station plaque"],
+  ["ducal-coin", "coin", "rare", 32, 140, 86, "#dbab40", "Ducato del falco", "Falcon ducat"],
+  ["ruby-ring", "ring", "rare", 32, 135, 77, "#e2ab4b", "Anello del cardinale", "Cardinal’s ring"],
+  ["jade-chain", "chain", "rare", 32, 146, 71, "#d6b779", "Pendente di giada", "Jade pendant"],
+  ["sun-buckle", "buckle", "rare", 32, 104, 73, "#ca9335", "Fibbia del solstizio", "Solstice buckle"],
+  ["griffin-seal", "seal", "rare", 32, 118, 79, "#b7c9dc", "Sigillo della guardia", "Guard seal"],
+  ["vault-key", "key", "rare", 32, 116, 73, "#dfb55a", "Chiave del tesoro", "Treasury key"],
+  ["florin", "coin", "rare", 32, 125, 86, "#ebb047", "Fiorino della torre", "Tower florin"],
+  ["opal-pin", "brooch", "rare", 32, 139, 80, "#c2cbd8", "Spilla d’opale", "Opal brooch"],
+  ["violet-band", "ring", "rare", 32, 137, 74, "#bbbeca", "Anello d’ametista", "Amethyst ring"],
+  ["pearl-chain", "chain", "rare", 32, 149, 76, "#e8bc68", "Collier di perle", "Pearl collar"],
+  ["gilded-compass", "compass", "exceptional", 2, 400, 89, "#e0b64a", "Bussola dorata", "Gilded compass"],
+  ["royal-cup", "goblet", "exceptional", 2, 480, 85, "#e4b249", "Calice reale", "Royal goblet"],
+  ["lion-coin", "coin", "exceptional", 2, 450, 90, "#e5b144", "Aureo imperiale", "Imperial aureus"],
+  ["azure-chain", "chain", "exceptional", 2, 465, 79, "#eed79b", "Collana delle maree", "Tide necklace"],
+  ["duke-ring", "ring", "exceptional", 2, 410, 81, "#eeb952", "Anello ducale", "Ducal ring"],
+  ["ice-crown", "crown", "exceptional", 2, 490, 83, "#bbdaec", "Diadema del ghiaccio", "Frost diadem"],
+  ["sun-dagger", "dagger", "exceptional", 2, 475, 82, "#ced3d9", "Pugnale del sole", "Sun dagger"],
+  ["moon-key", "key", "exceptional", 2, 430, 77, "#d1dbea", "Chiave delle maree", "Tide key"],
+  ["empire-plate", "plate", "exceptional", 2, 425, 79, "#eac565", "Targa imperiale", "Imperial plaque"],
+  ["aurora-pin", "brooch", "exceptional", 2, 470, 84, "#f6ce71", "Spilla dell’aurora", "Dawn brooch"],
+  ["three-swallows", "brooch", "unique", 1, 1500, 77, "#e3c069", "Fibula delle tre rondini", "Three Swallows brooch"],
+  ["eclipse-coin", "coin", "unique", 1, 1500, 91, "#ffd268", "Statere dell’eclissi", "Eclipse stater"],
+  ["wild-crown", "crown", "unique", 1, 1500, 86, "#f5b94c", "Corona delle sette vette", "Crown of Seven Peaks"],
+  ["oath-blade", "dagger", "unique", 1, 1500, 83, "#a8dcef", "Lama del giuramento", "Oath blade"],
+  ["heart-lake", "chain", "unique", 1, 1500, 80, "#f7d78d", "Cuore del lago", "Heart of the lake"],
+];
+const details: Partial<Record<Art,[string,string]>> = {
+  coin:['Il conio decentrato lascia un sottile bordo liscio.','The off-centre strike left a smooth edge.'],
+  ring:['Sotto la fascia si intravede il marchio di un orafo.','A tiny maker’s mark hides inside the band.'],
+  plate:['Due fori sul retro conservano tracce dei rivetti.','The back still bears traces of two rivets.'],
+  chain:['L’ultima maglia è stata saldata a mano.','The last link was soldered by hand.'],
+  key:['Nelle tacche della chiave è rimasta cera rossa.','Red wax still fills the grooves.'],
+};
+const legends:Record<string,[string,string]> = {
+  'three-swallows':['Tre rondini in volo ricordano il ritorno dei figli dell’orafo.','Three swallows mark the homecoming of the goldsmith’s children.'],
+  'eclipse-coin':['Un disco di ossidiana copre il sole. Fu battuta una sola moneta.','Obsidian veils the sun. Only one coin was struck.'],
+  'wild-crown':['Ogni punta corrisponde a una vetta della valle.','Each spike traces a peak of the valley.'],
+  'oath-blade':['Due guardie incrociate custodiscono il sigillo di un patto.','Twin guards protect the seal of a pact.'],
+  'heart-lake':['La pietra cambia colore sotto la superficie dell’acqua.','The gem changes colour under water.'],
+};
 export const FINDS: FindType[] = [
-  {
-    key: 'copper-coin', art: 'coin', color: '#b8733a', rarity: 'common', count: 5200, value: 6, id: 64, size: 1, elong: 0, depth: [0.05, 0.3],
-    name: { it: 'Monetina di rame', en: 'Copper coin' },
-    story: { it: 'Il bordo è consumato da un lato solo. Qualcuno la faceva girare tra le dita mentre pensava.', en: 'Worn on one side only. Someone used to turn it between their fingers while thinking.' },
-  },
-  {
-    key: 'brass-button', art: 'button', color: '#c79a3c', rarity: 'common', count: 4200, value: 4, id: 56, size: 0.95, elong: 0, depth: [0.04, 0.26],
-    name: { it: 'Bottone d’ottone', en: 'Brass button' },
-    story: { it: 'Nel foro c’è ancora un filo blu. La giacca, invece, è andata avanti senza di lui.', en: 'A blue thread is still in the hole. The jacket went on without it.' },
-  },
-  {
-    key: 'thimble', art: 'thimble', color: '#c9b27a', rarity: 'common', count: 3000, value: 7, id: 51, size: 1, elong: 0.15, depth: [0.05, 0.28],
-    name: { it: 'Ditale da sarta', en: 'Seamstress’s thimble' },
-    story: { it: 'Dentro è inciso un numero piccolissimo: 7. Gli altri sei non sono mai stati trovati.', en: 'A tiny number is engraved inside: 7. The other six were never found.' },
-  },
-  {
-    key: 'goat-bell', art: 'bell', color: '#b08a45', rarity: 'common', count: 3600, value: 9, id: 68, size: 1.1, elong: 0.1, depth: [0.06, 0.34],
-    name: { it: 'Campanellino da capra', en: 'Goat bell' },
-    story: { it: 'Il battaglio è avvolto in un pezzetto di stoffa. La capra, di notte, voleva passare inosservata.', en: 'The clapper is wrapped in cloth. At night, the goat preferred to go unnoticed.' },
-  },
-  {
-    key: 'silver-coin', art: 'coin', color: '#c9ced3', rarity: 'uncommon', count: 1400, value: 26, id: 80, size: 1.05, elong: 0, depth: [0.08, 0.36],
-    name: { it: 'Moneta d’argento del mulino', en: 'Silver mill coin' },
-    story: { it: 'Da un lato c’è un mulino, dall’altro lo stesso mulino con la porta aperta.', en: 'One side shows a mill. The other shows the same mill with its door open.' },
-  },
-  {
-    key: 'copper-ring', art: 'ring', color: '#c07a44', rarity: 'uncommon', count: 1200, value: 30, id: 49, size: 0.95, elong: 0.35, depth: [0.06, 0.3],
-    name: { it: 'Anello di rame intrecciato', en: 'Braided copper ring' },
-    story: { it: 'Tre fili intrecciati. Uno è più nuovo degli altri: l’anello è stato riparato con cura.', en: 'Three braided wires. One is newer: the ring was carefully mended.' },
-  },
-  {
-    key: 'belt-buckle', art: 'buckle', color: '#a98a4a', rarity: 'uncommon', count: 1000, value: 24, id: 59, size: 1.15, elong: 0.5, depth: [0.08, 0.38],
-    name: { it: 'Fibbia del postino', en: 'Postman’s buckle' },
-    story: { it: 'Il corno postale è inciso al contrario. Allo specchio, però, è perfetto.', en: 'The post horn is engraved backwards. In a mirror it is perfect.' },
-  },
-  {
-    key: 'swimmer-medal', art: 'medal', color: '#d6b257', rarity: 'rare', count: 190, value: 120, id: 83, size: 1.1, elong: 0.1, depth: [0.12, 0.38],
-    name: { it: 'Medaglia della traversata', en: 'Lake crossing medal' },
-    story: { it: 'Secondo posto alla traversata del lago. Sul retro, graffiato a mano: «Il primo barava».', en: 'Second place in the lake crossing. Scratched on the back: “The winner cheated.”' },
-  },
-  {
-    key: 'silver-whistle', art: 'whistle', color: '#d3d8db', rarity: 'rare', count: 190, value: 110, id: 75, size: 1, elong: 0.6, depth: [0.1, 0.34],
-    name: { it: 'Fischietto del capostazione', en: 'Stationmaster’s whistle' },
-    story: { it: 'Suona ancora. Il treno di cui dava la partenza non è mai passato di qui.', en: 'It still works. The train it announced never came this way.' },
-  },
-  {
-    key: 'gilded-compass', art: 'compass', color: '#e0b64a', rarity: 'exceptional', count: 20, value: 400, id: 89, size: 1.15, elong: 0.1, depth: [0.16, 0.4],
-    name: { it: 'Bussola dorata', en: 'Gilded compass' },
-    story: { it: 'L’ago indica sempre il villaggio. Chi l’ha persa, evidentemente, non voleva tornarci.', en: 'The needle always points to the village. Whoever lost it clearly did not want to go back.' },
-  },
-  {
-    key: 'three-swallows', art: 'fibula', color: '#e3c069', rarity: 'unique', count: 5, value: 1500, id: 77, size: 1.05, elong: 0.55, depth: [0.16, 0.28],
-    name: { it: 'Fibula delle tre rondini', en: 'Three Swallows brooch' },
-    story: { it: 'Sul dorso sono incise due rondini. La terza è nascosta sotto la staffa, dove l’orafo firmava i lavori destinati alla sua famiglia.', en: 'Two swallows are engraved on the back. The third hides under the clasp, where the goldsmith signed the pieces meant for his own family.' },
-  },
+  ...relics.map(([key,art,rarity,count,value,id,color,it,en]):FindType=>{
+    const [a,b]=legends[key]??details[art]??['Il bordo reca i segni di una lavorazione a bulino.','Fine engraving marks run along the rim.'];
+    const size=art==='ring'?0.95:['plate','goblet','compass','crown','buckle'].includes(art)?1.15:1;
+    const elong=['key','dagger'].includes(art)?0.65:['ring','brooch','chain','plate','buckle'].includes(art)?0.35:0;
+    const depth:[number,number]=rarity==='unique'?[0.16,0.28]:rarity==='exceptional'?[0.16,0.4]:rarity==='rare'?[0.1,0.36]:rarity==='uncommon'?[0.08,0.34]:[0.05,0.3];
+    return {key,art,rarity,count,value,id,color,name:{it,en},story:{it:a,en:b},depth,size,elong};
+  }),
   {
     key: 'iron-nail', art: 'nail', color: '#7a5240', rarity: 'junk', count: 15000, value: 1, id: 14, size: 0.95, elong: 0.9, depth: [0.03, 0.28],
     name: { it: 'Chiodo di ferro', en: 'Iron nail' },
@@ -159,8 +179,43 @@ export const toolRarity = (key: string): Rarity => (['common', 'rare', 'exceptio
 // ---------------------------------------------------------------- abbigliamento
 
 export type WearSlot = 'hat' | 'top' | 'legs' | 'boots' | 'patch';
-export interface WearItem { key: string; slot: WearSlot; name: Text; price: number; tier: 1 | 2 | 3; style: string }
+export interface WearItem { key: string; slot: WearSlot; name: Text; price: number; exclusive?: boolean; tier: 1 | 2 | 3; style: string }
 export const WEAR: WearItem[] = [
+  {"key": "wear-miner", "slot": "hat", "style": "miner", "tier": 1, "price": 30, "name": {"it": "Casco da minatore", "en": "Miner helmet"}},
+  {"key": "wear-sailor", "slot": "hat", "style": "sailor", "tier": 2, "price": 70, "name": {"it": "Berretto di marina", "en": "Sailor cap"}},
+  {"key": "wear-ranger", "slot": "hat", "style": "ranger", "tier": 2, "price": 100, "name": {"it": "Cappello del ranger", "en": "Ranger hat"}},
+  {"key": "wear-pilot", "slot": "hat", "style": "pilot", "tier": 3, "price": 170, "name": {"it": "Casco da aviatore", "en": "Aviator helmet"}},
+  {"key": "wear-wizard", "slot": "hat", "style": "wizard", "tier": 3, "price": 230, "name": {"it": "Cappello dell’alchimista", "en": "Alchemist hat"}},
+  {"key": "wear-royal", "slot": "hat", "style": "royal", "tier": 3, "price": 340, "name": {"it": "Corona del marchesato", "en": "Marchionial crown"}},
+  {"key": "wear-navy", "slot": "top", "style": "navy", "tier": 1, "price": 30, "name": {"it": "Maglia a righe", "en": "Striped jumper"}},
+  {"key": "wear-fisher", "slot": "top", "style": "fisher", "tier": 2, "price": 70, "name": {"it": "Gilet da pesca", "en": "Angler vest"}},
+  {"key": "wear-rescue", "slot": "top", "style": "rescue", "tier": 2, "price": 100, "name": {"it": "Giubbotto di soccorso", "en": "Rescue jacket"}},
+  {"key": "wear-scout", "slot": "top", "style": "scout", "tier": 3, "price": 170, "name": {"it": "Camicia da esploratore", "en": "Scout shirt"}},
+  {"key": "wear-fur", "slot": "top", "style": "fur", "tier": 3, "price": 230, "name": {"it": "Parka del Nord", "en": "Northern parka"}},
+  {"key": "wear-guard", "slot": "top", "style": "guard", "tier": 3, "price": 340, "name": {"it": "Uniforme della guardia", "en": "Guard uniform"}},
+  {"key": "wear-sash", "slot": "top", "style": "sash", "tier": 3, "price": 420, "name": {"it": "Tunica da viaggio", "en": "Traveller tunic"}},
+  {"key": "wear-knight", "slot": "top", "style": "knight", "tier": 3, "price": 610, "name": {"it": "Corazza da torneo", "en": "Tournament armour"}},
+  {"key": "wear-sideband", "slot": "legs", "style": "sideband", "tier": 1, "price": 30, "name": {"it": "Pantaloni da corsa", "en": "Track trousers"}},
+  {"key": "wear-hunter", "slot": "legs", "style": "hunter", "tier": 2, "price": 70, "name": {"it": "Pantaloni da bosco", "en": "Woodland trousers"}},
+  {"key": "wear-knees", "slot": "legs", "style": "knees", "tier": 2, "price": 100, "name": {"it": "Jeans con toppe", "en": "Patched jeans"}},
+  {"key": "wear-armour", "slot": "legs", "style": "armour", "tier": 3, "price": 170, "name": {"it": "Gambali della guardia", "en": "Guard leggings"}},
+  {"key": "wear-mud", "slot": "boots", "style": "mud", "tier": 1, "price": 30, "name": {"it": "Stivali da guado", "en": "Wading boots"}},
+  {"key": "wear-runner", "slot": "boots", "style": "runner", "tier": 2, "price": 70, "name": {"it": "Scarpe da corsa", "en": "Running shoes"}},
+  {"key": "wear-polar", "slot": "boots", "style": "polar", "tier": 2, "price": 100, "name": {"it": "Scarponi da neve", "en": "Snow boots"}},
+  {"key": "wear-steel", "slot": "boots", "style": "steel", "tier": 3, "price": 170, "name": {"it": "Stivali rinforzati", "en": "Steel boots"}},
+  {"key": "wear-medic", "slot": "patch", "style": "medic", "tier": 1, "price": 30, "name": {"it": "Croce del soccorso", "en": "Rescue cross"}},
+  {"key": "wear-sun", "slot": "patch", "style": "sun", "tier": 2, "price": 70, "name": {"it": "Sole nascente", "en": "Rising sun"}},
+  {"key": "wear-anchor", "slot": "patch", "style": "anchor", "tier": 2, "price": 100, "name": {"it": "Ancora del porto", "en": "Harbour anchor"}},
+  {"key": "wear-crystal", "slot": "patch", "style": "crystal", "tier": 3, "price": 170, "name": {"it": "Cristallo di vetta", "en": "Summit crystal"}},
+  {"key": "wear-leaf", "slot": "patch", "style": "leaf", "tier": 3, "price": 230, "name": {"it": "Foglia di quercia", "en": "Oak leaf"}},
+  { key:'first-signal', slot:'patch', tier:1, price:0, exclusive:true, style:'star', name:{it:'Stella di Ottone',en:'Brass star'} },
+  { key:'trail', slot:'top', tier:2, price:0, exclusive:true, style:'trail', name:{it:'Giacca del sentiero',en:'Trail jacket'} },
+  { key:'summit', slot:'hat', tier:3, price:0, exclusive:true, style:'summit', name:{it:'Cappello delle vette',en:'Summit hat'} },
+  ...['gold','silver','bronze','ten','hundred'].map((key,i): WearItem => ({
+    key, slot:i<3?'top':'patch', tier:3, price:0, exclusive:true, style:key,
+    name:{it:['Giacca del campione','Giacca argento','Giacca bronzo','Distintivo Top 10','Distintivo Top 100'][i],
+          en:['Champion jacket','Silver jacket','Bronze jacket','Top 10 badge','Top 100 badge'][i]}
+  })),
   { key: 'tee', slot: 'top', tier: 1, price: 0, style: 'tee', name: { it: 'Maglietta', en: 'T-shirt' } },
   { key: 'work-trousers', slot: 'legs', tier: 1, price: 0, style: 'plain', name: { it: 'Pantaloni da lavoro', en: 'Work trousers' } },
   { key: 'rubber-boots', slot: 'boots', tier: 1, price: 0, style: 'plain', name: { it: 'Stivali di gomma', en: 'Rubber boots' } },
@@ -175,8 +230,8 @@ export const WEAR: WearItem[] = [
   { key: 'gilded-hat', slot: 'hat', tier: 3, price: 600, style: 'gilded', name: { it: 'Cappello ricamato in oro', en: 'Gold-embroidered hat' } },
 ];
 export const WEAR_BY_KEY = new Map(WEAR.map((w) => [w.key, w]));
-export const FREE_WEAR = WEAR.filter((w) => w.price === 0).map((w) => w.key);
-export const WEAR_COLORS = ['#d9812e', '#2f7f86', '#c9a13a', '#8c3b3b', '#4c6b3c', '#3d4a6b', '#e9dcc0', '#5a4334'] as const;
+export const FREE_WEAR = WEAR.filter((w) => !w.exclusive && w.price === 0).map((w) => w.key);
+export const WEAR_COLORS = ['#d9812e', '#2f7f86', '#c9a13a', '#8c3b3b', '#4c6b3c', '#3d4a6b', '#e9dcc0', '#5a4334','#212330','#bb6da5','#5bc6d1','#f5eede','#6c42ac','#bf252b','#29492f','#ffb332'] as const;
 
 export type Outfit = Partial<Record<WearSlot, { key: string; color: number }>>;
 export interface Body { sex?: 'male' | 'female'; skin: number; build: number; hair: number }

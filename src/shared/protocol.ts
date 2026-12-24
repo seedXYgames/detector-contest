@@ -17,7 +17,7 @@ export type ClientMessage =
   | { t: 'ready'; area: string }
   | { t: 'move'; x: number; z: number; yaw: number; tool: Tool; /** a mezz'aria */ up?: boolean }
   /** tratto percorso dalla piastra dall'ultimo invio: punti [x, z, direzione] equispaziati nel tempo */
-  | { t: 'coil'; p: [number, number, number][] }
+  | { t: 'coil'; manual?:boolean; p: [number, number, number][] }
   /** punta del pinpointer: quota rispetto alla superficie originaria (negativa = dentro la buca) */
   | { t: 'probe'; x: number; y: number; z: number }
   /** richiesta con risposta; `id` univoco: ripeterla restituisce lo stesso esito */
@@ -26,13 +26,14 @@ export type ClientMessage =
 // ---------------------------------------------------------------- dal server
 
 export interface PlayerView {
+  title?: number;
   id: number; name: string; level: number; club: string | null; x: number; z: number; yaw: number; tool: Tool;
   coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string; digger: string; pinpointer: string; boosts?: Partial<Record<Tool, number>>;
   badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** a mezz'aria per un salto */ up?: boolean; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
 /** Rango sopra il nome; `rank` nullo = in piazzamento. */
 export interface Badge { mode: Ranked; rank: Rank | null }
-export interface SeenItem { id: string; x: number; z: number; /** m sotto la superficie; null = nella zolla */ depth: number | null }
+export interface SeenItem { id: string; type?:string; serial?:string; x: number; z: number; /** m sotto la superficie; null = nella zolla */ depth: number | null }
 export interface HoleView {
   id: number; x: number; z: number; scoops: Scoop[]; clod: { x: number; z: number }; open: boolean;
   /** solo per le buche ricoperte: ms residui della chiazza e durata totale */
@@ -43,6 +44,7 @@ export interface HoleView {
 export interface CaddyView { serial: string; id: number; x: number; z: number; yaw: number; by: number | null }
 export interface Standing { rank: Rank | null; /** partite di piazzamento già giocate */ games: number; wins: number; losses: number; draws: number }
 export interface Profile {
+  career: import('./career').Career;
   id: number; name: string; /** personaggio legato all'account SeedXY */ account: boolean; ranks: Record<Ranked, Standing>; shown: Ranked; money: number; xp: number; points: number; club: { id: number; name: string; leader: boolean; vice: boolean } | null;
   storedTools: string[]; bagUsed: number; reserved: number;
   serials: Record<string, string>; batteryIds: string[];
@@ -72,8 +74,8 @@ export type MarketNote = 'outbid' | 'won' | 'sold' | 'unsold' | 'offer' | 'accep
 export type MapNote = 'new' | 'step' | 'last' | 'done' | 'helped' | 'shared' | 'lost';
 export type LogEntry =
   | { kind: 'join'; at: number; name: string }
-  | { kind: 'chat'; at: number; name: string; text: string }
-  | { kind: 'find'; at: number; name: string; type: string; rarity: Rarity };
+  | { kind: 'chat'; channel?: import('./career').Channel; peer?: string; at: number; name: string; text: string }
+  | { kind: 'find'; serial?:string; at: number; name: string; type: string; rarity: Rarity };
 export interface SkyView { weather: Weather; /** differenza fra l'orologio del server e quello del browser si ricava da `now` */ now: number }
 /** Andamento della prova con giocatori simulati. */
 export interface TestView { players: number; of: number; minutes: number; /** livello medio e massimo */ level: number; top: number; finds: number; clubs: number; ranked: number; wars: number; quests: number; series: number; maps: number; auctions: number; trades: number; /** lavoro medio per giro, ms */ ms: number; /** ritardo peggiore del server, ms */ late: number }
@@ -110,6 +112,8 @@ export interface LobbyView {
 }
 
 export type ServerMessage =
+  | { t: 'social'; note?: 'friend' | 'invite' | 'joined' | 'left'; name?: string; party: number[] }
+  | { t: 'emote'; player: number; action: import('./career').Emote }
   | { t: 'lobby'; lobby: LobbyView }
   | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }
   | { t: 'welcome'; first: boolean; month: string; /** «month:…» oppure «match:…» */ area: string; arena: ArenaSize | null; seed: number; profile: Profile; holes: HoleView[]; log: LogEntry[]; sky: SkyView; x: number; z: number }
@@ -124,7 +128,7 @@ export type ServerMessage =
   | { t: 'holeGone'; id: number }
   | { t: 'log'; entry: LogEntry }
   /** evento globale per i ritrovamenti da Raro in su */
-  | { t: 'beam'; x: number; z: number; name: string; type: string; rarity: Rarity }
+  | { t: 'beam'; serial?:string; x: number; z: number; name: string; type: string; rarity: Rarity }
   | { t: 'profile'; profile: Profile }
   | { t: 'sky'; sky: SkyView }
   | { t: 'club' }

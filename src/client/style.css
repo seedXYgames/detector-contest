@@ -163,12 +163,12 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 
 .p-menu .menuActions { justify-content: space-between; gap: 6px; }
 .menuActions button { padding: 8px 10px; }
-.minimap { position: absolute; left: 14px; bottom: 14px; width: clamp(100px, 16vh, 156px); aspect-ratio: 1; border-radius: 6px; padding: 0; overflow: hidden; border: 3px solid var(--ink); box-shadow: 0 0 0 2px var(--brass), 0 4px 12px #0006; pointer-events: auto; }
+.minimap { position: absolute; left: 14px; bottom: 14px; width: clamp(133px, 21.33vh, 208px); aspect-ratio: 1; border-radius: 6px; padding: 0; overflow: hidden; border: 3px solid var(--ink); box-shadow: 0 0 0 2px var(--brass), 0 4px 12px #0006; pointer-events: auto; }
 .minimap canvas { display: block; width: 100%; height: 100%; }
-body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(100px, 16vh, 156px) + 26px); }
-.touching .minimap { width: 84px; bottom: calc(172px + env(safe-area-inset-bottom)); left: calc(14px + env(safe-area-inset-left)); }
-.touching .hud:has(.minimap:not([hidden])) .left { bottom: calc(266px + env(safe-area-inset-bottom)); }
-@media (max-height: 480px) { .touching .minimap { width: 66px; left: calc(166px + env(safe-area-inset-left)); bottom: 16px; } .touching .hud:has(.minimap:not([hidden])) .left { bottom: 170px; } }
+body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(133px, 21.33vh, 208px) + 26px); }
+.touching .minimap { width: 112px; bottom: calc(172px + env(safe-area-inset-bottom)); left: calc(14px + env(safe-area-inset-left)); }
+.touching .hud:has(.minimap:not([hidden])) .left { bottom: calc(294px + env(safe-area-inset-bottom)); }
+@media (max-height: 480px) { .touching .minimap { width: 88px; left: calc(166px + env(safe-area-inset-left)); bottom: 16px; } .touching .hud:has(.minimap:not([hidden])) .left { bottom: 170px; } }
 
 .storage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .storage section { background: #e8d8ba; border-radius: 14px; padding: 12px; }
@@ -202,3 +202,22 @@ body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(
 .bookFound { display: grid; grid-template-columns: 1fr 1.4fr 1.4fr; gap: 12px; align-items: center; padding: 12px; margin-bottom: 10px; border: 2px solid; border-radius: 14px; background: #fffaf0; } .bookFound p { margin: 6px 0 10px; } .spot { width: 100%; height: auto; border: 3px solid var(--ink); border-radius: 12px; }
 .pager { justify-content: center; margin: 10px 0 2px; }
 @media (max-width: 720px) { .book { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .bookTypes { flex-direction: row; overflow-x: auto; } .bookType { min-width: 150px; } .bookFound { grid-template-columns: 1fr; } }
+.journal { position:absolute; right:16px; top:39%; pointer-events:auto; background:#163c40; border:2px solid #efb959; padding:3px; border-radius:14px; box-shadow:0 3px 8px #0006; }
+.journal .i svg { width:43px; height:43px; }
+.questMark,.journal:not([data-mark=""])::after { display:block; margin:0 auto 3px; background:#ffc34f; color:#12383a; border:2px solid #fff4d5; border-radius:50%; font:bold 22px/28px system-ui; width:28px; text-align:center; text-shadow:none; box-shadow:0 2px 6px #0008; }
+.journal:not([data-mark=""])::after { content:attr(data-mark); position:absolute; top:-11px; right:-8px; width:21px; font-size:17px; line-height:21px; }
+.lesson { padding:14px; background:#fff6dd; border:2px solid #dcb771; border-radius:14px; margin:9px 0; }
+.lesson .row,.lesson details,.p-social .row { margin-top:8px; }
+.lesson li { padding:4px; }
+.chat select { max-width:100%; padding:4px 8px; color:var(--ink); background:var(--paper); border-radius:8px; }
+.p-social .list li > div { width:100%; }
+@media(max-height:520px){.journal {top:25%;right:10px;} .journal .i svg {width:32px;height:32px;} }
+.p-boards .tabs,.p-quests .tabs,.p-social .tabs,.p-museum .tabs { flex-wrap:wrap; }
+svg.portrait { overflow:hidden; filter:drop-shadow(0 1px 1px #29160255); }
+.glints { filter:drop-shadow(0 0 2px currentColor) drop-shadow(0 0 4px currentColor); }
+.glints path { animation:scintilla 2.4s infinite ease-in-out; }
+@keyframes scintilla { 0%,32%,100% { opacity:0; } 16% { opacity:1; } }
+@media(prefers-reduced-motion:reduce){.glints path { animation:none; opacity:.65; }}
+body:not(.touching) canvas#game-canvas, body:not(.touching) #ui-root, body:not(.touching) button:not(:disabled),body:not(.touching) > canvas { cursor:url(/compass-pointer.svg) 2 2, auto; }
+body:not(.touching) .cross { display:none; }
+body.orbiting > canvas { cursor:grabbing!important; }

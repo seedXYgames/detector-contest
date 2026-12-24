@@ -18,7 +18,7 @@ export const DAILY: Quest[] = [
   q('d-red', 'red', 4, 35, 50, 'Trova 4 pezzi nella terra rossa', 'Find 4 pieces in red soil'),
   q('d-junk', 'junk', 5, 25, 40, 'Porta via 5 rottami', 'Clear away 5 pieces of junk'),
   q('d-uncommon', 'uncommon', 2, 40, 60, 'Trova 2 pezzi Non comuni o migliori', 'Find 2 pieces, Uncommon or better'),
-  q('d-bell', 'bell', 2, 30, 50, 'Trova 2 campanellini da capra', 'Find 2 goat bells'),
+  q('d-bell', 'bell', 2, 30, 50, 'Trova 2 targhe', 'Find 2 plaques'),
   q('d-sell', 'sell', 60, 30, 40, 'Guadagna 60 monete all’emporio', 'Earn 60 coins at the shop'),
   q('d-museum', 'museum', 2, 30, 40, 'Esponi 2 pezzi nuovi nella tua collezione', 'Put 2 new pieces in your collection'),
   q('d-cover', 'cover', 8, 25, 40, 'Ricopri 8 buche', 'Fill in 8 holes'),

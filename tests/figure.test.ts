@@ -30,3 +30,21 @@ it('gli strumenti passano dalla cintura alla mano e restano disponibili dopo il 
     }
   } finally { f.dispose(); engine.dispose(); }
 });
+
+it('il gomito segue la piastra mantenendo le lunghezze e la presa',()=>{
+  const engine=new NullEngine(),scene=new Scene(engine);
+  const f=new Figure(scene,new StandardMaterial('gear',scene),()=>{});
+  try {
+    f.dress({skin:1,hair:1,build:1},DEFAULT_OUTFIT,'gufo','vanga','pungiglione');
+    let last:Vector3|undefined;
+    for(const x of [-0.5,0.5]){
+      f.pose(0.05,0,0,0,0,0,'detector',new Vector3(x,-0.05,0.7));
+      const shoulder=scene.getMeshByName('armR')!.position, elbow=scene.getMeshByName('wristR')!.position;
+      const grip=scene.getMeshByName('shaft')!.position;
+      expect(Vector3.Distance(shoulder,elbow)).toBeCloseTo(0.175,5);
+      expect(Vector3.Distance(grip,elbow)).toBeCloseTo(0.175,5);
+      if(last)expect(Vector3.Distance(last,elbow)).toBeGreaterThan(0.02);
+      last=elbow.clone();
+    }
+  } finally {scene.dispose();engine.dispose();}
+});

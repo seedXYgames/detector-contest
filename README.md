@@ -5,7 +5,13 @@
 <a href="https://seedxygames.github.io/"><img src="https://seedxygames.github.io/assets/images/seedxy-card.png" alt="SeedXY Games" width="360"></a>
 
 Gioco online di metal detector per browser: una mappa condivisa, tesori nuovi ogni mese, ogni pezzo si trova una volta sola.
-Questa è la versione 0.3. Cosa contiene e cosa manca: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+[Stato del progetto e regole](docs/GAME_DESIGN.md)
+
+[Catalogo dei modelli](docs/reperti.png) · [Anteprima degli equipaggiamenti](docs/equipaggiamento.png)
+
+Trascina col tasto destro per ruotare la visuale, usa la rotella per avvicinarti e il sinistro per guidare la piastra o scavare.
+
+Per iniziare parla con Ottone alla stazione. Apri **Missioni** con J o con il pulsante a destra. Da Tab trovi **Comunità** per amici e gruppi, e **Classifiche** per albo d’oro ed economia.
 
 Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLite · WebSocket per il server.
 
