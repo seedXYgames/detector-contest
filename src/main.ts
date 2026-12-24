@@ -205,7 +205,7 @@ hud.root.append(matchHud.root);
 const host: Host = {
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
-  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, markers: () => ({ list: flags.list, me: profile?.id ?? 0 }), now: () => Date.now() + clockSkew,
+  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, markers: () => ({ list: flags.known(profile?.id ?? 0), me: profile?.id ?? 0 }), now: () => Date.now() + clockSkew,
   at: (p) => !world.arena && atPlace(p, me),
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
@@ -963,7 +963,7 @@ function frame(): void {
   for (const { k, label } of keepers) {
     const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, errand = k.id === 'dungeon' ? patrolAt(Date.now() + clockSkew) : hearth.errand?.who === k.id ? hearth.errand : null, floor = here ? floorAt(world, k.x, k.z) : 0;
     if (here) k.update(dt, floor, far < 6 ? me : null, errand); else k.hide();
-    const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.height + k.top, k.z) : null;
+    const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.top, k.z) : null;
     label.style.display = p ? '' : 'none';
     if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
   }

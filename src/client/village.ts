@@ -5,7 +5,6 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, MUSEUM, PODIUM, PEDESTALS, PLANTERS, PORCH, STATION, STORE_DESK, TOWERS, WAREHOUSE, type KeeperId } from '../shared/world';
-import { DAIS } from './keepers';
 import { Fountain } from './fountain';
 import { Geo, type V3 } from './geo';
 import { t, type Key } from './i18n';
@@ -119,8 +118,8 @@ export class Village {
     // interno: boiserie, cornice
     for (const s of [-1, 1]) { g.box(s * (x1 - T - 0.02), 0.47, 11.4 - 0.0, 0.04, 0.86, 6, BEAM); g.box(s * 5.8, 0.47, z0 + T + 0.02, 6, 0.86, 0.04, BEAM); g.box(s * 5.8, 0.93, z0 + T + 0.04, 6, 0.06, 0.08, BEAM); g.box(s * (x1 - T - 0.04), 0.93, 13, 0.08, 0.06, 9.3, BEAM); }
     this.hearth(g, lit);
-    // banconi
-    const counter = (x: number, c: number) => { g.box(x, 0.5, 15.5, 5.2, 1, 0.8, c); g.box(x, 1.03, 15.5, 5.4, 0.08, 0.95, 0xd9b27a); g.box(x, 1.75, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 1.05, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 2.35, 17.45, 5.4, 0.08, 0.5, WOOD); };
+    // banconi: bassi, così chi serve si vede dalla vita in su stando sul pavimento
+    const counter = (x: number, c: number) => { g.box(x, 0.39, 15.5, 5.2, 0.78, 0.8, c); g.box(x, 0.81, 15.5, 5.4, 0.08, 0.95, 0xd9b27a); g.box(x, 1.75, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 1.05, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 2.35, 17.45, 5.4, 0.08, 0.5, WOOD); };
     counter(-5.4, TEAL); counter(5.4, COUNTER_RED);
 
     g.box(-8.2, 0.42, 10.2, 0.86, 0.84, 2.4, WOOD);
@@ -134,7 +133,6 @@ export class Village {
     g.box(0, 0.07, 12, 3, 0.02, 5.4, VELVET); g.box(0, 0.078, 12, 2.6, 0.02, 5, HONEY); g.box(0, 0.086, 12, 2.4, 0.02, 4.8, VELVET);
     g.box(-6.55, 0.07, 13.1, 1.9, 0.02, 2.4, GREEN); g.box(-6.55, 0.076, 13.1, 1.6, 0.02, 2.1, HONEY); g.box(-6.55, 0.082, 13.1, 1.5, 0.02, 2, GREEN);
     for (const x of [-5, 5]) this.lantern(g, lit, x, 2.55, 12.5);
-    this.dais(g, 'tools', 5, 0.9); this.dais(g, 'wear', 5, 0.9); this.dais(g, 'club', 0.9, 0.9); this.dais(g, 'smith', 1, 0.8);
   }
   /** Lanterna appesa con catena. `y` = fondo. */
   private lantern(g: Geo, lit: Geo, x: number, y: number, z: number): void {
@@ -142,8 +140,6 @@ export class Village {
     for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(x + a * 0.115, y + 0.2, z + b * 0.115, 0.025, 0.34, 0.025, OAK);
     lit.box(x, y + 0.19, z, 0.16, 0.26, 0.16, 0xffdf9a);
   }
-  /** Pedana dietro il banco: chi serve si vede bene da davanti. */
-  private dais(g: Geo, id: KeeperId, w: number, d: number): void { const p = KEEPER_AT[id]; g.box(p.x, 0.06 + DAIS / 2, p.z, w, DAIS, d, BEAM); g.box(p.x, 0.06 + DAIS - 0.02, p.z, w + 0.05, 0.04, d + 0.05, PLANK); }
   /** Fioriera di legno sotto una finestra. */
   private box(g: Geo, x: number, z: number, w: number): void { g.box(x, 0.84, z, w, 0.24, 0.24, BEAM); g.box(x, 0.955, z, w - 0.06, 0.02, 0.18, SOIL); }
 
@@ -189,7 +185,6 @@ export class Village {
     g.box(bx, 0.42, bz, bw, 0.84, b.z1 - b.z0, BARN); g.box(bx, 0.87, bz, bw + 0.2, 0.08, b.z1 - b.z0 + 0.14, 0xd9b27a); for (let i = 0; i < 6; i++) g.box(b.x0 + 0.1 + ((bw - 0.2) * i) / 5, 0.42, b.z1 + 0.02, 0.1, 0.84, 0.05, BEAM);
     for (const z of [z0 + 1.6, cz, z1 - 1.6]) { g.box(cx, H + 0.1, z, x1 - x0 - 0.3, 0.2, 0.2, BEAM); g.box(cx, (H + peak) / 2, z, 0.16, peak - H - 0.3, 0.16, BEAM); for (const s of [-1, 1]) g.beam([cx + s * 2.2, H + 0.2, z], [cx, peak - 0.7, z], 0.12, BEAM, 0.14); }
     this.lantern(g, lit, cx, 2.5, cz + 0.2);
-    this.dais(g, 'warehouse', 1.1, 0.9);
   }
 
   /** Hall of Fame: pronao con quattro colonne, sala di marmo e parquet, teche illuminate lungo le pareti. */
@@ -233,8 +228,8 @@ export class Village {
     g.box(cx, H + 0.06, cz, x1 - x0 - 0.5, 0.1, z1 - z0 - 0.5, PALE);
     for (let i = 0; i <= 5; i++) g.box(x0 + 0.4 + ((x1 - x0 - 0.8) * i) / 5, H - 0.06, cz, 0.22, 0.18, z1 - z0 - 0.6, BEAM); for (let i = 0; i <= 4; i++) g.box(cx, H - 0.055, z0 + 0.4 + ((z1 - z0 - 0.8) * i) / 4, x1 - x0 - 0.6, 0.16, 0.22, BEAM);
     lit.box(cx, H, cz, 1.9, 0.03, 4.2, 0xfff0cc);
-    // tappeto con cordoni
-    g.box(cx, 0.05, -13.2, 2.2, 0.02, 5, VELVET); for (const s of [-1, 1]) g.box(cx + s * 1.0, 0.056, -13.2, 0.07, 0.02, 5, GOLD);
+    // tappeto con cordoni: finisce prima della soglia di marmo e le sta sopra, altrimenti i due piani sfarfallano
+    g.box(cx, 0.06, -13.32, 2.2, 0.03, 4.76, VELVET); for (const s of [-1, 1]) g.box(cx + s * 1.0, 0.068, -13.32, 0.07, 0.03, 4.76, GOLD);
     for (const s of [-1, 1]) { const p = [-16.2, -18.6].map((z) => [cx + s * 1.15, z] as const); for (const [x, z] of p) lathe(g, x, z, [[0.13, 0.05], [0.13, 0.08], [0.025, 0.12], [0.025, 0.86], [0.05, 0.9], [0, 0.96]], GOLD, 12); for (let i = 0; i < 8; i++) { const a = i / 8, b = (i + 1) / 8, y = (k: number) => 0.84 - 0.28 * Math.sin(k * Math.PI), z = (k: number) => p[0][1] + (p[1][1] - p[0][1]) * k; g.beam([p[0][0], y(a), z(a)], [p[0][0], y(b), z(b)], 0.045, VELVET); } }
     // teche
     for (const [x, z, key] of CASES) {
@@ -316,7 +311,7 @@ export class Village {
   private goods(): Prop[] {
     const out: Prop[] = [], put = (model: string, x: number, y: number, z: number, yaw = 0, scale: Prop['scale'] = 1, pitch = 0) => out.push({ model, x, y, z, yaw, scale, pitch });
    
-    const LOW = 1.09, MID = 1.79, TOP = 2.39, BACK = 17.42, DESK = 1.07, FLAT = Math.PI / 2;
+    const LOW = 1.09, MID = 1.79, TOP = 2.39, BACK = 17.42, DESK = 0.85, FLAT = Math.PI / 2;
     // strumenti: scaffali e bancone
     for (const [i, x] of [-7.6, -6.85, -6.1].entries()) put('metal_detector', x, LOW, BACK, FLAT + i * 0.06, 0.68);
     put('metal_toolbox', -5.35, LOW, BACK, 0.15); put('trowel_01', -4.95, LOW, 17.36, 0.5, 1.1); put('trowel_01', -4.75, LOW, 17.36, 0.4, 1.1); put('treasure_chest', -3.95, LOW, BACK, 0, 0.72); put('metal_jerrycan', -3.2, LOW, BACK, 0.3);

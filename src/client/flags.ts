@@ -1,4 +1,5 @@
-// Marker comprati all'emporio: bandierine piantate nel mondo, con il nome di chi le ha messe. Le vedono tutti.
+// Marker comprati all'emporio: bandierine piantate nel mondo, con il nome di chi le ha messe.
+// Nel mondo le vedono tutti; sulla mappa quelle altrui compaiono solo dopo averle viste piantate.
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -11,14 +12,21 @@ import { t } from './i18n';
 export const MINE = '#e0642c', THEIRS = '#b8327a';
 const TALL = 0.75, FAR = 90, LABEL = 28;
 
+const KEY = 'detector-contest-flags';
+function recall(): number[] { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { return []; } }
+
 interface Planted { view: MarkerView; mesh: Mesh | null; label: HTMLElement | null }
 export class Flags {
   private all = new Map<number, Planted>();
   constructor(private scene: Scene, private mat: StandardMaterial, private labels: HTMLElement) {}
 
-  get list(): MarkerView[] { return [...this.all.values()].map((p) => p.view); }
+  /** Marker altrui già visti da vicino: si ricordano anche riaprendo il gioco. */
+  private seen = new Set<number>(recall());
+  /** Ciò che si può segnare sulla mappa: i propri e quelli già visti nel mondo. */
+  known(me: number): MarkerView[] { return [...this.all.values()].map((p) => p.view).filter((v) => v.player === me || this.seen.has(v.id)); }
+  private keep(): void { try { localStorage.setItem(KEY, JSON.stringify([...this.seen])); } catch { /* memoria del browser non disponibile */ } }
   set(list: MarkerView[], whole: boolean): void {
-    if (whole) this.clear();
+    if (whole) { this.clear(); const ids = new Set(list.map((v) => v.id)); for (const id of this.seen) if (!ids.has(id)) this.seen.delete(id); this.keep(); }
     for (const view of list) { this.remove(view.id); this.all.set(view.id, { view, mesh: null, label: null }); }
   }
   remove(id: number): void { const p = this.all.get(id); if (p) { this.hide(p); this.all.delete(id); } }
@@ -42,6 +50,7 @@ export class Flags {
         p.mesh = g.build('marker', this.scene, this.mat); p.mesh.position.set(v.x, y, v.z); p.mesh.isPickable = false;
       }
       const s = talk && d < LABEL ? project(v.x, y + TALL + 0.08, v.z) : null;
+      if (s && v.player !== me && !this.seen.has(v.id) && s.x > 0 && s.y > 0 && s.x < innerWidth && s.y < innerHeight) { this.seen.add(v.id); this.keep(); }
       if (!s) { if (p.label) p.label.style.display = 'none'; continue; }
       if (!p.label) this.labels.append((p.label = el('div', { class: `tagname flag${v.player === me ? ' mine' : ''}` })));
       const text = t('markerOf', { n: v.name });

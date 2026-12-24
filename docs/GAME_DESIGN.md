@@ -32,7 +32,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Sette gestori con nome, vestiti e attrezzi propri: emporio, sartoria, Aggiustatutto, Club, League, Magazzino, Hall of Fame.
 - Il Magazzino privato permette il deposito e il ritiro solo dentro l’edificio. Gli oggetti conservano ID e potenziamenti.
 - Edifici, piazza, npc e animali usano modelli gratuiti (CREDITS.md). Gli arredi a terra del villaggio stanno in `FURNITURE` (`src/shared/world.ts`): disegno e ostacoli leggono la stessa lista.
-- Gli npc sono quelli stilizzati di prima, alti poco più dei giocatori; dietro i banchi stanno su una pedana.
+- Gli npc sono quelli stilizzati di prima, alti poco più dei giocatori. Stanno tutti sul pavimento, senza pedane; i banconi sono bassi per lasciarli vedere.
 - In città il detector resta in spalla: lì non si cerca.
 - Il camino della stazione è acceso dalle 17 alle 10 (ora di gioco). Uno fra Ottone, Taffetà, Contessa e Bullone, a caso ogni volta, va a piedi ad accenderlo e a spegnerlo; è uguale per tutti i giocatori (`src/client/hearth.ts`).
 - Il personaggio esulta dal non comune in su, si dispiace per i rottami, non reagisce ai comuni.
@@ -43,7 +43,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Caddy, batterie e vestiario non mostrano l’ID. I ranghi 1v1 e 5v5 stanno accanto al nome nell’inventario.
 - Suoni del bosco secondo ora, meteo e distanza dall’acqua (`src/client/nature.ts`, ricette di The Dark Seed). Nessun fiatone.
 - Ogni quarto d’ora circa un UFO attraversa il cielo, muto e senza avvisi; `\ufo` in chat lo mostra subito a chi lo scrive.
-- Marker: si comprano all’emporio e si consumano piantandoli con Q (Q vicino al proprio lo toglie, senza restituirlo). Sulla mappa e sul terreno tutti leggono «Marker di Nome», anche gli avversari. Restano fino al cambio del mese; non si piantano nel villaggio. In gara resta il segno libero per la squadra.
+- Marker: si comprano all’emporio e si consumano piantandoli con Q (Q vicino al proprio lo toglie, senza restituirlo). Sul terreno chiunque passi vicino legge «Marker di Nome», anche gli avversari; sulla mappa i marker altrui compaiono solo dopo averli visti piantati. Restano fino al cambio del mese; non si piantano nel villaggio. In gara resta il segno libero per la squadra.
 - Prove visive, solo per chi le scrive: `\neve` accende e spegne la neve, `\ora 16:55` cambia l'ora del giorno, `\ora` torna a quella vera.
 - Nella Hall of Fame si espongono volontariamente i pezzi dello zaino e si visitano le collezioni degli altri.
 - Diario Missioni con J o con l’icona a destra. Ottone all’emporio offre «Il primo segnale» con il simbolo **?**. Dopo passata, segnale, scavo, raccolta, copertura e vendita, il simbolo **!** indica che puoi ritirare 50 monete e la Stella di Ottone. Le tre missioni giornaliere e le tre settimanali restano automatiche. Le mappe del tesoro hanno una propria scheda.

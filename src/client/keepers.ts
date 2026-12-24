@@ -7,10 +7,8 @@ import { KEEPER_AT, type KeeperId } from '../shared/world';
 import type { Errand } from './hearth';
 import { Geo, mixHex } from './geo';
 
-/** Un cercatore è alto circa 1,25 m; chi sta dietro un banco lavora su una pedana. */
+/** Un cercatore è alto circa 1,25 m. */
 const SIZE = 0.72;
-export const DAIS = 0.24;
-export const ON_DAIS: KeeperId[] = ['tools', 'wear', 'smith', 'club', 'warehouse'];
 
 const GOLD = 0xe0b64a, INK = 0x24343a, LEATHER = 0x6b4327, STEEL = 0xb9c4c6, CREAM = 0xf3e6c8;
 
@@ -71,13 +69,12 @@ export class Keeper {
   x: number; z: number;
   /** altezza della targhetta con il nome */
   readonly top: number;
-  private root: TransformNode; private body: Mesh; private head: Mesh; private armR: Mesh; private armL: Mesh; private legs: Mesh[]; private stand: number; private step = 0;
-  /** quanto sta sopra il pavimento */ height = 0;
+  private root: TransformNode; private body: Mesh; private head: Mesh; private armR: Mesh; private armL: Mesh; private legs: Mesh[]; private step = 0;
   private look: Look; private yaw: number; private t: number;
   constructor(scene: Scene, mat: Material, readonly id: KeeperId, onMesh: (m: Mesh) => void) {
     const l = (this.look = LOOKS[id]), at = KEEPER_AT[id];
     this.name = l.name; this.x = at.x; this.z = at.z; this.yaw = at.yaw; this.t = at.x * 1.7 + at.z;
-    const size = SIZE * (1 + (l.scale - 1) * 0.5); this.stand = ON_DAIS.includes(id) ? DAIS : 0;
+    const size = SIZE * (1 + (l.scale - 1) * 0.5);
     this.top = (2.12 + (id === 'club' || id === 'wear' ? 0.2 : 0)) * size;
     this.root = new TransformNode(`keeper-${id}`, scene); this.root.scaling.setAll(size);
     const make = (name: string, g: Geo, x = 0, y = 0): Mesh => { const m = g.build(name, scene, mat, this.root); m.position.set(x, y, 0); m.receiveShadows = true; m.isPickable = false; onMesh(m); return m; };
@@ -104,12 +101,10 @@ export class Keeper {
     const breath = Math.sin(this.t * 1.7), l = this.look;
     const home = KEEPER_AT[this.id], at = errand ?? home, walk = !!errand?.walking, act = errand?.act ?? 0;
     this.x = at.x; this.z = at.z;
-    // si scende dalla pedana nel primo mezzo metro
-    const up = errand ? this.stand * Math.max(0, 1 - Math.hypot(at.x - home.x, at.z - home.z) / 0.5) : this.stand;
     const d = at.yaw - this.yaw; this.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 8));
     this.step = walk ? this.step + dt * 7.2 : 0; const sw = Math.sin(this.step);
     this.legs[0].rotation.x = sw * 0.5; this.legs[1].rotation.x = -sw * 0.5;
-    this.height = up; this.root.setEnabled(true); this.root.position.set(this.x, floor + up + (walk ? Math.abs(Math.cos(this.step)) * 0.02 : 0), this.z);
+    this.root.setEnabled(true); this.root.position.set(this.x, floor + (walk ? Math.abs(Math.cos(this.step)) * 0.02 : 0), this.z);
     this.root.rotation.y = this.yaw; this.root.rotation.x = Math.sin(Math.min(1, act) * Math.PI) * 0.35;
     if (errand) look = null;
     let turn = Math.sin(this.t * 0.35) * 0.25;
