@@ -615,7 +615,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if(e.button===0 && drive.id===null){
     holding=true; still={x:e.clientX,y:e.clientY};
-    if(me.tool==='digger'){updateAim();void dig();}
+    if(me.tool==='digger')plantSpade();
   }
 });
 canvas.addEventListener('pointercancel',releaseMouse);
@@ -633,7 +633,7 @@ addEventListener('pointermove', (e) => {
   if(!steady()||touch.on)return;
   track(e);
   if(still && Math.hypot(e.clientX-still.x,e.clientY-still.y)>3)still=null;
-  if(orbiting)look(e.movementX*1.6,e.movementY*1.6);
+  if(orbiting)look(e.movementX*1.6,e.movementY*1.6); else pushSpade(e.movementY);
 });
 function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
 function changeBattery(): void { if (profile?.charge) return hud.toast(t('e_charged')); void act('battery').then((r) => { if (r.ok) sound.click(); }); }
@@ -665,12 +665,33 @@ addEventListener('resize', resize);
 function setTool(k: Tool): void { if (drive.id !== null) return; if (me.tool === k) k = 'none'; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
 
 let digging = false;
-async function dig(): Promise<boolean> {
+/** Vanga puntata in un punto: si affonda spingendo il mouse in avanti, con il tasto premuto. */
+let thrust: { at: Vector3; d: number; dug: boolean } | null = null, hinted = 0;
+/** Pixel di spinta per affondare la lama. */
+const THRUST = 95;
+function plantSpade(): void { updateAim(); thrust = { at: aim.clone(), d: 0, dug: false }; }
+function pushSpade(dy: number): void {
+  if (!thrust || digging) return;
+  thrust.d = clamp(thrust.d - dy / THRUST, 0, 1);
+  if (thrust.d < 1) return;
+  const t = thrust; aim.copyFrom(t.at); t.d = 0; t.dug = true;
+  void dig(true).then((ok) => { if (!ok && thrust === t) { thrust = null; holding = false; } });
+}
+/** Tiene la vanga dov'è stata puntata; lasciando il tasto, o allontanandosi, la si ritira. */
+function keepSpade(): void {
+  if (thrust && (!holding || me.tool !== 'digger' || !steady() || Math.hypot(thrust.at.x - me.x, thrust.at.z - me.z) > 2.4)) {
+    if (!thrust.dug && !holding && steady() && me.tool === 'digger' && performance.now() - hinted > 8000) { hinted = performance.now(); hud.toast(t('digPush')); }
+    thrust = null;
+  }
+  if (thrust) aim.copyFrom(thrust.at);
+  figure.press = thrust && !digging ? thrust.d : null;
+}
+async function dig(pushed = false): Promise<boolean> {
   if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return false;
   const start = performance.now(), { x, z } = aim, rest = () => Math.max(0, DIG_COOLDOWN - (performance.now() - start));
-  digging = true; figure.dig(); hud.cool(DIG_COOLDOWN);
+  digging = true; figure.dig(pushed); hud.cool(DIG_COOLDOWN);
   // la buca si apre quando la pala affonda, non quando si alza
-  await new Promise((ok) => setTimeout(ok, 300));
+  await new Promise((ok) => setTimeout(ok, pushed ? 30 : 300));
   sound.dig();
   const r = await act('dig', { x, z });
   setTimeout(() => { digging = false; }, r.ok ? rest() : 330);
@@ -811,7 +832,7 @@ function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
   const near = searching();
   // in prima persona la mano guida l'asta: il puntatore sparisce
-  document.body.classList.toggle('steering', near);
+  document.body.classList.toggle('steering', near || !!thrust);
   if (!steady() || near) zooming = false;
   peer = clamp(peer + (near ? dt : -dt) / 0.32, 0, 1);
   zoom += ((zooming && !selfView ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
@@ -847,14 +868,14 @@ function updateCamera(dt: number): void {
     const eave = drive.id !== null && x > -10 && x < 10 && z > 6.4 && z < 19.6 && h > 2.8;
     // dentro il magazzino e la Hall of Fame la vista resta sotto il soffitto e non attraversa la facciata
     const hall = !world.arena && z < -8 && HALLS.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 && z < b.z1 + 0.1 && (h > (b === WAREHOUSE ? 3 : 3.9) || (z > b.z1 - 0.4 && (h > (b === WAREHOUSE ? 2.4 : 3) || Math.abs(x - (b.x0 + b.x1) / 2) > doorOf(b) - 0.1))));
-    const fountain=!world.arena && Math.hypot(x,z)<1.86 && h<3.65;
-    if (wall || hall || roof || eave || fountain || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
+    const statue=!world.arena && Math.hypot(x,z)<1.3 && h<4.6;
+    if (wall || hall || roof || eave || statue || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
   camera.rotation.set(me.pitch, me.yaw, 0);
   if (!lean) return;
   // dagli occhi, chini in avanti: in basso i piedi, al centro la piastra; nel tragitto si passa sopra la testa
-  want.set(me.x + s * 0.2, y + 1.1, me.z + c * 0.2);
+  want.set(me.x + s * 0.2, y + 1.18, me.z + c * 0.2);
   Vector3.LerpToRef(camera.position, want, lean, camera.position);
   camera.position.y += Math.sin(lean * Math.PI) * 0.45;
   camera.rotation.x = me.pitch + (1.06 - me.pitch) * lean;
@@ -872,7 +893,7 @@ function updateAim(): void {
     if (onClod || y <= ground!.height(x, z)) { aim.set(x, y, z); hit = true; break; }
   }
   if (!hit) aim.set(me.x + Math.sin(me.yaw) * 1.6, 0, me.z + Math.cos(me.yaw) * 1.6);
-  const ax = aim.x - me.x, az = aim.z - me.z, d = Math.hypot(ax, az), r = clamp(d, 0.4, 2.2);
+  const ax = aim.x - me.x, az = aim.z - me.z, d = Math.hypot(ax, az), r = clamp(d, 0.4, me.tool === 'pinpointer' ? 0.66 : 2.2);
   if (Math.abs(d - r) > 0.001) { aim.x = me.x + (ax / (d || 1)) * r; aim.z = me.z + (az / (d || 1)) * r; hit = false; }
   if (!hit) aim.y = ground!.height(aim.x, aim.z);
 }
@@ -900,8 +921,7 @@ function frame(): void {
   updateCamera(dt);
   if (!playing) { me.yaw += dt * 0.06; me.pitch = 0.12; }
   updateAim();
-  // tasto tenuto premuto con la vanga: si continua a scavare, finché si può
-  if (holding && me.tool === 'digger' && !digging && steady()) void dig().then((ok) => { if (!ok) holding = false; });
+  keepSpade();
 
   ground.update(me.x, me.z);
   const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : aim;
@@ -951,7 +971,7 @@ function frame(): void {
   }
 
   // altri giocatori: moto continuo fra un aggiornamento e l'altro
-  const lips = mouth.firstChild && playing && !selfView && peer < 0.5 && zoom < 0.5 ? project(me.x, y + hop.y + (riding ? 2.1 : 1.55), me.z) : null;
+  const lips = mouth.firstChild && playing && !selfView && peer < 0.5 && zoom < 0.5 ? project(me.x, y + hop.y + (riding ? 2.05 : 1.58), me.z) : null;
   mouth.style.display = lips ? '' : 'none';
   if (lips) mouth.style.transform = `translate(${lips.x}px, ${lips.y}px) translate(-50%, -100%)`;
   if (!world.arena) flags.update(world, profile?.id ?? 0, me.x, me.z, playing && !selfView, project);
@@ -1035,7 +1055,7 @@ function frame(): void {
   hud.setClock(hour, sky, env.day > 0.4);
   ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena);
   const { wind, precip, precipType } = env.weather;
-  sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z), fountain: world.arena ? 99 : Math.hypot(me.x, me.z) }, hudTalking());
+  sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
   scene.render();
 }
 /** Metri dallo stagno o dal ruscello più vicino. */

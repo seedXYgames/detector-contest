@@ -46,6 +46,9 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Catalogo del mese (il vecchio inventario): ogni pezzo sepolto ha la sua casella. Di quelli trovati si vede chi, quando e il punto sulla mappa; degli altri il server non rivela mai la posizione.
 - Con la neve restano le orme di giocatori, npc, animali e caddy; la neve nuova le ricopre in circa cinque minuti. Le orme sono solo grafica, calcolate da ciascun giocatore. Il Guardiano fa la ronda davanti alla League.
 - La statua gotica tolta dalla fontana è conservata in `reserve/gothic_statue` per usi futuri.
+- Al centro della piazza, al posto della fontana, c'è il monumento a Baldo Terranova, cercatore del passato che alza il Santo Graal (`heroShape.ts`, stessi pezzi dei personaggi). Ai lati un pozzo e la bancarella dell'antiquario, solo decorativi.
+- Il posteggio dei caddy è contro il fianco sinistro della stazione, per chi ne esce. All'avvio il server trasloca lì i caddy che avevano il vecchio posto in piazza.
+- I giocatori hanno le proporzioni degli abitanti (`BUILD` e `RIG` in `people.ts`); abiti e oggetti seguono da soli.
 - Salto con la barra spaziatrice (pulsante su telefono); in aria lo strumento tace.
 - Caddy, batterie e vestiario non mostrano l’ID. I ranghi 1v1 e 5v5 stanno accanto al nome nell’inventario.
 - Suoni del bosco secondo ora, meteo e distanza dall’acqua (`src/client/nature.ts`, ricette di The Dark Seed). Nessun fiatone.
@@ -62,7 +65,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Mappe del tesoro: a volte saltano fuori con un pezzo e portano a un reperto Raro o Eccezionale, in tre cerchi sempre più stretti. Si seguono da soli o con il Club; il tesoro lo raccoglie solo chi ha la mappa. Freccia e distanza a schermo, cerchio sulla carta, picchetti a terra all'ultima tappa.
 - Aste e scambi: aste con prezzo minimo e «compra subito»; proposte di scambio con pezzi e monete a chi è collegato.
 - Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
-- Tasto sinistro tenuto premuto: con il detector, fuori dal villaggio, la vista passa in prima persona, china sui piedi; la piastra parte quando si muove il mouse e scorre ad arco fino al punto sotto il cursore (al massimo 1 m, sempre davanti al personaggio) e il busto gira solo nelle passate larghe; con la vanga si continua a scavare.
+- Tasto sinistro tenuto premuto: con il detector, fuori dal villaggio, la vista passa in prima persona, china sui piedi; la piastra parte quando si muove il mouse e scorre ad arco fino al punto sotto il cursore (al massimo 1 m, sempre davanti al personaggio) e il busto gira solo nelle passate larghe; con la vanga il clic la punta a terra e, tenendo premuto, si spinge il mouse in avanti per affondarla; per scavare ancora si tira indietro e si rispinge. Il pinpointer resta sempre della sua misura naturale e arriva a circa 65 cm dal personaggio.
 - La mano libera sta ferma lungo il fianco; con la torcia accesa la impugna, la punta dove si guarda e la luce parte da lì. Vale anche per gli altri giocatori.
 - Diario delle missioni: icona che rimbalza a destra, sopra Ottone e sulla mappa (sulla mappa apre le missioni; nella minimappa, durante il tutorial, resta sul bordo dalla parte giusta).
 - Miniature di reperti e attrezzi: tavole da 4096 × 4096 punti, un'immagine da 1024 per variante in `public/relics`, rifatte con `node scripts/portraits.cjs`.

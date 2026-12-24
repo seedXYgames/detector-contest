@@ -19,7 +19,7 @@ const S = {
   loading: ['Il villaggio si sveglia…', 'The village is waking up…'],
   playersOnline: ['{n|giocatore|giocatori} online', '{n|player|players} online'], piecesLeft: ['Pezzi ancora da trovare', 'Pieces still to be found'],
   top10: ['Top 10', 'Top 10'], topLevel: ['Livello', 'Level'], topRank: ['Rank', 'Rank'], topClub: ['Club', 'Clubs'], noTop: ['Ancora nessuno in classifica.', 'Nobody is ranked yet.'], lv: ['Lv {n}', 'Lv {n}'],
-  station: ['Stazione', 'Station'],
+  station: ['Stazione', 'Station'], caddyPark: ['Posteggio caddy', 'Caddy park'], heroName: ['Baldo Terranova', 'Baldo Terranova'], heroDeed: ['Trovò il Santo Graal · 1498', 'Found the Holy Grail · 1498'],
   yourName: ['Come ti chiami?', 'What is your name?'],
   play: ['Entra nel mondo', 'Enter the world'],
   resume: ['Riprendi', 'Resume'],
@@ -87,10 +87,11 @@ const S = {
   volume: ['Volume', 'Volume'], language: ['Lingua', 'Language'], quality: ['Qualità grafica', 'Graphics quality'], low: ['Bassa', 'Low'], medium: ['Media', 'Medium'], high: ['Alta', 'High'],
   dragEquip: ['Trascina uno strumento nel suo spazio per equipaggiarlo.', 'Drag a tool onto its space to equip it.'],
   dragTurn: ['Trascina per girare', 'Drag to turn'],
+  digPush: ['Tieni premuto e spingi il mouse in avanti per affondare la vanga.', 'Hold the button and push the mouse forward to drive the blade in.'],
   softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità dello sguardo', 'Look sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
   keys: [
-    'WASD|muoviti;Maiusc|corri;Barra spaziatrice|salta;W S A D|sul caddy: accelera, frena, sterza;Tasto destro|trascina per ruotare la visuale;1 2 3|detector, scavo, pinpointer (ripremi per avere le mani vuote);Tasto sinistro|cerca in prima persona guidando la piastra, o scava;Rotella|distanza della visuale;Z|zoom;Q|pianta o togli un marker (chi passa di lì lo vede);E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa;J|missioni e mappe del tesoro',
-    'WASD|move;Shift|run;Space bar|jump;W S A D|on a caddy: accelerate, brake, steer;Right button|drag to orbit;1 2 3|detector, dig, pinpointer (press again for empty hands);Left button|search in first person guiding the coil, or dig;Wheel|camera distance;Z|zoom;Q|place or remove a marker (anyone passing by sees it);E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map;J|missions and treasure maps',
+    'WASD|muoviti;Maiusc|corri;Barra spaziatrice|salta;W S A D|sul caddy: accelera, frena, sterza;Tasto destro|trascina per ruotare la visuale;1 2 3|detector, scavo, pinpointer (ripremi per avere le mani vuote);Tasto sinistro|cerca in prima persona guidando la piastra; con la vanga la punti a terra, poi spingi il mouse in avanti per scavare;Rotella|distanza della visuale;Z|zoom;Q|pianta o togli un marker (chi passa di lì lo vede);E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa;J|missioni e mappe del tesoro',
+    'WASD|move;Shift|run;Space bar|jump;W S A D|on a caddy: accelerate, brake, steer;Right button|drag to orbit;1 2 3|detector, dig, pinpointer (press again for empty hands);Left button|search in first person guiding the coil; with the spade, set it on the ground, then push the mouse forward to dig;Wheel|camera distance;Z|zoom;Q|place or remove a marker (anyone passing by sees it);E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map;J|missions and treasure maps',
   ],
 
   touchKeys: [

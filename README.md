@@ -25,7 +25,7 @@ Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLit
 Durante lo sviluppo servono due terminali: `npm run dev:server` e `npm run dev` (pagina su `http://localhost:5173`).
 Prima di pubblicare: `npm test` e `npm run typecheck`.
 
-Con **M** apri e chiudi la mappa. A sud della fontana trovi il Magazzino a est e la Hall of Fame a ovest. Entra a piedi e premi **E**. Con **I** puoi equipaggiare gli strumenti nello zaino.
+Con **M** apri e chiudi la mappa. A sud del monumento trovi il Magazzino a est e la Hall of Fame a ovest. Entra a piedi e premi **E**. Con **I** puoi equipaggiare gli strumenti nello zaino.
 
 In chat `\help` elenca i comandi di prova, `\teleport` ti riporta in città fuori dalle gare e `\soldi` aggiunge 1.000.000.000 di monete.
 

@@ -1,11 +1,14 @@
-// Il villaggio permanente: stazione con emporio, officina e Club, magazzino, Hall of Fame, Dungeon, fontana e piazza.
+// Il villaggio permanente: stazione con emporio, officina e Club, magazzino, Hall of Fame, Dungeon, monumento e piazza.
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, MUSEUM, PODIUM, PEDESTALS, PLANTERS, PORCH, STATION, STORE_DESK, TOWERS, WAREHOUSE, type KeeperId } from '../shared/world';
-import { Fountain } from './fountain';
+import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, MUSEUM, PODIUM, PEDESTALS, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, type KeeperId } from '../shared/world';
+import { detectorParts } from './detectors';
+import { probeParts } from './tools';
+import { DETECTORS, PINPOINTERS } from '../shared/catalog';
+import { Monument, PLAQUE } from './monument';
 import { Geo, type V3 } from './geo';
 import { t, type Key } from './i18n';
 import { column, gable, gableWall, lathe, sash, slab, wall, type Hole, type RoofLook, type Sash } from './masonry';
@@ -22,7 +25,7 @@ const KEEP = 0x99917f, SLATE = 0x5f6b70, SLATE_PLUM = 0x5c5566, OAK = 0x5a4030, 
 export class Village {
   private signs: { mesh: Mesh; tex: DynamicTexture; key: Key; look: SignLook }[] = [];
   private lit: StandardMaterial; private glass: StandardMaterial;
-  private fountain: Fountain; private relics: Relics;
+  private monument: Monument; private relics: Relics;
   readonly meshes: Mesh[] = [];
 
   constructor(private scene: Scene) {
@@ -41,7 +44,7 @@ export class Village {
     this.glass = new StandardMaterial('glass', scene);
     this.glass.alpha = 0.3; this.glass.specularColor.set(0.9, 0.9, 0.85); this.glass.specularPower = 90; this.glass.maxSimultaneousLights = 8; this.glass.backFaceCulling = false;
     const panes = glass.build('glass', scene, this.glass); panes.freezeWorldMatrix(); this.panes = panes;
-    this.fountain = new Fountain(scene, mat); this.meshes.push(...this.fountain.solid);
+    this.monument = new Monument(scene, mat); this.meshes.push(...this.monument.meshes);
     this.relics = new Relics(scene);
 
     const wood: SignLook = { board: '#3a2418', edge: '#c8963f', ink: '#f3d58a' }, stone: SignLook = { board: '', edge: '', ink: '#7a5a1e' };
@@ -52,6 +55,9 @@ export class Village {
     this.sign('tools', -5.4, 2.82, 17.6, 3.7, 0.5, 0, wood); this.sign('wear', 5.4, 2.82, 17.6, 3.7, 0.5, 0, wood);
     this.sign('ledger', 0, 2.6, 17.6, 3, 0.44, 0, wood);
     this.sign('smith', -8.62, 2.6, 10.2, 2.4, 0.44, -Math.PI / 2, wood); this.sign('club', 8.62, 2.62, 10.2, 2.4, 0.44, Math.PI / 2, wood);
+    const engraved: SignLook = { board: '', edge: '', ink: '#e8c06a' };
+    this.sign('heroName', 0, PLAQUE.name, PLAQUE.z, 1.46, 0.24, 0, engraved); this.sign('heroDeed', 0, PLAQUE.deed, PLAQUE.z, 1.4, 0.13, 0, engraved);
+    this.sign('caddyPark', STATION.x1 + 0.16, 2.72, 12.4, 2.3, 0.46, -Math.PI / 2, wood);
     this.paintings();
     this.relabel();
     const face = new FontFace('Cinzel', `url(${lettering})`, { weight: '800' });
@@ -277,7 +283,7 @@ export class Village {
     for (const s of [-1, 1]) g.beam([x1 + 0.2, 4.55, cz + s * 1.2], [x1 + 0.32, 4.1, cz + s * 1.2], 0.03, 0x2f2c2c);
   }
 
-  /** Piazza: lampioni con filari di luci, aiuole ad arco, panchine, fioriere. */
+  /** Piazza: lampioni con filari di luci, aiuole ad arco, panchine, fioriere, pozzo, bancarella e posteggio dei caddy. */
   private square(g: Geo, lit: Geo, props: Prop[]): void {
     for (const [x, z] of LAMPS) { props.push({ model: 'street_lamp_01', x, y: 0, z, yaw: Math.atan2(-x, -z), scale: 0.9 }); lit.box(x, 3.02, z, 0.19, 0.24, 0.19, 0xffdf9a); }
     const festoon = (a: V3, b: V3) => {
@@ -291,7 +297,8 @@ export class Village {
       props.push({ model: 'planter_box_02', x, y: 0, z, scale: [0.82, 0.95, 1.1] });
       for (let i = 0; i < 5; i++) { const s = i % 2 ? 'fern_02' : 'periwinkle_plant'; props.push({ model: s, variant: i % 2 ? i % 4 : 0, x: x - 0.34 + i * 0.17, y: 0.36, z: z + ((i * 7) % 3 - 1) * 0.06, yaw: i * 1.9 + x, scale: i % 2 ? 0.42 : 1 }); }
     }
-    // aiuole attorno alla fontana
+    this.well(g); this.stall(g, props); this.parking(g); this.junk(g);
+    // aiuole attorno al monumento
     const rad = Math.PI / 180, { r, half } = BEDS;
     for (const [a, b] of BEDS.arcs) {
       const n = 12, p = (R: number, t: number, y: number): V3 => [Math.cos(t) * R, y, Math.sin(t) * R];
@@ -305,6 +312,75 @@ export class Village {
     }
     for (const [model, x, z, yaw, , scale] of FURNITURE) props.push({ model, x, y: (Math.abs(x) < 9 && z > 8) || (z < -15.5) || (x > 5 && z < -10.5) ? 0.05 : 0, z, yaw, scale });
     props.push({ model: 'water_manhole_cover', x: 4.9, y: -0.02, z: -8.4, scale: 1.1 });
+  }
+
+  /** Pozzo di pietra con tettoia, argano e secchio. */
+  private well(g: Geo): void {
+    const { x, z, r } = WELL;
+    g.push().tr(x, 0, z).ry(0.25);
+    lathe(g, 0, 0, [[r + 0.1, 0], [r + 0.1, 0.1], [r - 0.06, 0.12], [r - 0.08, 0.74], [r, 0.78], [r, 0.9], [r - 0.3, 0.9], [r - 0.32, 0.2], [0, 0.2]], STONE, 28);
+    lathe(g, 0, 0, [[r - 0.31, 0.5], [0, 0.505]], 0x14302f, 28);
+    for (const s of [-1, 1]) { g.box(s * (r - 0.16), 1.5, 0, 0.13, 1.4, 0.13, DARK); for (const d of [-1, 1]) g.beam([s * (r - 0.16), 1.75, 0], [s * (r - 0.16), 2.12, d * 0.5], 0.07, DARK); }
+    g.cyl(0, 1.5, 0, 0.09, 0.09, r * 2 - 0.4, WOOD, 'x', 14); for (let i = 0; i < 7; i++) g.cyl(-0.1 + i * 0.036, 1.5, 0, 0.112, 0.112, 0.03, 0xc8a870, 'x', 14);
+    g.beam([r - 0.1, 1.5, 0], [r + 0.08, 1.5, 0], 0.04, DARK); g.beam([r + 0.08, 1.5, 0], [r + 0.08, 1.26, 0.1], 0.04, DARK); g.beam([r + 0.08, 1.26, 0.1], [r + 0.24, 1.26, 0.1], 0.045, WOOD);
+    g.beam([0, 1.42, 0.1], [0, 1.16, 0.1], 0.022, 0xc8a870); g.cyl(0, 0.98, 0.1, 0.12, 0.155, 0.28, WOOD, 'y', 14); for (const y of [0.9, 1.07]) g.cyl(0, y, 0.1, 0.14 + (y - 0.9) * 0.12, 0.146 + (y - 0.9) * 0.12, 0.025, 0x3a3a3c, 'y', 14); g.ring(0, 1.1, 0.1, 0.13, 0.014, 0x3a3a3c, 12, 0, Math.PI);
+    // tetto a due falde
+    for (const s of [-1, 1]) { g.push().tr(0, 2.36, s * 0.42).rx(s * 0.62); g.box(0, 0, 0, r * 2 + 0.3, 0.07, 1.08, ROOF); g.box(0, -0.05, 0, r * 2 + 0.2, 0.04, 1, WOOD); g.pop(); }
+    g.beam([-r - 0.17, 2.66, 0], [r + 0.17, 2.66, 0], 0.12, DARK);
+    g.pop();
+  }
+  /** Bancarella dell'antiquario: tenda a righe e curiosità sul banco, aperta verso il monumento. */
+  private stall(g: Geo, props: Prop[]): void {
+    const { x0, x1, z0, z1 } = STALL, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, L = z1 - z0, D = 0.92;
+    g.box(x0 + 0.42, D - 0.03, cz, 0.84, 0.06, L, WOOD); g.box(x0 + 0.1, D / 2 - 0.03, cz, 0.06, D - 0.06, L - 0.1, TEAL); for (const z of [z0 + 0.05, z1 - 0.05]) g.box(x0 + 0.42, D / 2 - 0.03, z, 0.7, D - 0.06, 0.06, TEAL);
+    for (let i = 0; i < 6; i++) g.box(x0 + 0.06, 0.47, z0 + 0.25 + (i * (L - 0.5)) / 5, 0.03, 0.8, 0.07, WHITE);
+    for (const x of [x0 + 0.08, x1 - 0.08]) for (const z of [z0 + 0.08, z1 - 0.08]) g.box(x, x < cx ? 1.16 : 1.31, z, 0.09, x < cx ? 2.32 : 2.62, 0.09, DARK);
+    g.box(x1 - 0.18, 1.32, cz, 0.3, 0.05, L - 0.2, WOOD); g.box(x1 - 0.06, 0.8, cz, 0.04, 1.6, L - 0.16, PLANK);
+    // tenda: teli alternati con la mantovana smerlata
+    const n = 10, w = (L + 0.5) / n, edge = x0 - 0.42, back = x1 + 0.12, y = (x: number) => 2.26 + ((x - edge) / (back - edge)) * 0.46;
+    for (let i = 0; i < n; i++) {
+      const a = z0 - 0.25 + i * w, b = a + w, hex = i % 2 ? 0xf0e4c8 : 0x8c3b3b, u = 0.03;
+      g.quad([edge, y(edge) + u, a], [edge, y(edge) + u, b], [back, y(back) + u, b], [back, y(back) + u, a], hex, [0, 1, 0]); g.quad([edge, y(edge), a], [edge, y(edge), b], [back, y(back), b], [back, y(back), a], hex, [0, -1, 0]);
+      for (const s of [-1, 1]) { const x = edge + s * 0.008; g.quad([x, y(edge) + u, a], [x, y(edge) + u, b], [x, 2.08, b], [x, 2.08, a], hex, [s, 0, 0]); for (let k = 0; k < 6; k++) { const p = (t: number): V3 => [x, 2.08 - 0.09 * Math.sin(t * Math.PI), a + t * w]; g.tri([x, 2.08, (a + b) / 2], p(k / 6), p((k + 1) / 6), hex, [s, 0, 0]); } }
+    }
+    const put = (model: string, x: number, h: number, z: number, yaw = 0, scale = 1) => props.push({ model, x, y: h, z, yaw, scale });
+    put('treasure_chest', x0 + 0.44, D, cz - 0.95, -Math.PI / 2, 0.62); put('brass_vase_01', x0 + 0.4, D, cz - 0.4, 0.4, 0.62); put('brass_vase_01', x0 + 0.62, D, cz - 0.18, 1.4, 0.45); put('vintage_binocular', x0 + 0.3, D, cz + 0.05, -1.2, 1.3);
+    put('seadogs_compass', x0 + 0.3, D, cz + 0.38, -1.4, 1.7); put('wicker_basket_01', x0 + 0.48, D, cz + 0.72, 1.3, 1); put('vintage_oil_lamp', x0 + 0.42, D, cz + 1.2, 0.5, 0.75); put('magnifying_glass_01', x0 + 0.2, D, cz - 0.55, 0.4, 1.2);
+    put('mantel_clock_01', x1 - 0.2, 1.345, cz - 0.9, -Math.PI / 2, 0.8); put('book_encyclopedia_set_01', x1 - 0.2, 1.345, cz, -Math.PI / 2, 0.9); put('bronze_whale_statue', x1 - 0.2, 1.345, cz + 0.85, -Math.PI / 2, 0.5);
+    put('wooden_crate_01', x1 - 0.32, 0, cz - 0.8, 0.2, 0.8); put('vintage_suitcase', x1 - 0.35, 0, cz + 0.6, Math.PI / 2, 0.6);
+  }
+  /** Banco di Bullone: metal detector e pinpointer smontati o spezzati, ingranaggi, molle, schede e viti. */
+  private junk(g: Geo): void {
+    const Y = 0.905, STEEL = 0xaab4b8, IRON = 0x4a4d50, RUST = 0x8a4a2c;
+    // un pezzo di strumento posato sul banco; `keep` dice quale parte è rimasta, lungo la sua lunghezza
+    const lay = (src: Geo, x: number, y: number, z: number, yaw: number, long = 1, keep: (z: number) => boolean = () => true, tilt = 0) => {
+      const o = g.pos.length / 3, c = Math.cos(yaw), s = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt), at: number[] = [];
+      for (let i = 0; i < src.pos.length; i += 3) {
+        const [px, py, pz, nx, ny, nz] = [src.pos[i], src.pos[i + 1], src.pos[i + 2] * long, src.nor[i], src.nor[i + 1], src.nor[i + 2]], h = py * ct - pz * st, d = py * st + pz * ct, m = ny * ct - nz * st, k = ny * st + nz * ct;
+        g.pos.push(x + px * c + d * s, y + h, z - px * s + d * c); g.nor.push(nx * c + k * s, m, -nx * s + k * c); at.push(src.pos[i + 2]);
+      }
+      g.col.push(...src.col);
+      for (let i = 0; i < src.idx.length; i += 3) if ([0, 1, 2].every((k) => keep(at[src.idx[i + k]]))) g.idx.push(src.idx[i] + o, src.idx[i + 1] + o, src.idx[i + 2] + o);
+    };
+    const [a, b] = [detectorParts(DETECTORS[0].key), detectorParts(DETECTORS[1].key)], [p, q] = [probeParts(PINPOINTERS[0]), probeParts(PINPOINTERS[1])];
+    lay(a.shaft, -8.56, Y + 0.09, 9.12, 0.12, 0.85, (z) => z < 0.62); lay(a.shaft, -8.86, Y + 0.03, 11.12, 1.9, 0.8, (z) => z > 0.66);
+    lay(a.coil, -8.3, Y + 0.035, 9.3, 0.5); lay(b.coil, -8.62, Y + 0.17, 10.55, 0.3, 1, (z) => z > -0.06, 1.25); lay(b.shaft, -7.86, Y + 0.09, 10.02, 0.08, 0.6, (z) => z < 0.5);
+    lay(p.geo, -8.3, Y + 0.036, 11.18, 1.3, 1, (z) => z < 0.15); lay(p.geo, -8.02, Y + 0.036, 11.26, 0.7, 1, (z) => z > 0.12); lay(q.geo, -8.18, Y + 0.036, 10.42, 2.2); lay(q.geo, -7.86, Y + 0.036, 11.08, -0.5, 1, (z) => z < 0.2);
+    // scheda strappata dalla scatola di controllo, con i fili
+    g.push().tr(-8.5, Y + 0.012, 11.12).ry(0.35); g.box(0, 0, 0, 0.17, 0.012, 0.12, 0x2c6b46); for (const [x, z, c] of [[-0.05, 0.02, 0x1d1f22], [0.03, -0.025, 0x1d1f22], [0.05, 0.035, 0xd8b04c]]) g.box(x, 0.012, z, 0.035, 0.014, 0.028, c);
+    for (const [i, c] of [0xb5333a, 0xe0b23c, 0x2f6f9a].entries()) { g.beam([0.08, 0.008, -0.03 + i * 0.03], [0.14, 0.035, -0.05 + i * 0.05], 0.007, c); g.beam([0.14, 0.035, -0.05 + i * 0.05], [0.21, 0.004, -0.06 + i * 0.07], 0.007, c); } g.pop();
+    // ingranaggi, molle, barattolo di viti, viti sparse
+    for (const [x, z, r, c, y] of [[-8.28, 9.72, 0.062, RUST, 0], [-8.22, 9.79, 0.04, 0xc79a3c, 0.022], [-8.42, 10.02, 0.048, STEEL, 0]]) { g.cyl(x, Y + 0.011 + y, z, r, r, 0.02, c, 'y', 18); g.cyl(x, Y + 0.023 + y, z, r * 0.35, r * 0.35, 0.012, IRON, 'y', 12); for (let i = 0; i < 10; i++) { const t = (i / 10) * Math.PI * 2; g.push().tr(x + Math.cos(t) * r * 1.08, Y + 0.011 + y, z + Math.sin(t) * r * 1.08).ry(-t); g.box(0, 0, 0, r * 0.3, 0.018, r * 0.28, c); g.pop(); } }
+    for (const [x, z, t] of [[-8.02, 10.55, 0.6], [-8.36, 10.88, -0.4]]) { g.push().tr(x, Y + 0.024, z).ry(t); for (let i = 0; i < 8; i++) g.push().tr(0, 0, i * 0.014).rx(0.14).ring(0, 0, 0, 0.022, 0.005, STEEL, 10).pop(); g.pop(); }
+    g.cyl(-8.6, Y + 0.06, 10.16, 0.05, 0.05, 0.12, 0x9a4a3a, 'y', 16); for (let i = 0; i < 6; i++) g.beam([-8.6 + Math.cos(i * 1.9) * 0.02, Y + 0.08, 10.16 + Math.sin(i * 1.9) * 0.02], [-8.6 + Math.cos(i * 1.9) * 0.045, Y + 0.17, 10.16 + Math.sin(i * 1.9) * 0.045], 0.009, i % 2 ? STEEL : 0xc79a3c);
+    for (let i = 0; i < 14; i++) { const x = -7.8 - ((i * 37) % 80) / 100, z = 9.1 + ((i * 53) % 220) / 100; g.push().tr(x, Y + 0.006, z).ry(i * 1.7); g.cyl(0, 0, 0.012, 0.004, 0.004, 0.03, STEEL, 'z', 6); g.cyl(0, 0, -0.004, 0.009, 0.009, 0.006, STEEL, 'z', 6); g.pop(); }
+  }
+  /** Posteggio dei caddy: piazzole segnate da cordoli chiari, contro il fianco della stazione. */
+  private parking(g: Geo): void {
+    const { x, rows } = PARKING, half = (rows[1] - rows[0]) / 2, a = STATION.x1 + 0.35, b = x + 1.75, z0 = rows[0] - half, z1 = rows[rows.length - 1] + half;
+    g.box((a + b) / 2, 0.012, (z0 + z1) / 2, b - a, 0.03, z1 - z0, BRICK);
+    for (let i = 0; i <= rows.length; i++) g.box((a + b) / 2, 0.025, z0 + i * half * 2, b - a, 0.05, 0.1, PALE);
+    g.box(a, 0.05, (z0 + z1) / 2, 0.16, 0.12, z1 - z0 + 0.1, PALE); g.box(b, 0.025, (z0 + z1) / 2, 0.1, 0.05, z1 - z0 + 0.1, PALE);
   }
 
   /** Merce sugli scaffali e sui banchi, orologio: tutto sopra o contro ciò che è già un ostacolo. */
@@ -398,11 +474,11 @@ export class Village {
     }
   }
   /** Nelle arene il villaggio non c'è. */
-  setVisible(on: boolean): void { for (const m of [...this.meshes, this.panes]) m.setEnabled(on); for (const s of this.signs) s.mesh.setEnabled(on); this.fountain.setVisible(on); this.relics.setVisible(on); }
+  setVisible(on: boolean): void { for (const m of [...this.meshes, this.panes]) m.setEnabled(on); for (const s of this.signs) s.mesh.setEnabled(on); this.relics.setVisible(on); }
   update(day: number, dt = 0): void {
     const night = 1 - day, k = 0.35 + 0.65 * night;
     this.lit.emissiveColor.set(0.95 * k, 0.72 * k, 0.38 * k); this.glass.emissiveColor.set(0.1 + 0.85 * night, 0.12 + 0.5 * night, 0.13 + 0.12 * night);
-    this.fountain.update(dt, day); this.relics.update(dt);
+    this.monument.update(day); this.relics.update(dt);
   }
 }
 interface SignLook { /** vuoto = lettere direttamente sulla pietra */ board: string; edge: string; ink: string }

@@ -3,7 +3,7 @@ import type { Body, Outfit } from '../shared/catalog';
 import type { KeeperId } from '../shared/world';
 import type { Soft } from './clay';
 import { LOOKS, sculptKeeper } from './keeperShapes';
-import { KNEE, sculpt, wide, type PartName } from './people';
+import { hipX, KNEE, RIG, sculpt, shoulderX, wide, type PartName } from './people';
 
 export type View = 'face' | /** occhi e naso */ 'close' | 'hat' | 'top' | 'legs' | 'boots' | 'patch' | 'full';
 export type SnapJob = { view: View; body: Body; outfit: Outfit; size: number; tall?: number } | { view: 'keeper'; id: KeeperId; size: number; tall?: number };
@@ -11,7 +11,7 @@ export interface Snap { w: number; h: number; data: Uint8ClampedArray<ArrayBuffe
 
 type Frame = { x: number; y: number; half: number };
 /** Inquadrature fisse; le altre si adattano a ciò che si vede. */
-const FRAMES: Partial<Record<SnapJob['view'], Frame>> = { face: { x: 0, y: 1.0, half: 0.36 }, close: { x: -0.085, y: 0.96, half: 0.2 }, patch: { x: 0.052, y: 0.659, half: 0.08 }, keeper: { x: 0, y: 1.58, half: 0.5 } };
+const FRAMES: Partial<Record<SnapJob['view'], Frame>> = { face: { x: 0, y: 1.12, half: 0.256 }, close: { x: -0.06, y: 1.093, half: 0.14 }, patch: { x: 0.042, y: 0.849, half: 0.075 }, keeper: { x: 0, y: 1.58, half: 0.5 } };
 const TURN: Record<SnapJob['view'], number> = { face: 0.42, close: 0.5, hat: 0.5, top: 0.38, legs: 0.45, boots: 0.75, patch: 0.1, full: 0.4, keeper: 0.3 };
 
 class Stage {
@@ -35,15 +35,15 @@ function pose(j: SnapJob): Stage {
     const { girth: w, arms: [r, l] } = LOOKS[j.id];
     return st.add(sculptKeeper(j.id, 'body', true), [0, 0, 0]).add(sculptKeeper(j.id, 'head', true), [0, 1.42, 0]).add(sculptKeeper(j.id, 'armL', true), [-0.225 * w - 0.03, 1.31, 0], l).add(sculptKeeper(j.id, 'armR', true), [0.225 * w + 0.03, 1.31, 0], r);
   }
-  const { body: b, outfit: o, view } = j, w = wide(b), hip = 0.112 + (w - 1) * 0.1, part = (n: PartName) => sculpt(n, b, o, false, view !== 'full' && view !== 'patch');
-  if (view === 'face' || view === 'close' || view === 'hat' || view === 'full') st.add(part('head'), [0, 0.77, 0]);
+  const { body: b, outfit: o, view } = j, w = wide(b), hip = hipX(w), part = (n: PartName) => sculpt(n, b, o, false, view !== 'full' && view !== 'patch');
+  if (view === 'face' || view === 'close' || view === 'hat' || view === 'full') st.add(part('head'), [0, RIG.neck, 0]);
   if (view === 'top' || view === 'patch' || view === 'full') st.add(part('body'), [0, 0, 0]);
   if (view === 'top' || view === 'full') for (const d of [-1, 1]) {
-    const x = d * 0.216 * w, a = 1.32, e = 1.02;
-    st.add(part(d < 0 ? 'armL' : 'armR'), [x, 0.7, 0], a).add(part(d < 0 ? 'wristL' : 'wristR'), [x, 0.7 - Math.sin(a) * 0.175, Math.cos(a) * 0.175], e);
+    const x = d * shoulderX(w), a = 1.32, e = 1.02;
+    st.add(part(d < 0 ? 'armL' : 'armR'), [x, RIG.shoulder, 0], a).add(part(d < 0 ? 'wristL' : 'wristR'), [x, RIG.shoulder - Math.sin(a) * RIG.arm, Math.cos(a) * RIG.arm], e);
   }
-  if (view === 'legs' || view === 'full') for (const d of [-1, 1]) st.add(part(d < 0 ? 'legL' : 'legR'), [d * hip, 0.398, 0]);
-  if (view === 'legs' || view === 'boots' || view === 'full') for (const d of [-1, 1]) st.add(part(d < 0 ? 'shinL' : 'shinR'), [d * hip, 0.398 - KNEE, 0]);
+  if (view === 'legs' || view === 'full') for (const d of [-1, 1]) st.add(part(d < 0 ? 'legL' : 'legR'), [d * hip, RIG.hip, 0]);
+  if (view === 'legs' || view === 'boots' || view === 'full') for (const d of [-1, 1]) st.add(part(d < 0 ? 'shinL' : 'shinR'), [d * hip, RIG.hip - KNEE, 0]);
   return st;
 }
 

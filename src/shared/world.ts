@@ -32,7 +32,12 @@ export const WAREHOUSE: Box = { x0: -11.5, x1: -4.5, z0: -21.5, z1: -15.5 };
 export const MUSEUM: Box = { x0: 5, x1: 17.5, z0: -20.5, z1: -10.5 };
 export const HALLS = [WAREHOUSE, MUSEUM];
 const PEDESTRIAN_BUILDINGS = [STATION, ...HALLS];
-export const FOUNTAIN = { x: 0, z: 0, r: 3 };
+/** Monumento al centro della piazza, pozzo e bancarella dell'antiquario ai suoi lati. */
+export const MONUMENT = { x: 0, z: 0, r: 2.4 };
+export const WELL = { x: -6.7, z: -0.7, r: 0.92 };
+export const STALL: Box = { x0: 6.1, x1: 7.4, z0: -2.1, z1: 0.9 };
+/** Posteggio dei caddy: contro il fianco sinistro della stazione, per chi ne esce. */
+export const PARKING = { x: 11.1, rows: [9.7, 11.9, 14.1, 16.3] };
 export type PlaceId = 'warehouse' | 'museum' | 'tools' | 'smith' | 'wear' | 'club' | 'ledger' | 'dungeon';
 export const PLACES: Record<PlaceId, Vec2> = {
   warehouse: { x: -8, z: -18.2 },
@@ -81,14 +86,14 @@ export const PEDESTALS: [number, number, string, number][] = [[8.9, -19.8, 'marb
 export const HEARTH = { x: -8.2, z: 13.35, half: 0.95 };
 /** Arredi della piazza, condivisi da disegno e ostacoli. Panchine: [x, z, rotazione]. */
 export const LAMPS: [number, number][] = [[-5.4, 4.6], [5.4, 4.6], [-6.2, -4.4], [6.2, -4.4], [-12, -11.6], [2.6, -12.4], [-2.6, -12.4], [-11.6, 5.6], [11.6, 5.6]];
-export const BENCHES: [number, number, number][] = [[-5.2, -1.6, 1.25], [5.2, -1.6, -1.25], [-5.75, 7.2, 0], [5.75, 7.2, 0], [11.25, -14.4, 0]];
+export const BENCHES: [number, number, number][] = [[-5.75, 7.2, 0], [5.75, 7.2, 0], [11.25, -14.4, 0]];
 export const PLANTERS: [number, number][] = [[-4.05, 7.4], [4.05, 7.4], [-8.2, 7.4], [8.2, 7.4]];
 /** Colonne del portico della stazione e del frontone della Hall of Fame. */
 export const PORCH: [number, number][] = [[-3, 6.5], [3, 6.5]];
 export const COLUMNS: [number, number][] = [[6, -9.1], [8.9, -9.1], [13.6, -9.1], [16.5, -9.1]];
 /** Torri del Dungeon: ai lati del portone. */
 export const TOWERS: [number, number, number][] = [[-14.2, -9.5, 1.45], [-14.2, -2.5, 1.45]];
-/** Aiuole: archi attorno alla fontana, dal grado al grado. */
+/** Aiuole: archi attorno al monumento, dal grado al grado. */
 export const BEDS = { r: 5.05, half: 0.42, arcs: [[22, 68], [112, 158]] as [number, number][] };
 /** Oggetti a terra del villaggio, tondi per gli ostacoli: [modello, x, z, rotazione, raggio, scala, punti lungo il lato]. */
 export const FURNITURE: [string, number, number, number, number, number?, number[]?][] = [
@@ -125,7 +130,7 @@ export const COLLIDERS: Box[] = [
   { x0: -1.2, x1: 1.2, z0: 17, z1: 17.7 }, // inventario pubblico
   { x0: -8.75, x1: HEARTH.x + 0.1, z0: HEARTH.z - HEARTH.half, z1: HEARTH.z + HEARTH.half }, // camino
   { x0: -9.75, x1: -9, z0: HEARTH.z - 0.75, z1: HEARTH.z + 0.75 }, // canna fumaria
-  DUNGEON, STORE_DESK, ...HALLS.flatMap(hallWalls),
+  DUNGEON, STORE_DESK, STALL, ...HALLS.flatMap(hallWalls),
   ...PLANTERS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.25, z1: z + 0.25 })),
 ];
 /** Uscite del villaggio da cui partono i sentieri. */
@@ -504,7 +509,7 @@ export const DIG_GAP = 0.2, BURY_GAP = 0.6;
 export function solidGap(w: World, trees: TreeIndex, x: number, z: number): number {
   let g = 1;
   for (const t of trees.near(x, z, 5.5)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [FOUNTAIN, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [MONUMENT, WELL, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
   for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) g = Math.min(g, Math.hypot(e.x - x, e.z - z) - CADDY.r);
   for (const b of trees.boxes(x, z)) {
     const dx = Math.max(b.x0 - x, x - b.x1), dz = Math.max(b.z0 - z, z - b.z1);
@@ -603,14 +608,15 @@ export function stepOff(w: World, trees: TreeIndex, c: Pose): Vec2 {
   for (const p of around) { const q = collide(w, trees, p.x, p.z); if (Math.hypot(q.x - p.x, q.z - p.z) < 0.01 && w.walkable[at(w, p.x, p.z)]) return p; }
   return collide(w, trees, around[0].x, around[0].z);
 }
-/** Parcheggi della mappa: piazza del villaggio, baite, campeggi, aree picnic e lungo i sentieri. `clear` esclude i punti con un pezzo sotto. */
+export const VILLAGE_CADDIES: Pose[] = PARKING.rows.map((z) => ({ x: PARKING.x, z, yaw: Math.PI / 2 }));
+/** Parcheggi della mappa: accanto alla stazione, baite, campeggi, aree picnic e lungo i sentieri. `clear` esclude i punti con un pezzo sotto. */
 export function caddyHomes(w: World, trees: TreeIndex, clear: (c: Pose) => boolean): Pose[] {
   const out: Pose[] = [];
   const fits = (c: Pose) => [...caddyEnds(c), c].every((e) => solidGap(w, trees, e.x, e.z) > 0.95 && shoreAt(w, e.x, e.z) > 1.5 && !bridgeAt(w, e.x, e.z, 2) && w.walkable[at(w, e.x, e.z)])
     && out.every((o) => Math.hypot(o.x - c.x, o.z - c.z) > 1.8) && clear(c);
   const add = (list: Pose[]) => { const c = list.find(fits); if (c) out.push(c); };
   const round = (o: Vec2, from: number, turn: number) => Array.from({ length: 48 }, (_, i) => { const a = turn + i * 0.7854, d = from + Math.floor(i / 8) * 0.6; return { x: o.x + Math.sin(a) * d, z: o.z + Math.cos(a) * d, yaw: a + Math.PI / 2 }; });
-  for (const x of [7.4, 9.2, 11, -7.6]) add([0, 0.5, 1].map((d) => ({ x, z: 3.2 - d, yaw: Math.PI })));
+  out.push(...VILLAGE_CADDIES);
   for (const s of w.sites) add(round(s, 4.6, s.turn * 1.57 + 0.6));
   for (const p of w.paths)
     for (let i = 8; i < p.length; i += 4) {
@@ -621,7 +627,7 @@ export function caddyHomes(w: World, trees: TreeIndex, clear: (c: Pose) => boole
   return out;
 }
 
-/** Sposta un personaggio fuori da muri, tronchi, fontana e acqua. */
+/** Sposta un personaggio fuori da muri, tronchi, monumento e acqua. */
 export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.3): Vec2 {
   x = clamp(x, -w.half + 1, w.half - 1); z = clamp(z, -w.half + 1, w.half - 1);
   const round = (cx: number, cz: number, cr: number) => {
@@ -639,7 +645,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     if (l < 1e-3) break;
     x += (gx / l) * (0.04 - s); z += (gz / l) * (0.04 - s);
   }
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [FOUNTAIN, ...POSTS]) round(p.x, p.z, p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [MONUMENT, WELL, ...POSTS]) round(p.x, p.z, p.r);
   for (const b of trees.boxes(x, z)) {
     const px = clamp(x, b.x0, b.x1), pz = clamp(z, b.z0, b.z1);
     if (px === x && pz === z) {

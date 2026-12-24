@@ -100,7 +100,7 @@ const chirp: Voice = (c, out, t, pitch) => {
 };
 
 /** Quanto è presente ogni gruppo di suoni adesso, 0..1. */
-export interface Wilds { day: number; wind: number; rain: number; /** metri dall'acqua più vicina, chiesti solo quando servono */ water: () => number; snow: boolean; /** metri dalla fontana della piazza */ fountain?: number }
+export interface Wilds { day: number; wind: number; rain: number; /** metri dall'acqua più vicina, chiesti solo quando servono */ water: () => number; snow: boolean; }
 
 export class Nature {
   private crickets: GainNode; private leaves: GainNode; private stream: GainNode;
@@ -136,7 +136,7 @@ export class Nature {
     const night = 1 - w.day, dry = (1 - 0.92 * w.rain) * (w.snow ? 0 : 1), bank = Math.max(0, 1 - w.water() / 60);
     this.crickets.gain.setTargetAtTime(0.028 * night * dry * (1 - 0.35 * w.wind), now, 2);
     this.leaves.gain.setTargetAtTime(0.05 * w.wind ** 0.9, now, 2);
-    this.stream.gain.setTargetAtTime(Math.max(0.09 * bank * bank, 0.11 * Math.max(0, 1 - (w.fountain ?? 99) / 16) ** 2), now, 0.6);
+    this.stream.gain.setTargetAtTime(0.09 * bank * bank, now, 0.6);
     const often = (perMinute: number): boolean => Math.random() < (perMinute / 60) * dt, calm = (1 - 0.75 * w.rain) * (1 - 0.55 * w.wind);
     if (often(3 * night * calm)) this.play(owl, 0.42, 25, 90);
     if (often(0.9 * night * calm)) this.play(nightbird, 0.3, 30, 100);

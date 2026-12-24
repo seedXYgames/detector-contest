@@ -1,6 +1,6 @@
 // I caddy della mappa del mese: chiunque può salire su uno libero e lasciarlo dove vuole. Quelli abbandonati tornano al loro posto.
 import type { CaddyView } from '../src/shared/protocol';
-import { bridgeAt, CADDY, caddyEnds, caddyHomes, solidGap, stepOff, type Pose, type Vec2 } from '../src/shared/world';
+import { bridgeAt, VILLAGE_CADDIES, VILLAGE_R, CADDY, caddyEnds, caddyHomes, solidGap, stepOff, type Pose, type Vec2 } from '../src/shared/world';
 import type { Db } from './db';
 import { refuse, type Field } from './field';
 
@@ -19,6 +19,17 @@ export class Caddies {
         homes.forEach((h, i) => db.run('INSERT INTO caddies VALUES (?, ?, ?, ?, ?, ?, ?, ?)', month, i + 1, h.x, h.z, h.yaw, h.x, h.z, h.yaw));
       });
       rows = db.all('SELECT * FROM caddies WHERE month = ?', month);
+    }
+    // il posteggio del villaggio è stato spostato: chi ha ancora la casa vecchia trasloca, e se era fermo lì ci va subito
+    const same = (a: { x: number; z: number }, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) < 0.05;
+    const free = VILLAGE_CADDIES.filter((p) => !rows.some((r) => same({ x: r.home_x, z: r.home_z }, p)));
+    for (const r of rows) {
+      if (Math.hypot(r.home_x, r.home_z) > VILLAGE_R || VILLAGE_CADDIES.some((p) => same({ x: r.home_x, z: r.home_z }, p))) continue;
+      const p = free.shift(); if (!p) break;
+      const parked = Math.hypot(r.x - r.home_x, r.z - r.home_z) < 3;
+      r.home_x = p.x; r.home_z = p.z; r.home_yaw = p.yaw;
+      if (parked && !rows.some((o) => o !== r && Math.hypot(o.x - p.x, o.z - p.z) < 2)) { r.x = p.x; r.z = p.z; r.yaw = p.yaw; }
+      db.run('UPDATE caddies SET x = ?, z = ?, yaw = ?, home_x = ?, home_z = ?, home_yaw = ? WHERE month = ? AND id = ?', r.x, r.z, r.yaw, p.x, p.z, p.yaw, month, r.id);
     }
     // il villaggio può cambiare con un aggiornamento: chi finirebbe dentro un muro torna al parcheggio
     const stuck = (p: Pose) => caddyEnds(p).some((e) => solidGap(field.world, field.trees, e.x, e.z) < 0.1);

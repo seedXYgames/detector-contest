@@ -232,8 +232,23 @@ export function drawPatch(g: Soft, kind: string, color: number): void {
 
 export interface Parts { body: Soft; pack: Soft; head: Soft; lids: Soft; legL: Soft; legR: Soft; shinL: Soft; shinR: Soft; armL: Soft; armR: Soft; wristL: Soft; wristR: Soft }
 export type PartName = keyof Parts;
-/** Ginocchio sotto l'anca, dove la gamba si piega. */
-export const KNEE = 0.17;
+/** Ginocchio sotto l'anca nel modello di partenza, dove la gamba si piega. */
+const JOINT = 0.17;
+/** Proporzioni del corpo, le stesse degli abitanti del villaggio: testa piccola, gambe e braccia lunghe, busto stretto. I pezzi si scolpiscono in grande e si portano a misura qui. */
+export const BUILD = { head: 0.7, girth: 0.8, depth: 0.82, rise: 0.19, thigh: 1.85, shin: 1.22, arm: 1.22 } as const;
+export const KNEE = JOINT * BUILD.thigh;
+/** Dove si attaccano i pezzi: anche, spalle e collo, e la lunghezza di ognuno dei due segmenti del braccio. */
+export const RIG = { hip: 0.227 * BUILD.shin + KNEE, shoulder: 0.7 + BUILD.rise, neck: 0.77 + BUILD.rise, arm: 0.175 * BUILD.arm } as const;
+export const hipX = (w: number): number => (0.112 + (w - 1) * 0.1) * BUILD.girth;
+export const shoulderX = (w: number): number => 0.222 * w * BUILD.girth;
+export function measure<G extends { pos: number[]; nor: number[] }>(name: PartName, g: G): G {
+  const k = name.slice(0, 3), B = BUILD, [x, y, z] = k === 'hea' || k === 'lid' ? [B.head, B.head, B.head] : k === 'leg' ? [B.girth, B.thigh, 0.84] : k === 'shi' ? [0.85, B.shin, 0.88] : k === 'arm' || k === 'wri' ? [0.86, 0.86, B.arm] : [B.girth, 1, B.depth], up = k === 'bod' || k === 'pac' ? B.rise : 0;
+  for (let i = 0; i < g.pos.length; i += 3) {
+    g.pos[i] *= x; g.pos[i + 1] = g.pos[i + 1] * y + up; g.pos[i + 2] *= z;
+    const a = g.nor[i] / x, b = g.nor[i + 1] / y, c = g.nor[i + 2] / z, l = Math.hypot(a, b, c) || 1; g.nor[i] = a / l; g.nor[i + 1] = b / l; g.nor[i + 2] = c / l;
+  }
+  return g;
+}
 
 export const looks = (b: Body): FaceLook => ({ skin: hex(SKINS[b.skin] ?? SKINS[0]), hair: hex(HAIRS[b.hair] ?? HAIRS[0]), woman: b.sex === 'female', build: b.build, ...faceOf(b) });
 const styled = (o: Outfit, s: keyof Outfit) => (o[s] ? WEAR_BY_KEY.get(o[s]!.key)?.style ?? '' : '');
@@ -248,12 +263,13 @@ export function partKey(name: PartName, b: Body, o: Outfit, equipped: boolean): 
   return `${name}/${by.join('/')}`;
 }
 
-export function sculpt(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boolean): Soft {
+export const sculpt = (name: PartName, b: Body, o: Outfit, equipped: boolean, low: boolean): Soft => measure(name, model(name, b, o, equipped, low));
+function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boolean): Soft {
   const skin = hex(SKINS[b.skin] ?? SKINS[0]), s = name.endsWith('L') ? -1 : 1, g = new Soft(5 + s, low);
   const top = tinted(o, 'top', 0xd9812e), legs = tinted(o, 'legs', 0x3d4a6b), boots = tinted(o, 'boots', 0x2f7f86), kind = styled(o, 'top');
   if (name === 'lids') return lids(looks(b), low);
   if (name === 'legL' || name === 'legR') {
-    const leg = styled(o, 'legs'), c = new Clay().ell(0, 0.005, 0, 0.098, 0.085, 0.108).cap([0, -0.02, 0], [0, -KNEE, 0.004], 0.098, 0.09, 0.03).ell(0, -KNEE + 0.026, 0.002, 0.108, 0.042, 0.108, 0.03).cap([0, -KNEE, 0.002], [0, -KNEE - 0.045, 0.002], 0.082, 0.07, 0.03).warp(folds(-0.12, 0.1, 100, 0.0045));
+    const leg = styled(o, 'legs'), c = new Clay().ell(0, 0.005, 0, 0.098, 0.085, 0.108).cap([0, -0.02, 0], [0, -JOINT, 0.004], 0.098, 0.09, 0.03).ell(0, -JOINT + 0.026, 0.002, 0.108, 0.042, 0.108, 0.03).cap([0, -JOINT, 0.002], [0, -JOINT - 0.045, 0.002], 0.082, 0.07, 0.03).warp(folds(-0.12, 0.1, 100, 0.0045));
     g.of(leg === 'armour' ? Stuff.Metal : leg === 'sideband' ? Stuff.Cloth : Stuff.Denim).clay(c, legs, 0.0125);
     g.of(Stuff.Cloth);
     if (leg === 'pockets') g.box(s * 0.098, -0.087, 0, 0.05, 0.085, 0.12, dark(legs, 0.15)).box(s * 0.108, -0.052, 0, 0.044, 0.03, 0.126, dark(legs, 0.3));
@@ -263,7 +279,7 @@ export function sculpt(name: PartName, b: Body, o: Outfit, equipped: boolean, lo
     if (leg === 'armour') for (let i = 0; i < 3; i++) g.of(Stuff.Metal).lathe([[0.1, -0.05 - i * 0.045], [0.122, -0.045 - i * 0.045], [0.118, -0.012 - i * 0.045], [0.1, -0.004 - i * 0.045]], i === 1 ? GOLD : light(legs));
   } else if (name === 'shinL' || name === 'shinR') {
     const shoe = styled(o, 'boots'), foot = () => new Clay().ell(0, -0.327, 0.055, 0.1, 0.075, 0.158, 0.05).ell(s * -0.004, -0.334, 0.128, 0.097, 0.064, 0.09, 0.05), c = foot().cap([0, -0.185, 0], [0, -0.3, -0.006], 0.1, 0.093, 0.06);
-    g.push().tr(0, KNEE, 0);
+    g.push().tr(0, JOINT, 0);
     const rubber = shoe === 'plain' || shoe === 'mud' || !shoe;
     c.above(-0.378).slice((_x, y) => -0.158 - y, 0.01); if (!rubber) c.warp(folds(-0.265, 0.06, 105, 0.0035));
     g.of(rubber ? Stuff.Gloss : shoe === 'runner' ? Stuff.Cloth : Stuff.Leather).clay(c, boots, 0.012);
@@ -305,7 +321,7 @@ export function sculpt(name: PartName, b: Body, o: Outfit, equipped: boolean, lo
   else if (name === 'head') {
     const hat = styled(o, 'hat');
     const l: FaceLook = { ...looks(b), hat: !!hat, line: hat === 'pilot' || hat === 'miner' ? 0.33 : 0.335 };
-    drawFace(g, l);
+    drawFace(g, l); neck(g, l.skin);
     if (hat) drawHat(g, hat, tinted(o, 'hat', 0xd9812e));
     // cuffie con cuscinetti; l'archetto sparisce sotto il cappello
     for (const d of [-1, 1]) { g.of(Stuff.Leather).push().tr(d * 0.252, 0.195, -0.005).rz(-Math.PI / 2 * d).lathe([[0.05, -0.02], [0.092, -0.016], [0.104, 0.004], [0.094, 0.022], [0.06, 0.026]], 0x2c3336).of(Stuff.Gloss).lathe([[0.088, 0.018], [0.09, 0.05], [0.078, 0.068], [0.05, 0.073], [0, 0.073]], 0xd9812e).of(Stuff.Metal).lathe([[0.046, 0.07], [0.044, 0.08], [0.03, 0.084], [0, 0.084]], 0xf2ddb0).pop(); }
@@ -333,6 +349,9 @@ export function sculpt(name: PartName, b: Body, o: Outfit, equipped: boolean, lo
   }
   return g.shade();
 }
+
+/** Collo: si infila nel colletto. */
+export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.03, -0.012, 0.098, 0.092, 0.2, skin); }
 
 function drawPack(g: Soft, kind: string): void {
   const canvas = 0x8f7043, c = new Clay().box(0, 0.6, -0.248, 0.31, 0.36, 0.2, 0.075).ell(0, 0.55, -0.27, 0.165, 0.14, 0.13, 0.05).warp(folds(0.56, 0.16, 58, 0.0045));
