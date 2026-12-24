@@ -1,9 +1,9 @@
 # Detector Contest: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
-Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 realizza davvero.
+Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10 realizza davvero.
 
-## Cosa c'è (0.9)
+## Cosa c'è (0.10)
 
 - Schermata d'ingresso con il logo (`public/logo.svg`), i giocatori collegati, i pezzi rimasti per rarità, le ultime cinque guerre tra Club e le top 10 per livello, per rank (il migliore fra 1 contro 1 e 5 contro 5, a piazzamento finito) e per Club (almeno una guerra). Si aggiorna ogni 5 secondi. Nome e logo del gioco compaiono solo lì e nel caricamento: dentro il mondo la stazione porta l'insegna «Stazione».
 - Mappa del mese di 1.866 × 1.866 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.005 reperti e 30.000 rottami. I cinque unici sono la Fibula delle tre rondini, lo Statere dell’eclissi, la Corona delle sette vette, la Lama del giuramento e il Cuore del lago. Elenco pubblico nella stazione, posizioni segrete.
@@ -11,7 +11,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 
 - Scavo con buche vere, zolla, pinpointer, copertura; la chiazza scura svanisce in 5-10 minuti.
 - Ogni pezzo può essere raccolto una volta sola, anche se due giocatori lo prendono insieme o la connessione cade.
 - Villaggio con emporio, Aggiustatutto, abiti con camerino, angolo Club, Catalogo del mese.
-- L’Aggiustatutto potenzia ogni strumento fino a +9. Ogni passaggio costa 25 monete moltiplicate per il quadrato del livello di arrivo. Le probabilità da +1 a +9 sono 100%, 100%, 100%, 85%, 70%, 55%, 40%, 25% e 10%. Un fallimento costa il prezzo intero e abbassa di uno il livello di partenza. Dal +7 compaiono bagliori e scintille. Nel Dungeon si usa la dotazione standard.
+- L’Aggiustatutto potenzia ogni strumento fino a +9. Ogni passaggio costa 25 monete moltiplicate per il quadrato del livello di arrivo. Le probabilità da +1 a +9 sono 100%, 100%, 100%, 85%, 70%, 55%, 40%, 25% e 10%. Un fallimento costa il prezzo intero e abbassa di uno il livello di partenza. Dal +7 compaiono bagliori e scintille. Nella League si usa la dotazione standard.
 - Conigli, volpi e, più raramente, cinghiali e alci fuggono verso gli alberi e i massi.
 - Case, legna, tende, tavoli, tronchi e sassi sono ostacoli: la piastra ci scivola contro senza salirci, lì non si scava e i pezzi stanno ad almeno 60 cm. Nei mondi già sepolti i pezzi coperti si spostano da soli lì accanto al primo avvio.
 - Una cinquantina di caddy fra villaggio, baite, campeggi, aree picnic e sentieri: E per salire e scendere, fino a 40 km/h (a piedi di corsa 17), fari automatici al buio. Uno per volta alla guida, gratis; restano dove li lasci e fanno da ostacolo. Se nessuno è nei paraggi, dopo 10 minuti tornano al parcheggio. Chi guida posa lo zaino sul sedile accanto. Non entrano nella stazione né nelle gare e non si lasciano sui ponti.
@@ -24,12 +24,12 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 
 - [Equipaggiamento](equipaggiamento.png) con tre detector, scintille azzurre a +7, viola a +8 e dorate a +9. In sartoria ci sono 27 nuovi capi e accessori e una tavolozza di 16 colori.
 - Al primo avvio con il generatore 3, il server crea una copia in `backup` e rigenera il terreno e i reperti ancora sepolti. Chiude le buche e riporta i giocatori e i caddy alle partenze. I reperti già raccolti conservano matricola e proprietà. I vecchi bottoni, ditali, campanelli e fischietti diventano sigilli, fedi e targhe.
 - Il numero di pezzi ancora da trovare è sempre visibile a tutti, per rarità nella carta e per tipo nel Catalogo del mese. Dove siano non si vede.
-- Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
+- League: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.
-- 26 traguardi con premio in monete.
+- 24 traguardi con premio in monete.
 - Lo zaino contiene 40 reperti o strumenti di riserva. Gli acquisti entrano nello zaino e il cambio di strumento occupa lo stesso posto. Le aste riservano un posto per il rientro di un invenduto o per la consegna al miglior offerente.
 - Zaino e Magazzino sono divisi in equipaggiamento, ritrovamenti e oggetti missione (le mappe del tesoro, che non si depositano). Il bordo ha il colore della rarità; gli strumenti usano la stessa scala: di serie Comune, di mezzo Raro, il migliore Eccezionale.
-- Sette gestori con nome, vestiti e attrezzi propri: emporio, sartoria, Aggiustatutto, Club, Dungeon, Magazzino, Hall of Fame.
+- Sette gestori con nome, vestiti e attrezzi propri: emporio, sartoria, Aggiustatutto, Club, League, Magazzino, Hall of Fame.
 - Il Magazzino privato permette il deposito e il ritiro solo dentro l’edificio. Gli oggetti conservano ID e potenziamenti.
 - Edifici, piazza, npc e animali usano modelli gratuiti (CREDITS.md). Gli arredi a terra del villaggio stanno in `FURNITURE` (`src/shared/world.ts`): disegno e ostacoli leggono la stessa lista.
 - Gli npc sono quelli stilizzati di prima, alti poco più dei giocatori; dietro i banchi stanno su una pedana.
@@ -37,7 +37,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 
 - Il camino della stazione è acceso dalle 17 alle 10 (ora di gioco). Uno fra Ottone, Taffetà, Contessa e Bullone, a caso ogni volta, va a piedi ad accenderlo e a spegnerlo; è uguale per tutti i giocatori (`src/client/hearth.ts`).
 - Il personaggio esulta dal non comune in su, si dispiace per i rottami, non reagisce ai comuni.
 - Catalogo del mese (il vecchio inventario): ogni pezzo sepolto ha la sua casella. Di quelli trovati si vede chi, quando e il punto sulla mappa; degli altri il server non rivela mai la posizione.
-- Con la neve restano le orme di giocatori, npc, animali e caddy; la neve nuova le ricopre in circa cinque minuti. Le orme sono solo grafica, calcolate da ciascun giocatore. Il Guardiano fa la ronda davanti al Dungeon.
+- Con la neve restano le orme di giocatori, npc, animali e caddy; la neve nuova le ricopre in circa cinque minuti. Le orme sono solo grafica, calcolate da ciascun giocatore. Il Guardiano fa la ronda davanti alla League.
 - La statua gotica tolta dalla fontana è conservata in `reserve/gothic_statue` per usi futuri.
 - Salto con la barra spaziatrice (pulsante su telefono); in aria lo strumento tace.
 - Caddy, batterie e vestiario non mostrano l’ID. I ranghi 1v1 e 5v5 stanno accanto al nome nell’inventario.
@@ -45,7 +45,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 
 - Ogni quarto d’ora circa un UFO attraversa il cielo, muto e senza avvisi; `\ufo` in chat lo mostra subito a chi lo scrive.
 - Marker: si comprano all’emporio e si consumano piantandoli con Q (Q vicino al proprio lo toglie, senza restituirlo). Sulla mappa e sul terreno tutti leggono «Marker di Nome», anche gli avversari. Restano fino al cambio del mese; non si piantano nel villaggio. In gara resta il segno libero per la squadra.
 - Prove visive, solo per chi le scrive: `\neve` accende e spegne la neve, `\ora 16:55` cambia l'ora del giorno, `\ora` torna a quella vera.
-- Nella Hall of Fame si espongono volontariamente i pezzi dello zaino, si completano 9 serie con premio e si visitano le collezioni degli altri.
+- Nella Hall of Fame si espongono volontariamente i pezzi dello zaino e si visitano le collezioni degli altri.
 - Diario Missioni con J o con l’icona a destra. Ottone all’emporio offre «Il primo segnale» con il simbolo **?**. Dopo passata, segnale, scavo, raccolta, copertura e vendita, il simbolo **!** indica che puoi ritirare 50 monete e la Stella di Ottone. Le tre missioni giornaliere e le tre settimanali restano automatiche. Le mappe del tesoro hanno una propria scheda.
 - Gli acquisti di Tasso, Vanghetta e Pungiglione richiedono il livello 2, Gufo e Vanga il 5. Si conserva l’attrezzatura già acquistata. Ogni 5 livelli si riscuotono in inventario 20 monete per livello raggiunto. Ai livelli 5 e 10 si aggiunge un capo esclusivo. La torcia dura il 5% in più ogni 5 livelli, fino al 25%. Il titolo avanza fino al livello 20.
 - La classifica mensile dei giocatori premia i primi 100 con punti positivi, esclusi i bot. A parità prevale chi ha raggiunto il punteggio prima, poi l’ID più basso. I primi tre ottengono coppa, giacca e 1.500, 1.000 o 750 monete. Il primo conserva il titolo Campione del mese. Dal 4° al 10° posto si ricevono distintivo e 350 monete, dall’11° al 100° distintivo e 100. Albo d’oro nelle Classifiche e nella Hall of Fame, con statue del podio del mese precedente.
@@ -55,6 +55,9 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 
 - Mappe del tesoro: a volte saltano fuori con un pezzo e portano a un reperto Raro o Eccezionale, in tre cerchi sempre più stretti. Si seguono da soli o con il Club; il tesoro lo raccoglie solo chi ha la mappa. Freccia e distanza a schermo, cerchio sulla carta, picchetti a terra all'ultima tappa.
 - Aste e scambi: aste con prezzo minimo e «compra subito»; proposte di scambio con pezzi e monete a chi è collegato.
 - Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
+- Tasto sinistro tenuto premuto: con il detector la piastra scorre ad arco fino al punto sotto il cursore (al massimo 1 m, sempre davanti al personaggio) e il busto gira solo nelle passate larghe; con la vanga si continua a scavare.
+- Diario delle missioni: icona che rimbalza a destra, sopra Ottone e sulla mappa (sulla mappa apre le missioni; nella minimappa, durante il tutorial, resta sul bordo dalla parte giusta).
+- Miniature di reperti e attrezzi: tavole da 4096 × 4096 punti, un'immagine da 1024 per variante in `public/relics`, rifatte con `node scripts/portraits.cjs`.
 - Comandi per telefono e tablet; carta con dintorni e mappa intera.
 - Guida al segnale, zaino, ritrovamenti, classifiche totale e mensile (con il Club tra parentesi quadre accanto al nome) e dei Club, chat, registro, celebrazione dei pezzi rari.
 
@@ -72,7 +75,7 @@ Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer
 In chat: `\testaserver` per avviarla (o riprenderla dopo un riavvio del server), `\testaservere` per finirla. Stesse limitazioni della modalità god.
 - I giocatori, tutti con il nome «Bot …», vivono dentro il server, senza grafica né browser, e mandano gli stessi comandi di chi gioca: le regole su velocità, portata, denaro e presenza valgono anche per loro. L'unico aiuto: quando il loro metal detector suona, sanno in che punto scavare.
 - Cercano, vendono, comprano strumenti e abiti, salgono di livello, fondano dieci Club appena arrivano, vi si iscrivono, si sfidano in Ranked e in guerre tra Club. Se una persona si mette in coda, trovano da soli gli avversari; se sfida un loro Club, accettano e si adeguano alla sua formazione.
-- Espongono i pezzi che servono alle serie, seguono le missioni vicino all'acqua, cercano i tesori delle mappe (spesso condivise con il Club), mettono all'asta e rilanciano, propongono scambi fra loro e alle persone, e rispondono a quelli ricevuti.
+- Espongono un pezzo per tipo, seguono le missioni vicino all'acqua, cercano i tesori delle mappe (spesso condivise con il Club), mettono all'asta e rilanciano, propongono scambi fra loro e alle persone, e rispondono a quelli ricevuti.
 - Un riquadro in alto a sinistra mostra l'andamento e quanto lavora il server.
 - Alla fine spariscono con tutto ciò che hanno fatto e i loro pezzi tornano sottoterra. Restano il rango e lo storico delle gare che una persona ha giocato contro di loro.
 
@@ -91,14 +94,14 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |
 | Missioni | elenchi, obiettivi e premi in `src/shared/quests.ts`; cambiano a mezzanotte e il lunedì, ora del server |
-| Collezione | serie e premi in `src/shared/collection.ts`; un pezzo esposto si può riprendere, il premio di una serie arriva una volta sola |
+| Collezione | un pezzo esposto si può riprendere |
 | Mappe del tesoro | probabilità 5% con un comune, 12% con un non comune, 50% dal raro in su; al massimo 3 a testa; cerchi di 90, 35 e 12 m; tesoro raro 90%, eccezionale 10%. Condivisa: 60 monete e 50 XP a chi del Club è entro 60 m. Si perdono a fine mese |
 | Aste | 10 minuti, 1 ora o 12 ore, al massimo 5 a testa, nessuna commissione; rilancio minimo 5%; un'offerta all'ultimo allunga l'asta a 30 secondi. Le monete offerte restano bloccate finché qualcuno non rilancia |
 | Scambi | fino a 6 tipi di pezzi per parte e monete in una direzione; si propone a chi è collegato, scade dopo 24 ore |
 | Durata di una gara | Ranked 8 minuti (`RANKED_MINUTES`), guerra tra Club 15 (`WAR_MINUTES`) |
 | Notifiche dei ritrovamenti | dal non comune in su, con una musica che cresce con la rarità (1, 3, 6 e 12 secondi); comuni e rottami solo nel registro; in gara solo quelli di quella gara, sulla mappa solo quelli della mappa |
 | Campo di gara | 80 × 80 m nell'1 contro 1, 118 × 118 m nel 5 contro 5 (`ARENA_SIZES`); nelle guerre tra Club il primo se si gioca in uno per parte, altrimenti il secondo. Pezzi buoni e rottami: 240 + 100 e 500 + 200 (`ARENA_STOCK`) |
-| Condizioni di gara | sempre giorno e sereno, stessi strumenti per tutti: Tasso, Vanghetta, Pungiglione; i pezzi trovati restano nel Dungeon |
+| Condizioni di gara | sempre giorno e sereno, stessi strumenti per tutti: Tasso, Vanghetta, Pungiglione; i pezzi trovati restano nella League |
 | Piazzamento | 5 partite in ciascun formato; la stima numerica resta sul server |
 | Guerre tra Club | formazioni pari, da 1 a 5 per parte; si parte ovunque ci si trovi, basta essere collegati e non in un'altra gara, con la conferma dei due responsabili; vincere più volte in 7 giorni contro lo stesso Club vale sempre meno |
 | Abbandono | vale come sconfitta; se una parte intera resta scollegata per 2 minuti perde |

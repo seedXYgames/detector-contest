@@ -32,7 +32,7 @@ it('ogni reperto ha geometria distinta e una tavola di miniature WebP',()=>{
     expect(g.pos.every(Number.isFinite)).toBe(true);
     expect(g.idx.length).toBeGreaterThan(30);
     shapes.add(JSON.stringify(g.pos));
-    expect(readFileSync('public/relics/'+f.key+'.webp').toString('ascii',8,12)).toBe('WEBP');
+    for(let i=0;i<16;i++)expect(readFileSync(`public/relics/${f.key}-${i}.webp`).toString('ascii',8,12)).toBe('WEBP');
   }
   expect(shapes.size).toBe(FINDS.length);
   const detectors=['grillo','tasso','gufo'].map(k=>detectorParts(k).coil.idx.length);

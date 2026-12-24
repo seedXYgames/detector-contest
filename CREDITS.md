@@ -62,3 +62,5 @@ Sempre da Poly Haven, CC0, in `src/client/assets/town/`: [Barrel_01](https://pol
 ## Animali
 
 Coniglio, volpe, cinghiale e cervo: © [Wildfire Games](http://www.wildfiregames.com/), dal gioco [0 A.D.](https://github.com/0ad/0ad), licenza [Creative Commons Attribution-ShareAlike 3.0](http://creativecommons.org/licenses/by-sa/3.0/). Modificati: convertiti, semplificati e ricompressi. I file in `src/client/assets/wild/` restano sotto la stessa licenza.
+
+Miniature di inventario e menu: materia e riflessi da Poly Haven, CC0: [brown_leather](https://polyhaven.com/a/brown_leather), [leather_white](https://polyhaven.com/a/leather_white), [rusty_metal_04](https://polyhaven.com/a/rusty_metal_04), [studio_small_09](https://polyhaven.com/a/studio_small_09).

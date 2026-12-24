@@ -12,11 +12,10 @@ import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
 import type { AccountLink } from './account';
 import { toolLevel, type Emote } from '../shared/career';
-import {detectorIcon} from './art';
 import { finish, grades, tones } from '../shared/finish';
 import { career, tutorial } from './community';
 import { Activities, type Frame } from './activities';
-import { findArt, ICONS, MEDAL, PINS } from './art';
+import { findArt, gearIcon, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
 import { bar, money, pic, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
@@ -245,7 +244,7 @@ export class Panels {
     const side = (stored: boolean): HTMLElement => {
       const label = t(stored ? (full ? 'bagFull' : 'retrieve') : 'deposit'), disabled = stored && full, to = stored ? 'bag' : 'warehouse';
       if (this.kind === 'quest') return stored ? el('p', { class: 'empty' }, t('questStay')) : this.grid(this.mapTiles(), 12);
-      return this.grid(this.kind === 'gear' ? this.spare(p, stored).map((x) => this.tile(x.slot==='detector'?detectorIcon(x.key):ICONS[x.slot], toolRarity(x.key), x.label, p.serials?.[x.key], label, () => this.act('transfer', { tool: x.key, to }), { disabled }))
+      return this.grid(this.kind === 'gear' ? this.spare(p, stored).map((x) => this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], label, () => this.act('transfer', { tool: x.key, to }), { disabled }))
         : this.byRarity(stored ? stock.data : bag.data).map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, label, () => this.act('transfer', { item: i.id, to }), { disabled })), 12);
     };
     return [this.kinds(this.spare(p, false).length + this.spare(p, true).length, bag.data.length + stock.data.length),
@@ -258,10 +257,10 @@ export class Panels {
     const bag = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
     const worn = (slot: ToolSlot) => {
       const x = TOOLS[slot].find((o) => o.key === p.equipped[slot])!;
-      return el('div', { class: `slot b-${toolRarity(x.key)}` }, icon(slot==='detector'?detectorIcon(x.key):ICONS[slot]), el('b', {}, t(slot)),
+      return el('div', { class: `slot b-${toolRarity(x.key)}` }, icon(gearIcon(x.key)), el('b', {}, t(slot)),
         el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), `${name(x.name)} +${p.upgrades[x.key] ?? 0}`), el('small', { class: 'dim' }, p.serials?.[x.key]));
     };
-    const shown = this.kind === 'gear' ? [this.grid(spare.map((x) => this.tile(x.slot==='detector'?detectorIcon(x.key):ICONS[x.slot], toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), () => this.act('equip', { key: x.key }))), 10)]
+    const shown = this.kind === 'gear' ? [this.grid(spare.map((x) => this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), () => this.act('equip', { key: x.key }))), 10)]
       : this.kind === 'quest' ? [this.grid(this.mapTiles(), 10)]
         : [sel && this.card(sel.type,sel.serial, el('div', { class: 'line' }, money(findType(sel.type).value), el('small', { class: 'dim' }, sel.serial))),
           this.grid(bag.map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id })), 10)];
@@ -272,8 +271,8 @@ export class Panels {
       ...(p.career ? [career(this.frame)] : []),
       el('h3', {}, t('worn')),
       el('div', { class: 'slots worn' }, worn('detector'), worn('digger'), worn('pinpointer'),
-        el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' })),
-        el('div', { class: 'slot' }, icon(ICONS.flag), el('b', {}, t('markers')), el('span', {}, t('spareN', { n: p.markers })))),
+        el('div', { class: 'slot' }, icon(gearIcon('torch')), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' })),
+        el('div', { class: 'slot' }, icon(gearIcon('marker')), el('b', {}, t('markers')), el('span', {}, t('spareN', { n: p.markers })))),
       this.bagTitle(p),
       this.kinds(spare.length, bag.length),
       ...(shown.filter(Boolean) as Node[]),
@@ -345,15 +344,15 @@ export class Panels {
       el('h3', {}, t('sell')),
       bag.length ? el('div', {}, el('ul', { class: 'list' }, ...bag.map(({type:k,serial,id}) => el('li', {}, pic(k,serial), el('div', {}, el('b', {}, name(findType(k).name)), el('small', {}, ' ' + serial), rarity(findType(k).rarity)), el('span', {}, name(grades[finish(k,serial).grade])), money(findType(k).value), button(t('sell'), () => void sell([id]), { class: 'small' })))), button(el('span', {}, t('sellAll'), ' · ', total), () => void sell(bag.map((i) => i.id)), { class: 'primary' })) : el('p', { class: 'empty' }, t('emptyBag')),
       el('h3', {}, t('detector')),
-      el('div', { class: 'cards' }, ...detectors.map((d) => item(d, detectorIcon(d.key), bar(t('depth'), d.depth / 0.5, `${Math.round(d.depth * 100)} cm`, mine.depth / 0.5), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, mine.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - mine.response / 260)))),
+      el('div', { class: 'cards' }, ...detectors.map((d) => item(d, gearIcon(d.key), bar(t('depth'), d.depth / 0.5, `${Math.round(d.depth * 100)} cm`, mine.depth / 0.5), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, mine.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - mine.response / 260)))),
       el('h3', {}, t('digger')),
-      el('div', { class: 'cards' }, ...diggers.map((d) => item(d, ICONS.digger, bar(t('width'), d.radius / 0.25, `${Math.round(d.radius * 200)} cm`, dig.radius / 0.25), bar(t('bite'), d.bite / 0.16, `${Math.round(d.bite * 100)} cm`, dig.bite / 0.16)))),
+      el('div', { class: 'cards' }, ...diggers.map((d) => item(d, gearIcon(d.key), bar(t('width'), d.radius / 0.25, `${Math.round(d.radius * 200)} cm`, dig.radius / 0.25), bar(t('bite'), d.bite / 0.16, `${Math.round(d.bite * 100)} cm`, dig.bite / 0.16)))),
       el('h3', {}, t('pinpointer')),
-      el('div', { class: 'cards' }, ...pins.map((d) => item(d, ICONS.pinpointer, bar(t('range'), d.range / 0.35, `${Math.round(d.range * 100)} cm`, pin.range / 0.35), bar(t('focus'), d.focus / 2.2, '', pin.focus / 2.2)))),
+      el('div', { class: 'cards' }, ...pins.map((d) => item(d, gearIcon(d.key), bar(t('range'), d.range / 0.35, `${Math.round(d.range * 100)} cm`, pin.range / 0.35), bar(t('focus'), d.focus / 2.2, '', pin.focus / 2.2)))),
       el('h3', {}, t('torch')),
-      el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(ICONS.torch, 'pic tint'), el('div', {}, el('b', {}, t('battery')), el('p', {}, t('minutes', { n: BATTERY_MINUTES })), el('p', {}, `${t('batteries')}: ${p.batteries}`), this.buy(BATTERY_PRICE, () => this.act('buyBattery'))))),
+      el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(gearIcon('battery'), 'pic tint'), el('div', {}, el('b', {}, t('battery')), el('p', {}, t('minutes', { n: BATTERY_MINUTES })), el('p', {}, `${t('batteries')}: ${p.batteries}`), this.buy(BATTERY_PRICE, () => this.act('buyBattery'))))),
       el('h3', {}, t('markers')),
-      el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(ICONS.flag, 'pic tint'), el('div', {}, el('b', {}, t('markerName')), el('p', {}, t('markerNote')), el('p', {}, t('spareN', { n: p.markers })), this.buy(MARKER_PRICE, () => this.act('buyMarker'))))),
+      el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(gearIcon('marker'), 'pic tint'), el('div', {}, el('b', {}, t('markerName')), el('p', {}, t('markerNote')), el('p', {}, t('spareN', { n: p.markers })), this.buy(MARKER_PRICE, () => this.act('buyMarker'))))),
     ];
   }
   private buy(price: number, fn: () => Promise<Reply>): HTMLElement {
@@ -502,7 +501,7 @@ export class Panels {
   private zoom = true;
   private map(): Node[] {
     const c = el('canvas', { width: 960, height: 960, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
-    const pin=questPin(), stage=this.h.profile().career?.tutorial;
+    const pin=questPin(()=>this.open('quests')), stage=this.h.profile().career?.tutorial;
     ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150,false,pin), 700);
     const left = this.h.left(), total = left.reduce((n, v, i) => n + (i ? v : 0), 0);
     return [el('div', { class: 'atlas' },

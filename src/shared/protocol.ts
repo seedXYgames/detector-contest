@@ -59,8 +59,8 @@ export interface FindEntry { serial: string; id: string; type: string; month: st
 
 // ---------------------------------------------------------------- collezione, missioni, mappe, scambi
 
-export interface MuseumView { id: number; name: string; club: string | null; mine: boolean; items: { id: string; type: string; month: string; serial: string; /** chi l'ha dissotterrato */ by: string | null }[]; /** serie già premiate */ done: string[] }
-export interface MuseumRow { id: number; name: string; club: string | null; pieces: number; kinds: number; series: number; me: boolean }
+export interface MuseumView { id: number; name: string; club: string | null; mine: boolean; items: { id: string; type: string; month: string; serial: string; /** chi l'ha dissotterrato */ by: string | null }[]; }
+export interface MuseumRow { id: number; name: string; club: string | null; pieces: number; kinds: number; me: boolean }
 export interface QuestView { key: string; have: number; done: boolean }
 export interface QuestsView { day: QuestView[]; week: QuestView[]; dayEnds: number; weekEnds: number; }
 export interface Clue { /** direzione dal villaggio: 0 = nord, in senso orario, otto punti */ dir: number; dist: number; water: boolean; wood: boolean; red: boolean; site: 'cabin' | 'camp' | 'picnic' | null }
@@ -78,7 +78,7 @@ export type LogEntry =
   | { kind: 'find'; serial?:string; at: number; name: string; type: string; rarity: Rarity };
 export interface SkyView { weather: Weather; /** differenza fra l'orologio del server e quello del browser si ricava da `now` */ now: number }
 /** Andamento della prova con giocatori simulati. */
-export interface TestView { players: number; of: number; minutes: number; /** livello medio e massimo */ level: number; top: number; finds: number; clubs: number; ranked: number; wars: number; quests: number; series: number; maps: number; auctions: number; trades: number; /** lavoro medio per giro, ms */ ms: number; /** ritardo peggiore del server, ms */ late: number }
+export interface TestView { players: number; of: number; minutes: number; /** livello medio e massimo */ level: number; top: number; finds: number; clubs: number; ranked: number; wars: number; quests: number; maps: number; auctions: number; trades: number; /** lavoro medio per giro, ms */ ms: number; /** ritardo peggiore del server, ms */ late: number }
 export type Role = 'leader' | 'vice' | 'member';
 export interface ClubView {
   id: number; name: string; open: boolean; leader: string; members: { id: number; name: string; role: Role; online: boolean }[]; mine: boolean; pending: boolean;
@@ -141,7 +141,6 @@ export type ServerMessage =
   | { t: 'markerGone'; id: number }
   | { t: 'achievement'; key: string }
   | { t: 'quest'; key: string }
-  | { t: 'series'; key: string }
   | { t: 'maps'; list: TreasureView[]; note?: MapNote; name?: string; coins?: number }
   /** senza `note`: qualcosa è cambiato fra aste e proposte */
   | { t: 'market'; note?: MarketNote; name?: string; type?: string; n?: number }

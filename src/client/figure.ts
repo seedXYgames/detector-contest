@@ -1,4 +1,5 @@
 import {detectorParts} from './detectors';
+import { probeParts, spadeParts } from './tools';
 // Cercatori buffi: due teste e mezzo di altezza, stivali enormi, cuffie vistose. Tutto procedurale.
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -27,6 +28,8 @@ export class Figure {
   private shine: Partial<Record<Tool, StandardMaterial>> = {};
   private stars: Partial<Record<Tool, Mesh[]>> = {};
   private phase = 0;
+  /** tempo degli scintillii: scorre sempre uguale, da fermi e di corsa */
+  private glint = 0;
 
   private polish(): void {
     for (const [tool, mesh, long, wide] of [['detector', this.shaft, 1, 0.055], ['digger', this.spade, this.shovelLength, 0.085], ['pinpointer', this.pin, this.probeLength, 0.05]] as const) {
@@ -41,7 +44,7 @@ export class Figure {
         continue;
       }
       const glow = (this.shine[tool] ??= new StandardMaterial('polish', this.scene));
-      const pulse = n < 5 ? 0 : (n < 7 ? 0.1 : 0.18 + (n - 7) * 0.082) * (1 + 0.25 * Math.sin(this.phase * 1.7));
+      const pulse = n < 5 ? 0 : (n < 7 ? 0.1 : 0.18 + (n - 7) * 0.082) * (1 + 0.25 * Math.sin(this.glint * 1.7));
       glow.specularPower = 36 + n * 8;
       glow.specularColor.setAll(n / 9);
       const spectrum=n===9?[1.5,0.69,0.09]:n===8?[1.17,0.22,1.48]:n===7?[0.1,1.17,1.45]:[0.27,0.84,0.58];
@@ -66,7 +69,7 @@ export class Figure {
           g.sphere(0,0,0,0.012,0.012,0.012,0xffffff,6,4);
           stars.push(g.build('spark', this.scene, glow, mesh));stars[i].metadata=n;
         }
-        const u = (this.phase * 0.24 + i * 0.618) % 1, a = i * 2.4 + this.phase;
+        const u = (this.glint * 0.24 + i * 0.618) % 1, a = i * 2.4 + this.glint;
         stars[i].setEnabled(true);
         const around=tool==='detector'&&i>=3;
         stars[i].parent=around?this.coil:mesh;
@@ -309,32 +312,10 @@ export class Figure {
     this.coil=make('coil',set.coil);
     const shovel = DIGGERS.find(d => d.key === digger) ?? DIGGERS[0];
     const probe = PINPOINTERS.find(d => d.key === pinpointer) ?? PINPOINTERS[0];
-    const s = new Geo(1), blade = hex(shovel.color), steel = 0xc3cccc, grip = 0x24343a;
-    const len = this.shovelLength = 0.46 + (shovel.radius - 0.13) * 1.75;
-    const w = shovel.radius * 0.96, neck = len - 0.19;
-    s.cyl(0,0,neck/2,0.019,0.016,neck,0x92613c,'z');
-    if (shovel.key === 'paletta') s.cyl(0,0,0.061,0.028,0.022,0.16,blade,'z');
-    else {
-      for (const side of [-1,1]) s.beam([side*0.062,0,0],[0,0,0.085],0.019,blade);
-      s.cyl(0,0,0,0.019,0.019,0.138,grip,'x');
-    }
-    s.cyl(0,0,neck,0.024,0.023,0.09,grip,'z');
-    s.push().rx(Math.PI/2);
-    const teeth = shovel.key === 'vanga', end = teeth ? len-0.032 : len;
-    s.frustum(0,0,neck,w,0.028,end,teeth?w*0.92:w*0.52,0.009,blade);
-    s.box(0,neck+0.07,0.013,0.02,0.14,0.009,steel);
-    if (teeth) for (let i=-2;i<=2;i++) s.frustum(i*w*0.18,0,end,w*0.17,0.01,len,0.008,0.006,steel);
-    s.pop();
-    this.spade = make('spade', s);
-    const p = new Geo(1), premium = probe.key === 'pungiglione', color = hex(probe.color);
-    this.probeLength = premium ? 0.31 : 0.27;
-    p.cyl(0,0,0.081,0.034,0.029,0.162,color,'z');
-    p.cyl(0,0,0,0.035,0.035,0.029,grip,'z');
-    p.cyl(0,0,0.15,0.032,0.025,0.056,grip,'z');
-    p.cyl(0,0,(this.probeLength+0.17)/2,0.022,0.013,this.probeLength-0.17,grip,'z');
-    p.cyl(0,-0.031,0.066,0.012,0.012,0.009,grip);
-    if (premium) for (const z of [0.172,0.193,0.214]) p.cyl(0,0,z,0.024,0.024,0.008,color,'z');
-    this.pin = make('pin', p);
+    const spade = spadeParts(shovel), pin = probeParts(probe);
+    this.shovelLength = spade.long; this.probeLength = pin.long;
+    this.spade = make('spade', spade.geo);
+    this.pin = make('pin', pin.geo);
   }
 
   dig(): void { this.digT = 0; }
@@ -382,7 +363,7 @@ export class Figure {
     this.root.position.set(x, y, z); this.root.rotation.y = yaw;
     if (seated) { target = null; speed = 0; }
     this.shoulder(dt, speed, tool === 'detector' && !!target);
-    this.phase += dt * (4 + speed * 3.2);
+    this.phase += dt * (4 + speed * 3.2); this.glint += dt * 4;
     this.digT = Math.min(1, this.digT + dt * 2.8); this.cheerT += dt; this.sadT += dt;
     const sad = this.sadT < 2.2 ? Math.min(1, this.sadT * 4, (2.2 - this.sadT) * 3) : 0;
     const stride = Math.min(1, speed / 1.2), sw = Math.sin(this.phase) * 0.7 * stride, idle = Math.sin(this.phase * 0.5) * 0.008;

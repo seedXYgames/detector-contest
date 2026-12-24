@@ -15,7 +15,6 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { AccountLink } from './client/account';
-import { seriesInfo } from './client/activities';
 import { findArt, ICONS, PINS } from './client/art';
 import { Sound } from './client/audio';
 import { button, el, icon } from './client/dom';
@@ -256,15 +255,15 @@ async function podium(season:string) {
 }
 const flags = new Flags(scene, figureMat, labels);
 function nameKeepers():void {
-  const stage=profile?.career?.tutorial, mark=questMark(stage);
-  const key=getLang()+mark;
+  const stage=profile?.career?.tutorial, mark=questMark(stage), open=stage!==undefined && stage!==8;
+  const key=getLang()+mark+open;
   if (journal.dataset.key===key) return;
   journal.dataset.key=key;
   journal.dataset.mark=mark;
   journal.title=t('quests')+' (J)'; journal.setAttribute('aria-label',t('quests'));
   for(const {k,label} of keepers) {
     label.replaceChildren(el('div',{},k.name),el('small',{},t(k.id)));
-    if(k.id==='tools' && mark) label.prepend(el('b',{class:'questMark'},mark));
+    if(k.id==='tools' && open) label.prepend(el('div',{class:'questOver'},icon(PINS.quests),mark && el('b',{class:'questMark'},mark)));
   }
 }
 nameKeepers(); for (const x of keepers) x.label.style.display = 'none'; labels.append(...keepers.map((x) => x.label));
@@ -453,7 +452,6 @@ function receive(m: ServerMessage): void {
     case 'markerGone': flags.remove(m.id); break;
     case 'achievement': hud.achievement(m.key); sound.coins(); panels.refresh(); break;
     case 'quest': { const q = QUEST.get(m.key); if (q) { hud.note(PINS.quests, t('questDone'), name(q.text), t('coinsXp', { n: q.coins, x: q.xp })); sound.coins(); } panels.refresh('quests'); break; }
-    case 'series': { const s = seriesInfo(m.key); if (s) { hud.note(PINS.museum, t('seriesDone'), s.name, t('plusCoins', { n: s.coins })); sound.celebrate('uncommon'); } panels.refresh('museum'); break; }
     case 'maps': {
       maps = m.list; stakes.set(world, maps);
       if (m.note) { hud.note(PINS.map, t('treasureMaps'), t(`m_${m.note}`, { n: m.name ?? '' }), m.coins ? t('plusCoins', { n: m.coins }) : ''); sound.click(); }
@@ -580,7 +578,6 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if(e.button===0 && drive.id===null){
     holding=true;
-    if(me.tool==='detector')moveCoil(coil.x,coil.z);
     if(me.tool==='digger'){updateAim();void dig();}
   }
 });
@@ -599,7 +596,6 @@ addEventListener('pointermove', (e) => {
   if(!steady()||touch.on)return;
   track(e);
   if(orbiting)look(e.movementX*1.6,e.movementY*1.6);
-  else if(holding && me.tool==='detector')guide(e.movementX*1.45,e.movementY*1.45);
 });
 function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
 function changeBattery(): void { if (profile?.charge) return hud.toast(t('e_charged')); void act('battery').then((r) => { if (r.ok) sound.click(); }); }
@@ -630,11 +626,12 @@ addEventListener('resize', resize);
 function setTool(k: Tool): void { if (me.tool === k || drive.id !== null) return; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
 
 let digging = false;
-async function dig(): Promise<void> {
-  if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return;
+async function dig(): Promise<boolean> {
+  if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return false;
   digging = true; figure.dig(); setTimeout(() => sound.dig(), 160);
-  await act('dig', { x: aim.x, z: aim.z });
+  const r = await act('dig', { x: aim.x, z: aim.z });
   setTimeout(() => { digging = false; }, 330);
+  return r.ok;
 }
 function nearHole(): HoleView | null {
   let best: HoleView | null = null, d = 1.9;
@@ -667,7 +664,8 @@ function plateAt(x:number,z:number,actor:Figure){
 function moveCoil(x: number, z: number): void {
   let dx = x - me.x, dz = z - me.z;
   if(Math.hypot(dx,dz)<0.001){dx=Math.sin(me.yaw);dz=Math.cos(me.yaw);}
-  const limit=holding?1:1.15;
+  // impugnata più lontano, rientra scorrendo invece di saltare
+  const limit=holding?clamp(Math.hypot(coil.x-me.x,coil.z-me.z),1,1.15):1.15;
   const d=Math.hypot(dx,dz),r=clamp(d,0.45,limit);
   dx *= r / d; dz *= r / d;
   const to = { x: me.x + dx, z: me.z + dz };
@@ -678,6 +676,18 @@ function moveCoil(x: number, z: number): void {
   if(gap>limit)p=slideCoil(world,trees,me,{x:me.x+(p.x-me.x)*limit/gap,z:me.z+(p.z-me.z)*limit/gap});
   if(Math.hypot(p.x-me.x,p.z-me.z)>limit)p=slideCoil(world,trees,me,{x:me.x+dx*0.94,z:me.z+dz*0.94});
   coil.x = p.x; coil.z = p.z;
+}
+/** Tasto sinistro premuto: la piastra scorre ad arco fino al punto indicato dal cursore, alla velocità di un braccio. */
+function sweep(dt: number, mx: number, mz: number): void {
+  let x = coil.x + mx - me.x, z = coil.z + mz - me.z;
+  if (!touch.on && !orbiting && steady()) {
+    const a = Math.atan2(x, z), r = Math.hypot(x, z), gx = aim.x - me.x, gz = aim.z - me.z, k = 1 - Math.exp(-dt * 13), most = 3 * dt;
+    // davanti a sé, un po' oltre le spalle: con il cursore dietro i piedi il personaggio non si volta verso la visuale
+    const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v)), now = wrap(a - me.yaw), to = wrap(Math.atan2(gx, gz) - me.yaw);
+    const goal = Math.hypot(gx, gz) < 0.42 ? clamp(now, -1.35, 1.35) : clamp(Math.abs(to) > 2.5 ? Math.abs(to) * Math.sign(now || 1) : to, -1.35, 1.35), turn = goal - now, da = clamp(turn * k, -most, most), dr = clamp((clamp(Math.hypot(gx, gz), 0.45, 1) - r) * k, -most, most);
+    x = Math.sin(a + da) * (r + dr); z = Math.cos(a + da) * (r + dr);
+  }
+  moveCoil(me.x + x, me.z + z);
 }
 /** Piastra appena impugnata, davanti al giocatore. */
 function restCoil(): void {
@@ -710,7 +720,7 @@ function updateMe(dt: number): void {
   if (drive.id !== null) return driveMe(dt, clamp(fz, -1, 1), clamp(fx, -1, 1));
   const run = touch.run || keys.has('ShiftLeft') || keys.has('ShiftRight'), l = Math.max(1, Math.hypot(fx, fz));
   // con il detector in mano si cammina piano: la piastra deve coprire il terreno
-  const max = run ? 4.6 : holding && me.tool === 'detector' ? 0.7 : me.tool === 'detector' && !inVillage(world, me.x, me.z) ? 1.15 : 2.4;
+  const max = run ? 4.6 : holding && me.tool === 'detector' ? 0.85 : me.tool === 'detector' && !inVillage(world, me.x, me.z) ? 1.15 : 2.4;
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), tx = ((fx * c + fz * s) / l) * max, tz = ((-fx * s + fz * c) / l) * max, k = 1 - Math.exp(-dt * 10);
   me.vx += (tx - me.vx) * k; me.vz += (tz - me.vz) * k;
   const px = me.x, pz = me.z, p = collide(world, trees, me.x + me.vx * dt, me.z + me.vz * dt);
@@ -718,13 +728,15 @@ function updateMe(dt: number): void {
   me.speed = dt > 0 ? Math.hypot(me.x - px, me.z - pz) / dt : 0;
   const moving = me.speed > 0.15;
   // il corpo guarda avanti; si gira verso la direzione di marcia quando corre
-  const face=holding && me.tool==='detector'?Math.atan2(coil.x-me.x,coil.z-me.z)
+  const side=Math.atan2(coil.x-me.x,coil.z-me.z), ahead=moving?me.yaw:me.body, twist=Math.atan2(Math.sin(side-ahead),Math.cos(side-ahead));
+  // con la piastra in mano il busto resta fermo e accompagna solo le passate larghe
+  const face=holding && me.tool==='detector' && !figure.shouldered?side-clamp(twist,-0.75,0.75)
     :moving?(run?Math.atan2(me.vx,me.vz):me.yaw)
     :me.tool!=='detector'&&!orbiting?Math.atan2(aim.x-me.x,aim.z-me.z):me.body;
   me.body += Math.atan2(Math.sin(face - me.body), Math.cos(face - me.body)) * (1 - Math.exp(-dt * 9));
 
   if (me.tool !== 'detector') return;
-  if (holding) moveCoil(coil.x + me.x - px, coil.z + me.z - pz);
+  if (holding) sweep(dt, me.x - px, me.z - pz);
   else if (moving && !run) {
     coil.phase += (dt * Math.PI * 2) / 1.5;
     const a = Math.sin(coil.phase) * 0.72, tX = me.x + Math.sin(me.yaw + a) * 1.15, tZ = me.z + Math.cos(me.yaw + a) * 1.15, q = 1 - Math.exp(-dt * 16);
@@ -746,7 +758,7 @@ function sendCoil(now: number): void {
   const n = clamp(Math.ceil(d / 0.018), 2, 12), p: [number, number, number][] = [];
   for (let i = 1; i <= n; i++) p.push([+(coil.lastX + (dx * i) / n).toFixed(4), +(coil.lastZ + (dz * i) / n).toFixed(4), +coil.dir.toFixed(3)]);
   coil.lastX = coil.x; coil.lastZ = coil.z;
-  net.send({ t: 'coil', p,manual:holding });
+  net.send({ t: 'coil', p,manual:holding && Math.hypot(coil.x-me.x,coil.z-me.z)<1.03 });
 }
 
 const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
@@ -833,6 +845,8 @@ function frame(): void {
   updateCamera(dt);
   if (!playing) { me.yaw += dt * 0.06; me.pitch = 0.12; }
   updateAim();
+  // tasto tenuto premuto con la vanga: si continua a scavare, finché si può
+  if (holding && me.tool === 'digger' && !digging && steady()) void dig().then((ok) => { if (!ok) holding = false; });
 
   ground.update(me.x, me.z);
   const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : aim;

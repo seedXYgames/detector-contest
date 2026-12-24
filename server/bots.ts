@@ -4,7 +4,6 @@
 import { randomBytes } from 'node:crypto';
 import { BATTERY_PRICE, MARKER_PRICE, findType, isCelebrated, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
-import { wanted } from '../src/shared/collection';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST } from '../src/shared/quests';
 import { WAR_MAX, type Ranked } from '../src/shared/rank';
@@ -280,10 +279,10 @@ class Bot {
   }
   /** Collezione, aste e scambi, da fare ovunque. Restituisce ciò che resta da vendere all'emporio. */
   private deals(bag: BagItem[]): BagItem[] {
-    const shown = new Map<string, number>(), missing = (type: string) => (shown.get(type) ?? 0) < wanted(type), add = (type: string) => shown.set(type, (shown.get(type) ?? 0) + 1);
-    for (const i of (this.ask('museum').data as MuseumView).items) add(i.type);
-    // in collezione va ciò che serve a una serie; i doppioni si vendono
-    const show = bag.filter((i) => missing(i.type) && add(i.type));
+    const shown = new Set<string>(), missing = (type: string) => !shown.has(type);
+    for (const i of (this.ask('museum').data as MuseumView).items) shown.add(i.type);
+    // in collezione va un pezzo per tipo; i doppioni si vendono
+    const show = bag.filter((i) => missing(i.type) && shown.add(i.type));
     if (show.length && !this.ask('museumShow', { items: show.map((i) => i.id) }).ok) show.length = 0;
     let rest = bag.filter((i) => !show.includes(i));
 
@@ -300,7 +299,7 @@ class Bot {
       if (a.mine || a.leading || bids >= 2) continue;
       const need = missing(a.type), most = Math.floor(Math.min(this.profile.money * 0.5, findType(a.type).value * (need ? 1.5 : 0.95)));
       if (a.next > most || Math.random() > (need ? 0.8 : 0.15)) continue;
-      if (this.ask('bid', { auction: a.id, amount: a.buyout !== null && a.buyout <= most ? a.buyout : Math.min(most, a.next + Math.floor(range(0, 4))) }).ok) { bids++; add(a.type); }
+      if (this.ask('bid', { auction: a.id, amount: a.buyout !== null && a.buyout <= most ? a.buyout : Math.min(most, a.next + Math.floor(range(0, 4))) }).ok) { bids++; shown.add(a.type); }
     }
     for (const o of m.offers) if (o.mine && t - o.at > 6 * MINUTE) this.ask('offerOff', { offer: o.id });
     if (Math.random() < 0.35) this.propose(rest, missing);
@@ -490,7 +489,7 @@ export class Bots {
     return {
       players: this.bots.length, of: BOTS, minutes: Math.floor((this.g.time() - this.startedAt) / 60_000), level: xp.length ? xp.reduce((a, l) => a + l, 0) / xp.length : 1, top: Math.max(1, ...xp),
       finds: q('SELECT count(*) AS n FROM finds f JOIN players p ON p.id = f.player WHERE p.bot = 1'), clubs: q('SELECT count(*) AS n FROM clubs'),
-      quests: q('SELECT count(*) AS n FROM quests x JOIN players p ON p.id = x.player WHERE p.bot = 1 AND x.done_at IS NOT NULL'), series: q('SELECT count(*) AS n FROM series x JOIN players p ON p.id = x.player WHERE p.bot = 1'),
+      quests: q('SELECT count(*) AS n FROM quests x JOIN players p ON p.id = x.player WHERE p.bot = 1 AND x.done_at IS NOT NULL'),
       maps: q("SELECT count(*) AS n FROM treasures x JOIN players p ON p.id = x.finder WHERE p.bot = 1 AND x.state = 'done'"), auctions: q("SELECT count(*) AS n FROM auctions x JOIN players p ON p.id = x.seller WHERE p.bot = 1 AND x.state = 'sold'"),
       trades: q("SELECT count(*) AS n FROM offers x JOIN players p ON p.id = x.a JOIN players o ON o.id = x.b WHERE (p.bot = 1 OR o.bot = 1) AND x.state = 'done'"),
       ranked: live.filter((m) => m.mode !== 'war').length, wars: live.filter((m) => m.mode === 'war').length,

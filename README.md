@@ -30,7 +30,7 @@ Con **M** apri e chiudi la mappa. A sud della fontana trovi il Magazzino a est e
 In chat `\help` elenca i comandi di prova, `\teleport` ti riporta in città fuori dalle gare e `\soldi` aggiunge 1.000.000.000 di monete.
 
 Per le prove, in chat `\god` mostra tutti i pezzi sepolti, sul terreno e sulla mappa; `\gode` torna alla normalità. `\mappa` ti dà subito una mappa del tesoro. `\testaserver` fa entrare 100 giocatori simulati, senza grafica, che cercano, vendono, salgono di livello, fondano Club e si sfidano; `\testaservere` chiude la prova e toglie dal mondo ciò che hanno fatto. Funziona tutto da `localhost`; su un server online solo per i nomi in `GOD_PLAYERS`.
-Per provare il Dungeon da soli bastano due finestre con personaggi diversi e `RANKED_MINUTES=1 npm start`.
+Per provare la League da soli bastano due finestre con personaggi diversi e `RANKED_MINUTES=1 npm start`.
 
 ## Metterlo online
 
@@ -68,7 +68,7 @@ Il dominio su cui gira il gioco va aggiunto in Firebase, in Authentication › S
 | Percorso | Contenuto |
 | --- | --- |
 | `src/shared/` | regole comuni a gioco e server: mappa del mese e terreni di gara, segnale, buche, catalogo, rango, traguardi, messaggi |
-| `server/` | mondo condiviso: sepoltura, scavo, denaro, Club, Dungeon, account, classifiche, chat, archivio |
+| `server/` | mondo condiviso: sepoltura, scavo, denaro, Club, League, account, classifiche, chat, archivio |
 | `src/client/` | grafica, suoni, interfaccia, testi in italiano e in inglese |
 | `src/main.ts` | ciclo di gioco e comandi |
 | `tests/` | prove automatiche |

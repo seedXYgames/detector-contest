@@ -1,7 +1,6 @@
 // Schermate di collezione, missioni, mappe del tesoro, aste e scambi.
 import { Community, tutorial } from './community';
 import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
-import { SERIES, SERIES_BY_KEY, wanted } from '../shared/collection';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
 import { QUEST } from '../shared/quests';
 import { ICONS } from './art';
@@ -49,20 +48,16 @@ export class Activities {
     if (this.museumTab === 'others' && this.visiting === null) {
       const rows = ((await this.read<MuseumRow[]>('museums')) ?? []).filter((r) => !r.me);
       return [tabs, rows.length ? el('ul', { class: 'list' }, ...rows.map((r) => el('li', {}, el('div', {}, el('b', {}, r.name), r.club && el('span', { class: 'dim' }, ` [${r.club}]`)),
-        el('span', { class: 'dim' }, t('museumRow', { s: r.series, m: SERIES.length, p: r.pieces })), button(t('visit'), () => { this.visiting = r.id; this.f.redraw(); }, { class: 'small' })))) : el('p', { class: 'empty' }, t('noMuseums'))];
+        el('span', { class: 'dim' }, t('museumRow', { p: r.pieces })), button(t('visit'), () => { this.visiting = r.id; this.f.redraw(); }, { class: 'small' })))) : el('p', { class: 'empty' }, t('noMuseums'))];
     }
     const v = await this.read<MuseumView>('museum', this.museumTab === 'others' ? { player: this.visiting } : {});
     if (!v) return [tabs, el('p', { class: 'empty' }, t('noMuseums'))];
-    const shown = grouped(v.items), have = (type: string) => shown.find(([k]) => k === type)?.[1].length ?? 0;
-    const bag = v.mine ? ((await this.read<BagItem[]>('bag')) ?? []) : [], mine = grouped(bag);
-    // dello zaino, i pezzi che mancano ancora a una serie
-    const useful = mine.flatMap(([type, ids]) => ids.slice(0, Math.max(0, wanted(type) - have(type))));
+    const bag = v.mine ? ((await this.read<BagItem[]>('bag')) ?? []) : [];
     const show = (items: string[]) => void this.f.act('museumShow', { items });
     const full = this.h.profile().bagUsed >= BAG_CAPACITY;
     return tidy([
       tabs,
       !v.mine && el('div', { class: 'row' }, button(t('back'), () => { this.visiting = null; this.f.redraw(); }, { class: 'small' }), el('b', { class: 'big' }, t('museumOf', { n: v.name })), v.club && el('span', { class: 'dim' }, `[${v.club}]`)),
-      useful.length > 0 && el('div', { class: 'row gap' }, button(t('showUseful', { n: useful.length }), () => show(useful), { class: 'primary' })),
       v.mine && el('p', { class: 'dim' }, t('publicDisplay')),
       el('h3', {}, `${t('onShow')} (${v.items.length})`),
       v.items.length ? el('ul', { class: 'list' }, ...v.items.map(i => this.row(i.type,i.serial,
@@ -71,13 +66,6 @@ export class Activities {
       v.mine && el('h3', {}, `${t('bag')} (${bag.length})`),
       v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type,i.serial, el('span', {}, i.serial),
         button(t('exhibit'), () => show([i.id]), { class: 'small' })))) : el('p', { class: 'empty' }, t('emptyBag'))),
-      el('h3', {}, `${t('series')} (${v.done.length}/${SERIES.length})`),
-      el('div', { class: 'cards' }, ...SERIES.map((s) => {
-        const done = v.done.includes(s.key);
-        return el('article', { class: `card series ${done ? 'got' : ''}` }, el('div', {}, el('b', {}, name(s.name)), el('p', {}, name(s.hint)),
-          el('div', { class: 'need' }, ...s.need.map(([type, n]) => { const k = Math.min(n, have(type)); return el('span', { class: k >= n ? 'ok' : '', title: name(findType(type).name) }, pic(type), `${k}/${n}`); })),
-          done ? el('span', { class: 'done' }, icon(ICONS.check), t('completed')) : el('div', { class: 'line' }, t('reward'), money(s.coins))));
-      })),
     ]);
   }
 
@@ -197,5 +185,3 @@ export class Activities {
       el('div', { class: 'line' }, ...(o.mine ? [button(t('withdrawOffer'), () => void this.f.act('offerOff', { offer: o.id }), { class: 'small' })] : [button(t('accept'), () => void answer(o, true), { class: 'small primary' }), button(t('decline'), () => void answer(o, false), { class: 'small' })]))))))];
   }
 }
-/** Nome e premio di una serie, per l'avviso a schermo. */
-export const seriesInfo = (key: string): { name: string; coins: number } | null => { const s = SERIES_BY_KEY.get(key); return s ? { name: name(s.name), coins: s.coins } : null; };

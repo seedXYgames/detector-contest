@@ -1,9 +1,9 @@
 import {Geo} from './geo';
 import {DETECTORS} from '../shared/catalog';
 
-export function detectorParts(key:string) {
+export function detectorParts(key:string,G=Geo) {
   const grade=Math.max(0,DETECTORS.findIndex(d=>d.key===key)), lacquer=parseInt(DETECTORS[grade].color.slice(1),16);
-  const a=new Geo(2),r=new Geo(3),carbon=0x182530, alloy=[0x65818a,0xb9cdd5,0xf6cb5b][grade],led=[0x92e4cc,0xffbc47,0x55edff][grade];
+  const a=new G(2),r=new G(3),carbon=0x182530, alloy=[0x65818a,0xb9cdd5,0xf6cb5b][grade],led=[0x92e4cc,0xffbc47,0x55edff][grade];
   a.jit=r.jit=0.026;
   a.cyl(0,0,0.44,0.02,0.013,1.12,carbon,'z',12);
   a.cyl(0,0,0.191,0.03,0.026,0.246,lacquer,'z',12);

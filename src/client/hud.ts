@@ -67,12 +67,12 @@ export class Hud {
       if (e.text.textContent !== v.text) e.text.textContent = v.text;
     });
   }
-  /** Avviso con figura: missioni, serie, mappe e scambi. */
+  /** Avviso con figura: missioni, mappe e scambi. */
   note(pic: string, head: string, text: string, foot = '', ms = 6500): void { this.push(el('div', { class: 'toast find medal' }, icon(pic, 'pic s'), el('div', {}, el('small', {}, head), el('b', {}, text), foot && el('small', {}, foot))), ms); }
   /** Andamento della prova con giocatori simulati. */
   setTest(v: TestView | null): void {
     this.test.hidden = !v;
-    if (v) this.test.textContent = t('testBar', { p: v.players, o: v.of, l: v.level.toFixed(1), x: v.top, f: num(v.finds), c: v.clubs, r: v.ranked, w: v.wars, q: v.quests, e: v.series, t: v.maps, a: v.auctions, h: v.trades, m: v.minutes, s: v.ms.toFixed(1), k: Math.round(v.late) });
+    if (v) this.test.textContent = t('testBar', { p: v.players, o: v.of, l: v.level.toFixed(1), x: v.top, f: num(v.finds), c: v.clubs, r: v.ranked, w: v.wars, q: v.quests, t: v.maps, a: v.auctions, h: v.trades, m: v.minutes, s: v.ms.toFixed(1), k: Math.round(v.late) });
   }
   setTool(k: Tool): void {
     for (const [n, e] of Object.entries(this.tools)) e.classList.toggle('on', n === k);

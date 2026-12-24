@@ -47,7 +47,7 @@ const S = {
 
   menu: ['Menu', 'Menu'], close: ['Chiudi', 'Close'], back: ['Indietro', 'Back'],
   inventory: ['Inventario', 'Inventory'], map: ['Mappa', 'Map'], finds: ['Ritrovamenti', 'Finds'],
-  club: ['Club', 'Club'], boards: ['Classifiche', 'Leaderboards'], dungeon: ['Dungeon', 'Dungeon'], chat: ['Chat', 'Chat'], settings: ['Impostazioni', 'Settings'],
+  club: ['Club', 'Club'], boards: ['Classifiche', 'Leaderboards'], dungeon: ['League', 'League'], chat: ['Chat', 'Chat'], settings: ['Impostazioni', 'Settings'],
   guide: ['Guida', 'Guide'],
 
   character: ['Personaggio', 'Character'], equipment: ['Equipaggiamento', 'Equipment'], bag: ['Zaino', 'Backpack'],
@@ -114,9 +114,9 @@ const S = {
   daysHours: ['{d} g {h} h', '{d} d {h} h'], completed: ['Completata', 'Completed'], reward: ['Premio', 'Reward'],
   inMuseum: ['Hall of Fame', 'Hall of Fame'], onSale: ['All’asta', 'At auction'], traded: ['Ceduto', 'Traded away'],
 
-  myMuseum: ['La mia collezione', 'My collection'], otherMuseums: ['Visita le altre', 'Visit others'], museumOf: ['Collezione di {n}', '{n}’s collection'], visit: ['Visita', 'Visit'], museumRow: ['{s} serie su {m} · {p} {p|pezzo|pezzi}', '{s} of {m} series · {p} {p|piece|pieces}'],
+  myMuseum: ['La mia collezione', 'My collection'], otherMuseums: ['Visita le altre', 'Visit others'], museumOf: ['Collezione di {n}', '{n}’s collection'], visit: ['Visita', 'Visit'], museumRow: ['{p} {p|pezzo|pezzi}', '{p} {p|piece|pieces}'],
   noMuseums: ['Nessun altro ha ancora esposto qualcosa.', 'Nobody else has put anything on show yet.'],
-  series: ['Serie', 'Series'], onShow: ['In mostra', 'On show'], foundBy: ['Trovato da', 'Found by'], emptyMuseum: ['Le teche sono ancora vuote.', 'The cabinets are still empty.'], exhibit: ['Esponi', 'Put on show'], takeBack: ['Riprendi', 'Take back'], showUseful: ['Esponi ciò che serve alle serie ({n})', 'Put on show what the series need ({n})'], seriesDone: ['Serie completata', 'Series completed'],
+  onShow: ['In mostra', 'On show'], foundBy: ['Trovato da', 'Found by'], emptyMuseum: ['Le teche sono ancora vuote.', 'The cabinets are still empty.'], exhibit: ['Esponi', 'Put on show'], takeBack: ['Riprendi', 'Take back'],
 
   today: ['Oggi', 'Today'], thisWeek: ['Questa settimana', 'This week'], newIn: ['nuove fra {t}', 'new ones in {t}'], questDone: ['Missione compiuta', 'Mission complete'], coinsXp: ['+{n} monete, +{x} XP', '+{n} coins, +{x} XP'],
 
@@ -137,7 +137,7 @@ const S = {
   k_outbid: ['{n} ha superato la tua offerta: {p}, {c} monete', '{n} beat your bid: {p}, {c} coins'], k_won: ['Asta vinta: {p} per {c} monete', 'Auction won: {p} for {c} coins'], k_sold: ['{n} si aggiudica {p}: +{c} monete', '{n} wins {p}: +{c} coins'], k_unsold: ['Nessuna offerta per {p}: è di nuovo nello zaino', 'No bids for {p}: it is back in your backpack'], k_offer: ['{n} ti propone uno scambio', '{n} offers you a trade'], k_accepted: ['{n} ha accettato lo scambio', '{n} accepted the trade'], k_refused: ['{n} ha rifiutato lo scambio', '{n} declined the trade'],
 
   achievement: ['Traguardo', 'Achievement'], achievements: ['Traguardi', 'Achievements'], plusCoins: ['+{n} monete', '+{n} coins'], goalsDone: ['{n} traguardi su {m}', '{n} of {m} achievements'],
-  testBar: ['Prova: {p}/{o} giocatori, {m} min\nLivello medio {l}, massimo {x}\nRitrovamenti {f}, Club {c}\nMissioni {q}, serie {e}, tesori {t}\nAste concluse {a}, scambi {h}\nGare in corso: Ranked {r}, Club {w}\nServer: {s} ms a giro, ritardo {k} ms', 'Test: {p}/{o} players, {m} min\nAverage level {l}, top {x}\nFinds {f}, Clubs {c}\nMissions {q}, series {e}, treasures {t}\nAuctions closed {a}, trades {h}\nMatches running: Ranked {r}, Clubs {w}\nServer: {s} ms per step, {k} ms late'],
+  testBar: ['Prova: {p}/{o} giocatori, {m} min\nLivello medio {l}, massimo {x}\nRitrovamenti {f}, Club {c}\nMissioni {q}, tesori {t}\nAste concluse {a}, scambi {h}\nGare in corso: Ranked {r}, Club {w}\nServer: {s} ms a giro, ritardo {k} ms', 'Test: {p}/{o} players, {m} min\nAverage level {l}, top {x}\nFinds {f}, Clubs {c}\nMissions {q}, treasures {t}\nAuctions closed {a}, trades {h}\nMatches running: Ranked {r}, Clubs {w}\nServer: {s} ms per step, {k} ms late'],
   testOn: ['Prova avviata: i giocatori stanno entrando. \\testaservere per finire e ripulire.', 'Test started: players are joining. \\testaservere to end it and clean up.'], testOff: ['Prova finita: {n} giocatori tolti, i loro pezzi sono di nuovo sottoterra.', 'Test over: {n} players removed, their finds are buried again.'], testNone: ['Nessuna prova in corso.', 'No test is running.'],
   godOn: ['Modalità god: {n} pezzi in vista. \\gode per uscire.', 'God mode: {n} pieces in view. \\gode to leave.'], godOff: ['Modalità god spenta.', 'God mode off.'],
 
@@ -149,16 +149,16 @@ const S = {
   declareWar: ['Dichiara guerra', 'Declare war'], warDeclared: ['Sfida inviata a {n}.', 'Challenge sent to {n}.'], warPending: ['Sfida aperta', 'Open challenge'], warsTab: ['Guerre tra Club', 'Club wars'], lastWars: ['Ultime guerre', 'Latest wars'], noWars: ['Nessuna guerra conclusa.', 'No finished wars.'],
 
   dungeonIntro: ['Ranked · {n} min    /    Guerre tra Club · {w} min', 'Ranked · {n} min    /    Club wars · {w} min'],
-  goDungeon: ['Ranked disponibili al Dungeon.', 'Ranked matches available at the Dungeon.'],
+  goDungeon: ['Ranked disponibili alla League.', 'Ranked matches available at the League.'],
   r1Note: ['Un avversario del tuo livello.', 'One opponent of your level.'], r5Note: ['Due squadre equilibrate, formate dal gioco.', 'Two balanced teams, put together by the game.'], warNote: ['Formazioni pari, da 1 a {n} membri per Club.', 'Even line-ups, 1 to {n} members per Club.'],
   warNoClub: ['Serve un Club.', 'You need a Club.'], chooseRival: ['Scegli l’avversario', 'Choose a rival'], waitingN: ['In attesa: {n} su {m}', 'Waiting: {n} of {m}'], findMatch: ['Cerca partita', 'Find a match'], leaveQueue: ['Esci dalla coda', 'Leave the queue'], inQueue: ['In coda da {t}', 'Queuing for {t}'],
   yourWars: ['Le guerre del tuo Club', 'Your Club’s wars'], warAsked: ['{n} vi sfida.', '{n} challenges you.'], warWaiting: ['{n} deve ancora rispondere.', '{n} has not answered yet.'], confirmed: ['Confermato', 'Confirmed'], canPlay: ['disponibile', 'available'], cannotPlay: ['non collegato o in un’altra gara', 'offline or in another match'],
   noLine: ['Formazione da scegliere', 'No line-up yet'], pickLine: ['Chi gioca (al massimo {n})', 'Who plays ({n} at most)'], needEven: ['Le due formazioni devono avere lo stesso numero di giocatori.', 'Both line-ups need the same number of players.'], needHere: ['Chi è in formazione deve essere collegato e libero da altre gare.', 'Everyone in the line-ups must be online and not in another match.'],
   needThem: ['Manca la conferma dell’altro Club.', 'Waiting for the other Club to confirm.'], needLeader: ['Manca la conferma dei responsabili.', 'Waiting for the leaders to confirm.'], allSet: ['Tutto pronto: conferma per iniziare. Chi gioca viene portato in gara da dove si trova.', 'All set: confirm to start. Players are brought to the match from wherever they are.'], startWar: ['Conferma e inizia', 'Confirm and start'], withdrawWar: ['Ritira la sfida', 'Call off the challenge'],
   history: ['Le tue ultime gare', 'Your latest matches'], noMatches: ['Ancora nessuna gara.', 'No matches yet.'], res_won: ['Vinta', 'Won'], res_lost: ['Persa', 'Lost'], res_draw: ['Pari', 'Draw'],
-  n_warSent: ['{n} dichiara guerra al tuo Club! Rispondi dal Dungeon.', '{n} declares war on your Club! Answer from the Dungeon.'], n_warRefused: ['{n} ha rifiutato la sfida.', '{n} declined the challenge.'], n_warAccepted: ['{n} ha accettato la sfida: scegli la formazione.', '{n} accepted the challenge: choose your line-up.'], n_warOff: ['{n} ha ritirato la sfida.', '{n} called off the challenge.'], n_queueLeft: ['Ti sei allontanato dal Dungeon: sei fuori dalla coda.', 'You walked away from the Dungeon: you left the queue.'],
+  n_warSent: ['{n} dichiara guerra al tuo Club! Rispondi dalla League.', '{n} declares war on your Club! Answer from the League.'], n_warRefused: ['{n} ha rifiutato la sfida.', '{n} declined the challenge.'], n_warAccepted: ['{n} ha accettato la sfida: scegli la formazione.', '{n} accepted the challenge: choose your line-up.'], n_warOff: ['{n} ha ritirato la sfida.', '{n} called off the challenge.'], n_queueLeft: ['Ti sei allontanato dalla League: sei fuori dalla coda.', 'You walked away from the League: you left the queue.'],
 
-  yourTeam: ['La tua squadra', 'Your team'], otherTeam: ['Avversari', 'Opponents'], findsN: ['{n} {n|pezzo|pezzi}', '{n} {n|piece|pieces}'], matchRules: ['{n} {n|minuto|minuti}, stessi strumenti per tutti. Vince chi fa più punti; a pari punti, chi ha più pezzi. I ritrovamenti restano nel Dungeon.', '{n} {n|minute|minutes}, same tools for everyone. Most points wins; if tied, most pieces. Finds stay in the Dungeon.'],
+  yourTeam: ['La tua squadra', 'Your team'], otherTeam: ['Avversari', 'Opponents'], findsN: ['{n} {n|pezzo|pezzi}', '{n} {n|piece|pieces}'], matchRules: ['{n} {n|minuto|minuti}, stessi strumenti per tutti. Vince chi fa più punti; a pari punti, chi ha più pezzi. I ritrovamenti restano nella League.', '{n} {n|minute|minutes}, same tools for everyone. Most points wins; if tied, most pieces. Finds stay in the League.'],
   waitingAll: ['Si aspetta che tutti siano pronti…', 'Waiting for everyone to be ready…'], go: ['Via!', 'Go!'], youWon: ['Vittoria!', 'Victory!'], youLost: ['Sconfitta', 'Defeat'], draw: ['Pareggio', 'Draw'],
   promoted: ['Sei salito!', 'You moved up!'], demoted: ['Sei sceso', 'You moved down'], clubPoints: ['Punti del Club: {n}', 'Club rating: {n}'], bestPiece: ['Pezzo migliore', 'Best piece'], matchKeep: ['I pezzi della gara restano qui: contano solo per il risultato.', 'Match pieces stay here: they only count towards the result.'],
   theyLeft: ['Gli avversari hanno abbandonato la gara.', 'Your opponents left the match.'], weLeft: ['La gara è stata abbandonata.', 'The match was abandoned.'], sure: ['Tocca di nuovo per confermare', 'Tap again to confirm'],
@@ -172,7 +172,7 @@ const S = {
   upgradeRisk: ['Se fallisce scende a +{n} e perdi le monete spese.', 'Failure drops it to +{n} and still costs the full price.'],
   upgradeOk: ['Potenziamento riuscito · {p} +{n}', 'Upgrade successful · {p} +{n}'],
   upgradeFail: ['Potenziamento fallito · {p} scende a +{n}', 'Upgrade failed · {p} drops to +{n}'],
-  forgeHint: ['Ogni livello migliora lo strumento. Dal +7 brilla. I potenziamenti non valgono nel Dungeon.', 'Each level improves the tool. It glows from +7. Upgrades are disabled in the Dungeon.'],
+  forgeHint: ['Ogni livello migliora lo strumento. Dal +7 brilla. I potenziamenti non valgono nella League.', 'Each level improves the tool. It glows from +7. Upgrades are disabled in the League.'],
   guideIntro: ['Il numero da solo non basta: ascolta come cambia il tono durante tutta la passata.', 'The number alone is not enough: listen to how the tone changes along the whole sweep.'],
   g1: ['Sotto il ferro', 'Under the iron'], g1a: ['Moneta vicina', 'Shallow coin'], g1b: ['Stessa moneta, più a fondo', 'Same coin, deeper'],
   g1q: ['Riascolta la passata. In quale punto senti cambiare il tono? Torna lì con la piastra.', 'Play the sweep again. Where does the tone change? Bring the coil back there.'],
@@ -205,7 +205,7 @@ const S = {
   e_flat: ['La batteria è scarica. Premi B per cambiarla.', 'The battery is flat. Press B to change it.'], e_noBattery: ['Non hai batterie di scorta.', 'You have no spare batteries.'],
   e_clubName: ['Il nome del Club deve avere da 3 a 24 caratteri.', 'The Club name must be 3 to 24 characters long.'], e_hasClub: ['Fai già parte di un Club.', 'You are already in a Club.'], e_nameTaken: ['Questo nome è già preso.', 'This name is already taken.'],
   e_nameLength: ['Il nome deve avere da 2 a 16 caratteri.', 'The name must be 2 to 16 characters long.'], e_command: ['Comando sconosciuto.', 'Unknown command.'], e_daylight: ['In gara è giorno: la torcia non serve.', 'Matches are played by day: no torch needed.'],
-  e_notDungeon: ['Avvicinati al portone del Dungeon.', 'Step up to the Dungeon door.'], e_notStarted: ['La gara non è ancora cominciata.', 'The match has not started yet.'], e_timeUp: ['Tempo scaduto.', 'Time is up.'],
+  e_notDungeon: ['Avvicinati al portone della League.', 'Step up to the League door.'], e_notStarted: ['La gara non è ancora cominciata.', 'The match has not started yet.'], e_timeUp: ['Tempo scaduto.', 'Time is up.'],
   e_noWar: ['Questa sfida non è più aperta.', 'This challenge is no longer open.'], e_warOpen: ['C’è già una sfida aperta con questo Club.', 'There is already an open challenge with this Club.'], e_warUneven: ['Le formazioni devono essere pari.', 'Line-ups must be even.'], e_warMissing: ['Qualcuno in formazione non è collegato o è in un’altra gara.', 'Someone in the line-ups is offline or in another match.'],
   e_inMatch: ['In gara non si può: riprova al ritorno.', 'Not during a match: try again when you are back.'], e_noClub: ['Non fai parte di un Club.', 'You are not in a Club.'],
   e_otherMap: ['È il tesoro di una mappa che non hai.', 'This treasure belongs to a map you do not have.'], e_noMap: ['Questa mappa non c’è più.', 'This map is gone.'],

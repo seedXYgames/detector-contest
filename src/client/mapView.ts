@@ -44,8 +44,9 @@ function pennant(g: CanvasRenderingContext2D, x: number, y: number, color: strin
 export function questMark(stage?:number) {
   return stage===0?'?':stage===7?'!':'';
 }
-export function questPin() {
-  return el('span',{class:'questPin',hidden:true},icon(PINS.quests));
+/** Segno delle missioni sulla mappa: rimbalza sopra Ottone, all'emporio. */
+export function questPin(go?: () => void) {
+  return el('span',{class:'questPin'+(go?' live':''),hidden:true,on:go?{click:go}:{}},icon(PINS.quests));
 }
 export function mapLegend(): HTMLElement {
   return el('p', { class: 'maplegend' }, ...(['caddy', 'cabin', 'camp', 'picnic'] as Sign[]).map((k) => { const c = el('canvas', { width: 22, height: 22 }); sign(c.getContext('2d')!, k, 11, 11); return el('span', {}, c, t(k)); }),
@@ -147,15 +148,19 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   if(pin) {
     const stage=h.profile()?.career?.tutorial;
     const dest=KEEPER_AT.tools;
-    const [a,b]=P(dest.x,dest.z);
-    pin.hidden=w.arena || stage===undefined || stage===8 || a<0 || b<0 || a>W || b>H;
+    let [a,b]=P(dest.x,dest.z);
+    const away=a<0 || b<0 || a>W || b>H;
+    pin.hidden=w.arena || stage===undefined || (away && stage===8);
+    // fuori dal riquadro resta sul bordo, dalla parte giusta
+    if(away){const o=W*0.13,q=Math.max(Math.abs(a-W/2)/(W/2-o),Math.abs(b-H/2)/(H/2-o));a=W/2+(a-W/2)/q;b=H/2+(b-H/2)/q;}
+    pin.classList.toggle('away',away);
     if(!pin.hidden){
       const mark=questMark(stage);
       if(pin.dataset.mark!==mark)pin.dataset.mark=mark;
-      pin.title='Ottone · '+t('firstSignal');
+      pin.title='Ottone · '+t(stage===8?'quests':'firstSignal');
       pin.style.left=(100*a/W)+'%';
       pin.style.top=(100*b/H)+'%';
-      pin.classList.toggle('below',b<H*0.25);
+      pin.classList.toggle('below',!away && b<H*0.25);
     }
   }
   if (mini) return;

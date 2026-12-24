@@ -1143,7 +1143,7 @@ export class Game {
       ranked: n('SELECT coalesce(sum(games), 0) AS n FROM ratings WHERE player = ?'), rankedWon: n('SELECT coalesce(sum(wins), 0) AS n FROM ratings WHERE player = ?'),
       placed: n('SELECT count(*) AS n FROM ratings WHERE player = ? AND games >= 5'),
       warWon: n("SELECT count(*) AS n FROM match_players p JOIN matches m ON m.id = p.match WHERE p.player = ? AND m.mode = 'war' AND m.state = 'done' AND m.winner = p.side"),
-      series: n('SELECT count(*) AS n FROM series WHERE player = ?'), quests: n('SELECT count(*) AS n FROM quests WHERE player = ? AND done_at IS NOT NULL'), treasures: n("SELECT count(*) AS n FROM treasures WHERE finder = ? AND state = 'done'"),
+      quests: n('SELECT count(*) AS n FROM quests WHERE player = ? AND done_at IS NOT NULL'), treasures: n("SELECT count(*) AS n FROM treasures WHERE finder = ? AND state = 'done'"),
     };
   }
   /** Assegna i traguardi appena raggiunti, una volta sola, nella transazione in corso. */
