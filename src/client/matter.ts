@@ -3,7 +3,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Scene } from '@babylonjs/core/scene';
-import { STATION } from '../shared/world';
+import { MUSEUM, STATION, WAREHOUSE } from '../shared/world';
 import { torchLit } from './torch';
 
 /** Stato dell'aria, aggiornato una volta per fotogramma. `mist`: intensità, quota del suolo, deriva dei banchi. */
@@ -14,8 +14,9 @@ export const NOISE_GLSL = `
 float aH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float aVn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(aH(i),aH(i+vec2(1.0,0.0)),f.x),mix(aH(i+vec2(0.0,1.0)),aH(i+vec2(1.0,1.0)),f.x),f.y);}
 `;
-/** Sotto il tetto della stazione non nevica e non piove. */
-const UNDER_ROOF = `airA.z*step(${(STATION.x0 - 0.5).toFixed(1)},vPositionW.x)*step(vPositionW.x,${(STATION.x1 + 0.5).toFixed(1)})*step(${(STATION.z0 - 1).toFixed(1)},vPositionW.z)*step(vPositionW.z,${(STATION.z1 + 1).toFixed(1)})*step(vPositionW.y,3.25)`;
+/** Sotto i tetti non nevica e non piove: stazione, magazzino, Hall of Fame con il suo portico. */
+const inside = (x0: number, x1: number, z0: number, z1: number, y: number): string => `step(${x0.toFixed(1)},vPositionW.x)*step(vPositionW.x,${x1.toFixed(1)})*step(${z0.toFixed(1)},vPositionW.z)*step(vPositionW.z,${z1.toFixed(1)})*step(vPositionW.y,${y.toFixed(2)})`;
+const UNDER_ROOF = `airA.z*min(1.0,${[inside(STATION.x0 - 0.5, STATION.x1 + 0.5, STATION.z0 - 1, STATION.z1 + 1, 3.25), inside(WAREHOUSE.x0, WAREHOUSE.x1, WAREHOUSE.z0, WAREHOUSE.z1, 3.3), inside(MUSEUM.x0, MUSEUM.x1, MUSEUM.z0, MUSEUM.z1 + 2, 4.3)].join('+')})`;
 
 class AirPlugin extends MaterialPluginBase {
   constructor(m: StandardMaterial, private threshold: number, private sway: number) { super(m, 'DcAir', 211, { DCAIR: false }); this._enable(true); }
@@ -110,11 +111,18 @@ export class WaterPlugin extends MaterialPluginBase {
   constructor(m: StandardMaterial) { super(m, 'DcWater', 205, { DCWATER: false }); this._enable(true); }
   override getClassName(): string { return 'DcWater'; }
   override prepareDefines(d: object): void { (d as Flags).DCWATER = true; }
-  override getUniforms() { return { ubo: [{ name: 'dcWat', size: 4, type: 'vec4' }], fragment: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n' }; }
+  override getUniforms() { return { ubo: [{ name: 'dcWat', size: 4, type: 'vec4' }], vertex: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n', fragment: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n' }; }
   override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcWat', air.sky[0], air.sky[1], air.sky[2], air.time); }
   override getCustomCode(type: string): { [k: string]: string } | null {
+    // `color.a` del vertice = profondità in metri: vicino alla riva l'onda si spegne e l'acqua si fa sottile
+    if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying float vWDep;\n', CUSTOM_VERTEX_MAIN_END: '#ifdef VERTEXCOLOR\nvWDep=color.a;\n#else\nvWDep=9.0;\n#endif\n', CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+#ifdef DCWATER
+#ifdef VERTEXCOLOR
+{float t=dcWat.w;vec2 p=worldPos.xz;worldPos.y+=clamp(color.a*1.6,0.0,1.0)*(0.026*sin(dot(p,vec2(0.92,0.55))*1.5+t*1.5)+0.018*sin(dot(p,vec2(-0.4,1.1))*2.3+t*2.1)+0.012*sin(dot(p,vec2(1.3,-0.7))*3.4-t*2.9));}
+#endif
+#endif` };
     return type !== 'fragment' ? null : {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCWATER\n${NOISE_GLSL.replace(/aH\(/g, 'wH(').replace(/aVn\(/g, 'wVn(')}\nfloat wFres;\n#endif\n`,
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCWATER\n${NOISE_GLSL.replace(/aH\(/g, 'wH(').replace(/aVn\(/g, 'wVn(')}\nvarying float vWDep;\nfloat wFres,wDep,wFoam;\n#endif\n`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
 #ifdef DCWATER
 {
@@ -129,6 +137,22 @@ export class WaterPlugin extends MaterialPluginBase {
   g+=flow*(swell-0.5)*0.17+fine*vec2(crest-0.5,wVn(q*vec2(11.0,4.0)+t*0.83)-0.5)*0.19;
   diffuseColor.rgb*=mix(vec3(0.42,0.78,0.98),vec3(1.02,1.45,1.34),swell);
   diffuseColor.rgb+=vec3(0.25,0.37,0.34)*smoothstep(0.69,0.94,crest)*smoothstep(0.45,0.8,swell)*fine;
+  wDep=1.0;wFoam=0.0;
+#ifdef VERTEXCOLOR
+  wDep=vWDep;
+  // tre treni d'onda che si incrociano, con creste più chiare
+  float calm=clamp(wDep*2.2,0.0,1.0);
+  vec2 d1=vec2(0.86,0.51),d2=vec2(-0.34,0.94),d3=vec2(0.88,-0.47);
+  float a1=dot(p,d1)*2.4+t*1.7+wVn(p*0.5)*3.0,a2=dot(p,d2)*3.9+t*2.3+wVn(p*0.7+9.0)*2.6,a3=dot(p,d3)*6.7-t*3.1+wVn(p*1.1+4.0)*2.2;
+  g+=calm*(d1*cos(a1)*0.2+d2*cos(a2)*0.15+d3*cos(a3)*0.1);
+  float top=sin(a1)*0.45+sin(a2)*0.33+sin(a3)*0.22;
+  diffuseColor.rgb*=1.0+0.22*top*calm;
+  // risacca: l'orlo avanza e si ritira, lasciando righe di schiuma
+  float lap=0.045*sin(t*0.85+wVn(p*0.6)*6.3),lace=wVn(p*7.0+vec2(t*0.35,-t*0.2))*0.6+wVn(p*17.0-t*0.3)*0.4,dw=wDep+lap;
+  wFoam=smoothstep(0.075,0.0,abs(dw-0.06))*smoothstep(0.34,0.6,lace)+0.55*smoothstep(0.045,0.0,abs(dw-0.2-0.03*sin(t*0.6+p.x)))*smoothstep(0.48,0.72,lace)+0.35*smoothstep(0.72,0.98,top)*smoothstep(0.52,0.75,lace)*calm*fine;
+  diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.5,1.42,1.12),diffuseColor.rgb,smoothstep(0.0,0.55,wDep));
+  wDep=dw;
+#endif
   normalW=normalize(vec3(g.x,1.0,g.y));
   wFres=0.05+0.95*pow(1.0-max(dot(viewDirectionW,normalW),0.0),4.0);
 }
@@ -141,6 +165,11 @@ export class WaterPlugin extends MaterialPluginBase {
   float banks=wVn(wR.xz*4.0+vPositionW.xz*0.055);
   color.rgb=mix(color.rgb,dcWat.rgb*vec3(0.16,0.29,0.26),smoothstep(0.12,0.65,wFres)*banks*0.64);
   color.a=mix(0.72,0.98,clamp(wFres*1.6,0.0,1.0));
+#ifdef VERTEXCOLOR
+  color.a*=mix(0.35,1.0,smoothstep(0.02,0.5,wDep));
+  color.rgb=mix(color.rgb,vFogColor*0.55+vec3(0.42)*clamp(dot(vFogColor,vec3(0.5)),0.12,1.0),clamp(wFoam,0.0,0.85));color.a=max(color.a,wFoam*0.8);
+  color.a*=smoothstep(0.0,0.13,wDep);
+#endif
 }
 #endif`,
     };

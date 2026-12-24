@@ -145,3 +145,7 @@ export type ServerMessage =
   | { t: 'left'; n: number[] }
   | { t: 'bye'; reason: 'elsewhere' }
   | { t: 'res'; id: string; ok: boolean; err?: string; data?: unknown };
+
+/** Una pagina del Catalogo del mese: chi, quando e dove solo per i pezzi già trovati. */
+export interface LedgerRow { serial: string; by?: string; at?: number; x?: number; z?: number }
+export interface LedgerPage { n: number; pages: number; rows: LedgerRow[] }

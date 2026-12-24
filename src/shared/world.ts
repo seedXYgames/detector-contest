@@ -200,7 +200,7 @@ const turnBox = (s: Pick<Site, 'x' | 'z' | 'turn'>, x: number, z: number, hx: nu
 /** Ingombri di un luogo, nelle sue coordinate: [x, z, mezza larghezza, mezza profondità]. */
 export const SITE_BOXES: Record<SiteKind, [number, number, number, number][]> = {
   cabin: [[0, 0, 2.75, 2.25], [3.3, 1.15, 0.45, 0.9]],
-  camp: [[-2.6, 0.6, 1.1, 1.3], [2.5, 0.9, 1.1, 1.3], [0, -1.4, 0.6, 0.6], [0, 0.2, 0.88, 0.22]],
+  camp: [[-2.6, 0.6, 1.1, 1.3], [2.5, 0.9, 1.1, 1.3], [0, -1.4, 0.64, 0.64], [0, 0.2, 0.88, 0.22], [-0.95, 0.79, 0.32, 0.34], [1.05, -1.5, 0.22, 0.22], [1.15, -0.55, 0.12, 0.12]],
   picnic: [[-1.9, 0, 0.9, 0.85], [2.1, 0.6, 0.9, 0.85]],
 };
 

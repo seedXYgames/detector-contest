@@ -6,7 +6,7 @@ import {
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, monthKey } from '../src/shared/clock';
-import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool } from '../src/shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool, LedgerPage } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
@@ -55,6 +55,8 @@ const TYPE_INDEX = new Map(FINDS.map((f, i) => [f.key, i]));
 /** Entro questa distanza (m) i movimenti degli altri arrivano in tempo reale. */
 const NEARBY = 150;
 
+/** Pezzi per pagina nel Catalogo del mese. */
+const LEDGER_PAGE = 60;
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : refuse('bad'));
 const str = (v: unknown, max: number): string => (typeof v === 'string' && v.length <= max ? v.trim() : refuse('bad'));
 const clean = (s: string): string => s.replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
@@ -666,6 +668,14 @@ export class Game {
       month: this.month,
       types: this.db.all("SELECT type, count(*) AS total, sum(state <> 'taken') AS left FROM items WHERE month = ? GROUP BY type", this.month),
     }),
+    /** pezzi uno per uno di un tipo, prima i trovati; dove sta un pezzo si dice solo se è già stato trovato */
+    ledgerItems: (_s, a): LedgerPage => {
+      const type = findType(str(a.type, 40)).key, page = Math.max(0, Math.floor(num(a.page))), show = a.show === 'found' ? "AND i.state = 'taken'" : a.show === 'left' ? "AND i.state <> 'taken'" : '';
+      const rows = this.db.all(`SELECT printf('#%06d', s.serial) AS serial, i.state = 'taken' AS found, i.x, i.z, f.at, p.name AS player FROM items i JOIN object_ids s ON s.ref = 'item:' || i.id
+        LEFT JOIN finds f ON f.item = i.id LEFT JOIN players p ON p.id = f.player WHERE i.month = ? AND i.type = ? ${show} ORDER BY found DESC, f.at DESC, s.serial LIMIT ? OFFSET ?`, this.month, type, LEDGER_PAGE, page * LEDGER_PAGE) as { serial: string; found: number; x: number; z: number; at: number | null; player: string | null }[];
+      const n = this.db.get(`SELECT count(*) AS n FROM items i WHERE i.month = ? AND i.type = ? ${show}`, this.month, type)!.n as number;
+      return { n, pages: Math.max(1, Math.ceil(n / LEDGER_PAGE)), rows: rows.map((r) => (r.found ? { serial: r.serial, by: r.player ?? '', at: r.at ?? 0, x: +r.x.toFixed(1), z: +r.z.toFixed(1) } : { serial: r.serial })) };
+    },
     boards: (s) => ({ month: this.month, total: this.board(s.player, null), monthly: this.board(s.player, this.month), clubs: this.clubBoard(s.player), wars: this.dungeon.warRows() }),
     dungeon: (s) => this.dungeon.dungeonView(s.player),
     achievements: (s): AchievementView[] => this.achievements(s.player),

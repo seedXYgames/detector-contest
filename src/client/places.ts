@@ -5,13 +5,17 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { BRIDGE_HALF_WIDTH, type SiteKind, type World } from '../shared/world';
-import { Geo } from './geo';
+import { camp, PIT } from './camp';
+import { Geo, mixHex } from './geo';
 import { airy } from './matter';
 import { Props, type Prop } from './props';
 import { BUILD } from './realAssets';
 import { SurfacePlugin } from './surface';
 
-const WOOD = 0x8a5f3c, LOG = 0x9b6b42, DARK = 0x4a3426, STONE = 0x9a948a, ROOF = 0x7a4a34, CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a, CANVAS_A = 0xa8703f, CANVAS_B = 0x4a6f5e;
+const WOOD = 0x8a5f3c, LOG = 0x9b6b42, DARK = 0x4a3426, STONE = 0x9a948a, ROOF = 0x7a4a34, CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a;
+
+/** Tele del campeggio, con rovesci e orli. */
+const CLOTHS = [0xa8703f, 0x4a6f5e].flatMap((c) => [c, mixHex(c, 0, 0.3), mixHex(c, 0xffffff, 0.28)]).concat(mixHex(0xf0e2c4, 0, 0.2));
 
 /** Baita di tronchi con portico, camino e legnaia; la facciata guarda −z. */
 function cabin(g: Geo, lit: Geo): void {
@@ -27,18 +31,6 @@ function cabin(g: Geo, lit: Geo): void {
   lit.box(-1.1, 1.6, -2.14, 1, 0.9, 0.06, 0xffe2a8); g.box(-1.1, 1.6, -2.18, 0.07, 0.9, 0.05, WOOD); g.box(-1.1, 1.6, -2.18, 1, 0.07, 0.05, WOOD); g.box(-1.1, 1.08, -2.25, 1.2, 0.1, 0.25, COPPER);
   g.box(-1.6, 4, 0.9, 0.7, 1.7, 0.7, STONE);
   for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - j; i++) g.cyl(3.3, 0.16 + j * 0.24, 0.45 + i * 0.28 + j * 0.14, 0.13, 0.13, 0.8, (i + j) % 2 ? LOG : 0xb98d5e, 'x', 6);
-}
-/** Due tende, un fuoco e un tronco per sedersi. */
-function camp(g: Geo, lit: Geo): void {
-  for (const [x, z, c] of [[-2.6, 0.6, CANVAS_A], [2.5, 0.9, CANVAS_B]] as const) {
-    for (const s of [-1, 1]) for (const f of [-1, 1]) g.quad([x + s * 1.1, 0, z - 1.25], [x + s * 1.1, 0, z + 1.25], [x, 1.65, z + 1.25], [x, 1.65, z - 1.25], c, [s * f, 0.6 * f, 0]);
-    for (const f of [-1, 1]) g.tri([x - 1.1, 0, z + 1.25], [x + 1.1, 0, z + 1.25], [x, 1.65, z + 1.25], CREAM, [0, 0, f]);
-    for (const s of [-1, 1]) for (const f of [-1, 1]) g.tri([x + s * 1.1, 0, z - 1.25], [x + s * 0.35, 0, z - 1.25], [x, 1.65, z - 1.25], CREAM, [0, 0, f]);
-    g.beam([x, 0, z - 1.27], [x, 1.8, z - 1.27], 0.05, DARK);
-  }
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; g.sphere(Math.cos(a) * 0.45, 0.06, -1.4 + Math.sin(a) * 0.45, 0.15, 0.13, 0.15, STONE, 5, 4); }
-  for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; g.beam([Math.cos(a) * 0.32, 0.03, -1.4 + Math.sin(a) * 0.32], [0, 0.36, -1.4], 0.08, DARK); }
-  for (let i = 0; i < 3; i++) lit.sphere((i - 1) * 0.1, 0.18 + (i % 2) * 0.12, -1.4, 0.1, 0.2, 0.1, 0xffa23a, 5, 4);
 }
 /** Due tavoli con panche, un cestino e una lanterna. */
 function picnic(g: Geo, lit: Geo): void {
@@ -74,7 +66,7 @@ export class Places {
   private shape(key: string, draw: (g: Geo, lit: Geo) => void): Mesh[] {
     let l = this.kinds.get(key);
     if (!l) {
-      const g = new Geo(11).paint(BUILD.log, WOOD, LOG, DARK, 0xb98d5e, COPPER).paint(BUILD.stone, STONE).paint(BUILD.slate, ROOF).paint(BUILD.cloth, CANVAS_A, CANVAS_B, CREAM).paint(BUILD.door, TEAL), lit = new Geo(3);
+      const g = new Geo(11).paint(BUILD.log, WOOD, LOG, DARK, 0xb98d5e, COPPER).paint(BUILD.stone, STONE).paint(BUILD.slate, ROOF).paint(BUILD.cloth, ...CLOTHS, CREAM).paint(BUILD.door, TEAL), lit = new Geo(3);
       draw(g, lit);
       l = [g.build(key, this.scene, this.wood)];
       if (!lit.empty) l.push(lit.build(`${key}-lit`, this.scene, this.lit));
@@ -95,7 +87,10 @@ export class Places {
     const list: Prop[] = [];
     for (const s of w.sites) {
       const a = (s.turn * Math.PI) / 2, c = Math.cos(a), q = Math.sin(a), put = (model: string, x: number, y: number, z: number, yaw: number, scale: Prop['scale']) => list.push({ model, x: s.x + x * c + z * q, y: s.y + y, z: s.z - x * q + z * c, yaw: a + yaw, scale });
-      if (s.kind === 'camp') put('dead_tree_trunk', 0, 0, 0.2, 0, [0.57, 1.45, 1.45]);
+      if (s.kind === 'camp') {
+        put('dead_tree_trunk', 0, 0, 0.2, 0, [0.57, 1.45, 1.45]); put('stone_fire_pit', PIT.x, 0, PIT.z, 0.4, 0.72); put('pot_enamel_01', PIT.x, 0.74, PIT.z, 0.6, 1.05);
+        put('modified_thermos', 0.55, 0.33, 0.2, 0.7, 0.8); put('wooden_axe_02', -0.95, 0.42, 0.72, 1.2, 1); put('wooden_lantern_01', 1.15, 0, -0.55, 0.5, 0.8); put('folding_wooden_stool', 1.05, 0, -1.5, 1.2, 0.8); put('vintage_suitcase', 1.02, 0, 0.9, -1.3, 0.6);
+      }
       if (s.kind === 'picnic') { put('tea_set_01', 1.7, 0.81, 0.62, 0.1, 0.62); put('plastic_crate_02', -1.4, 0.81, 0.02, 0.3, 0.7); }
     }
     this.props?.dispose(); this.props = new Props(this.scene, list); for (const m of this.props.meshes) this.cast(m);

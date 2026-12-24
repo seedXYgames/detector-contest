@@ -60,6 +60,8 @@ export class Wildlife {
   constructor(private scene: Scene, onMesh: (m: Mesh) => void) {
     this.animals = [0,0,1,1,2,3].map(k=>animal(k,scene,onMesh));
   }
+  /** Animali in vista, per le orme. */
+  each(f: (id: string, x: number, z: number) => void): void { this.animals.forEach((a, i) => { if (a.body.isEnabled()) f(`a${i}`, a.body.position.x, a.body.position.z); }); }
   update(w: World, trees: TreeIndex, x: number, z: number, yaw: number, dt: number): void {
     if (this.world !== w) {
       this.world=w;

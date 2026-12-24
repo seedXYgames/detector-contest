@@ -47,7 +47,9 @@ const S = {
   value: ['Valore', 'Value'], allPlayers: ['Tutti i giocatori', 'All players'], allRarities: ['Tutte le rarità', 'All rarities'],
 
   tools: ['Strumenti da ricerca', 'Search tools'], smith: ['Aggiustatutto', 'Tinkerer'], wear: ['Abiti e accessori', 'Clothes and accessories'],
-  ledger: ['Inventario del mese', 'This month’s inventory'],
+  ledger: ['Catalogo del mese', 'Catalogue of the month'],
+  ledgerAll: ['Tutti', 'All'], ledgerFound: ['Trovati', 'Found'], ledgerLeft: ['Da trovare', 'Still buried'], stillBuried: ['da trovare', 'still buried'], foundLine: ['Trovato da {n} · {d}', 'Found by {n} · {d}'],
+  noneFound: ['Nessuno ne ha ancora trovato uno.', 'Nobody has found one yet.'], noneLeft: ['Li hanno già trovati tutti.', 'All of them have been found.'], prevPage: ['Pagina precedente', 'Previous page'], nextPage: ['Pagina successiva', 'Next page'],
   buy: ['Compra', 'Buy'], sell: ['Vendi', 'Sell'], sellAll: ['Vendi tutto', 'Sell everything'], price: ['Prezzo', 'Price'],
   depth: ['Profondità', 'Depth'], stability: ['Stabilità', 'Stability'], response: ['Risposta', 'Response'], width: ['Larghezza', 'Width'], bite: ['Terra per colpo', 'Soil per dig'],
   range: ['Portata', 'Range'], focus: ['Precisione', 'Precision'],

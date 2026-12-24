@@ -23,7 +23,9 @@ import { Figure } from './client/figure';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
 import { God } from './client/god';
-import { HearthFire, hearthAt } from './client/hearth';
+import { campFire, hearthAt, hearthFire, patrolAt } from './client/hearth';
+import { PIT } from './client/camp';
+import { Tracks } from './client/tracks';
 import { Keeper, KEEPERS } from './client/keepers';
 import { drawMap } from './client/mapView';
 import { Lobby, logo } from './client/lobby';
@@ -39,12 +41,12 @@ import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
 import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit } from './shared/catalog';
-import { gameHour } from './shared/clock';
+import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, doorOf, HALLS, WAREHOUSE, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, WAREHOUSE, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -98,9 +100,12 @@ let month = '', profile: Profile | null = null, clockSkew = 0, weather: Weather 
 let playing = false;
 
 const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.42, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
+/** Prove visive dalla chat: neve e ora del giorno, solo per chi le chiede. */
+const trial = { snow: false, shift: 0 };
 const ufo = new Ufo(scene);
 const wildlife = new Wildlife(scene, (m) => env.cast(m));
-const fire = new HearthFire(scene);
+const fire = hearthFire(scene), bonfire = campFire(scene);
+const tracks = new Tracks(scene, { height: (x, z) => ground!.height(x, z), snowy: (x, z) => shoreAt(world, x, z) > 0.1 && floorAt(world, x, z) - heightAt(world, x, z) < 0.01 && ground!.height(x, z) > heightAt(world, x, z) - 0.02 });
 const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 const figure = new Figure(scene, figureMat, (m) => env.cast(m, true));
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
@@ -217,6 +222,10 @@ applyQuality();
 
 async function sendChat(text: string): Promise<void> {
   // solo sullo schermo di chi lo scrive: serve a vedere il passaggio senza aspettare
+  // prove visive: cambiano solo ciò che vede chi scrive
+  if (text.trim() === '\\neve') { trial.snow = !trial.snow; return; }
+  const at = /^\\ora(?:\s+(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text.trim());
+  if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
   if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
   const reply = await act('chat', { text });
   if (!reply.ok) return;
@@ -231,6 +240,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['teleport', 'Torna in città', 'Return to town'],
       ['ufo', 'Guarda in alto', 'Look up'],
+      ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['soldi', '+1.000.000.000 monete', '+1,000,000,000 coins'],
     ]) hud.add({ kind: 'chat', name: '\\' + command, text: getLang() === 'it' ? it : en, at: Date.now() });
   }
@@ -294,7 +304,7 @@ function receive(m: ServerMessage): void {
         for (const k of markers.splice(0)) k.m.dispose();
         for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
         for (const id of [...others.keys()]) forget(id);
-        fleet.clear(); getOff();
+        fleet.clear(); getOff(); tracks.clear();
         stakes.clear(); maps = [];
         ground.update(m.x, m.z, true);
         sound.quiet(); holding = false; keys.clear(); panels.close();
@@ -678,7 +688,7 @@ function frame(): void {
   last = now; film.time = (now / 1000) % 1000;
   if (sharpness.frame(dt)) sharpen();
   // le gare si giocano sempre di giorno e con il sereno
-  const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow), sky: Weather = world.arena ? 'sun' : weather;
+  const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow + trial.shift), sky: Weather = world.arena ? 'sun' : trial.snow ? 'snow' : weather;
   if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
   if (playing) updateMe(dt);
   if (drive.id !== null) { hop.y = hop.v = 0; hop.up = false; } else if (hop.up) { fly(hop, dt); if (!hop.up) sound.step(); }
@@ -769,13 +779,26 @@ function frame(): void {
   otherTorches();
   env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), lamp.level, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
   // luce e fuoco dell'edificio in cui ci si trova
-  const hearth = hearthAt(Date.now() + clockSkew), town = !world.arena && Math.hypot(me.x, me.z) < 75;
+  const hearth = hearthAt(Date.now() + clockSkew + trial.shift), town = !world.arena && Math.hypot(me.x, me.z) < 75;
   fire.update(dt, hearth.lit, { x: Math.sin(env.weather.windDir) * env.weather.wind, z: Math.cos(env.weather.windDir) * env.weather.wind }, env.day, town);
-  env.indoor(me.x, me.z, fire.glow);
+  // un solo falò, che sta nel campeggio più vicino
+  let camp: World['sites'][number] | null = null, near = 90;
+  for (const s of world.sites) if (s.kind === 'camp') { const d = Math.hypot(s.x - me.x, s.z - me.z); if (d < near) { near = d; camp = s; } }
+  if (camp) { const a = (camp.turn * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a); bonfire.move([camp.x + PIT.x * c + PIT.z * s, camp.y + PIT.y, camp.z - PIT.x * s + PIT.z * c]); }
+  bonfire.update(dt, true, { x: Math.sin(env.weather.windDir) * env.weather.wind, z: Math.cos(env.weather.windDir) * env.weather.wind }, env.day, !!camp);
+  env.indoor(me.x, me.z, fire.glow, camp && near < 40 ? { at: bonfire.place, glow: bonfire.glow } : null);
+  // orme di chi si muove a terra
+  if (playing && tracks.on) {
+    if (riding) tracks.drive('me', me.x, me.z, me.body); else if (hop.y < 0.03) tracks.walk('me', me.x, me.z, me.speed);
+    for (const [id, o] of others) if (Math.hypot(o.x - me.x, o.z - me.z) < 70) { if (o.view.ride !== undefined) tracks.drive(`p${id}`, o.x, o.z, o.yaw); else if (o.hop.y < 0.03) tracks.walk(`p${id}`, o.x, o.z, o.speed); }
+    if (town) for (const { k } of keepers) tracks.walk(k.id, k.x, k.z, 0.8);
+    wildlife.each((id, x, z) => tracks.walk(id, x, z, 3, 'paw'));
+  }
+  tracks.update(dt);
   if (town) village.update(env.day, dt);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
   for (const { k, label } of keepers) {
-    const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, errand = hearth.errand?.who === k.id ? hearth.errand : null, floor = here ? floorAt(world, k.x, k.z) : 0;
+    const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, errand = k.id === 'dungeon' ? patrolAt(Date.now() + clockSkew) : hearth.errand?.who === k.id ? hearth.errand : null, floor = here ? floorAt(world, k.x, k.z) : 0;
     if (here) k.update(dt, floor, far < 6 ? me : null, errand); else k.hide();
     const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.height + k.top, k.z) : null;
     label.style.display = p ? '' : 'none';

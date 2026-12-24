@@ -11,7 +11,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
 import type { Weather } from '../shared/signal';
-import { HALLS, HEARTH, heightAt, type World } from '../shared/world';
+import { HALLS, HEARTH, heightAt, STATION, type World } from '../shared/world';
 import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } from './envMath';
 import { air, airy, WaterPlugin } from './matter';
 import { Places } from './places';
@@ -113,25 +113,35 @@ export class Environment {
     this.casters = this.casters.filter((c) => !c.isDisposed());
     this.green.load(world); this.places.load(world);
     const waterMat = this.waterMat;
-    const sheet = (pos: number[], idx: number[]) => {
-      const m = new Mesh('water', this.scene), vd = new VertexData();
-      vd.positions = pos; vd.normals = pos.map((_, i) => (i % 3 === 1 ? 1 : 0)); vd.indices = idx; vd.applyToMesh(m);
-      m.material = waterMat; m.isPickable = false; m.receiveShadows = true; m.freezeWorldMatrix();
+    // ogni vertice porta la profondità sotto di sé: serve alle rive sfumate, alla risacca e alle onde
+    const sheet = (pos: number[], idx: number[], level: (i: number) => number) => {
+      const m = new Mesh('water', this.scene), vd = new VertexData(), n = pos.length / 3, col = new Float32Array(n * 4).fill(1);
+      for (let i = 0; i < n; i++) col[i * 4 + 3] = level(i) - heightAt(world, pos[i * 3], pos[i * 3 + 2]);
+      vd.positions = pos; vd.normals = pos.map((_, i) => (i % 3 === 1 ? 1 : 0)); vd.indices = idx; vd.colors = col; vd.applyToMesh(m);
+      m.material = waterMat; m.isPickable = false; m.receiveShadows = true; m.hasVertexAlpha = false; m.freezeWorldMatrix();
       this.water.push(m);
     };
     for (const p of world.ponds) {
-      const pos = [p.x, p.level, p.z], idx: number[] = [], n = 28;
-      for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; pos.push(p.x + Math.cos(a) * p.r * 1.02, p.level, p.z + Math.sin(a) * p.r * 1.02); if (i < n) idx.push(0, i + 1, i + 2); }
-      sheet(pos, idx);
+      const R = p.r + 1.2, rings = Math.ceil(R / 0.55), segs = Math.min(110, Math.ceil((R * 6.283) / 0.6)), pos: number[] = [], idx: number[] = [];
+      for (let j = 0; j <= rings; j++) for (let i = 0; i < segs; i++) { const a = (i / segs) * Math.PI * 2, r = (R * j) / rings; pos.push(p.x + Math.cos(a) * r, p.level, p.z + Math.sin(a) * r); }
+      for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) { const a = j * segs + i, b = j * segs + ((i + 1) % segs); idx.push(a, a + segs, b, b, a + segs, b + segs); }
+      sheet(pos, idx, () => p.level);
     }
     for (const { pts } of world.streams) {
-      const pos: number[] = [], idx: number[] = [];
+      const pos: number[] = [], idx: number[] = [], lv: number[] = [], C = 8, M = 0.9; let row = 0;
+      // alla foce il ruscello lascia il posto allo stagno, senza sovrapporsi
+      const mouth = (x: number, z: number) => world.ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.r - 0.6);
       pts.forEach((p, i) => {
-        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = (-(b.z - a.z) / l) * (p.w + 0.25), nz = ((b.x - a.x) / l) * (p.w + 0.25);
-        pos.push(p.x + nx, p.level + 0.02, p.z + nz, p.x - nx, p.level + 0.02, p.z - nz);
-        if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], q = pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, steps = q ? Math.max(1, Math.round(Math.hypot(q.x - p.x, q.z - p.z) / 0.8)) : 1;
+        const c = q && pts[Math.min(pts.length - 1, i + 2)], l2 = q ? Math.hypot(c!.x - p.x, c!.z - p.z) || 1 : 1, mx = q ? -(c!.z - p.z) / l2 : nx, mz = q ? (c!.x - p.x) / l2 : nz;
+        for (let s = 0; s < steps; s++) {
+          const t = s / steps, x = q ? mix(p.x, q.x, t) : p.x, z = q ? mix(p.z, q.z, t) : p.z, w = (q ? mix(p.w, q.w, t) : p.w) + M, y = (q ? mix(p.level, q.level, t) : p.level) + 0.02, ox = mix(nx, mx, t), oz = mix(nz, mz, t);
+          for (let k = 0; k <= C; k++) { const e = (k / C) * 2 - 1; pos.push(x + ox * w * e, y, z + oz * w * e); lv.push(mouth(x, z) ? -9 : y); }
+          if (row) for (let k = 0; k < C; k++) { const o = row * (C + 1) + k, u = o - C - 1; idx.push(u, u + 1, o, u + 1, o + 1, o); }
+          row++;
+        }
       });
-      sheet(pos, idx);
+      sheet(pos, idx, (i) => (lv[i] < -5 ? heightAt(world, pos[i * 3], pos[i * 3 + 2]) - 0.05 : lv[i]));
     }
   }
 
@@ -175,17 +185,22 @@ export class Environment {
     beams[0].p.set(this.torchPos.x, this.torchPos.y, this.torchPos.z, lv); beams[0].d.set(this.torchDir.x, this.torchDir.y, this.torchDir.z, 0);
     const wet = w.precipType === 'none' ? 0 : w.precip;
     if (this.scene.activeCamera) this.haze.update(this.scene.activeCamera, this.torchPos, this.torchDir, lv * (0.055 * sstep(0.18, 0.5, w.fog) + 0.012 * wet));
-    this.fx.update(dt, this.time, cam, w, p, 0, 0, this.torchPos, this.torchDir, lv);
+    // sotto un tetto non cadono fiocchi né gocce
+    const dry = !!this.world && !this.world.arena && [STATION, ...HALLS].some((b) => cam.x > b.x0 && cam.x < b.x1 && cam.z > b.z0 && cam.z < b.z1);
+    this.fx.update(dt, this.time, cam, dry ? { ...w, precip: 0 } : w, p, 0, 0, this.torchPos, this.torchDir, lv);
     const glow = 1 - this.day, lit = this.world && !this.world.arena && Math.hypot(focus.x, focus.z) < 160;
     this.places.update(glow);
     this.breathe(dt, focus, p.zenith, p.night);
     this.green.update(focus.x, focus.z, cam, clear); this.green.setWet(air.wet * (1 - air.snow));
-    this.lamps.forEach((l, i) => { l.intensity = !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : i === this.lent ? (this.lentPower + 0.25 * glow) : glow * 1.1; });
+    this.lamps.forEach((l, i) => { l.intensity = i === 3 && this.fireside ? this.fireside * (0.35 + 0.95 * glow) : !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : i === this.lent ? (this.lentPower + 0.25 * glow) : glow * 1.1; });
   }
 
-  private lent = -1; private lentPower = 0;
+  private lent = -1; private lentPower = 0; private fireside = 0;
   /** Le luci sono contate: quella della piazza si presta alla sala in cui si entra (camino, Hall of Fame, magazzino). */
-  indoor(x: number, z: number, fire: number): void {
+  indoor(x: number, z: number, fire: number, camp: { at: readonly number[]; glow: number } | null = null): void {
+    // vicino a un campeggio il lampione del Dungeon diventa la luce del falò
+    const c = this.lamps[3]; this.fireside = camp ? camp.glow : 0;
+    if (camp) { c.position.set(camp.at[0], camp.at[1] + 0.75, camp.at[2]); c.diffuse.set(1, 0.52, 0.2); c.range = 11; } else { c.position.set(-12, 2.6, -6); c.diffuse.set(1, 0.72, 0.4); c.range = 14; }
     const l = this.lamps[2], hall = HALLS.find((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 2.5);
     this.lent = -1;
     if (hall) { this.lent = 2; this.lentPower = 0.75; l.position.set((hall.x0 + hall.x1) / 2, hall === HALLS[0] ? 2.6 : 3.4, (hall.z0 + hall.z1) / 2 + 0.6); l.diffuse.set(1, 0.84, 0.62); l.range = 16; }
@@ -198,7 +213,7 @@ export class Environment {
     const w = this.weather, arena = !this.world || this.world.arena, amp = 0.1 + 0.9 * w.wind, wx = Math.sin(w.windDir) * amp, wz = Math.cos(w.windDir) * amp;
     const go = (v: number, to: number, s: number) => v + (to - v) * (1 - Math.exp(-dt / s));
     // neve a chiazze: il colore del terreno sotto resta riconoscibile
-    air.snow = go(air.snow, w.precipType === 'snow' ? 0.62 * sstep(0.05, 0.5, w.precip) : 0, 14); air.wet = go(air.wet, w.precipType === 'rain' ? sstep(0.05, 0.5, w.precip) : 0, 9);
+    air.snow = go(air.snow, w.precipType === 'snow' ? 0.74 * sstep(0.05, 0.5, w.precip) : 0, 14); air.wet = go(air.wet, w.precipType === 'rain' ? sstep(0.05, 0.5, w.precip) : 0, 9);
     air.village = arena ? 0 : 1;
     this.windPhase += dt * (0.7 + 1.6 * w.wind); air.windX = wx; air.windZ = wz; air.time = this.windPhase % 4096;
     for (let k = 0; k < 3; k++) air.sky[k] = zenith[k];

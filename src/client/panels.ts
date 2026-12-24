@@ -6,7 +6,7 @@ import {
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
 import { ACHIEVEMENT } from '../shared/achievements';
-import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView } from '../shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage } from '../shared/protocol';
 import { PLACEMENT, WAR_MAX, type Rank, type Ranked } from '../shared/rank';
 import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
@@ -19,7 +19,7 @@ import { button, el, icon, sureButton } from './dom';
 import { leftLegend, type God } from './god';
 import { choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, num, t, type Key } from './i18n';
-import { drawMap, mapLegend } from './mapView';
+import { drawMap, drawSpot, mapLegend } from './mapView';
 import type { Net, Reply } from './net';
 import { rankChip } from './rank';
 import { stopSweeps } from './sweep';
@@ -370,11 +370,27 @@ export class Panels {
     ].filter(Boolean) as Node[];
   }
 
+  private book = { type: 'three-swallows', show: 'all' as 'all' | 'found' | 'left', page: 0, open: '' };
+  /** Catalogo del mese: a sinistra i tipi, a destra ogni pezzo per conto suo. */
   private async ledger(): Promise<Node[]> {
-    const d = (await this.h.net.request('ledger')).data as { month: string; types: { type: string; total: number; left: number }[] };
-    const total = d.types.reduce((a, x) => a + x.total, 0), left = d.types.reduce((a, x) => a + x.left, 0), order = [...FINDS].reverse().sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
+    const k = this.book, [sum, items] = await Promise.all([this.h.net.request('ledger'), this.h.net.request('ledgerItems', { type: k.type, page: k.page, show: k.show })]);
+    const d = sum.data as { month: string; types: { type: string; total: number; left: number }[] }, p = items.data as LedgerPage | undefined;
+    if (!p) return [el('p', { class: 'lead' }, t('restartServer'))];
+    const total = d.types.reduce((a, x) => a + x.total, 0), left = d.types.reduce((a, x) => a + x.left, 0), order = [...FINDS].sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)), f = findType(k.type);
+    const go = (o: Partial<Panels['book']>) => () => { Object.assign(k, { page: 0, open: '' }, o); void this.render(); };
+    const row = p.rows.find((r) => r.serial === k.open && r.by !== undefined);
+    const spot = (span: number) => { const c = el('canvas', { width: 420, height: 300, class: 'spot', role: 'img', 'aria-label': t(span ? 'mapNear' : 'mapAll') }); drawSpot(c, this.h.world(), row!.x!, row!.z!, span); return c; };
     return [el('p', { class: 'lead' }, t('ledgerIntro', { n: num(total), k: num(left), m: monthName(d.month) })),
-      el('div', { class: 'cards' }, ...order.map((f) => { const n = d.types.find((x) => x.type === f.key); return this.card(f.key, el('b', { class: 'line' }, t('leftOf', { n: num(n?.left ?? 0), m: num(n?.total ?? 0) }))); }))];
+      el('div', { class: 'book' },
+        el('nav', { class: 'bookTypes', 'aria-label': t('ledger') }, ...order.map((x) => { const n = d.types.find((q) => q.type === x.key); return button(el('span', {}, icon(findArt(x.key), 'pic s'), el('b', {}, name(x.name)), el('small', {}, t('leftOf', { n: num(n?.left ?? 0), m: num(n?.total ?? 0) }))), go({ type: x.key }), { class: `bookType b-${x.rarity}`, 'aria-pressed': x.key === k.type ? 'true' : 'false' }); })),
+        el('section', {},
+          el('div', { class: 'line' }, el('h3', {}, name(f.name)), rarity(f.rarity), this.tabs([['all', t('ledgerAll')], ['found', t('ledgerFound')], ['left', t('ledgerLeft')]], k.show, (v) => { Object.assign(k, { show: v, page: 0, open: '' }); })),
+          row && el('article', { class: `bookFound b-${f.rarity}` }, el('div', {}, el('b', {}, `${name(f.name)} ${row.serial}`), el('p', {}, t('foundLine', { n: row.by || '?', d: row.at ? when(row.at) : '?' })), button(t('close'), go({ page: k.page }), { class: 'small' })), spot(90), spot(0)),
+          p.rows.length ? el('div', { class: 'bookGrid' }, ...p.rows.map((r) => (r.by !== undefined
+            ? button(el('span', {}, icon(findArt(f.key), 'pic s'), el('small', {}, r.serial), el('strong', {}, r.by || '?')), go({ page: k.page, open: r.serial === k.open ? '' : r.serial }), { class: `bookItem got b-${f.rarity}`, title: t('foundLine', { n: r.by || '?', d: r.at ? when(r.at) : '?' }), 'aria-pressed': r.serial === k.open ? 'true' : 'false' })
+            : el('div', { class: 'bookItem' }, icon(findArt(f.key), 'pic s'), el('small', {}, r.serial), el('span', { class: 'dim' }, t('stillBuried')))))) : el('p', { class: 'empty' }, t(k.show === 'found' ? 'noneFound' : 'noneLeft')),
+          p.pages > 1 && el('div', { class: 'row pager' }, button('‹', go({ page: k.page - 1 }), { class: 'small', disabled: k.page === 0, 'aria-label': t('prevPage') }), el('span', {}, `${num(k.page + 1)} / ${num(p.pages)}`), button('›', go({ page: k.page + 1 }), { class: 'small', disabled: k.page >= p.pages - 1, 'aria-label': t('nextPage') })))),
+    ];
   }
 
   // ------------------------------------------------------------ comunità

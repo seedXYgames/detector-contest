@@ -122,3 +122,12 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   const len = R > 400 ? 200 : R > 100 ? 50 : 20;
   g.fillStyle = '#173f47'; g.fillRect(18, H - 24, len * k, 5); g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(`${len} m`, 18, H - 32); g.fillText(`${len} m`, 18, H - 32);
 }
+
+/** Cartina ferma con una bandierina: dove è stato trovato un pezzo. `span` 0 = tutta la mappa. */
+export function drawSpot(c: HTMLCanvasElement, w: World, x: number, z: number, span: number): void {
+  const R = span || w.half, W = c.width, H = c.height, g = c.getContext('2d')!, k = Math.min(W, H) / (2 * R), hold = (v: number, side: number) => { const q = side / 2 / k; return q < w.half ? Math.max(-w.half + q, Math.min(w.half - q, v)) : 0; }, cx = hold(x, W), cz = hold(z, H);
+  g.drawImage(terrain(w, cx, cz, R, W, H), 0, 0);
+  const a = (x - cx) * k + W / 2, b = (cz - z) * k + H / 2;
+  g.fillStyle = '#e0642c33'; g.strokeStyle = '#e0642c'; g.lineWidth = 3; g.beginPath(); g.arc(a, b, 17, 0, 7); g.fill(); g.stroke();
+  g.strokeStyle = '#173f47'; g.lineWidth = 4; g.beginPath(); g.moveTo(a, b); g.lineTo(a, b - 34); g.stroke(); g.fillStyle = '#e0642c'; g.beginPath(); g.moveTo(a, b - 36); g.lineTo(a + 24, b - 28); g.lineTo(a, b - 20); g.closePath(); g.fill(); g.lineWidth = 2; g.stroke();
+}

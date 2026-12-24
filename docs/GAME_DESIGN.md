@@ -1,16 +1,16 @@
 # Detector Contest: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
-Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.8 realizza davvero.
+Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 realizza davvero.
 
-## Cosa c'è (0.8)
+## Cosa c'è (0.9)
 
 - Schermata d'ingresso con il logo (`public/logo.svg`), i giocatori collegati, i pezzi rimasti per rarità, le ultime cinque guerre tra Club e le top 10 per livello, per rank (il migliore fra 1 contro 1 e 5 contro 5, a piazzamento finito) e per Club (almeno una guerra). Si aggiorna ogni 5 secondi. Nome e logo del gioco compaiono solo lì e nel caricamento: dentro il mondo la stazione porta l'insegna «Stazione».
 - Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.005 reperti (cinque esemplari della fibula unica) e 30.000 rottami. Elenco pubblico nella stazione, posizioni segrete.
 - Segnale simulato: ID da 0 a 99, tono di ferro e tono buono, profondità, terra rossa, orientamento del pezzo, ferro vicino, meteo.
 - Scavo con buche vere, zolla, pinpointer, copertura; la chiazza scura svanisce in 5-10 minuti.
 - Ogni pezzo può essere raccolto una volta sola, anche se due giocatori lo prendono insieme o la connessione cade.
-- Villaggio con emporio, Aggiustatutto, abiti con camerino, angolo Club, inventario del mese.
+- Villaggio con emporio, Aggiustatutto, abiti con camerino, angolo Club, Catalogo del mese.
 - L’Aggiustatutto potenzia ogni strumento fino a +9. Ogni passaggio costa 25 monete moltiplicate per il quadrato del livello di arrivo. Le probabilità da +1 a +9 sono 100%, 100%, 100%, 85%, 70%, 55%, 40%, 25% e 10%. Un fallimento costa il prezzo intero e abbassa di uno il livello di partenza. Dal +7 compaiono bagliori e scintille. Nel Dungeon si usa la dotazione standard.
 - Conigli, volpi e, più raramente, cinghiali e alci fuggono verso gli alberi e i massi.
 - Case, legna, tende, tavoli, tronchi e sassi sono ostacoli: la piastra ci scivola contro senza salirci, lì non si scava e i pezzi stanno ad almeno 60 cm. Nei mondi già sepolti i pezzi coperti si spostano da soli lì accanto al primo avvio.
@@ -19,7 +19,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.8 
 - Giorno e notte, sole, nuvole, vento, nebbia, pioggia, neve, torcia a batterie con lo stesso fascio di The Dark Seed: segue lo sguardo, fa ombra, si vede nella nebbia; si vedono anche le torce dei giocatori vicini.
 - Di corsa il metal detector va in spalla e non suona; rallentando torna in mano. Il filo della piastra è avvolto all'asta fino alla centralina.
 - Zoom: tasto destro tenuto premuto, oppure Z; sul telefono un pulsante.
-- Il numero di pezzi ancora da trovare è sempre visibile a tutti, per rarità nella carta e per tipo nell'inventario del mese. Dove siano non si vede.
+- Il numero di pezzi ancora da trovare è sempre visibile a tutti, per rarità nella carta e per tipo nel Catalogo del mese. Dove siano non si vede.
 - Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.
 - 26 traguardi con premio in monete.
@@ -32,11 +32,14 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.8 
 - In città il detector resta in spalla: lì non si cerca.
 - Il camino della stazione è acceso dalle 17 alle 10 (ora di gioco). Uno fra Ottone, Taffetà, Contessa e Bullone, a caso ogni volta, va a piedi ad accenderlo e a spegnerlo; è uguale per tutti i giocatori (`src/client/hearth.ts`).
 - Il personaggio esulta dal non comune in su, si dispiace per i rottami, non reagisce ai comuni.
+- Catalogo del mese (il vecchio inventario): ogni pezzo sepolto ha la sua casella. Di quelli trovati si vede chi, quando e il punto sulla mappa; degli altri il server non rivela mai la posizione.
+- Con la neve restano le orme di giocatori, npc, animali e caddy; la neve nuova le ricopre in circa cinque minuti. Le orme sono solo grafica, calcolate da ciascun giocatore. Il Guardiano fa la ronda davanti al Dungeon.
 - La statua gotica tolta dalla fontana è conservata in `reserve/gothic_statue` per usi futuri.
 - Salto con la barra spaziatrice (pulsante su telefono); in aria lo strumento tace.
 - Caddy, batterie e vestiario non mostrano l’ID. I ranghi 1v1 e 5v5 stanno accanto al nome nell’inventario.
 - Suoni del bosco secondo ora, meteo e distanza dall’acqua (`src/client/nature.ts`, ricette di The Dark Seed). Nessun fiatone.
 - Ogni quarto d’ora circa un UFO attraversa il cielo, muto e senza avvisi; `\ufo` in chat lo mostra subito a chi lo scrive.
+- Prove visive, solo per chi le scrive: `\neve` accende e spegne la neve, `\ora 16:55` cambia l'ora del giorno, `\ora` torna a quella vera.
 - Nella Hall of Fame si espongono volontariamente i pezzi dello zaino, si completano 9 serie con premio e si visitano le collezioni degli altri.
 - Missioni: tre al giorno e tre alla settimana, uguali per tutti; il server conta e paga da solo.
 - Mappe del tesoro: a volte saltano fuori con un pezzo e portano a un reperto Raro o Eccezionale, in tre cerchi sempre più stretti. Si seguono da soli o con il Club; il tesoro lo raccoglie solo chi ha la mappa. Freccia e distanza a schermo, cerchio sulla carta, picchetti a terra all'ultima tappa.
