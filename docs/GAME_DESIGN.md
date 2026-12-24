@@ -1,9 +1,9 @@
 # Detector Contest: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
-Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.3 realizza davvero.
+Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.5 realizza davvero.
 
-## Cosa c'è (0.3)
+## Cosa c'è (0.5)
 
 - Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.001 reperti (un solo pezzo unico) e 12.800 rottami. Elenco pubblico nella stazione, posizioni segrete.
 - Segnale simulato: ID da 0 a 99, tono di ferro e tono buono, profondità, terra rossa, orientamento del pezzo, ferro vicino, meteo.
@@ -19,7 +19,11 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.3 
 - Il numero di pezzi ancora da trovare è sempre visibile a tutti, per rarità nella carta e per tipo nell'inventario del mese. Dove siano non si vede.
 - Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.
-- 22 traguardi con premio in monete.
+- 26 traguardi con premio in monete.
+- Collezione personale: si espongono i pezzi dello zaino, si completano 9 serie con premio e si visitano le collezioni degli altri.
+- Missioni: tre al giorno e tre alla settimana, uguali per tutti; il server conta e paga da solo.
+- Mappe del tesoro: a volte saltano fuori con un pezzo e portano a un reperto Raro o Eccezionale, in tre cerchi sempre più stretti. Si seguono da soli o con il Club; il tesoro lo raccoglie solo chi ha la mappa. Freccia e distanza a schermo, cerchio sulla carta, picchetti a terra all'ultima tappa.
+- Aste e scambi: aste con prezzo minimo e «compra subito»; proposte di scambio con pezzi e monete a chi è collegato.
 - Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
 - Comandi per telefono e tablet; carta con dintorni e mappa intera.
 - Guida al segnale, zaino, ritrovamenti, classifiche totale e mensile (con il Club tra parentesi quadre accanto al nome) e dei Club, chat, registro, celebrazione dei pezzi rari.
@@ -34,6 +38,7 @@ Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer
 In chat: `\testaserver` per avviarla (o riprenderla dopo un riavvio del server), `\testaservere` per finirla. Stesse limitazioni della modalità god.
 - I giocatori, tutti con il nome «Bot …», vivono dentro il server, senza grafica né browser, e mandano gli stessi comandi di chi gioca: le regole su velocità, portata, denaro e presenza valgono anche per loro. L'unico aiuto: quando il loro metal detector suona, sanno in che punto scavare.
 - Cercano, vendono, comprano strumenti e abiti, salgono di livello, fondano dieci Club appena arrivano, vi si iscrivono, si sfidano in Ranked e in guerre tra Club. Se una persona si mette in coda, trovano da soli gli avversari; se sfida un loro Club, accettano e si adeguano alla sua formazione.
+- Espongono i pezzi che servono alle serie, seguono le missioni vicino all'acqua, cercano i tesori delle mappe (spesso condivise con il Club), mettono all'asta e rilanciano, propongono scambi fra loro e alle persone, e rispondono a quelli ricevuti.
 - Un riquadro in alto a sinistra mostra l'andamento e quanto lavora il server.
 - Alla fine spariscono con tutto ciò che hanno fatto e i loro pezzi tornano sottoterra. Restano il rango e lo storico delle gare che una persona ha giocato contro di loro.
 
@@ -50,6 +55,11 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra |
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |
+| Missioni | elenchi, obiettivi e premi in `src/shared/quests.ts`; cambiano a mezzanotte e il lunedì, ora del server |
+| Collezione | serie e premi in `src/shared/collection.ts`; un pezzo esposto si può riprendere, il premio di una serie arriva una volta sola |
+| Mappe del tesoro | probabilità 5% con un comune, 12% con un non comune, 50% dal raro in su; al massimo 3 a testa; cerchi di 90, 35 e 12 m; tesoro raro 90%, eccezionale 10%. Condivisa: 60 monete e 50 XP a chi del Club è entro 60 m. Si perdono a fine mese |
+| Aste | 10 minuti, 1 ora o 12 ore, al massimo 5 a testa, nessuna commissione; rilancio minimo 5%; un'offerta all'ultimo allunga l'asta a 30 secondi. Le monete offerte restano bloccate finché qualcuno non rilancia |
+| Scambi | fino a 6 tipi di pezzi per parte e monete in una direzione; si propone a chi è collegato, scade dopo 24 ore |
 | Durata di una gara | Ranked 8 minuti (`RANKED_MINUTES`), guerra tra Club 15 (`WAR_MINUTES`) |
 | Notifiche dei ritrovamenti | dal non comune in su, con una musica che cresce con la rarità (1, 3, 6 e 12 secondi); comuni e rottami solo nel registro; in gara solo quelli di quella gara, sulla mappa solo quelli della mappa |
 | Campo di gara | 80 × 80 m nell'1 contro 1, 118 × 118 m nel 5 contro 5 (`ARENA_SIZES`); nelle guerre tra Club il primo se si gioca in uno per parte, altrimenti il secondo. Pezzi buoni e rottami: 240 + 100 e 500 + 200 (`ARENA_STOCK`) |

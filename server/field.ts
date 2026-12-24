@@ -162,6 +162,8 @@ export class Field {
     if (it.state !== 'seen' && it.state !== 'wall') refuse('notSeen');
     return { it, hole: this.openHole(it.hole!) };
   }
+  /** Toglie un pezzo ancora sepolto, senza che nessuno l'abbia trovato. */
+  drop(id: string): void { const it = this.items.get(id); if (it) { this.unindex(it); this.items.delete(id); } }
   remove(it: Item, h: Hole): void { this.unindex(it); this.items.delete(it.id); this.show.item(it, null); this.showHole(h); }
 
   /** Chiazze scadute. */

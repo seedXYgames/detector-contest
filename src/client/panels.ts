@@ -5,13 +5,15 @@ import {
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
 import { ACHIEVEMENT } from '../shared/achievements';
-import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, MatchView, PlayerView, Profile, WarRow, WarView } from '../shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView } from '../shared/protocol';
 import { PLACEMENT, WAR_MAX, type Rank, type Ranked } from '../shared/rank';
 import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
 import type { AccountLink } from './account';
+import { Activities } from './activities';
 import { findArt, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
+import { bar, money, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { leftLegend, type God } from './god';
 import { benchPanel, choice, guidePanel, slider } from './guide';
@@ -34,6 +36,8 @@ export interface Host {
   /** ora del server */
   now(): number;
   match(): MatchView | null;
+  /** mappe del tesoro da seguire */
+  maps(): TreasureView[];
   profile(): Profile; month(): string; world(): World; weather(): Weather; players(): PlayerView[]; me(): { x: number; z: number; yaw: number };
   at(p: PlaceId): boolean;
   act(op: string, args?: Record<string, unknown>): Promise<Reply>;
@@ -46,13 +50,9 @@ export interface Host {
   openChat(): void;
 }
 const PLACE_PANEL: Record<PlaceId, PanelId> = { tools: 'tools', bench: 'bench', wear: 'wear', club: 'club', ledger: 'ledger', dungeon: 'dungeon' };
+/** Dove si trova adesso un proprio ritrovamento. */
+const WHERE: Record<ItemPlace, Key> = { bag: 'inBag', museum: 'inMuseum', sale: 'onSale', sold: 'sold', traded: 'traded' };
 export const panelOf = (p: PlaceId): PanelId => PLACE_PANEL[p];
-
-const money = (n: number) => el('span', { class: 'money' }, icon(ICONS.coin), n);
-const rarity = (r: Rarity) => el('span', { class: `rarity r-${r}` }, t(`r_${r}`));
-const when = (ms: number) => new Date(ms).toLocaleString(getLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const bar = (label: string, k: number, text: string, old?: number) =>
-  el('div', { class: 'bar' }, el('span', {}, label), el('div', { class: 'track' }, el('div', { class: 'fill', style: `width:${Math.round(k * 100)}%` }), old !== undefined && el('div', { class: 'old', style: `left:${Math.round(old * 100)}%` })), el('span', {}, text));
 
 export class Panels {
   readonly root = el('div', { class: 'overlay', hidden: true });
@@ -60,9 +60,21 @@ export class Panels {
   private body = el('div', { class: 'panel-body' });
   private trying: Outfit | null = null;
   private token = 0;
+  private readonly activities: Activities;
+  /** pulsante del mouse premuto: ridisegnare adesso farebbe perdere il clic */
+  private down = false;
+  private marketTimer = 0;
   constructor(private h: Host, private onClose: () => void) {
     // al camerino si trascina fuori dal riquadro per girare il personaggio: lì non chiude
     this.root.addEventListener('mousedown', (e) => { if (e.target === this.root && !this.root.classList.contains('side')) this.close(); });
+    this.root.addEventListener('pointerdown', () => { this.down = true; });
+    for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { this.down = false; });
+    this.activities = new Activities({ h, act: (op, args) => this.act(op, args), redraw: () => void this.render(), tabs: (items, now, pick) => this.tabs(items, now, pick), openMap: () => { this.zoom = false; this.open('map'); } });
+  }
+  /** Aste e proposte cambiano spesso: al massimo un ridisegno ogni due secondi, e mai mentre si scrive. */
+  marketChanged(): void {
+    if (this.current !== 'market' || this.marketTimer) return;
+    this.marketTimer = window.setTimeout(() => { this.marketTimer = 0; if (this.current === 'market' && this.activities.live) void this.render(); }, 2000);
   }
 
   open(id: PanelId): void {
@@ -100,6 +112,7 @@ export class Panels {
   private async render(): Promise<void> {
     const id = this.current!, mine = ++this.token;
     const nodes = await this.content(id);
+    if (this.down) await new Promise<void>((ok) => addEventListener('pointerup', () => setTimeout(ok), { once: true }));
     if (mine !== this.token || this.current !== id) return;
     const y = this.body.scrollTop, focus = (document.activeElement as HTMLInputElement | null)?.name, typed = focus ? (document.activeElement as HTMLInputElement).value : '';
     this.body.replaceChildren(...nodes);
@@ -118,6 +131,9 @@ export class Panels {
       case 'guide': return [guidePanel(this.h.sound)];
       case 'ledger': return this.ledger();
       case 'finds': return this.finds();
+      case 'museum': return this.activities.museum();
+      case 'quests': return this.activities.quests();
+      case 'market': return this.activities.market();
       case 'club': return this.clubs();
       case 'boards': return this.boards();
       case 'dungeon': return this.dungeon();
@@ -126,8 +142,6 @@ export class Panels {
       case 'chat': return [];
     }
   }
-  /** Riscrive un testo ogni secondo finché resta sullo schermo. */
-  private ticking<T extends HTMLElement>(e: T, draw: () => void, ms = 1000): T { draw(); let seen = false; const id = setInterval(() => { if (e.isConnected) { seen = true; draw(); } else if (seen) clearInterval(id); }, ms); return e; }
   private async act(op: string, args: Record<string, unknown> = {}): Promise<Reply> { const r = await this.h.act(op, args); void this.render(); return r; }
 
   // ------------------------------------------------------------ menu
@@ -196,7 +210,7 @@ export class Panels {
     return [
       tabs,
       !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
-      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, icon(findArt(x.type), 'pic s'), el('div', {}, el('b', {}, name(findType(x.type).name)), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(x.sold ? 'sold' : 'inBag') : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
+      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, icon(findArt(x.type), 'pic s'), el('div', {}, el('b', {}, name(findType(x.type).name)), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
     ].filter(Boolean) as Node[];
   }
 
@@ -342,7 +356,7 @@ export class Panels {
   }
   private clock(since: number): HTMLElement {
     const e = el('b');
-    return this.ticking(e, () => { const s = Math.max(0, Math.floor((this.h.now() - since) / 1000)); e.textContent = t('inQueue', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); });
+    return ticking(e, () => { const s = Math.max(0, Math.floor((this.h.now() - since) / 1000)); e.textContent = t('inQueue', { t: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); });
   }
   /** Una sfida: risposta, formazione di ogni Club, chi è disponibile e conferma dei due responsabili. */
   private warCard(w: WarView, club: ClubView | undefined, leader: boolean): HTMLElement {
@@ -367,7 +381,7 @@ export class Panels {
   private zoom = true;
   private map(): Node[] {
     const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
-    this.ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
+    ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
     return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(this.h.left().length ? [el('p', { class: 'leftline' }, t('leftHere', { n: this.h.left().reduce((a, v, i) => a + (i ? v : 0), 0) })), leftLegend(this.h.left())] : []), ...(w.arena ? [] : [mapLegend()]), el('p', { class: 'dim' }, t(w.arena ? 'mapArena' : 'mapNote'))];
   }
 

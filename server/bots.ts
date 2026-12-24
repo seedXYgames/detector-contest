@@ -2,11 +2,13 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { BATTERY_PRICE, findType, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { BATTERY_PRICE, findType, isCelebrated, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
-import type { BagItem, ClubView, DungeonView, Profile, ServerMessage, TestView, Tool, WarView } from '../src/shared/protocol';
+import { wanted } from '../src/shared/collection';
+import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
+import { NEAR_WATER, QUEST } from '../src/shared/quests';
 import { WAR_MAX, type Ranked } from '../src/shared/rank';
-import { arenaStart, collide, diggable, PLACES, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { arenaStart, collide, diggable, PLACES, shoreAt, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Area, Game, Session } from './game';
 import type { Item } from './field';
 import { Nav } from './nav';
@@ -20,6 +22,10 @@ const CLUB_SIZE = 9;
 const JOIN_MS = 250, WALK = 4.3, REST_MS = 120_000;
 /** Gare fra soli giocatori di prova aperte insieme, per lasciarne la maggior parte sulla mappa. */
 const DUELS = 3, TEAMS = 1;
+const MINUTE = 60_000;
+/** Aste aperte insieme da un giocatore di prova, e proposte di scambio in attesa davanti a una persona. */
+const LOTS = 2, ASKS = 2;
+const worth = (c: Counts): number => Object.entries(c).reduce((a, [type, n]) => a + findType(type).value * n, 0);
 
 const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
 const range = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -43,6 +49,8 @@ class Bot {
   private seq = 0;
   private lastStep = 0;
   private skip = new Set<string>();
+  private maps: TreasureView[] = [];
+  private gaveUp = new Set<number>();
   /** passo e pazienza di ciascuno */
   private readonly pace = range(0.85, 1.12);
   private readonly stamp = Date.now().toString(36);
@@ -59,6 +67,7 @@ class Bot {
   private receive(m: ServerMessage): void {
     if (m.t === 'welcome' || m.t === 'profile') this.profile = m.profile;
     else if (m.t === 'res') this.res = m;
+    else if (m.t === 'maps') this.maps = m.list;
     else if (m.t === 'signal') for (const [, strength] of m.r) this.heard = Math.max(this.heard, strength);
   }
   get inMatch(): boolean { return !!this.s.area.match; }
@@ -137,13 +146,14 @@ class Bot {
 
   // ------------------------------------------------------------ ricerca
 
-  /** Batte il terreno con la piastra finché non scade il tempo o la borsa è piena. */
-  private *search(ms: number, bag: number): Step {
+  /** Batte il terreno con la piastra finché non scade il tempo o la borsa è piena. `home` = cerchio da cui non si allontana. */
+  private *search(ms: number, bag: number, home?: { x: number; z: number; r: number }, done = () => false): Step {
     const v = this.s.view, end = this.g.time() + ms;
     let yaw = range(0, 6.283), phase = range(0, 6.283), turn = this.g.time() + range(12_000, 25_000), taken = 0;
     this.hold('detector', yaw);
-    while (this.g.time() < end && taken < bag) {
+    while (this.g.time() < end && taken < bag && !done()) {
       const t = this.g.time();
+      if (home && Math.hypot(home.x - v.x, home.z - v.z) > home.r) { const back = Math.atan2(home.x - v.x, home.z - v.z); if (Math.cos(back - yaw) < 0.3) { yaw = back + range(-0.7, 0.7); turn = t + range(8000, 16_000); } }
       if (t > turn || !this.nav.clear(v, { x: v.x + Math.sin(yaw) * 2.5, z: v.z + Math.cos(yaw) * 2.5 })) { yaw += t > turn ? range(-1, 1) : range(1.2, 2.6); turn = t + range(12_000, 25_000); }
       const x0 = v.x, z0 = v.z;
       this.walk(yaw, 1.15 * this.pace, 'detector');
@@ -200,13 +210,39 @@ class Bot {
     if (!this.profile.club && (this.founder || Math.random() < 0.7)) yield* this.joinClub();
     for (let trip = 0; ; ) {
       yield* this.town();
-      const far = Math.min(300, 55 + this.level * 25), a = range(0, 6.283), r = range(35, far), to = { x: Math.sin(a) * r, z: Math.cos(a) * r };
-      if (!this.nav.reachable(to.x, to.z)) { yield 200; continue; }
       this.light();
+      if (Math.random() < 0.8 && (yield* this.mapTrip())) { trip++; continue; }
+      const to = this.spot();
+      if (!to) { yield 200; continue; }
       if (!(yield* this.go(to, 2)) && !(yield* this.go(SPAWN, 3))) this.g.home(this.s);
       yield* this.search(trip ? range(240_000, 480_000) : range(120_000, 240_000), trip ? 14 : 6);
       trip++;
     }
+  }
+  /** Dove cercare: più lontano con l'esperienza, vicino all'acqua se lo chiede una missione. */
+  private spot(): Vec2 | null {
+    const far = Math.min(300, 55 + this.level * 25), w = this.s.area.field.world, q = this.ask('quests').data as QuestsView | undefined;
+    const wet = !!q && [...q.day, ...q.week].some((x) => !x.done && ['water', 'coinWater'].includes(QUEST.get(x.key)!.what)) && Math.random() < 0.6;
+    for (let i = 0; i < 60; i++) {
+      const a = range(0, 6.283), r = range(35, far), p = { x: Math.sin(a) * r, z: Math.cos(a) * r };
+      if (this.nav.reachable(p.x, p.z) && (!wet || i > 50 || shoreAt(w, p.x, p.z) < NEAR_WATER)) return p;
+    }
+    return null;
+  }
+  /** Segue una mappa del tesoro, propria o del Club, di cerchio in cerchio fino allo scavo. */
+  private *mapTrip(): Step {
+    const m = this.maps.find((x) => x.mine && !this.gaveUp.has(x.id)) ?? this.maps.find((x) => !this.gaveUp.has(x.id)), now = () => this.maps.find((x) => x.id === m?.id);
+    if (!m) return false;
+    if (m.mine && !m.shared && this.profile.club && Math.random() < 0.6) this.ask('mapShare', { map: m.id });
+    for (let c = now(), i = 0; c && i < 4; c = now(), i++) {
+      if (!(yield* this.go(this.around(c, 0, c.r * 0.6), 1.5))) break;
+      this.hold('detector');
+      yield range(1500, 3000);
+      // il cerchio non si stringe più: il tesoro è qui sotto
+      if (now()?.step === c.step) { yield* this.search(5 * MINUTE, 99, { x: c.x, z: c.z, r: c.r + 1 }, () => !now()); break; }
+    }
+    if (now()) { this.gaveUp.add(m.id); if (m.mine) this.ask('mapDrop', { map: m.id }); }
+    return true;
   }
   /** Torcia accesa dal tramonto all'alba. */
   private light(): void {
@@ -217,8 +253,8 @@ class Bot {
 
   /** In paese: vendere, comprare strumenti migliori e vestiti, occuparsi del Club. */
   private *town(): Step {
-    const bag = this.ask('bag').data as BagItem[] | undefined;
-    if (bag?.length && (yield* this.visit('tools'))) {
+    const bag = this.deals((this.ask('bag').data as BagItem[] | undefined) ?? []);
+    if (bag.length && (yield* this.visit('tools'))) {
       this.ask('sell', { items: bag.slice(0, 500).map((i) => i.id) });
       yield 700;
       for (const slot of ['detector', 'digger', 'pinpointer'] as ToolSlot[]) {
@@ -236,6 +272,48 @@ class Bot {
     }
     if (!this.profile.club) yield* this.joinClub();
     return true;
+  }
+  /** Collezione, aste e scambi, da fare ovunque. Restituisce ciò che resta da vendere all'emporio. */
+  private deals(bag: BagItem[]): BagItem[] {
+    const shown = new Map<string, number>(), missing = (type: string) => (shown.get(type) ?? 0) < wanted(type), add = (type: string) => shown.set(type, (shown.get(type) ?? 0) + 1);
+    for (const i of (this.ask('museum').data as MuseumView).items) add(i.type);
+    // in collezione va ciò che serve a una serie; i doppioni si vendono
+    const show = bag.filter((i) => missing(i.type) && add(i.type));
+    if (show.length) this.ask('museumShow', { items: show.map((i) => i.id) });
+    let rest = bag.filter((i) => !show.includes(i));
+
+    const m = this.ask('market').data as MarketView, t = this.g.time();
+    let lots = m.auctions.filter((a) => a.mine).length;
+    for (const i of rest.filter((x) => findType(x.type).value >= 20)) {
+      const { value, rarity } = findType(i.type);
+      if (lots >= LOTS || !(isCelebrated(rarity) || Math.random() < 0.35)) continue;
+      const min = Math.round(value * range(0.8, 1.1));
+      if (this.ask('auction', { item: i.id, min, buyout: Math.random() < 0.5 ? Math.round(value * range(1.5, 2.2)) : null, minutes: 10 }).ok) { lots++; rest = rest.filter((x) => x !== i); }
+    }
+    let bids = 0;
+    for (const a of m.auctions) {
+      if (a.mine || a.leading || bids >= 2) continue;
+      const need = missing(a.type), most = Math.floor(Math.min(this.profile.money * 0.5, findType(a.type).value * (need ? 1.5 : 0.95)));
+      if (a.next > most || Math.random() > (need ? 0.8 : 0.15)) continue;
+      if (this.ask('bid', { auction: a.id, amount: a.buyout !== null && a.buyout <= most ? a.buyout : Math.min(most, a.next + Math.floor(range(0, 4))) }).ok) { bids++; add(a.type); }
+    }
+    for (const o of m.offers) if (o.mine && t - o.at > 6 * MINUTE) this.ask('offerOff', { offer: o.id });
+    if (Math.random() < 0.35) this.propose(rest, missing);
+    // un pezzo Non comune resta nello zaino: può interessare a qualcuno
+    const spare = rest.find((i) => findType(i.type).rarity === 'uncommon');
+    return spare && Math.random() < 0.7 ? rest.filter((i) => i !== spare) : rest;
+  }
+  /** Propone a qualcuno uno scambio per un pezzo che gli manca. */
+  private propose(rest: BagItem[], missing: (type: string) => boolean): void {
+    const all = this.ask('traders').data as { id: number; name: string }[], people = all.filter((p) => !p.name.startsWith('Bot ') && this.g.db.get("SELECT count(*) AS n FROM offers WHERE b = ? AND state = 'open'", p.id)!.n < ASKS), own = all.filter((p) => p.name.startsWith('Bot '));
+    const to = people.length && (!own.length || Math.random() < 0.2) ? pick(people) : own.length ? pick(own) : null;
+    if (!to) return;
+    const has = this.ask('bagOf', { player: to.id }).data as Counts | undefined, types = Object.keys(has ?? {}).filter((k) => missing(k) && findType(k).value > 3);
+    if (!types.length) return;
+    const type = types.sort((a, b) => findType(b).value - findType(a).value)[0], { value } = findType(type);
+    const mine = rest.find((i) => i.type !== type && findType(i.type).value >= value * 0.95 && findType(i.type).value <= value * 1.6), pay = Math.ceil(value * range(1, 1.3));
+    if (mine) this.ask('offer', { to: to.id, give: { [mine.type]: 1 }, want: { [type]: 1 }, pay: 0, ask: 0 });
+    else if (this.profile.money > pay * 2) this.ask('offer', { to: to.id, give: {}, want: { [type]: 1 }, pay, ask: 0 });
   }
   private *joinClub(): Step { const there = yield* this.visit('club'); if (there) { this.club(); this.busy = false; yield 100; } return there; }
   private club(): void {
@@ -337,6 +415,7 @@ export class Bots {
   private direct(t: number): void {
     const byId = new Map(this.bots.map((b) => [b.s.player, b])), matches = [...this.g.dungeon.matches.values()].filter((m) => m.state !== 'over');
     this.wars(t, byId);
+    this.answers(t, byId);
     const near = () => this.bots.filter((b) => b.free && b.settled && t - b.since > 60_000).sort((a, b) => dist(a) - dist(b)), dist = (b: Bot) => Math.hypot(b.s.view.x - PLACES.dungeon.x, b.s.view.z - PLACES.dungeon.z);
     for (const mode of ['r1', 'r5'] as const) {
       const queue = this.g.dungeon.waiting(mode), called = this.bots.filter((b) => b.call?.kind === mode).length;
@@ -352,6 +431,15 @@ export class Bots {
     }
   }
 
+  /** Dopo qualche secondo ogni giocatore di prova risponde alle proposte: accetta quelle alla pari o vantaggiose. */
+  private answers(t: number, byId: Map<number, Bot>): void {
+    for (const o of this.g.db.all("SELECT * FROM offers WHERE state = 'open' AND at < ?", t - 5000)) {
+      const b = byId.get(o.b);
+      if (!b || b.inMatch) continue;
+      const accept = worth(JSON.parse(o.give)) + o.pay >= (worth(JSON.parse(o.want)) + o.ask) * 0.95;
+      if (!b.ask('offerAnswer', { offer: o.id, accept }).ok && accept) b.ask('offerAnswer', { offer: o.id, accept: false });
+    }
+  }
   private wars(t: number, byId: Map<number, Bot>): void {
     const db = this.g.db, wanted = new Set<number>();
     const able = (club: number) => db.all('SELECT player FROM members WHERE club = ?', club).map((r) => byId.get(r.player)).filter((b): b is Bot => !!b);
@@ -397,6 +485,9 @@ export class Bots {
     return {
       players: this.bots.length, of: BOTS, minutes: Math.floor((this.g.time() - this.startedAt) / 60_000), level: xp.length ? xp.reduce((a, l) => a + l, 0) / xp.length : 1, top: Math.max(1, ...xp),
       finds: q('SELECT count(*) AS n FROM finds f JOIN players p ON p.id = f.player WHERE p.bot = 1'), clubs: q('SELECT count(*) AS n FROM clubs'),
+      quests: q('SELECT count(*) AS n FROM quests x JOIN players p ON p.id = x.player WHERE p.bot = 1 AND x.done_at IS NOT NULL'), series: q('SELECT count(*) AS n FROM series x JOIN players p ON p.id = x.player WHERE p.bot = 1'),
+      maps: q("SELECT count(*) AS n FROM treasures x JOIN players p ON p.id = x.finder WHERE p.bot = 1 AND x.state = 'done'"), auctions: q("SELECT count(*) AS n FROM auctions x JOIN players p ON p.id = x.seller WHERE p.bot = 1 AND x.state = 'sold'"),
+      trades: q("SELECT count(*) AS n FROM offers x JOIN players p ON p.id = x.a JOIN players o ON o.id = x.b WHERE (p.bot = 1 OR o.bot = 1) AND x.state = 'done'"),
       ranked: live.filter((m) => m.mode !== 'war').length, wars: live.filter((m) => m.mode === 'war').length,
       ms: this.steps ? this.spent / this.steps : 0, late: this.late,
     };
@@ -426,9 +517,18 @@ export class Bots {
       for (const x of after) x();
       f.forget(h.id);
     }
-    const back = db.all(`SELECT * FROM items WHERE month = ? AND state = 'taken' AND owner IN ${ALL}`, g.month);
-    db.tx(() => {
-      db.run(`UPDATE items SET state = 'buried', hole = NULL, owner = NULL, sold_at = NULL, depth = coalesce(depth0, depth) WHERE owner IN ${ALL}`);
+    const after: (() => void)[] = [];
+    const back = db.tx(() => {
+      // aste, proposte e mappe del tesoro: le persone riprendono monete e pezzi impegnati
+      g.market.dropPlayers(ids, after);
+      g.treasures.dropPlayers(ids, after);
+      db.run(`UPDATE treasures SET finder = NULL WHERE finder IN ${ALL}`);
+      // un pezzo trovato da una persona e poi ceduto resta fra i suoi ritrovamenti, come venduto
+      db.run(`UPDATE items SET owner = (SELECT player FROM finds WHERE item = items.id), sold_at = ?, place = 'bag' WHERE owner IN ${ALL} AND EXISTS (SELECT 1 FROM finds f WHERE f.item = items.id AND f.player NOT IN ${ALL})`, g.time());
+      // i tesori delle mappe non facevano parte dei sepolti del mese
+      db.run(`DELETE FROM items WHERE owner IN ${ALL} AND src IS NOT NULL`);
+      const list = db.all(`SELECT * FROM items WHERE month = ? AND state = 'taken' AND owner IN ${ALL}`, g.month);
+      db.run(`UPDATE items SET state = 'buried', hole = NULL, owner = NULL, sold_at = NULL, place = 'bag', depth = coalesce(depth0, depth) WHERE owner IN ${ALL}`);
       // i Club passano a chi resta; quelli di soli giocatori di prova si sciolgono, con le loro sfide
       const before = db.all('SELECT id FROM clubs').map((c) => c.id as number);
       for (const id of ids) if (g.clubOf(id)) g.clubLeave(id, id, []);
@@ -437,11 +537,13 @@ export class Bots {
       // le gare con almeno una persona restano nel suo storico
       db.run(`DELETE FROM matches WHERE id IN (SELECT match FROM match_players WHERE player IN ${ALL}) AND id NOT IN (SELECT match FROM match_players WHERE player NOT IN ${ALL})`);
       for (const table of ['match_players', 'match_finds']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL} AND match NOT IN (SELECT id FROM matches)`);
-      for (const table of ['finds', 'owned', 'ratings', 'achievements', 'applications', 'members', 'requests', 'events']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL}`);
+      for (const table of ['finds', 'quests', 'series', 'owned', 'ratings', 'achievements', 'applications', 'members', 'requests', 'events']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL}`);
       db.run('DELETE FROM players WHERE bot = 1');
       db.run("DELETE FROM meta WHERE key = 'testaserver'");
-      g.log('testOff', by.player, { players: ids.size, items: back.length });
+      g.log('testOff', by.player, { players: ids.size, items: list.length });
+      return list;
     });
+    for (const x of after) x();
     for (const r of back) f.addItem({ id: r.id, type: r.type, x: r.x, z: r.z, depth: r.depth0 ?? r.depth, angle: r.angle, salt: r.salt, state: 'buried', hole: null });
     g.refreshed();
     this.watchers.add(by.player);

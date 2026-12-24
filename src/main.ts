@@ -6,7 +6,8 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { AccountLink } from './client/account';
-import { ICONS } from './client/art';
+import { seriesInfo } from './client/activities';
+import { findArt, ICONS, PINS } from './client/art';
 import { Sound } from './client/audio';
 import { button, el, icon } from './client/dom';
 import { Environment } from './client/environment';
@@ -17,17 +18,19 @@ import { God } from './client/god';
 import { choice } from './client/guide';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
-import { Hud, type Prompt } from './client/hud';
+import { Hud, type Goal, type Prompt } from './client/hud';
 import { errorText, getLang, name, setLang, t } from './client/i18n';
 import { MatchHud } from './client/matchHud';
 import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
 import { rankName, rankSvg } from './client/rank';
+import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
 import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Lang, type Outfit } from './shared/catalog';
 import { gameHour } from './shared/clock';
-import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool } from './shared/protocol';
+import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
+import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
 import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, PLACE_REACH, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
@@ -63,6 +66,7 @@ figureMat.specularColor.set(0.06, 0.06, 0.05); figureMat.maxSimultaneousLights =
 torchLit(figureMat);
 const sound = new Sound();
 const god = new God(scene);
+const stakes = new Stakes(scene, figureMat);
 const fleet = new CaddyFleet(scene, figureMat, (m) => env.cast(m));
 
 // un terreno qualsiasi finché il server non manda quello vero
@@ -87,6 +91,8 @@ let holding = false, selfView = false, tryOutfit: Outfit | null = null, pinValue
 const keys = new Set<string>();
 /** pezzi ancora da trovare qui, per rarità */
 let left: number[] = [];
+/** mappe del tesoro da seguire */
+let maps: TreasureView[] = [];
 /** prova con giocatori simulati in corso, avviata da qui */
 let testing = false;
 /** torcia: livello che sale e scende in un attimo, direzione che segue lo sguardo con un po' di peso */
@@ -150,7 +156,7 @@ hud.root.append(matchHud.root);
 const host: Host = {
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
-  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, now: () => Date.now() + clockSkew,
+  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, now: () => Date.now() + clockSkew,
   at: (p) => !world.arena && Math.hypot(PLACES[p].x - me.x, PLACES[p].z - me.z) <= PLACE_REACH,
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
@@ -230,6 +236,7 @@ function receive(m: ServerMessage): void {
         for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
         for (const id of [...others.keys()]) forget(id);
         fleet.clear(); getOff();
+        stakes.clear(); maps = [];
         ground.update(m.x, m.z, true);
         sound.quiet(); holding = false; keys.clear(); panels.close();
         // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
@@ -289,6 +296,20 @@ function receive(m: ServerMessage): void {
     }
     case 'flag': plantMarker(m.x, m.z, m.name); sound.click(); break;
     case 'achievement': hud.achievement(m.key); sound.coins(); panels.refresh(); break;
+    case 'quest': { const q = QUEST.get(m.key); if (q) { hud.note(PINS.quests, t('questDone'), name(q.text), t('coinsXp', { n: q.coins, x: q.xp })); sound.coins(); } panels.refresh('quests'); break; }
+    case 'series': { const s = seriesInfo(m.key); if (s) { hud.note(PINS.museum, t('seriesDone'), s.name, t('plusCoins', { n: s.coins })); sound.celebrate('uncommon'); } panels.refresh('museum'); break; }
+    case 'maps': {
+      maps = m.list; stakes.set(world, maps);
+      if (m.note) { hud.note(PINS.map, t('treasureMaps'), t(`m_${m.note}`, { n: m.name ?? '' }), m.coins ? t('plusCoins', { n: m.coins }) : ''); sound.click(); }
+      panels.refresh('quests');
+      break;
+    }
+    case 'market':
+      if (m.note) {
+        hud.note(m.type ? findArt(m.type) : PINS.market, t('market'), t(`k_${m.note}`, { n: m.name ?? '', p: m.type ? name(findType(m.type).name) : '', c: m.n ?? 0 }));
+        if (m.note === 'won' || m.note === 'sold' || m.note === 'accepted') sound.coins(); else sound.click();
+      }
+      panels.marketChanged(); break;
     case 'god': {
       const was = god.on; god.set(m.items, m.one);
       if (!m.one && was !== god.on) hud.toast(t(god.on ? 'godOn' : 'godOff', { n: god.items.size }));
@@ -401,7 +422,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact();
   if (e.code === 'KeyR') void coverHole();
-  if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyM') openPanel('map'); if (e.code === 'KeyI') openPanel('inventory');
+  if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyM') openPanel('map'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyZ') zooming = false; });
@@ -570,6 +591,14 @@ function updateAim(): void {
   if (!hit) aim.y = ground!.height(aim.x, aim.z);
 }
 
+/** Promemoria a schermo: le due mappe più vicine. */
+function goals(): Goal[] {
+  const out: Goal[] = [], to = (p: { x: number; z: number; r: number }) => { const dx = p.x - me.x, dz = p.z - me.z; return { d: Math.max(0, Math.round(Math.hypot(dx, dz) - p.r)), turn: Math.atan2(dx, dz) - me.yaw }; };
+  for (const { m, d, turn } of maps.map((m) => ({ m, ...to(m) })).sort((a, b) => a.d - b.d).slice(0, 2))
+    out.push({ turn: d ? turn : null, text: m.step === 2 && !d ? t('g_mapHere') : t('g_map', { s: m.step + 1, d }) });
+  return out;
+}
+
 const ring = (() => { const g = new Geo(1); g.jit = 0; for (let i = 0; i < 20; i++) { const a = (i / 20) * 6.283, b = ((i + 0.6) / 20) * 6.283; g.beam([Math.cos(a), 0, Math.sin(a)], [Math.cos(b), 0, Math.sin(b)], 0.07, 0xffe9b0, 0.03); } const m = new StandardMaterial('ring', scene); m.disableLighting = true; m.emissiveColor.set(1, 0.92, 0.7); const r = g.build('ring', scene, m); r.setEnabled(false); return r; })();
 
 let last = performance.now(), lastMove = 0, lastProbe = 0, stepAt = 0;
@@ -600,6 +629,7 @@ function frame(): void {
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
     if (!riding && me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
     hud.drawTrace();
+    hud.setGoals(goals());
     hud.setLockNote(!touch.on && !locked() && !panels.current && hud.chat.hidden && matchHud.view?.state !== 'over');
     matchHud.update(serverNow);
     const place = nearPlace(), h = nearHole(), list: Prompt[] = [];

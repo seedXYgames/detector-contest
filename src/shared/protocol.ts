@@ -46,14 +46,31 @@ export interface Profile {
   wear: string[]; outfit: Outfit; body: Body;
 }
 export interface BagItem { id: string; type: string; month: string; at: number }
-export interface FindEntry { id: string; type: string; month: string; at: number; player: string; sold?: boolean }
+export type ItemPlace = 'bag' | 'museum' | 'sale' | 'sold' | 'traded';
+export interface FindEntry { id: string; type: string; month: string; at: number; player: string; sold?: boolean; /** dove si trova adesso il pezzo */ place: ItemPlace }
+
+// ---------------------------------------------------------------- collezione, missioni, mappe, scambi
+
+export interface MuseumView { id: number; name: string; club: string | null; mine: boolean; items: { id: string; type: string; month: string; /** chi l'ha dissotterrato */ by: string | null }[]; /** serie già premiate */ done: string[] }
+export interface MuseumRow { id: number; name: string; club: string | null; pieces: number; kinds: number; series: number; me: boolean }
+export interface QuestView { key: string; have: number; done: boolean }
+export interface QuestsView { day: QuestView[]; week: QuestView[]; dayEnds: number; weekEnds: number; }
+export interface Clue { /** direzione dal villaggio: 0 = nord, in senso orario, otto punti */ dir: number; dist: number; water: boolean; wood: boolean; red: boolean; site: 'cabin' | 'camp' | 'picnic' | null }
+/** Mappa del tesoro: il cerchio si stringe a ogni tappa. */
+export interface TreasureView { id: number; owner: string; mine: boolean; shared: boolean; step: number; x: number; z: number; r: number; clue: Clue }
+export interface AuctionView { id: number; type: string; seller: string; mine: boolean; /** offerta attuale */ bid: number | null; bidder: string | null; leading: boolean; /** offerta minima accettata adesso */ next: number; buyout: number | null; endsAt: number }
+export type Counts = Record<string, number>;
+export interface OfferView { id: number; mine: boolean; name: string; /** visti da chi legge */ give: Counts; get: Counts; pay: number; earn: number; at: number }
+export interface MarketView { auctions: AuctionView[]; offers: OfferView[]; history: { id: number; type: string; at: number; price: number; kind: 'sold' | 'won' | 'unsold' }[] }
+export type MarketNote = 'outbid' | 'won' | 'sold' | 'unsold' | 'offer' | 'accepted' | 'refused';
+export type MapNote = 'new' | 'step' | 'last' | 'done' | 'helped' | 'shared' | 'lost';
 export type LogEntry =
   | { kind: 'join'; at: number; name: string }
   | { kind: 'chat'; at: number; name: string; text: string }
   | { kind: 'find'; at: number; name: string; type: string; rarity: Rarity };
 export interface SkyView { weather: Weather; /** differenza fra l'orologio del server e quello del browser si ricava da `now` */ now: number }
 /** Andamento della prova con giocatori simulati. */
-export interface TestView { players: number; of: number; minutes: number; /** livello medio e massimo */ level: number; top: number; finds: number; clubs: number; ranked: number; wars: number; /** lavoro medio per giro, ms */ ms: number; /** ritardo peggiore del server, ms */ late: number }
+export interface TestView { players: number; of: number; minutes: number; /** livello medio e massimo */ level: number; top: number; finds: number; clubs: number; ranked: number; wars: number; quests: number; series: number; maps: number; auctions: number; trades: number; /** lavoro medio per giro, ms */ ms: number; /** ritardo peggiore del server, ms */ late: number }
 export type Role = 'leader' | 'vice' | 'member';
 export interface ClubView {
   id: number; name: string; open: boolean; leader: string; members: { id: number; name: string; role: Role; online: boolean }[]; mine: boolean; pending: boolean;
@@ -100,6 +117,11 @@ export type ServerMessage =
   | { t: 'match'; match: MatchView | null }
   | { t: 'flag'; x: number; z: number; name: string }
   | { t: 'achievement'; key: string }
+  | { t: 'quest'; key: string }
+  | { t: 'series'; key: string }
+  | { t: 'maps'; list: TreasureView[]; note?: MapNote; name?: string; coins?: number }
+  /** senza `note`: qualcosa è cambiato fra aste e proposte */
+  | { t: 'market'; note?: MarketNote; name?: string; type?: string; n?: number }
   /** modalità god: pezzi ancora sepolti o esposti, [codice, indice in FINDS, x, z, profondità]; null = spenta */
   | { t: 'god'; items: GodItem[] | null; /** aggiorna un solo pezzo */ one?: boolean }
   | { t: 'godGone'; id: string }

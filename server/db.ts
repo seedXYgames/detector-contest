@@ -56,6 +56,20 @@ CREATE TABLE IF NOT EXISTS wars (
   line_a TEXT NOT NULL DEFAULT '[]', line_b TEXT NOT NULL DEFAULT '[]', ok_a INTEGER NOT NULL DEFAULT 0, ok_b INTEGER NOT NULL DEFAULT 0,
   match INTEGER, winner INTEGER, points_a INTEGER, points_b INTEGER, count_a INTEGER, count_b INTEGER, delta_a INTEGER, delta_b INTEGER, ended_at INTEGER);
 CREATE INDEX IF NOT EXISTS wars_state ON wars (state);
+CREATE TABLE IF NOT EXISTS series (player INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, key));
+CREATE TABLE IF NOT EXISTS quests (player INTEGER NOT NULL, period TEXT NOT NULL, key TEXT NOT NULL, have INTEGER NOT NULL, done_at INTEGER, PRIMARY KEY (player, period, key));
+CREATE TABLE IF NOT EXISTS treasures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, owner INTEGER NOT NULL, club INTEGER, x REAL NOT NULL, z REAL NOT NULL, rings TEXT NOT NULL, clue TEXT NOT NULL,
+  type TEXT NOT NULL, step INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','done','lost')), at INTEGER NOT NULL, finder INTEGER);
+CREATE INDEX IF NOT EXISTS treasures_state ON treasures (state, month);
+CREATE TABLE IF NOT EXISTS auctions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL, type TEXT NOT NULL, seller INTEGER NOT NULL, min INTEGER NOT NULL, buyout INTEGER,
+  bid INTEGER, bidder INTEGER, at INTEGER NOT NULL, ends_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','sold','unsold')));
+CREATE INDEX IF NOT EXISTS auctions_state ON auctions (state, ends_at);
+CREATE TABLE IF NOT EXISTS offers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL, give TEXT NOT NULL, want TEXT NOT NULL, pay INTEGER NOT NULL, ask INTEGER NOT NULL,
+  at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','done','refused','off')));
+CREATE INDEX IF NOT EXISTS offers_state ON offers (state);
 CREATE TABLE IF NOT EXISTS achievements (player INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, key));
 `;
 /** Colonne aggiunte dopo la versione 0.1: gli archivi già esistenti si aggiornano da soli all'avvio. */
@@ -63,8 +77,11 @@ const COLUMNS: [string, string, string][] = [
   ['players', 'uid', 'TEXT'], ['players', 'shown', "TEXT NOT NULL DEFAULT 'r1'"], ['players', 'earned', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'bot', 'INTEGER NOT NULL DEFAULT 0'],
   ['clubs', 'rating', 'REAL NOT NULL DEFAULT 1000'], ['clubs', 'wars', 'INTEGER NOT NULL DEFAULT 0'],
   ['members', 'vice', 'INTEGER NOT NULL DEFAULT 0'],
-  ['items', 'depth0', 'REAL'],
+  // place: zaino, collezione o asta. src: sepolto da una mappa del tesoro («t5»)
+  ['items', 'depth0', 'REAL'], ['items', 'place', "TEXT NOT NULL DEFAULT 'bag'"], ['items', 'src', 'TEXT'],
   ['finds', 'night', 'INTEGER NOT NULL DEFAULT 0'], ['finds', 'depth', 'REAL NOT NULL DEFAULT 0'],
+  // exhibited: già esposto una volta nella collezione
+  ['finds', 'exhibited', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 export type Row = Record<string, any>;
@@ -83,6 +100,7 @@ export class Db {
     for (const [table, column, type] of COLUMNS)
       if (!this.sql.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_uid ON players (uid) WHERE uid IS NOT NULL');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS items_src ON items (src) WHERE src IS NOT NULL;');
   }
   private st(q: string) {
     let s = this.cache.get(q);

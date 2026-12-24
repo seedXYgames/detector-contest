@@ -1,4 +1,5 @@
 // Distribuzione sotterranea. Parte da un segreto del server: dal seme della mappa non si ricava nulla.
+import { randomBytes } from 'node:crypto';
 import { ARENA_SHARE, ARENA_STOCK, DETECTORS, FIND, FINDS, type FindType } from '../src/shared/catalog';
 import { Rng } from '../src/shared/rng';
 import { findGoodPass, IRON_MAX, reachOf, type Target } from '../src/shared/signal';
@@ -32,6 +33,20 @@ export function resettle(world: World, trees: TreeIndex, it: Target, taken: (x: 
     if (diggable(world, x, z, trees, BURY_GAP) && !taken(x, z)) return { x, z, depth: Math.min(it.depth, reachOf(it.type, DETECTORS[DETECTORS.length - 1], mineralAt(world, x, z)) * 0.95) };
   }
   return null;
+}
+
+/** Sepolti in più entro `r` metri da un punto: i tesori delle mappe. Può metterne meno del richiesto, se non c'è posto. */
+export function scatter(world: World, trees: TreeIndex, at: { x: number; z: number }, r: number, stock: Stock, prefix: string, taken: (x: number, z: number) => boolean): Buried[] {
+  const rnd = new Rng(`dc:scatter:${randomBytes(16).toString('hex')}`), best = DETECTORS[DETECTORS.length - 1], out: Buried[] = [];
+  for (const [type, count] of stock)
+    for (let n = 0; n < count; n++)
+      for (let k = 0; k < 300; k++) {
+        const a = rnd.range(0, Math.PI * 2), d = Math.sqrt(rnd.next()) * r, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
+        if (!diggable(world, x, z, trees, BURY_GAP) || taken(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < SPACING)) continue;
+        out.push({ id: `${prefix}-${out.length + 1}`, type: type.key, x, z, depth: Math.min(rnd.range(...type.depth), reachOf(type.key, best, mineralAt(world, x, z)) * 0.95), angle: rnd.range(0, Math.PI), salt: rnd.int(1, 2 ** 30) });
+        break;
+      }
+  return out;
 }
 
 export function bury(world: World, stock: Stock, prefix: string, secret: string): Buried[] {

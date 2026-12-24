@@ -10,6 +10,9 @@ import { idColor } from './sweep';
 
 export interface Prompt { key: string; label: string; icon?: string; run?: () => void }
 
+/** Promemoria sotto la barra in alto: direzione (radianti, 0 = davanti) e testo. */
+export interface Goal { text: string; turn: number | null }
+
 export class Hud {
   readonly root = el('div', { class: 'hud', hidden: true });
   private clock = el('b'); private sky = icon(''); private coins = el('span'); private torchBar = el('div', { class: 'fill' }); private torch = el('div', { class: 'chip torch' }); private spare = el('span');
@@ -23,6 +26,7 @@ export class Hud {
   private net = el('div', { class: 'net', hidden: true }); private lockNote = el('div', { class: 'locknote', hidden: true });
   private speed = el('b', { class: 'speed' });
   private left = el('div', { class: 'chip remain' });
+  private goals = el('div', { class: 'goals' }); private goalText: { arrow: HTMLElement; text: HTMLElement; box: HTMLElement }[] = [];
   private test = el('div', { class: 'testbar', hidden: true });
   private samples: { id: number; s: number }[] = [];
   private promptKey = ''; private bannerTimer = 0; private pulse = 0;
@@ -35,7 +39,7 @@ export class Hud {
     this.chat.append(this.chatInput);
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
-    this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), this.left, el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch),
+    this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), this.left, el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch), this.goals,
       el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, el('div', { class: 'deck' }, slots, this.meter, this.pinEl), this.speed), this.toasts, this.banner, this.net, this.lockNote, this.test);
   }
 
@@ -51,10 +55,24 @@ export class Hud {
   }
   /** Pezzi ancora da trovare: quanti, non dove. */
   setLeft(n: number): void { this.left.replaceChildren(icon(ICONS.left), num(n), el('small', {}, t('leftToFind'))); this.left.title = t('leftTitle'); }
+  /** Mappe da seguire: una freccia che gira con lo sguardo e la distanza. */
+  setGoals(list: Goal[]): void {
+    while (this.goalText.length < list.length) { const arrow = icon(ICONS.arrow, 'way'), text = el('span'), box = el('div', { class: 'chip goalchip' }, arrow, text); this.goals.append(box); this.goalText.push({ arrow, text, box }); }
+    this.goalText.forEach((e, i) => {
+      const v = list[i];
+      e.box.hidden = !v;
+      if (!v) return;
+      e.arrow.hidden = v.turn === null;
+      if (v.turn !== null) e.arrow.style.transform = `rotate(${v.turn.toFixed(2)}rad)`;
+      if (e.text.textContent !== v.text) e.text.textContent = v.text;
+    });
+  }
+  /** Avviso con figura: missioni, serie, mappe e scambi. */
+  note(pic: string, head: string, text: string, foot = '', ms = 6500): void { this.push(el('div', { class: 'toast find medal' }, icon(pic, 'pic s'), el('div', {}, el('small', {}, head), el('b', {}, text), foot && el('small', {}, foot))), ms); }
   /** Andamento della prova con giocatori simulati. */
   setTest(v: TestView | null): void {
     this.test.hidden = !v;
-    if (v) this.test.textContent = t('testBar', { p: v.players, o: v.of, l: v.level.toFixed(1), x: v.top, f: num(v.finds), c: v.clubs, r: v.ranked, w: v.wars, m: v.minutes, s: v.ms.toFixed(1), k: Math.round(v.late) });
+    if (v) this.test.textContent = t('testBar', { p: v.players, o: v.of, l: v.level.toFixed(1), x: v.top, f: num(v.finds), c: v.clubs, r: v.ranked, w: v.wars, q: v.quests, e: v.series, t: v.maps, a: v.auctions, h: v.trades, m: v.minutes, s: v.ms.toFixed(1), k: Math.round(v.late) });
   }
   setTool(k: Tool): void {
     for (const [n, e] of Object.entries(this.tools)) e.classList.toggle('on', n === k);

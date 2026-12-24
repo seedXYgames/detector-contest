@@ -2,21 +2,26 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
+  ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, monthKey } from '../src/shared/clock';
 import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool } from '../src/shared/protocol';
+import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, rollCaddy, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, rollCaddy, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { Bots } from './bots';
-import { bury, monthStock } from './bury';
+import { bury, monthStock, scatter, type Buried, type Stock } from './bury';
 import { Caddies } from './caddies';
 import { Db, type Row } from './db';
 import { Dungeon, type Match } from './dungeon';
 import { Field, Refusal, refuse, type Hole, type Show, type Store } from './field';
+import { Market } from './market';
+import { Museum } from './museum';
+import { Quests } from './quests';
+import { Treasures } from './treasures';
 
 /** Dove si trova un giocatore: la mappa del mese oppure l'arena di una gara. */
 export interface Area { key: string; field: Field; match: Match | null }
@@ -64,6 +69,10 @@ export class Game {
   readonly dungeon: Dungeon;
   /** giocatori simulati della prova dal vivo */
   readonly bots = new Bots(this);
+  readonly museum = new Museum(this);
+  readonly quests = new Quests(this);
+  readonly market = new Market(this);
+  readonly treasures: Treasures;
   private leftIn = new WeakMap<Area, number[]>();
   caddies!: Caddies;
   private byPlayer = new Map<number, Session>();
@@ -73,9 +82,9 @@ export class Game {
   private weatherUntil = 0;
   private lastTick: number;
   private readonly now: () => number;
-  private readonly tz: string;
+  readonly tz: string;
   private readonly fadeMs: () => number;
-  private readonly random: () => number;
+  readonly random: () => number;
 
   constructor(readonly db: Db, o: GameOptions = {}) {
     this.now = o.now ?? Date.now;
@@ -89,6 +98,7 @@ export class Game {
     this.weather = (db.meta('weather') as Weather | undefined) ?? 'sun';
     this.weatherUntil = Number(db.meta('weatherUntil') ?? 0);
     this.dungeon = new Dungeon(this, { ranked: o.rankedMinutes ?? 8, war: o.warMinutes ?? 15 });
+    this.treasures = new Treasures(this);
     this.tick();
   }
   time(): number { return this.now(); }
@@ -116,6 +126,8 @@ export class Game {
       // la mappa cambia sotto i piedi di tutti: si riparte dal villaggio
       this.db.run('UPDATE players SET x = ?, z = ?', SPAWN.x, SPAWN.z);
       this.log('month', null, { month }, month);
+      // le mappe del tesoro appartenevano alla mappa vecchia
+      this.treasures.monthChanged();
     });
     this.load(month);
     // chi è in gara la finisce: troverà la mappa nuova al ritorno
@@ -148,6 +160,7 @@ export class Game {
       this.db.run('UPDATE worlds SET month = ?, closed_at = ? WHERE month = ?', old, this.now(), month);
       this.db.run("DELETE FROM items WHERE month = ? AND state <> 'taken'", month);
       this.db.run('UPDATE holes SET gone = 1 WHERE month = ?', month);
+      this.db.run("UPDATE treasures SET state = 'lost' WHERE state = 'open'");
       this.db.run('UPDATE players SET x = ?, z = ?', SPAWN.x, SPAWN.z);
       this.prepare(month);
       this.db.run('UPDATE worlds SET active_from = ? WHERE month = ?', this.now(), month);
@@ -198,6 +211,8 @@ export class Game {
     }
     for (const m of this.dungeon.matches.values()) for (const h of m.area.field.expired(t)) m.area.field.forget(h.id);
     this.dungeon.tick(t);
+    this.treasures.tick();
+    this.market.tick(t);
     const back = this.caddies.tidy(t, [...this.sessions].filter((s) => s.area === this.main).map((s) => s.view));
     if (back.length) this.say(this.main, { t: 'caddies', list: back });
 
@@ -304,6 +319,7 @@ export class Game {
     s.send(this.left(s.area));
     if (!match) s.send({ t: 'caddies', list: this.caddies.views(), all: true });
     s.send({ t: 'match', match: match ? this.dungeon.view(match, s.player) : null });
+    this.treasures.tell(s);
     if (s.god) this.showGod(s);
   }
   /** Teletrasporto fra la mappa del mese e un'arena. */
@@ -351,11 +367,34 @@ export class Game {
     if (!n) { this.leftIn.set(area, (n = RARITIES.map(() => 0))); for (const i of area.field.items.values()) n[RARITIES.indexOf(findType(i.type).rarity)]++; }
     return { t: 'left', n: [...n] };
   }
-  /** Pezzi tornati sottoterra a fine prova: tutti rivedono il conteggio e i Club. */
-  refreshed(): void {
+  /** Pezzi aggiunti o tolti dal terreno: si rifà il conteggio. */
+  private recount(): void {
     this.leftIn.delete(this.main);
     this.say(this.main, this.left(this.main));
-    for (const s of this.sessions) if (s.god) this.showGod(s);
+    for (const s of this.sessions) if (s.god && s.area === this.main) this.showGod(s);
+  }
+  /** Seppellisce pezzi in più sulla mappa del mese, riconoscibili da `src`. Va chiamata dentro una transazione. */
+  plant(at: Vec2, r: number, stock: Stock, src: string, after: (() => void)[]): Buried[] {
+    const f = this.main.field, month = this.month, list = scatter(f.world, f.trees, at, r, stock, `${month}-${src}`, (x, z) => f.around(x, z).some((o) => Math.hypot(o.x - x, o.z - z) < 1));
+    for (const t of list) this.db.run('INSERT INTO items (id, month, type, x, z, depth, depth0, angle, salt, src) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', t.id, month, t.type, t.x, t.z, t.depth, t.depth, t.angle, t.salt, src);
+    after.push(() => { for (const t of list) this.main.field.addItem({ ...t, state: 'buried', hole: null }); this.recount(); });
+    return list;
+  }
+  /** Toglie ciò che di quei pezzi è ancora sotto terra. */
+  unplant(src: string, after: (() => void)[]): void {
+    const ids = this.db.all("SELECT id FROM items WHERE src = ? AND month = ? AND state = 'buried'", src, this.month).map((r) => r.id as string);
+    if (!ids.length) return;
+    this.db.run("DELETE FROM items WHERE src = ? AND month = ? AND state = 'buried'", src, this.month);
+    after.push(() => { for (const id of ids) this.main.field.drop(id); this.recount(); });
+  }
+  /** Monete ed esperienza che non vengono da un ritrovamento. */
+  give(player: number, coins: number, xp: number, after: (() => void)[]): void {
+    if (coins || xp) this.db.run('UPDATE players SET money = money + ?, xp = xp + ? WHERE id = ?', coins, xp, player);
+    after.push(() => { const s = this.byPlayer.get(player); if (s) { const p = this.profile(player); s.view.level = levelOf(p.xp); s.send({ t: 'profile', profile: p }); } });
+  }
+  /** Pezzi tornati sottoterra a fine prova: tutti rivedono il conteggio e i Club. */
+  refreshed(): void {
+    this.recount();
     const after: (() => void)[] = [];
     this.clubsChanged(after);
     for (const f of after) f();
@@ -544,9 +583,25 @@ export class Game {
     warWithdraw: (s, a, after) => this.dungeon.withdraw(s, num(a.war), after),
     warLine: (s, a, after) => this.dungeon.lineUp(s, num(a.war), a.players, after),
     warReady: (s, a, after) => this.dungeon.confirm(s, num(a.war), after),
+    museumShow: (s, a, after) => { this.outside(s); return this.museum.show(s, this.itemIds(a.items), after); },
+    museumBack: (s, a) => { this.outside(s); this.museum.back(s, this.itemIds(a.items)); },
+    mapShare: (s, a, after) => this.treasures.share(s, num(a.map), after),
+    mapDrop: (s, a, after) => this.treasures.drop(s, num(a.map), after),
+    auction: (s, a, after) => this.market.sell(s, str(a.item, 32), num(a.min), a.buyout == null ? null : num(a.buyout), num(a.minutes), after),
+    bid: (s, a, after) => this.market.bid(s, num(a.auction), num(a.amount), after),
+    auctionOff: (s, a, after) => this.market.withdraw(s, num(a.auction), after),
+    offer: (s, a, after) => this.market.offer(s, num(a.to), a.give, a.want, num(a.pay), num(a.ask), after),
+    offerAnswer: (s, a, after) => this.market.answer(s, num(a.offer), !!a.accept, after),
+    offerOff: (s, a, after) => this.market.cancel(s, num(a.offer), after),
   };
+  private outside(s: Session): void { if (s.area.match) refuse('inMatch'); }
+  private itemIds(v: unknown): string[] {
+    if (!Array.isArray(v) || !v.length || v.length > 500 || new Set(v).size !== v.length) return refuse('bad');
+    return v.map((id) => str(id, 32));
+  }
   private readonly reads: Record<string, (s: Session, a: Record<string, unknown>) => unknown> = {
-    bag: (s): BagItem[] => this.db.all('SELECT i.id, i.type, i.month, f.at FROM items i JOIN finds f ON f.item = i.id WHERE i.owner = ? AND i.sold_at IS NULL ORDER BY f.at DESC', s.player) as BagItem[],
+    // un pezzo avuto da un giocatore di prova può non avere più il suo ritrovamento
+    bag: (s): BagItem[] => this.db.all("SELECT i.id, i.type, i.month, coalesce(f.at, 0) AS at FROM items i LEFT JOIN finds f ON f.item = i.id WHERE i.owner = ? AND i.sold_at IS NULL AND i.place = 'bag' ORDER BY f.at DESC", s.player) as BagItem[],
     myFinds: (s): FindEntry[] => this.findRows('WHERE f.player = ?', s.player),
     allFinds: (): FindEntry[] => this.findRows('WHERE f.month = ? AND f.points > 0', this.month),
     ledger: () => ({
@@ -557,6 +612,13 @@ export class Game {
     dungeon: (s) => this.dungeon.dungeonView(s.player),
     achievements: (s): AchievementView[] => this.achievements(s.player),
     clubs: (s): ClubView[] => this.clubs(s.player),
+    museum: (s, a) => this.museum.view(a.player == null ? s.player : num(a.player), s.player),
+    museums: (s) => this.museum.list(s.player),
+    quests: (s) => this.quests.view(s.player),
+    market: (s) => this.market.view(s.player),
+    /** con chi si può scambiare adesso, e che cosa ha nello zaino */
+    traders: (s) => [...this.sessions].filter((o) => o !== s).map((o) => ({ id: o.player, name: o.view.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    bagOf: (_s, a) => this.market.bagOf(num(a.player)),
   };
 
   // ------------------------------------------------------------ scavo
@@ -592,6 +654,7 @@ export class Game {
     this.inPlay(s);
     const { closed, back } = s.area.field.cover(this.openHole(s, id), this.fadeMs(), after);
     this.log('cover', s.player, { area: s.area.key, hole: id, until: closed.fadeUntil, back: back.map((i) => i.id) });
+    if (!s.area.match) this.quests.hit(s.player, { cover: 1 }, after);
   }
 
   private take(s: Session, id: string, month: string, after: (() => void)[]): unknown {
@@ -599,12 +662,20 @@ export class Game {
     if (month !== this.month) refuse('oldMonth');
     const { it, hole: h } = this.main.field.exposed(id), t = this.now();
     this.near(s, h.x, h.z, REACH.hand);
+    const { src, depth0 } = this.db.get('SELECT src, depth0 FROM items WHERE id = ?', id) ?? refuse('taken'), map = typeof src === 'string' && src.startsWith('t') ? Number(src.slice(1)) : null;
+    if (map !== null) this.treasures.check(s.player, map);
     // la verifica vale nella stessa transazione che assegna il pezzo
     if (!this.db.run("UPDATE items SET state = 'taken', owner = ? WHERE id = ? AND month = ? AND state <> 'taken'", s.player, id, month).changes) refuse('taken');
-    const type = findType(it.type), gain = REWARD[type.rarity], hour = gameHour(t);
-    this.db.run('INSERT INTO finds (item, month, player, type, at, points, xp, night, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, month, s.player, it.type, t, gain.points, gain.xp, hour < 5 || hour >= 21 ? 1 : 0, this.db.get('SELECT depth0 AS d FROM items WHERE id = ?', id)!.d ?? it.depth);
+    const type = findType(it.type), gain = REWARD[type.rarity], hour = gameHour(t), night = hour < 5 || hour >= 21, depth: number = depth0 ?? it.depth;
+    this.db.run('INSERT INTO finds (item, month, player, type, at, points, xp, night, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, month, s.player, it.type, t, gain.points, gain.xp, night ? 1 : 0, depth);
     this.db.run('UPDATE players SET xp = xp + ? WHERE id = ?', gain.xp, s.player);
     this.log('find', s.player, { item: id, type: it.type, rarity: type.rarity, x: it.x, z: it.z, hole: h.id, ...gain });
+    const w = this.world, one = (yes: boolean): number => (yes ? 1 : 0), good = type.rarity !== 'junk', coin = type.art === 'coin', water = shoreAt(w, h.x, h.z) < NEAR_WATER;
+    this.quests.hit(s.player, {
+      good: one(good), junk: one(!good), uncommon: one(isNotable(type.rarity)), rare: one(isCelebrated(type.rarity)), coin: one(coin), bell: one(type.art === 'bell'),
+      water: one(good && water), coinWater: one(coin && water), night: one(good && night), deep: one(good && depth >= QUEST_DEEP), red: one(good && soilAt(w, h.x, h.z) === 'red'),
+    }, after);
+    if (map !== null) this.treasures.found(s, map, after); else this.treasures.luck(s, type.rarity, after);
     after.push(() => {
       this.main.field.remove(it, h);
       s.view.level = levelOf(this.row(s.player).xp);
@@ -622,7 +693,7 @@ export class Game {
   private at(s: Session, ...places: PlaceId[]): void {
     if (s.area.match || !places.some((p) => Math.hypot(PLACES[p].x - s.view.x, PLACES[p].z - s.view.z) <= PLACE_REACH + 0.5)) refuse('notHere');
   }
-  private pay(s: Session, price: number): void {
+  pay(s: Session, price: number): void {
     if (!this.db.run('UPDATE players SET money = money - ? WHERE id = ? AND money >= ?', price, s.player, price).changes) refuse('money');
   }
   private owns(player: number, key: string): boolean { return !!this.db.get('SELECT 1 FROM owned WHERE player = ? AND key = ?', player, key); }
@@ -633,13 +704,14 @@ export class Game {
     const t = this.now();
     let total = 0;
     for (const id of items as unknown[]) {
-      const r = this.db.get('SELECT type FROM items WHERE id = ? AND owner = ? AND sold_at IS NULL', str(id, 32), s.player);
+      const r = this.db.get("SELECT type FROM items WHERE id = ? AND owner = ? AND sold_at IS NULL AND place = 'bag'", str(id, 32), s.player);
       if (!r) return refuse('notYours');
       this.db.run('UPDATE items SET sold_at = ? WHERE id = ?', t, id);
       total += findType(r.type).value;
     }
     this.db.run('UPDATE players SET money = money + ?, earned = earned + ? WHERE id = ?', total, total, s.player);
     this.log('sell', s.player, { items, total });
+    this.quests.hit(s.player, { sell: total }, after);
     this.award(s.player, after);
     return { total };
   }
@@ -739,6 +811,8 @@ export class Game {
     // \testaserver riempie il server di giocatori simulati, \testaservere li toglie
     if (text === '\\testaserver') { after.push(() => this.bots.start(s)); return; }
     if (text === '\\testaservere') { after.push(() => this.bots.stop(s)); return; }
+    // \mappa regala una mappa del tesoro
+    if (text === '\\mappa') { this.outside(s); this.treasures.create(s, after); return; }
     if (text !== '\\god' && text !== '\\gode') return refuse('command');
     const on = text === '\\god';
     this.log('god', s.player, { on });
@@ -801,6 +875,7 @@ export class Game {
     const heir = this.db.get('SELECT player FROM members WHERE club = ? ORDER BY vice DESC, rowid LIMIT 1', c.id);
     if (!heir) { this.dungeon.clubGone(c.id); this.db.run('DELETE FROM applications WHERE club = ?', c.id); this.db.run('DELETE FROM clubs WHERE id = ?', c.id); }
     else if (c.leader === player) { this.db.run('UPDATE clubs SET leader = ? WHERE id = ?', heir.player, c.id); this.db.run('UPDATE members SET vice = 0 WHERE player = ?', heir.player); }
+    this.treasures.clubLeft(player, c.id, !heir, after);
     this.log('clubLeave', player, { club: c.id, ...(player === by ? {} : { by }) });
     this.clubsChanged(after);
   }
@@ -860,6 +935,7 @@ export class Game {
       ranked: n('SELECT coalesce(sum(games), 0) AS n FROM ratings WHERE player = ?'), rankedWon: n('SELECT coalesce(sum(wins), 0) AS n FROM ratings WHERE player = ?'),
       placed: n('SELECT count(*) AS n FROM ratings WHERE player = ? AND games >= 5'),
       warWon: n("SELECT count(*) AS n FROM match_players p JOIN matches m ON m.id = p.match WHERE p.player = ? AND m.mode = 'war' AND m.state = 'done' AND m.winner = p.side"),
+      series: n('SELECT count(*) AS n FROM series WHERE player = ?'), quests: n('SELECT count(*) AS n FROM quests WHERE player = ? AND done_at IS NOT NULL'), treasures: n("SELECT count(*) AS n FROM treasures WHERE finder = ? AND state = 'done'"),
     };
   }
   /** Assegna i traguardi appena raggiunti, una volta sola, nella transazione in corso. */
@@ -889,8 +965,8 @@ export class Game {
     return rows.filter((r, i) => i < 50 || r.id === player).map((r) => ({ rank: r.rank, name: r.name, club: r.club, points: r.points, me: r.id === player }));
   }
   private findRows(where: string, arg: unknown): FindEntry[] {
-    return this.db.all(`SELECT f.item AS id, f.type, f.month, f.at, p.name AS player, i.sold_at IS NOT NULL AS sold FROM finds f JOIN players p ON p.id = f.player JOIN items i ON i.id = f.item ${where} ORDER BY f.at DESC LIMIT 300`, arg)
-      .map((r) => ({ id: r.id, type: r.type, month: r.month, at: r.at, player: r.player, sold: !!r.sold }));
+    return this.db.all(`SELECT f.item AS id, f.type, f.month, f.at, p.name AS player, i.sold_at IS NOT NULL AS sold, i.place, i.owner <> f.player AS traded FROM finds f JOIN players p ON p.id = f.player JOIN items i ON i.id = f.item ${where} ORDER BY f.at DESC LIMIT 300`, arg)
+      .map((r) => ({ id: r.id, type: r.type, month: r.month, at: r.at, player: r.player, sold: !!r.sold, place: r.traded ? 'traded' : r.sold ? 'sold' : r.place }));
   }
 
   private row(player: number): Row { return this.db.get('SELECT * FROM players WHERE id = ?', player)!; }

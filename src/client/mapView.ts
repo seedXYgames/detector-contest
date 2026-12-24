@@ -1,12 +1,12 @@
 // Carta del mondo: terreno, boschi, acque, sentieri, luoghi, caddy e giocatori. I pezzi sepolti solo in modalità god.
 // Alberi e massi non si segnano uno per uno: i puntini si scambiavano per reperti.
 import { DUNGEON, HOUSES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
-import type { PlayerView } from '../shared/protocol';
+import type { PlayerView, TreasureView } from '../shared/protocol';
 import { el } from './dom';
 import type { God } from './god';
 import { t } from './i18n';
 
-interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God }
+interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[] }
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
 
@@ -82,6 +82,14 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number): void {
     if (s) { const [a, b] = P(s.x, s.z), d = Math.hypot(x - a, y - b) || 1, k = Math.max(1, 21 / d); x = a + (x - a) * k; y = b + (y - b) * k; }
     if (x > -10 && y > -10 && x < S + 10 && y < S + 10) sign(g, 'caddy', x, y);
   }
+  // cerchi di ricerca delle mappe del tesoro, mai il punto esatto
+  const zone = (z: { x: number; z: number; r: number }, color: string, text: string) => {
+    const [x, y] = P(z.x, z.z), r = Math.max(9, z.r * k);
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = `${color}38`; g.fill();
+    g.setLineDash([12, 7]); g.lineWidth = 4; g.strokeStyle = color; g.stroke(); g.setLineDash([]);
+    g.font = '800 17px system-ui'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#fbf1d8'; g.strokeText(text, x, y - r - 8); g.fillStyle = color; g.fillText(text, x, y - r - 8); g.textAlign = 'start';
+  };
+  if (!w.arena) { for (const m of h.maps()) zone(m, '#5d2c80', t('mapZone')); }
   h.god.draw(g, P, span || w.arena ? 2.6 : 1);
   g.lineWidth = 4; g.font = '700 17px system-ui'; g.strokeStyle = '#fbf1d8';
   for (const p of h.players()) {

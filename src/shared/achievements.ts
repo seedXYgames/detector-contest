@@ -2,7 +2,7 @@
 import type { Text } from './catalog';
 
 export type Measure =
-  | 'good' | 'junk' | 'types' | 'uncommon' | 'rare' | 'exceptional' | 'unique' | 'night' | 'deep' | 'level' | 'earned' | 'club' | 'ranked' | 'placed' | 'rankedWon' | 'warWon' | 'months';
+  | 'good' | 'junk' | 'types' | 'uncommon' | 'rare' | 'exceptional' | 'unique' | 'night' | 'deep' | 'level' | 'earned' | 'club' | 'ranked' | 'placed' | 'rankedWon' | 'warWon' | 'months' | 'series' | 'quests' | 'treasures';
 export interface Achievement { key: string; measure: Measure; goal: number; coins: number; name: Text; hint: Text }
 
 const a = (key: string, measure: Measure, goal: number, coins: number, name: [string, string], hint: [string, string]): Achievement =>
@@ -30,6 +30,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   a('ranked', 'ranked', 1, 30, ['Oltre il portone', 'Past the door'], ['Finisci una partita classificata.', 'Finish a ranked match.']),
   a('placed', 'placed', 1, 80, ['Un distintivo vero', 'A real badge'], ['Completa il piazzamento in un formato.', 'Complete placement in one format.']),
   a('ranked10', 'rankedWon', 10, 200, ['Dieci volte primo', 'Ten times first'], ['Vinci 10 partite classificate.', 'Win 10 ranked matches.']),
+  a('series', 'series', 1, 40, ['Vetrina al completo', 'A full cabinet'], ['Completa una serie della tua collezione.', 'Complete a series in your collection.']),
+  a('series6', 'series', 6, 300, ['Direttore del museo', 'Museum director'], ['Completa 6 serie della tua collezione.', 'Complete 6 series in your collection.']),
+  a('quests', 'quests', 20, 150, ['Un impegno al giorno', 'One thing a day'], ['Porta a termine 20 missioni.', 'Complete 20 missions.']),
+  a('treasure', 'treasures', 1, 80, ['La X era giusta', 'X marked the spot'], ['Trova il tesoro di una mappa.', 'Find the treasure on a map.']),
   a('war', 'warWon', 1, 100, ['Per il Club!', 'For the Club!'], ['Vinci una guerra tra Club da partecipante.', 'Win a Club war as a participant.']),
 ];
 export const ACHIEVEMENT = new Map(ACHIEVEMENTS.map((x) => [x.key, x]));
