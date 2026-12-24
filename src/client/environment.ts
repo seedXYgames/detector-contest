@@ -92,7 +92,7 @@ export class Environment {
     this.shadows?.dispose(); this.shadows = null; this.torchShadows?.dispose(); this.torchShadows = null;
     if (L.shadowMap) {
       const g = (this.shadows = new ShadowGenerator(L.shadowMap, this.sun));
-      g.usePercentageCloserFiltering = true; g.bias = 0.004; g.normalBias = 0.05; g.setDarkness(0.25);
+      g.usePercentageCloserFiltering = true; g.bias = 0.0008; /* circa 20 cm: di più e i personaggi restano senza ombra */ g.normalBias = 0.05; g.setDarkness(0.25);
       const h = (this.torchShadows = new ShadowGenerator(1024, this.torch));
       h.usePercentageCloserFiltering = true; h.bias = 0.0006; h.normalBias = 0.03; h.setDarkness(0);
       for (const m of this.casters) { g.addShadowCaster(m, false); if (!this.own.has(m)) h.addShadowCaster(m, false); }

@@ -6,7 +6,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { KEEPER_AT, type KeeperId } from '../shared/world';
 import type { Errand } from './hearth';
 import { KEEPER_PARTS, LOOKS, type KeeperPart, type Look } from './keeperShapes';
-import { wearShape } from './models';
+import { Doll } from './doll';
+import { fits, wearShape } from './models';
 
 /** Un cercatore è alto circa 1,25 m. */
 const SIZE = 0.72;
@@ -22,19 +23,24 @@ export class Keeper {
   readonly top: number;
   private root: TransformNode; private body: Mesh; private head: Mesh; private armR: Mesh; private armL: Mesh; private legs: Mesh[]; private step = 0; private lids: Mesh;
   private look: Look; private yaw: number; private t: number;
+  private group: TransformNode; private doll: Doll; private parts: Mesh[];
+  /** `onMesh` riceve il solo modello che fa ombra. */
   constructor(scene: Scene, mat: Material, readonly id: KeeperId, onMesh: (m: Mesh) => void) {
     const l = (this.look = LOOKS[id]), at = KEEPER_AT[id];
     this.name = l.name; this.x = at.x; this.z = at.z; this.yaw = at.yaw; this.t = at.x * 1.7 + at.z;
     const size = SIZE * (1 + (l.scale - 1) * 0.5);
     this.top = (2.12 + (id === 'club' || id === 'wear' ? 0.2 : 0)) * size;
     this.root = new TransformNode(`keeper-${id}`, scene); this.root.scaling.setAll(size);
+    this.group = new TransformNode('parts', scene); this.group.parent = this.root;
     const p = Object.fromEntries(KEEPER_PARTS.map((part) => {
-      const m = new Mesh(part, scene); m.material = mat; m.parent = this.root; m.position.set(...spot(part, l.girth)); m.receiveShadows = true; m.isPickable = false; onMesh(m);
+      const m = new Mesh(part, scene); m.material = mat; m.parent = this.group; m.position.set(...spot(part, l.girth)); m.receiveShadows = true; m.isPickable = false;
       wearShape(m, { kind: 'keeper', id, part, low: false }, 1);
-      const far = new Mesh(part, scene); far.material = mat; far.receiveShadows = true; m.addLODLevel(10, far); wearShape(far, { kind: 'keeper', id, part, low: true }, 2);
       return [part, m];
     })) as Record<KeeperPart, Mesh>;
     p.lids.parent = p.head; p.lids.position.set(0, 0, 0); this.lids = p.lids;
+    const whole = KEEPER_PARTS.filter((k) => k !== 'lids'); this.parts = whole.map((k) => p[k]);
+    this.doll = new Doll(scene, mat, this.root, () => this.parts, whole.length); onMesh(this.doll.mesh);
+    this.doll.wear({ kind: 'doll', of: whole.map((part) => ({ kind: 'keeper', id, part, low: true })) }, 1);
     this.legs = [p.legL, p.legR]; this.body = p.body; this.head = p.head; this.armR = p.armR; this.armL = p.armL;
   }
   /** `look` = giocatore vicino da seguire con lo sguardo; `errand` = va ad accendere o spegnere il camino. */
@@ -59,6 +65,8 @@ export class Keeper {
     this.armR.rotation.x = l.arms[0] + beat; this.armL.rotation.x = l.arms[1] - (this.id === 'warehouse' ? 0 : breath * 0.03);
     if (walk) this.armL.rotation.x = sw * 0.5; else if (act) this.armL.rotation.x = this.armR.rotation.x = -1.2 + Math.sin(this.t * 9) * 0.25;
   }
+  /** Da vicino i pezzi fini, da lontano il modello unico. */
+  near(v: boolean): void { const fine = v && this.parts.every(fits); if (this.group.isEnabled(false) !== fine) this.group.setEnabled(fine); this.doll.seen = !fine; }
   hide(): void { this.root.setEnabled(false); }
 }
 export const KEEPERS = Object.keys(LOOKS) as KeeperId[];

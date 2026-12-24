@@ -120,7 +120,7 @@ const wildlife = new Wildlife(scene, (m) => env.cast(m));
 const fire = hearthFire(scene), bonfire = campFire(scene);
 const tracks = new Tracks(scene, { height: (x, z) => ground!.height(x, z), snowy: (x, z) => shoreAt(world, x, z) > 0.1 && floorAt(world, x, z) - heightAt(world, x, z) < 0.01 && ground!.height(x, z) > heightAt(world, x, z) - 0.02 });
 const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
-const figure = new Figure(scene, figureMat, (m) => env.cast(m, true));
+const figure = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m, true); });
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; hop: Hop; up: boolean }
 const others = new Map<number, Other>();
@@ -252,7 +252,7 @@ async function podium(season:string) {
     const {x,z,h}=PODIUM[w.rank-1],mat=new StandardMaterial('medal',scene);
     mat.diffuseColor.set(...([[0.94,0.57,0.11],[0.68,0.79,0.88],[0.74,0.32,0.14]][w.rank-1] as [number,number,number]));
     mat.specularPower=48;mat.specularColor.setAll(0.85);
-    const statue=new Figure(scene,mat,m=>{m.useVertexColors=false;});
+    const statue=new Figure(scene,mat,m=>{m.useVertexColors=false;},true);
     statue.dress(w.body,w.outfit,'grillo');
     if(w.rank===1) statue.cheer(); else statue.wave();
     statue.pose(0.16,x,h+0.04,z,0,0,'detector',null);
@@ -516,7 +516,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     if (v.id === profile?.id) continue;
     seen.add(v.id);
     let o = others.get(v.id);
-    if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m), true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); labels.append(o.label); }
+    if (!o) { o = { f: new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m); }, true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); labels.append(o.label); }
     o.view = v;
     o.f.levels = v.boosts ?? {};
     o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
@@ -913,6 +913,9 @@ function frame(): void {
   if (!world.arena) flags.update(world, profile?.id ?? 0, me.x, me.z, playing && !selfView, project);
   god.update(world, me.x, me.z, selfView, project);
   const vp = scene.getTransformMatrix(), W = canvas.clientWidth, H = canvas.clientHeight, view = camera.viewport.toGlobal(W, H);
+  // i pezzi fini solo per i pochi più vicini
+  const gap = (o: { x: number; z: number; f: Figure }) => Math.hypot(o.x - camera.position.x, o.z - camera.position.z) * (o.f.close ? 0.85 : 1), row = [...others.values()].map((o) => ({ f: o.f, d: gap(o) })).sort((a, b) => a.d - b.d);
+  row.forEach(({ f, d }, i) => { f.close = d < 8 && i < 6; f.sparkle = d < 25; if (d > 30) f.lighten(); });
   for (const o of others.values()) {
     const v = o.view, k = 1 - Math.exp(-dt * 9), ox = o.x, oz = o.z;
     o.x += (v.x - o.x) * k; o.z += (v.z - o.z) * k; o.yaw += Math.atan2(Math.sin(v.yaw - o.yaw), Math.cos(v.yaw - o.yaw)) * k;
@@ -920,7 +923,7 @@ function frame(): void {
     const oy = floorAt(world, o.x, o.z);
     if (v.up && !o.up) leap(o.hop); o.up = !!v.up; fly(o.hop, dt);
     if (v.coil) { const c = plateAt(v.coil[0],v.coil[1],o.f); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
-    o.f.town = inVillage(world, o.x, o.z); o.f.close = Math.hypot(o.x - camera.position.x, o.z - camera.position.z) < 12;
+    o.f.town = inVillage(world, o.x, o.z); 
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
@@ -973,14 +976,14 @@ function frame(): void {
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
   for(const {statue,tag,rank} of champions) {
     const {x,z,h}=PODIUM[rank-1],near=town && Math.hypot(me.x-x,me.z-z)<14;
-    statue.setVisible(near);
+    statue.setVisible(near); if (near) { statue.close = Math.hypot(me.x-x,me.z-z)<8; statue.settle(); }
     const point=near && playing && !selfView && me.z<-10.5 ? project(x,h+1.85,z) : null;
     tag.hidden=!point;
     if(point) tag.style.transform=`translate(${point.x}px,${point.y}px) translate(-50%,-100%)`;
   }
   for (const { k, label } of keepers) {
     const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, errand = k.id === 'dungeon' ? patrolAt(Date.now() + clockSkew) : hearth.errand?.who === k.id ? hearth.errand : null, floor = here ? floorAt(world, k.x, k.z) : 0;
-    if (here) k.update(dt, floor, far < 6 ? me : null, errand); else k.hide();
+    if (here) { k.update(dt, floor, far < 6 ? me : null, errand); k.near(far < 10); } else k.hide();
     const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.top, k.z) : null;
     label.style.display = p ? '' : 'none';
     if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;

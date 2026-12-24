@@ -25,6 +25,8 @@ if(cK>-0.5){
   vec3 q=vCp.xyz,gn=normalize(cross(dFdx(q),dFdy(q)));gn=abs(gn);
   vec2 uv=gn.y>0.75?q.xz:vec2(gn.x>gn.z?q.z:q.x,q.y);
   float h=0.0,c=0.0,px=length(fwidth(q));
+  // da lontano la trama non si distingue: niente calcoli
+  if(px<0.0045){
   if(cK<0.5){h=0.00013*cN(q*330.0);c=0.07*(cN(q*19.0)-0.5);}
   else if(cK<1.5){vec2 w=uv*860.0;h=0.00032*max(sin(w.x)*sign(sin(w.y*0.5)),sin(w.y)*sign(sin(w.x*0.5)));c=h*170.0;}
   else if(cK<2.5){vec2 w=uv*vec2(200.0,170.0);float z=abs(fract(w.x/6.2832)-0.5)*2.0;h=0.0028*abs(sin(w.x*0.5))*(0.55+0.45*sin(w.y+z*3.2));c=h*50.0-0.06;}
@@ -32,6 +34,7 @@ if(cK>-0.5){
   else if(cK<4.5){h=0.0005*cN(q*130.0)+0.0003*cN(q*310.0);c=0.24*(cN(q*22.0)-0.5);}
   else if(cK<5.5){float a=atan(q.x,q.z);h=0.0012*cN(vec3(a*34.0,q.y*13.0,1.0))+0.001*cN(q*vec3(170.0,16.0,170.0));c=0.34*(cN(vec3(a*30.0,q.y*9.0,2.0))-0.5);}
   else if(cK>7.5){h=0.004*cN(q*vec3(170.0,90.0,170.0));c=0.4*(cN(q*150.0)-0.5);}
+  }
   float fd=1.0-smoothstep(0.0012,0.0045,px);
   baseColor.rgb*=1.0+c*fd;
   vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx);float dt=dot(dx,r1);
