@@ -7,8 +7,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { airy } from './matter';
 import { realAssets } from './realAssets';
 
-/** Modello, punto d'appoggio, rotazione e scala (unica o per asse). La facciata guarda −z. */
-export interface Prop { model: string; variant?: number; x: number; y: number; z: number; yaw?: number; scale?: number | [number, number, number]; pitch?: number }
+/** Modello, punto d'appoggio, rotazione e scala (unica o per asse). I modelli di `assets/town` guardano +z. */
+export interface Prop { model: string; variant?: number; x: number; y: number; z: number; yaw?: number; scale?: number | [number, number, number]; pitch?: number; /** luminosità del colore, 1 = come gli altri */ tone?: number }
 
 const mats = new Map<string, StandardMaterial>();
 /** Materiale di un modello: colore, rilievo e, per le foglie, ritaglio. */
@@ -40,7 +40,7 @@ export class Props {
         const m = new Mesh(`prop.${name}`, scene);
         q.vd.applyToMesh(m); m.material = modelMaterial(scene, q.mat); m.isPickable = false; m.receiveShadows = true;
         m.thinInstanceSetBuffer('matrix', buf, 16, true);
-        const col = new Float32Array(l.length * 4).fill(1); for (let i = 0; i < l.length; i++) col.fill(this.gain, i * 4, i * 4 + 3);
+        const col = new Float32Array(l.length * 4).fill(1); for (let i = 0; i < l.length; i++) col.fill(this.gain * (l[i].tone ?? 1), i * 4, i * 4 + 3);
         m.thinInstanceSetBuffer('color', col, 4, true); m.hasVertexAlpha = false;
         m.thinInstanceRefreshBoundingInfo(false); this.meshes.push(m);
       }

@@ -2,6 +2,7 @@
 import type { Rarity } from '../shared/catalog';
 import { toneOf } from '../shared/signal';
 import { Music } from './music';
+import { Nature, type Wilds } from './nature';
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -16,7 +17,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private music: Music | null = null;
   private nextPulse = 0;
-  private nextBird = 0;
+  private nature: Nature | null = null;
   private volume = 0.7;
 
   /** I browser permettono l'audio solo dopo un gesto del giocatore. */
@@ -48,7 +49,7 @@ export class Sound {
 
     const n = (this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.music = new Music(c, this.master, n);
+    this.music = new Music(c, this.master, n); this.nature = new Nature(c, this.world, n);
     const loop = (type: BiquadFilterType, f: number, q: number) => {
       const s = c.createBufferSource(); s.buffer = n; s.loop = true;
       const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q;
@@ -120,19 +121,13 @@ export class Sound {
     else this.music?.play(r, level);
   }
 
-  ambience(wind: number, rain: number, day: number, talking: boolean): void {
+  ambience(w: Wilds, talking: boolean): void {
     const c = this.ctx; if (!c) return;
     const t = c.currentTime;
     this.world.gain.setTargetAtTime(talking ? 0.35 : 1, t, 0.15);
     this.music?.duck(talking);
-    this.wind.gain.setTargetAtTime(0.03 + wind * 0.22, t, 1);
-    this.rain.gain.setTargetAtTime(rain * 0.12, t, 1);
-    const now = performance.now();
-    if (now > this.nextBird) {
-      this.nextBird = now + 1500 + Math.random() * 5000;
-      if (rain > 0.2) return;
-      if (day > 0.5) { const f = 2200 + Math.random() * 1600; for (let i = 0; i < 2 + Math.random() * 3; i++) this.blip(f * (1 + 0.12 * Math.sin(i * 2)), 0.09, 0.018, 'sine', i * 0.12, this.world); }
-      else for (let i = 0; i < 6; i++) this.blip(4300, 0.035, 0.008, 'sine', i * 0.06, this.world);
-    }
+    this.wind.gain.setTargetAtTime(0.03 + w.wind * 0.22, t, 1);
+    this.rain.gain.setTargetAtTime(w.rain * 0.12, t, 1);
+    this.nature?.update(w);
   }
 }

@@ -8,14 +8,18 @@ import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Tools } from '@babylonjs/core/Misc/tools';
 import index from './assets/real/models.json';
+import town from './assets/town/town.json';
 
-const URLS = import.meta.glob('./assets/real/*.{webp,bin}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const url = (f: string): string => URLS[`./assets/real/${f}`];
+const FILES = import.meta.glob(['./assets/real/*.{webp,bin}', './assets/town/*.{webp,bin}'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const URLS = new Map(Object.entries(FILES).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1), v]));
+const url = (f: string): string => URLS.get(f)!;
 
 interface Prim { m: string; v: number; i: number; p: number; n: number; u: number; x: number; u0: number; us: number }
 export interface ModelVariant { size: number; dim: number[]; prims: { mat: string; vd: VertexData; tris: number }[] }
 export interface MatInfo { c: number[]; a: string; r: number; d: boolean; n: boolean; l?: number }
-const INDEX = index as unknown as { models: Record<string, { s: number; d: number[]; prims: Prim[] }[]>; mats: Record<string, MatInfo> };
+interface Index { models: Record<string, { s: number; d: number[]; prims: Prim[] }[]>; mats: Record<string, MatInfo> }
+/** Natura e arredi di base, poi gli oggetti di villaggio e botteghe. */
+const PACKS: [string, Index][] = [['models.bin', index as unknown as Index], ['town.bin', town as unknown as Index]];
 
 /** Strati ripetibili del terreno (g) e degli edifici (b), nell'ordine usato dagli shader. */
 export const GROUND = { litter: 0, grass: 1, rock: 2, dirt: 3, cobble: 4, snow: 5 } as const;
@@ -25,20 +29,20 @@ export class RealAssets {
   readonly vault: Scene;
   readonly tex = new Map<string, Texture>();
   readonly models = new Map<string, ModelVariant[]>();
-  readonly mats = INDEX.mats;
+  readonly mats: Record<string, MatInfo> = Object.assign({}, ...PACKS.map(([, p]) => p.mats));
   ground!: RawTexture2DArray; groundN!: RawTexture2DArray;
   build!: RawTexture2DArray; buildN!: RawTexture2DArray;
   private constructor(readonly engine: Engine) { this.vault = new Scene(engine, { virtual: true }); }
 
   static async load(engine: Engine, progress: (f: number) => void): Promise<RealAssets> {
     const a = new RealAssets(engine);
-    const singles = Object.keys(URLS).map((k) => k.slice('./assets/real/'.length, -5)).filter((k) => !/^[gb]\d+(_n)?$/.test(k) && URLS[`./assets/real/${k}.webp`]);
+    const singles = [...URLS.keys()].filter((k) => k.endsWith('.webp')).map((k) => k.slice(0, -5)).filter((k) => !/^[gb]\d+(_n)?$/.test(k));
     let done = 0;
     const jobs: Promise<unknown>[] = [
       ...singles.map((k) => a.single(k)),
       a.layers('g', 6, 1024, '').then((t) => { a.ground = t; }), a.layers('g', 6, 1024, '_n').then((t) => { a.groundN = t; }),
       a.layers('b', 11, 512, '').then((t) => { a.build = t; }), a.layers('b', 11, 512, '_n').then((t) => { a.buildN = t; }),
-      Tools.LoadFileAsync(url('models.bin'), true).then((b) => a.unpack(b)),
+      ...PACKS.map(([bin, pack]) => Tools.LoadFileAsync(url(bin), true).then((b) => a.unpack(pack, b))),
     ];
     for (const j of jobs) void j.then(() => progress(++done / jobs.length));
     await Promise.all(jobs);
@@ -72,8 +76,8 @@ export class RealAssets {
     return t;
   }
 
-  private unpack(b: ArrayBuffer): void {
-    for (const [name, vs] of Object.entries(INDEX.models)) this.models.set(name, vs.map((v) => ({
+  private unpack(pack: Index, b: ArrayBuffer): void {
+    for (const [name, vs] of Object.entries(pack.models)) this.models.set(name, vs.map((v) => ({
       size: v.s, dim: v.d, prims: v.prims.map((p) => {
         const q = new Int16Array(b, p.p, p.v * 3), n = new Int8Array(b, p.n, p.v * 4), u = new Uint16Array(b, p.u, p.v * 2);
         const vd = new VertexData(), pos = new Float32Array(p.v * 3), nor = new Float32Array(p.v * 3), uv = new Float32Array(p.v * 2);

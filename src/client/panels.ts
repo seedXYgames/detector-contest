@@ -255,25 +255,24 @@ export class Panels {
         : [sel && this.card(sel.type, el('div', { class: 'line' }, money(findType(sel.type).value), el('small', { class: 'dim' }, sel.serial))),
           this.grid(bag.map((i) => this.tile(findArt(i.type), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id })), 10)];
     return [
-      el('section', { class: 'who' }, el('div', {}, el('h3', {}, p.name), el('p', {}, p.club ? p.club.name : t('noClub'))),
+      el('section', { class: 'who' }, el('div', {}, el('div', { class: 'line' }, el('h3', {}, p.name), this.ranks()), el('p', {}, p.club ? p.club.name : t('noClub'))),
         el('dl', {}, el('dt', {}, t('money')), el('dd', {}, money(p.money)), el('dt', {}, t('points')), el('dd', {}, num(p.points))),
         bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${p.xp} / ${b} XP`)),
       el('h3', {}, t('worn')),
       el('div', { class: 'slots worn' }, worn('detector'), worn('digger'), worn('pinpointer'),
-        el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', { title: p.batteryIds?.join(' · ') }, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
+        el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
       this.bagTitle(p),
       this.kinds(spare.length, bag.length),
       ...(shown.filter(Boolean) as Node[]),
-      el('h3', {}, t('rank')), this.ranks(),
     ];
   }
 
+  /** Ranghi 1v1 e 5v5 accanto al nome: un tocco sceglie quale mostrare sopra la testa. */
   private ranks(): HTMLElement {
     const p = this.h.profile();
-    return el('div', { class: 'slots' }, ...(['r1', 'r5'] as Ranked[]).map((m) => {
-      const s = p.ranks[m];
-      return el('div', { class: 'slot' }, el('b', {}, t(m)), rankChip(s.rank, s.rank ? '' : `${s.games}/${PLACEMENT}`), el('small', { class: 'dim' }, t('tally', { w: s.wins, l: s.losses, d: s.draws })),
-        button(t(p.shown === m ? 'shownRank' : 'showRank'), () => void this.act('showRank', { mode: m }), { class: 'small', 'aria-pressed': p.shown === m ? 'true' : 'false' }));
+    return el('span', { class: 'minirank' }, ...(['r1', 'r5'] as Ranked[]).map((m) => {
+      const s = p.ranks[m], on = p.shown === m, note = `${t('tally', { w: s.wins, l: s.losses, d: s.draws })} · ${t(on ? 'shownRank' : 'showRank')}`;
+      return button(el('span', {}, el('small', {}, t(m === 'r1' ? 'm1' : 'm5')), rankChip(s.rank, s.rank ? '' : `${s.games}/${PLACEMENT}`)), () => void this.act('showRank', { mode: m }), { class: 'small', title: note, 'aria-pressed': on ? 'true' : 'false' });
     }));
   }
 
@@ -363,7 +362,7 @@ export class Panels {
         if (!items.length) return el('div');
         return el('section', { class: 'wear' }, el('h3', {}, t(s)), el('div', { class: 'choice' },
           (s === 'hat' || s === 'patch') && button(t('none'), () => wear(s, undefined), { 'aria-pressed': w ? 'false' : 'true' }),
-          ...items.map((i) => el('button', { type: 'button', 'aria-pressed': w?.key === i.key ? 'true' : 'false', class: `tier${i.tier}`, on: { click: () => wear(s, { key: i.key, color: w?.color ?? 0 }) } }, name(i.name), p.wear.includes(i.key) ? el('small', {}, p.serials?.[i.key], icon(ICONS.check)) : money(i.price)))),
+          ...items.map((i) => el('button', { type: 'button', 'aria-pressed': w?.key === i.key ? 'true' : 'false', class: `tier${i.tier}`, on: { click: () => wear(s, { key: i.key, color: w?.color ?? 0 }) } }, name(i.name), p.wear.includes(i.key) ? el('small', {}, icon(ICONS.check)) : money(i.price)))),
           w && el('div', { class: 'colors', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => el('button', { type: 'button', style: `background:${c}`, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w.color === i ? 'true' : 'false', on: { click: () => wear(s, { key: w.key, color: i }) } }))));
       }),
       changed && el('footer', { class: 'pay' }, total > 0 && el('div', {}, t('total'), ' ', money(total), ' · ', t('left'), ' ', money(Math.max(0, p.money - total))),

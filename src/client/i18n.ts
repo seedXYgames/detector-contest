@@ -40,7 +40,6 @@ const S = {
   character: ['Personaggio', 'Character'], equipment: ['Equipaggiamento', 'Equipment'], bag: ['Zaino', 'Backpack'],
   myFinds: ['I miei ritrovamenti', 'My finds'], othersFinds: ['Ritrovamenti di tutti', 'Everyone’s finds'],
   level: ['Livello', 'Level'], money: ['Denaro', 'Money'], points: ['Punti', 'Points'], noClub: ['Senza Club', 'No Club'],
-  rank: ['Rango competitivo', 'Competitive rank'],
   equip: ['Equipaggia', 'Equip'], equipped: ['In uso', 'In use'], owned: ['Tuo', 'Yours'], change: ['Cambia batteria', 'Change battery'],
   emptyBag: ['Lo zaino è vuoto.', 'Your backpack is empty.'],
   noFinds: ['Ancora nessun ritrovamento.', 'No finds yet.'],
@@ -73,15 +72,15 @@ const S = {
   volume: ['Volume', 'Volume'], language: ['Lingua', 'Language'], quality: ['Qualità grafica', 'Graphics quality'], low: ['Bassa', 'Low'], medium: ['Media', 'Medium'], high: ['Alta', 'High'],
   softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità dello sguardo', 'Look sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
   keys: [
-    'WASD|muoviti;Maiusc|corri;W S A D|sul caddy: accelera, frena, sterza;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Tasto destro o Z|zoom;Q|pianta un segno;E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa;J|missioni e mappe del tesoro',
-    'WASD|move;Shift|run;W S A D|on a caddy: accelerate, brake, steer;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Right button or Z|zoom;Q|place a marker;E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map;J|missions and treasure maps',
+    'WASD|muoviti;Maiusc|corri;Barra spaziatrice|salta;W S A D|sul caddy: accelera, frena, sterza;Mouse|guarda;1 2 3|detector, scavo, pinpointer;Tasto sinistro|guida la piastra o scava;Tasto destro o Z|zoom;Q|pianta un segno;E|raccogli, esamina, apri, sali o scendi dal caddy;R|ricopri la buca;F|torcia;B|cambia batteria;Invio|chat;Tab|menu;G|guida;M|mappa;J|missioni e mappe del tesoro',
+    'WASD|move;Shift|run;Space bar|jump;W S A D|on a caddy: accelerate, brake, steer;Mouse|look;1 2 3|detector, dig, pinpointer;Left button|guide the coil or dig;Right button or Z|zoom;Q|place a marker;E|pick up, check, open, get on or off a caddy;R|fill in the hole;F|torch;B|change battery;Enter|chat;Tab|menu;G|guide;M|map;J|missions and treasure maps',
   ],
 
   touchKeys: [
     'Leva a sinistra|cammina, spingila a fondo per correre, sul caddy accelera e sterza;Trascina sullo schermo|guarda;Cerchio a destra|guida la piastra, oppure scava;1 2 3|tocca lo strumento da usare;Pulsanti in basso|raccogli, esamina, ricopri, apri;In alto|menu, chat, segno, torcia, batteria, zoom',
     'Left stick|walk, push it all the way to run, on a caddy accelerate and steer;Drag on the screen|look;Right circle|guide the coil, or dig;1 2 3|tap the tool to use;Buttons at the bottom|pick up, check, fill in, open;At the top|menu, chat, marker, torch, battery, zoom',
   ],
-  marker: ['Pianta un segno', 'Place a marker'], padCoil: ['Guida la piastra', 'Guide the coil'], padProbe: ['Punta la sonda', 'Aim the probe'],
+  jump: ['Salta', 'Jump'], marker: ['Pianta un segno', 'Place a marker'], padCoil: ['Guida la piastra', 'Guide the coil'], padProbe: ['Punta la sonda', 'Aim the probe'],
   markedTeam: ['Segno piantato. Lo vede tutta la squadra.', 'Marker placed. Your whole team can see it.'], mateMarked: ['{n} ha piantato un segno', '{n} placed a marker'],
   rideOn: ['Sali sul caddy', 'Get on the caddy'], rideOff: ['Scendi dal caddy', 'Get off the caddy'], caddy: ['Caddy', 'Caddy'], cabin: ['Baita', 'Cabin'], camp: ['Campeggio', 'Camp'], picnic: ['Area picnic', 'Picnic area'],
   mapNear: ['Dintorni', 'Nearby'], mapAll: ['Tutta la mappa', 'Whole map'],

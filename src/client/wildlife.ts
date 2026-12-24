@@ -1,43 +1,23 @@
+// Animali del bosco (Wildfire Games, 0 A.D., CC BY-SA 3.0: vedi CREDITS.md): compaiono lontano e scappano dietro un riparo.
 import type { Scene } from '@babylonjs/core/scene';
-import type { Material } from '@babylonjs/core/Materials/material';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { heightAt, shoreAt, solidGap, TreeIndex, type Vec2, type World } from '../shared/world';
-import { Geo } from './geo';
+import index from './assets/wild/wild.json';
+import { named, Rig, RigPack, type RigInfo } from './rig';
 
-function animal(kind: number, scene: Scene, mat: Material) {
-  const rabbit = kind === 0, fox = kind === 1, elk = kind === 3;
-  const fur = [0x977659,0xbf5523,0x523c31,0x694530][kind], dark = 0x30231d, cream = 0xf0dec2;
-  const g = new Geo(34+kind), leg = [0.12,0.27,0.29,0.95][kind], y = leg + 0.14;
-  const neck = elk ? 0.55 : rabbit ? 0.13 : fox ? 0.11 : 0;
-  g.sphere(0,y,0,fox?0.16:0.21,fox?0.16:0.24,rabbit?0.28:0.43,fur,10,7);
-  const z = rabbit ? 0.22 : 0.42, h = y + neck;
-  if (elk) g.beam([0,y,0.26],[0,h,z],0.24,fur);
-  g.sphere(0,h,z,0.155,0.165,0.19,fur);
-  g.sphere(0,h-0.045,z+0.15,0.095,0.08,rabbit?0.07:0.155,fox?cream:fur);
-  g.sphere(0,h-0.03,z+(rabbit?0.21:0.29),0.05,0.039,0.035,dark);
-  for (const s of [-1,1]) {
-    g.sphere(s*0.115,h+0.035,z+0.11,0.025,0.029,0.023,dark);
-    g.cyl(s*0.093,h+(rabbit?0.25:0.17),z-0.04,0.07,0.015,rabbit?0.36:0.16,fur);
-    if (elk) {
-      g.beam([s*0.09,h+0.1,z],[s*0.52,h+0.32,z-0.1],0.052,cream);
-      for (let i=0;i<3;i++) g.beam([s*(0.24+i*0.12),h+0.17+i*0.06,z-0.06],[s*(0.26+i*0.14),h+0.39+i*0.06,z],0.036,cream);
-    }
-    if (kind===2) g.beam([s*0.1,h-0.1,z+0.21],[s*0.135,h,z+0.26],0.03,cream);
-  }
-  if (fox) {
-    g.beam([0,y,-0.27],[0,y+0.08,-0.83],0.17,fur);
-    g.sphere(0,y+0.08,-0.84,0.078,0.08,0.13,cream);
-  } else if (rabbit) g.sphere(0,y,-0.26,0.078,0.08,0.07,cream);
-  const body=g.build('wildlife',scene,mat), legs:Mesh[]=[];
-  for (const s of [-1,1]) for (const d of [-1,1]) {
-    const l=new Geo(2);
-    l.cyl(0,-leg/2,0,0.033,0.062,leg+0.045,dark);
-    const m=l.build('leg',scene,mat,body);
-    m.position.set(s*0.092,leg,d*(rabbit?0.13:0.23)); legs.push(m);
-  }
-  body.scaling.setAll([0.72,1,1.35,1.55][kind]);
+/** Coniglio, volpe, cinghiale, cervo: nell'ordine di `kind`. */
+const KINDS = ['rabbit', 'fox', 'boar', 'deer'] as const;
+const PACK = new RigPack(named(import.meta.glob('./assets/wild/*.{webp,bin}', { query: '?url', import: 'default', eager: true })), 'wild.bin', (skin) => (skin.startsWith('fox') ? 1 : 1.3));
+/** Metri percorsi in un giro completo della corsa e secondi di un giro da fermo. */
+const STRIDE = [1.1, 1.9, 2.0, 4.2], REST = [5, 6, 4, 5];
+
+function animal(kind: number, scene: Scene, onMesh: (m: Mesh) => void) {
+  const body = new TransformNode('wildlife', scene);
+  const a = { body, rig: null as Rig | null, kind, phase: 0, rest: 0, gait: 0, route: [] as Vec2[], running: false, age: 0, unseen: 0 };
+  void PACK.data().then((data) => { a.rig = new Rig(scene, (index as unknown as Record<string, RigInfo>)[KINDS[kind]], PACK, data, body); a.rig.meshes.forEach(onMesh); }, (e) => console.warn('animali non caricati', e));
   body.setEnabled(false);
-  return {body,legs,kind,phase:0, route: [] as Vec2[], running:false, age:0, unseen:0};
+  return a;
 }
 
 function escapeRoute(w: World, trees: TreeIndex, start: Vec2, player: Vec2, kind: number): Vec2[] {
@@ -77,8 +57,8 @@ export class Wildlife {
   private animals: ReturnType<typeof animal>[];
   private cooldown = 0;
   private world?: World;
-  constructor(private scene: Scene, mat: Material) {
-    this.animals = [0,0,1,1,2,3].map(k=>animal(k,scene,mat));
+  constructor(private scene: Scene, onMesh: (m: Mesh) => void) {
+    this.animals = [0,0,1,1,2,3].map(k=>animal(k,scene,onMesh));
   }
   update(w: World, trees: TreeIndex, x: number, z: number, yaw: number, dt: number): void {
     if (this.world !== w) {
@@ -91,7 +71,7 @@ export class Wildlife {
     if (this.cooldown<=0) {
       this.cooldown=45+Math.random()*75;
       const r=Math.random(), kind=r<0.56?0:r<0.92?1:r<0.98?2:3;
-      const a=this.animals.find(b=>b.kind===kind && !b.body.isEnabled());
+      const a=this.animals.find(b=>b.kind===kind && b.rig && !b.body.isEnabled());
       if (a) for (let i=0;i<12;i++) {
         const angle=yaw+(Math.random()-0.5)*1.6, dist=24+Math.random()*27;
         const u=x+Math.sin(angle)*dist,v=z+Math.cos(angle)*dist;
@@ -99,7 +79,7 @@ export class Wildlife {
         const route=escapeRoute(w,trees,{x:u,z:v},{x,z},kind);
         if (!route.length) continue;
         a.body.position.set(u,heightAt(w,u,v),v);
-        a.body.rotation.y=angle+1.57;
+        a.body.rotation.y=angle+1.57; a.phase=a.gait=0; a.rest=Math.random()*60;
         a.route=route; a.age=0; a.running=false; a.unseen=0;
         a.body.setEnabled(true); break;
       }
@@ -108,8 +88,9 @@ export class Wildlife {
       if (!a.body.isEnabled()) continue;
       const p=a.body.position, dist=Math.hypot(p.x-x,p.z-z);
       a.age+=dt;
-      a.unseen=this.scene.activeCamera.isInFrustum(a.body) ? 0 : a.unseen+dt;
+      a.unseen=this.scene.activeCamera.isInFrustum(a.rig!.body) ? 0 : a.unseen+dt;
       if (a.unseen>5 && dist>60) { a.body.setEnabled(false); continue; }
+      this.pose(a, dt);
       if (!a.running) {
         if (a.route.length) {
           if (dist>20 && a.age<4+2*a.kind) continue;
@@ -124,13 +105,21 @@ export class Wildlife {
       const target=a.route[0], dx=target.x-p.x, dz=target.z-p.z, d=Math.hypot(dx,dz);
       const step=Math.min(d,dt*[7,10,9,12][a.kind]);
       a.body.rotation.y=Math.atan2(dx,dz);
-      p.x+=dx*step/d; p.z+=dz*step/d; a.phase+=step*(a.kind===0?5:3);
+      p.x+=dx*step/d; p.z+=dz*step/d; a.phase+=step/STRIDE[a.kind];
       if (step===d) {
         a.route.shift();
-        if (!a.route.length) { a.running=false; a.phase=0; a.age=0; }
+        if (!a.route.length) { a.running=false; a.age=0; }
       }
-      p.y=heightAt(w,p.x,p.z)+Math.abs(Math.sin(a.phase))*(a.kind===0?0.19:0.075);
-      a.legs.forEach((m,i)=>m.rotation.x=Math.sin(a.phase)*(i===0||i===3?1:-1)*0.72);
+      p.y=heightAt(w,p.x,p.z);
     }
+  }
+  /** Da fermo respira e si guarda attorno; in corsa il passo segue i metri percorsi. */
+  private pose(a: ReturnType<typeof animal>, dt: number): void {
+    const rig = a.rig!;
+    a.gait += ((a.running ? 1 : 0) - a.gait) * (1 - Math.exp(-dt * 9));
+    a.rest += (dt / REST[a.kind]) * rig.frames(0);
+    rig.sample(0, a.rest);
+    if (a.gait > 0.004) rig.sample(1, a.phase * rig.frames(1), a.gait);
+    rig.apply();
   }
 }

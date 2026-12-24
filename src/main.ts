@@ -1,4 +1,5 @@
 import { choice } from './client/guide';
+import { Ufo } from './client/ufo';
 import { Wildlife } from './client/wildlife';
 // Ciclo di gioco: comandi, telecamera, strumenti e collegamento fra scena, interfaccia e server.
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
@@ -96,12 +97,20 @@ let month = '', profile: Profile | null = null, clockSkew = 0, weather: Weather 
 let playing = false;
 
 const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.42, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
-const wildlife = new Wildlife(scene, figureMat);
-const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
+const ufo = new Ufo(scene);
+const wildlife = new Wildlife(scene, (m) => env.cast(m));
+const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 const figure = new Figure(scene, figureMat, (m) => env.cast(m, true));
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
-interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null }
+interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; hop: Hop; up: boolean }
 const others = new Map<number, Other>();
+/** Salto: altezza da terra e velocità verticale. */
+interface Hop { y: number; v: number; up: boolean }
+const GRAVITY = 11.5, LEAP = 3.7;
+const hop: Hop = { y: 0, v: 0, up: false };
+function leap(h: Hop): void { if (!h.up) { h.up = true; h.v = LEAP; } }
+function fly(h: Hop, dt: number): void { if (!h.up) return; h.y += h.v * dt - 0.5 * GRAVITY * dt * dt; h.v -= GRAVITY * dt; if (h.y <= 0) { h.y = h.v = 0; h.up = false; } }
+function jump(): void { if (!playing || !steady() || panels.current || drive.id !== null || hop.up || !matchHud.live(Date.now() + clockSkew)) return; leap(hop); sound.step(); }
 /** piastra: scarto dal giocatore, in coordinate mondo */
 const coil = { x: SPAWN.x, z: SPAWN.z + 1, dir: 0, phase: 0, sent: [] as [number, number, number][], lastX: 0, lastZ: 0, last: 0 };
 const aim = new Vector3();
@@ -205,6 +214,8 @@ function sharpen(): void { engine.setHardwareScalingLevel(1 / sharpness.ratio); 
 applyQuality();
 
 async function sendChat(text: string): Promise<void> {
+  // solo sullo schermo di chi lo scrive: serve a vedere il passaggio senza aspettare
+  if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
   const reply = await act('chat', { text });
   if (!reply.ok) return;
   if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: num(1_000_000_000) }));
@@ -217,6 +228,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaserver', 'Avvia i bot', 'Start bots'],
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['teleport', 'Torna in città', 'Return to town'],
+      ['ufo', 'Guarda in alto', 'Look up'],
       ['soldi', '+1.000.000.000 monete', '+1,000,000,000 coins'],
     ]) hud.add({ kind: 'chat', name: '\\' + command, text: getLang() === 'it' ? it : en, at: Date.now() });
   }
@@ -403,7 +415,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     if (v.id === profile?.id) continue;
     seen.add(v.id);
     let o = others.get(v.id);
-    if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null }; others.set(v.id, o); labels.append(o.label); }
+    if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); labels.append(o.label); }
     o.view = v;
     o.f.levels = v.boosts ?? {};
     o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
@@ -424,7 +436,7 @@ const touch: Touch = new Touch(canvas, {
   coil: (dx, dy) => { if (me.tool === 'detector') guide(dx * 3.4, dy * 3.4); else look(dx * 1.1, dy * 1.1); },
   hold: (on) => { holding = on && drive.id === null && me.tool === 'detector' && playing; },
   dig: () => { if (steady()) void dig(); }, marker: () => { if (steady() && drive.id === null) mark(); }, menu: () => openPanel('menu'), chat: () => (hud.chat.hidden ? openChat() : hud.openChat(false)),
-  torch: toggleTorch, battery: changeBattery, zoom: () => { zooming = !zooming && steady(); },
+  torch: toggleTorch, battery: changeBattery, zoom: () => { zooming = !zooming && steady(); }, jump,
 });
 hud.root.append(touch.root);
 /** Il giocatore ha il controllo del personaggio: nessuna schermata aperta. */
@@ -466,6 +478,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && panels.current) { panels.close(); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (panels.current) panels.close(); else openPanel('menu'); return; }
   if (panels.current || e.repeat || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'Space') { e.preventDefault(); jump(); return; }
   keys.add(e.code);
   if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer');
   if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) mark();
@@ -615,7 +628,7 @@ function updateCamera(dt: number): void {
   // con lo zoom la vista passa agli occhi del personaggio, che così non copre nulla
   side *= 1 - zoom;
   dist += ((zooming ? 0.2 : goal) - dist) * (1 - Math.exp(-dt * (zooming ? 11 : 7)));
-  pivot.set(me.x + c * side, y + high, me.z - s * side);
+  pivot.set(me.x + c * side, y + high + hop.y * 0.7, me.z - s * side);
   ray.set(s * cp, -sp, c * cp);
   let d = dist;
   for (let k = 0.15; k <= dist; k += 0.1) {
@@ -666,6 +679,7 @@ function frame(): void {
   const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow), sky: Weather = world.arena ? 'sun' : weather;
   if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
   if (playing) updateMe(dt);
+  if (drive.id !== null) { hop.y = hop.v = 0; hop.up = false; } else if (hop.up) { fly(hop, dt); if (!hop.up) sound.step(); }
   updateCamera(dt);
   if (!playing) { me.yaw += dt * 0.06; me.pitch = 0.12; }
   updateAim();
@@ -676,7 +690,7 @@ function frame(): void {
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
   if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
-  else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target);
+  else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
   figure.setVisible(playing && (selfView || Vector3.Distance(camera.position, pivot) > 0.7));
   const digger = kit()?.digger;
@@ -684,11 +698,11 @@ function frame(): void {
   if (ring.isEnabled()) { ring.position.set(aim.x, ground.height(aim.x, aim.z) + 0.025, aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; const radius = r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
 
   if (playing) {
-    if (now - lastMove > 66) { lastMove = now; net.send({ t: 'move', x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.body.toFixed(3), tool: me.tool }); }
-    if (riding) sound.quiet(); else if (me.tool === 'detector' && figure.shouldered) { sound.quiet(); coil.lastX = coil.x; coil.lastZ = coil.z; } else if (me.tool === 'detector' && !panels.current) sendCoil(now); else if (me.tool === 'detector') sound.quiet();
+    if (now - lastMove > 66) { lastMove = now; net.send({ t: 'move', x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.body.toFixed(3), tool: me.tool, ...(hop.up ? { up: true } : {}) }); }
+    if (riding) sound.quiet(); else if (me.tool === 'detector' && (figure.shouldered || hop.up)) { sound.quiet(); coil.lastX = coil.x; coil.lastZ = coil.z; } else if (me.tool === 'detector' && !panels.current) sendCoil(now); else if (me.tool === 'detector') sound.quiet();
     if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; net.send({ t: 'probe', x: aim.x, y: aim.y - heightAt(world, aim.x, aim.z), z: aim.z }); }
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
-    if (!riding && me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
+    if (!riding && !hop.up && me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
     mapButton.hidden = !!panels.current || !hud.chat.hidden;
     if (!mapButton.hidden && now - lastMap > 100) {
       drawMap(mini, host, world.arena ? 0 : 85, true);
@@ -704,7 +718,7 @@ function frame(): void {
     else if (riding) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go });
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
-    else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn') + ' ' + nearCaddy()!.serial, icon: ICONS.caddy, run: go });
+    else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn'), icon: ICONS.caddy, run: go });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     hud.setPrompts(panels.current ? [] : list);
   }
@@ -717,13 +731,14 @@ function frame(): void {
     o.x += (v.x - o.x) * k; o.z += (v.z - o.z) * k; o.yaw += Math.atan2(Math.sin(v.yaw - o.yaw), Math.cos(v.yaw - o.yaw)) * k;
     o.speed += ((dt > 0 ? Math.hypot(o.x - ox, o.z - oz) / dt : 0) - o.speed) * 0.2;
     const oy = floorAt(world, o.x, o.z);
+    if (v.up && !o.up) leap(o.hop); o.up = !!v.up; fly(o.hop, dt);
     if (v.coil) { const c = new Vector3(v.coil[0], heightAt(world, v.coil[0], v.coil[1]), v.coil[1]); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
     } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
-    else o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8));
-    const s = Vector3.Project(new Vector3(o.x, oy + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
+    else o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);
+    const s = Vector3.Project(new Vector3(o.x, oy + o.hop.y + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     const on = playing && !selfView && s.z > 0 && s.z < 1 && far < 60;
     o.label.style.display = on ? '' : 'none';
     if (on) { o.label.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`; o.label.style.opacity = String(clamp(1.3 - far / 50, 0.25, 1)); }
@@ -759,8 +774,17 @@ function frame(): void {
     if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
   }
   hud.setClock(hour, sky, env.day > 0.4);
-  sound.ambience(env.weather.wind, env.weather.precipType === 'rain' ? env.weather.precip : 0, env.day, hudTalking());
+  ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena);
+  const { wind, precip, precipType } = env.weather;
+  sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
   scene.render();
+}
+/** Metri dallo stagno o dal ruscello più vicino. */
+function bankAt(x: number, z: number): number {
+  let d = Infinity;
+  for (const p of world.ponds) d = Math.min(d, Math.hypot(p.x - x, p.z - z) - p.r);
+  for (const s of world.streams) for (const p of s.pts) d = Math.min(d, Math.hypot(p.x - x, p.z - z) - p.w);
+  return Math.max(0, d);
 }
 /** Punto a terra davanti a un altro giocatore, dove tiene lo strumento. */
 function ahead(o: Other, d: number): Vector3 { const x = o.x + Math.sin(o.yaw) * d, z = o.z + Math.cos(o.yaw) * d; return new Vector3(x, heightAt(world, x, z), z); }

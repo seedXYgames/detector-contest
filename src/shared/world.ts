@@ -49,7 +49,7 @@ export const PLACES: Record<PlaceId, Vec2> = {
 export type KeeperId = Exclude<PlaceId, 'ledger'>;
 /** Chi sta dietro ai banconi e negli edifici, e da che parte guarda. */
 export const KEEPER_AT: Record<KeeperId, Vec2 & { yaw: number }> = {
-  tools: { x: -5.4, z: 16.45, yaw: Math.PI }, wear: { x: 5.4, z: 16.45, yaw: Math.PI }, club: { x: 7.6, z: 11.85, yaw: -2.35 }, smith: { x: -7.6, z: 11.9, yaw: 2.4 },
+  tools: { x: -5.4, z: 16.45, yaw: Math.PI }, wear: { x: 5.4, z: 16.45, yaw: Math.PI }, club: { x: 7.6, z: 11.85, yaw: -2.35 }, smith: { x: -8.2, z: 11.72, yaw: Math.PI },
   dungeon: { x: -13.4, z: -4.3, yaw: 1.9 }, warehouse: { x: 10.1, z: -17.3, yaw: -1.21 }, museum: { x: -10.1, z: -17.3, yaw: 1.21 },
 };
 export const PLACE_REACH = 2.4;
@@ -72,7 +72,18 @@ export const LAMPS: [number, number][] = [[-3.6, 3.4], [3.6, 3.4], [-12.6, -2.2]
 export const BENCHES: [number, number, number][] = [[-3.4, -3, 0.9], [3.4, -3, -0.9], [0, 6, 0]];
 export const PLANTERS: [number, number][] = [[-3.4, 7.5], [3.4, 7.5], [-7, 7.4], [7, 7.4]];
 export const PUMPS: [number, number][] = [[-11.2, 9], [11.2, 9]];
+/** Oggetti a terra del villaggio, tondi per gli ostacoli: [modello, x, z, rotazione, raggio, scala, punti lungo il lato]. */
+export const FURNITURE: [string, number, number, number, number, number?, number[]?][] = [
+  ['wooden_picnic_table', 7.8, -2.9, 1.3, 0.75, 0.9, [-0.55, 0.55]], ['CoffeeCart_01', -7.4, -2.6, 0.9, 0.55, 1, [-0.6, 0, 0.6]], ['standing_chalkboard_01', 5.2, 6.9, 0.15, 0.42],
+  ['cannon_01', -12.2, -9.6, 0.9, 0.6, 1], ['garden_gnome', 13.7, -6.35, 0.2, 0.16], ['concrete_cat_statue', 15.0, -6.5, -0.2, 0.15, 1.5], ['watering_can_metal_01', -6.1, 7.5, 0.7, 0.2, 1.2],
+  ['wine_barrel_01', 11.55, -15.4, 0.4, 0.38], ['wine_barrel_01', 11.6, -16.35, 1.9, 0.38], ['wooden_bucket_01', 5.3, -15.55, 0, 0.2], ['planter_box_03', -11.6, -15.6, 0, 0.42], ['planter_box_03', -4.4, -15.6, 0, 0.42],
+  ['Barrel_01', -9.5, 14.1, 0.3, 0.3], ['Barrel_01', -9.5, 14.8, 2, 0.3], ['old_tyre', -9.13, 12.4, 1.57, 0.28], ['metal_jerrycan', -9.35, 13.3, 1.2, 0.2], ['ladder_sectioned_01', 12.82, -9.6, 1.57, 0.32],
+  // dentro le botteghe
+  ['wooden_bookshelf_worn', 8.36, 13.45, 1.57, 0.32, 0.95, [-0.35, 0.35]], ['metal_tool_chest', -8.42, 13.2, 1.57, 0.3], ['spinning_wheel_01', 8.35, 16.75, 0.5, 0.35, 0.9],
+  ['hand_truck', 5.75, -17.1, -1.2, 0.35], ['Barrel_01', 5.62, -18.9, 0, 0.3], ['Barrel_01', 5.62, -19.45, 1, 0.3], ['wooden_crate_02', 10.4, -19, 0, 0.3, 1, [0]],
+];
 const POSTS: { x: number; z: number; r: number }[] = [
+  ...FURNITURE.flatMap(([, x, z, a, r, , row]) => (row ?? [0]).map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r }))),
   ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })),
   ...(['warehouse', 'museum'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),
   ...BENCHES.flatMap(([x, z, a]) => [-0.5, 0, 0.5].map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r: 0.3 }))),

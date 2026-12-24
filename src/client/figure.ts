@@ -263,7 +263,10 @@ export class Figure {
     if (!holds || this.carry < 0.002) this.carry = 0;
   }
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
-  pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false): void {
+  pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false, air = 0): void {
+    // a mezz'aria lo strumento sale con il corpo e le gambe si raccolgono
+    if (air) { y += air; if (target) target = target.add(new Vector3(0, air, 0)); }
+    const tuck = Math.min(1, air * 3);
     if (!this.root.isEnabled()) this.root.setEnabled(true);
     this.root.position.set(x, y, z); this.root.rotation.y = yaw;
     if (seated) { target = null; speed = 0; }
@@ -274,6 +277,7 @@ export class Figure {
     const p = this.parts;
     if (!p.body) return;
     p.legL!.rotation.x = seated ? -1.35 : sw; p.legR!.rotation.x = seated ? -1.35 : -sw;
+    if (tuck) { p.legL!.rotation.x = sw * (1 - tuck) - 0.75 * tuck; p.legR!.rotation.x = -sw * (1 - tuck) + 0.45 * tuck; }
     const bob = Math.abs(Math.cos(this.phase)) * 0.03 * k + idle, cheer = this.cheerT < 1.6 ? Math.abs(Math.sin(this.cheerT * 7)) * 0.12 : 0;
     this.root.position.y += cheer;
     p.body.position.y = bob; if (seated) p.pack!.position.set(...PACK_SEAT); else p.pack!.position.set(0, bob, 0);

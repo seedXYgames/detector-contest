@@ -15,7 +15,7 @@ export type ClientMessage =
   | { t: 'lobby' }
   /** la mappa ricevuta è stata caricata */
   | { t: 'ready'; area: string }
-  | { t: 'move'; x: number; z: number; yaw: number; tool: Tool }
+  | { t: 'move'; x: number; z: number; yaw: number; tool: Tool; /** a mezz'aria */ up?: boolean }
   /** tratto percorso dalla piastra dall'ultimo invio: punti [x, z, direzione] equispaziati nel tempo */
   | { t: 'coil'; p: [number, number, number][] }
   /** punta del pinpointer: quota rispetto alla superficie originaria (negativa = dentro la buca) */
@@ -28,7 +28,7 @@ export type ClientMessage =
 export interface PlayerView {
   id: number; name: string; level: number; club: string | null; x: number; z: number; yaw: number; tool: Tool;
   coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string; digger: string; pinpointer: string; boosts?: Partial<Record<Tool, number>>;
-  badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
+  badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** a mezz'aria per un salto */ up?: boolean; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
 /** Rango sopra il nome; `rank` nullo = in piazzamento. */
 export interface Badge { mode: Ranked; rank: Rank | null }

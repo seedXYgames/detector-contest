@@ -483,6 +483,7 @@ export class Game {
     v.yaw = num(m.yaw);
     if (m.tool === 'detector' || m.tool === 'digger' || m.tool === 'pinpointer') v.tool = m.tool satisfies Tool;
     if (v.tool !== 'detector') v.coil = null;
+    if (m.up === true && v.ride === undefined) v.up = true; else delete v.up;
     const f = s.area.field, match = s.area.match, top = v.ride === undefined ? MAX_SPEED : CADDY.top * 1.2;
     const ok = v.ride === undefined ? collide(f.world, f.trees, x, z) : rollCaddy(f.world, f.trees, x, z, v.yaw);
     if ((match && !this.dungeon.live(match) && match.state !== 'over') || Math.hypot(x - v.x, z - v.z) > (top * dt) / 1000 + 0.6 || Math.hypot(ok.x - x, ok.z - z) > 0.25) { if (x !== v.x || z !== v.z) s.send({ t: 'place', x: v.x, z: v.z }); return; }
