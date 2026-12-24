@@ -8,7 +8,6 @@ import type { Scene } from '@babylonjs/core/scene';
 import { realAssets } from './realAssets';
 
 /** Il materiale di ogni vertice viaggia nel canale alfa del colore: (indice + 1) / 16, 1 = nessuna texture. */
-export const encodeSkin = (id: number): number => (id < 0 ? 1 : (id + 1) / 16);
 
 export class SurfacePlugin extends MaterialPluginBase {
   constructor(material: StandardMaterial) { super(material, 'DcSurface', 205, { DCSURF: false }); this._enable(true); }

@@ -815,8 +815,8 @@ describe('Aggiustatutto', () => {
   it('conserva sesso e matricole individuali al riavvio', () => {
     const p = new Player('Luna'), q = new Player('Leo');
     expect(p.profile.body.sex).toBe('male');
-    expect(p.visit('wear').req('sex', { sex: 'female' }).ok).toBe(true);
-    expect(p.s.view.body.sex).toBe('female');
+    expect(p.visit('wear').req('look', { body: { ...p.profile.body, sex: 'female', cut: 4, beard: 99 } }).ok).toBe(true);
+    expect(p.s.view.body).toMatchObject({ sex: 'female', cut: 4, beard: 0 });
     const ids = p.profile.serials;
     expect(ids.grillo).not.toBe(q.profile.serials.grillo);
     const a = dig(p,'copper-coin').take().data.serial, b = dig(p,'copper-coin').take().data.serial;

@@ -1,12 +1,10 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Figure } from '../src/client/figure';
 import { DEFAULT_OUTFIT, DIGGERS, PINPOINTERS } from '../src/shared/catalog';
-
-vi.mock('../src/client/surface', () => ({ encodeSkin: () => 1 }));
 
 it('gli strumenti passano dalla cintura alla mano e restano disponibili dopo il cambio di abito', () => {
   const engine = new NullEngine(), scene = new Scene(engine);

@@ -2,7 +2,7 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { BATTERY_PRICE, MARKER_PRICE, findType, isCelebrated, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { BATTERY_PRICE, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST } from '../src/shared/quests';
@@ -57,7 +57,7 @@ class Bot {
   constructor(private g: Game, readonly n: number, token: string) {
     this.since = g.time();
     // se una persona usa già quel nome se ne prende uno simile
-    const enter = (name: string) => g.hello({ t: 'hello', token, name, body: { skin: n % 4, build: n % 3, hair: (n >> 2) % 4 } }, { send: (m) => this.receive(m), close() {} });
+    const enter = (name: string) => g.hello({ t: 'hello', token, name, body: { sex: n % 2 ? 'female' : 'male', skin: n % SKINS.length, build: n % 3, hair: (n * 7) % HAIRS.length, cut: (n * 5 + (n >> 3)) % FACE.cut, beard: n % 2 ? 0 : (n >> 1) % FACE.beard, nose: (n >> 1) % FACE.nose, specs: n % 4 === 3 ? 1 + ((n >> 2) % 3) : 0 } }, { send: (m) => this.receive(m), close() {} });
     const s = enter(`Bot ${NAMES[n]}`) ?? enter(`Bot ${NAMES[n]} ${n}`);
     if (!s) throw new Error(`il giocatore di prova ${n + 1} non è entrato`);
     this.s = s;

@@ -234,9 +234,25 @@ export const FREE_WEAR = WEAR.filter((w) => !w.exclusive && w.price === 0).map((
 export const WEAR_COLORS = ['#d9812e', '#2f7f86', '#c9a13a', '#8c3b3b', '#4c6b3c', '#3d4a6b', '#e9dcc0', '#5a4334','#212330','#bb6da5','#5bc6d1','#f5eede','#6c42ac','#bf252b','#29492f','#ffb332'] as const;
 
 export type Outfit = Partial<Record<WearSlot, { key: string; color: number }>>;
-export interface Body { sex?: 'male' | 'female'; skin: number; build: number; hair: number }
-export const SKINS = ['#f1c9a5', '#d9a077', '#a86f4a', '#6f4530'] as const;
-export const HAIRS = ['#3a2a20', '#8a5a2c', '#c9a13a', '#b9b4aa'] as const;
+/** Tratti del viso: numeri dentro `FACE`; se mancano si ricavano dal resto, così ognuno ha già una faccia sua. */
+export interface Face { cut?: number; beard?: number; nose?: number; specs?: number }
+export interface Body extends Face { sex?: 'male' | 'female'; skin: number; build: number; hair: number }
+export const FACE = { cut: 7, beard: 6, nose: 4, specs: 4 } as const;
+export type FacePart = keyof typeof FACE;
+export function faceOf(b: Body): Required<Face> {
+  const n = b.skin * 3 + b.hair * 5 + Math.abs(b.build - 1) * 7, woman = b.sex === 'female';
+  return { cut: b.cut ?? (woman ? [4, 3, 5][n % 3] : [0, 1, 2, 6][n % 4]), beard: b.beard ?? (woman ? 0 : [0, 2, 4, 1, 5, 3][n % 6]), nose: b.nose ?? n % 4, specs: b.specs ?? (n % 5 === 4 ? 1 : 0) };
+}
+export const SKINS = ['#f1c9a5', '#d9a077', '#a86f4a', '#6f4530', '#f7dcc6', '#4b2d20'] as const;
+export const HAIRS = ['#3a2a20', '#8a5a2c', '#c9a13a', '#b9b4aa', '#a8431c', '#17120f', '#f0ece2', '#3f7391', '#c2557a', '#5c7d3a'] as const;
+/** Aspetto ricevuto da un giocatore: ciò che non esiste torna al primo della lista. */
+export function cleanBody(b: Partial<Record<keyof Body, unknown>>): Body {
+  const pick = (v: unknown, n: number): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? (v as number) : 0);
+  const body: Body = { sex: b.sex === 'female' ? 'female' : 'male', skin: pick(b.skin, SKINS.length), build: pick(b.build, 3), hair: pick(b.hair, HAIRS.length) };
+  // i tratti non scelti restano liberi: si ricavano dal resto
+  for (const k of Object.keys(FACE) as FacePart[]) if (b[k] !== undefined) body[k] = pick(b[k], FACE[k]);
+  return body;
+}
 export const DEFAULT_OUTFIT: Outfit = { top: { key: 'tee', color: 0 }, legs: { key: 'work-trousers', color: 5 }, boots: { key: 'rubber-boots', color: 1 } };
 
 export const UPGRADE_CHANCES = [100, 100, 100, 85, 70, 55, 40, 25, 10] as const;

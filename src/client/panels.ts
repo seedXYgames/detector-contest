@@ -20,11 +20,13 @@ import type { Sound } from './audio';
 import { bar, money, pic, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { leftLegend, type God } from './god';
+import { Forge } from './forge';
 import { choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, num, t, type Key } from './i18n';
 import { drawMap, drawSpot, mapLegend,questPin,questMark } from './mapView';
 import type { Net, Reply } from './net';
 import { rankChip } from './rank';
+import { Store, Tailor } from './shops';
 import { stopSweeps } from './sweep';
 
 export type PanelId = 'warehouse' | 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'smith' | 'wear' | 'ledger';
@@ -67,20 +69,20 @@ export class Panels {
   readonly root = el('div', { class: 'overlay', hidden: true });
   current: PanelId | null = null;
   private body = el('div', { class: 'panel-body' });
-  private trying: Outfit | null = null;
   private token = 0;
   private readonly activities: Activities;
   private readonly frame: Frame;
   /** pulsante del mouse premuto: ridisegnare adesso farebbe perdere il clic */
   private down = false;
   private marketTimer = 0;
-  private upgradeResult?: { key: string; success: boolean; level: number };
+  private readonly forge: Forge; private readonly store: Store; private readonly tailor: Tailor;
   constructor(private h: Host, private onClose: () => void) {
     // al camerino si trascina fuori dal riquadro per girare il personaggio: lì non chiude
     this.root.addEventListener('mousedown', (e) => { if (e.target === this.root && !this.root.classList.contains('side')) this.close(); });
     this.root.addEventListener('pointerdown', () => { this.down = true; });
     for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { this.down = false; });
     this.activities = new Activities(this.frame = { h, act: (op, args) => this.act(op, args), redraw: () => void this.render(), tabs: (items, now, pick) => this.tabs(items, now, pick), openMap: () => { this.zoom = false; this.open('map'); } });
+    this.store = new Store(this.frame); this.tailor = new Tailor(this.frame); this.forge = new Forge(this.frame, () => this.current === 'smith');
   }
   /** Aste e proposte cambiano spesso: al massimo un ridisegno ogni due secondi, e mai mentre si scrive. */
   marketChanged(): void {
@@ -91,8 +93,8 @@ export class Panels {
   open(id: PanelId): void {
     if (id === 'chat') { this.close(); this.h.openChat(); return; }
     stopSweeps();
-    if (this.trying) { this.trying = null; this.h.tryOn(null); }
-    this.upgradeResult = undefined;
+    this.tailor.leave();
+    this.forge.reset();
     this.current = id;
     this.root.hidden = false;
     const side = id === 'wear' || id === 'inventory';
@@ -108,7 +110,7 @@ export class Panels {
   close(): void {
     if (!this.current) return;
     stopSweeps();
-    if (this.trying) { this.trying = null; this.h.tryOn(null); }
+    this.tailor.leave();
     this.current = null; this.root.hidden = true; this.root.replaceChildren();
     this.h.showSelf(false);
     this.onClose();
@@ -117,7 +119,9 @@ export class Panels {
   refresh(only?: PanelId): void {
     if (only ? this.current !== only : !this.current || ['guide', 'settings', 'menu', 'map'].includes(this.current)) return;
     // una prova in corso al camerino non va azzerata
-    if (this.trying && this.current === 'wear') return;
+    if (this.tailor.trying && this.current === 'wear') return;
+    // il martello non si interrompe a metà
+    if (this.forge.busy && this.current === 'smith') return;
     void this.render();
   }
 
@@ -136,35 +140,9 @@ export class Panels {
     switch (id) {
       case 'menu': return this.menu();
       case 'inventory': return this.inventory();
-      case 'wear': return this.clothes();
-      case 'tools': return this.shop();
-      case 'smith': {
-        const p = this.h.profile();
-        if (!p.serials) return [el('p', { class: 'lead' }, t('restartServer'))];
-        const result = this.upgradeResult;
-        return [el('p', { class: 'lead' }, t('forgeHint')), money(p.money), ...[...DETECTORS, ...DIGGERS, ...PINPOINTERS].filter(x => p.tools.includes(x.key) && !p.storedTools?.includes(x.key)).map(x => {
-          const level = p.upgrades[x.key] ?? 0, cost = upgradePrice(level);
-          const stats = (n: number) => {
-            const m = boosted(x, n), cm = (d: number) => (d * 100).toFixed(1) + ' cm';
-            return 'depth' in m ? cm(m.depth) + ' · ' + (m.stability * 100).toFixed(1) + '% · ' + m.response + ' ms'
-              : 'bite' in m ? cm(2 * m.radius) + ' × ' + cm(m.bite) : cm(m.range) + ' · ×' + m.focus.toFixed(2);
-          };
-          const labels = 'depth' in x ? [t('depth'),t('stability'),t('response')] : 'bite' in x ? [t('width'),t('bite')] : [t('range'),t('focus')];
-          const chance = UPGRADE_CHANCES[level];
-          const buy = button(el('span', { class: 'line' }, '+' + (level + 1), money(cost)), async () => {
-            buy.disabled = true;
-            const r = await this.h.act('upgrade', { key: x.key, level });
-            if (this.current !== 'smith') return;
-            this.upgradeResult = r.ok ? r.data : undefined;
-            void this.render();
-          }, { class: 'primary' });
-          buy.disabled = p.money < cost;
-          return el('section', {}, el('h3', {}, name(x.name) + ' +' + level, ' ', el('small', { class: 'dim' }, p.serials[x.key])), el('small', {}, labels.join(' · ')), el('p', {}, stats(level), level < 9 && ' → ' + stats(level + 1)), level < 9 && el('div', { class: 'row' }, buy, el('b', {}, t('upgradeChance', { n: chance }))),
-            chance < 100 && el('p', {}, t('upgradeRisk', { n: level - 1 })),
-            result?.key === x.key && el('p', { role: 'status', class: result.success ? 'done' : 'err' },
-              t(result.success ? 'upgradeOk' : 'upgradeFail', { p: name(x.name), n: result.level })));
-        })];
-      }
+      case 'wear': return this.tailor.nodes();
+      case 'tools': return this.store.nodes();
+      case 'smith': return this.forge.nodes();
       case 'guide': return [guidePanel(this.h.sound)];
       case 'ledger': return this.ledger();
       case 'finds': return this.finds();
@@ -312,7 +290,7 @@ export class Panels {
   }
 
   private tabs<T extends string>(items: [T, string][], now: T, pick: (v: T) => void): HTMLElement {
-    return el('div', { class: 'tabs' }, ...items.map(([v, label]) => button(label, () => { pick(v); void this.render(); }, { 'aria-pressed': v === now ? 'true' : 'false' })));
+    return el('div', { class: 'tabs' }, ...items.map(([v, label]) => button(label, () => { pick(v); this.body.scrollTop = 0; void this.render(); }, { 'aria-pressed': v === now ? 'true' : 'false' })));
   }
   private async goals(): Promise<Node[]> {
     const list = ((await this.h.net.request('achievements')).data ?? []) as AchievementView[];
@@ -322,66 +300,6 @@ export class Panels {
         return el('article', { class: `card goal ${v.at ? 'got' : ''}` }, icon(MEDAL, 'pic s'), el('div', {}, el('b', {}, name(a.name)), el('p', {}, name(a.hint)),
           v.at ? el('span', { class: 'done' }, icon(ICONS.check), when(v.at)) : a.goal > 1 && bar('', v.have / a.goal, `${v.have} / ${a.goal}`), el('span', { class: 'line' }, money(a.coins))));
       }))];
-  }
-
-  // ------------------------------------------------------------ emporio
-
-  private async shop(): Promise<Node[]> {
-    const p = this.h.profile(), bag = ((await this.h.net.request('bag')).data ?? []) as BagItem[];
-    const total = bag.reduce((a, i) => a + findType(i.type).value, 0);
-    const detectors = DETECTORS.map(m => boosted(m,p.upgrades[m.key])), diggers = DIGGERS.map(m => boosted(m,p.upgrades[m.key])), pins = PINPOINTERS.map(m => boosted(m,p.upgrades[m.key]));
-    const mine = detectors.find((d) => d.key === p.equipped.detector)!, dig = diggers.find((d) => d.key === p.equipped.digger)!, pin = pins.find((d) => d.key === p.equipped.pinpointer)!;
-    const item = (x: { key: string; name: any; price: number; color: string }, ic: string, ...bars: Node[]) =>
-      el('article', { class: 'card tool' }, icon(ic, 'pic tint'), el('div', {}, el('b', {}, el('i', { class: 'dot', style: `background:${x.color}` }), name(x.name) + (p.upgrades[x.key] ? " +" + p.upgrades[x.key] : "")), ...bars,
-        p.storedTools?.includes(x.key) ? el('span', { class: 'dim' }, t('warehouse')) : p.tools.includes(x.key) ? (Object.values(p.equipped).includes(x.key) ? el('span', { class: 'done' }, icon(ICONS.check), t('equipped')) : button(t('equip'), () => void this.act('equip', { key: x.key })))
-          : levelOf(p.xp)<toolLevel(x.key) ? el('span',{class:'dim'},t('needLevel',{n:toolLevel(x.key)}), ' · ',money(x.price))
-          : p.bagUsed >= BAG_CAPACITY ? el('b', { class: 'err' }, t('bagFull')) : this.buy(x.price, () => this.act('buyTool', { key: x.key }))));
-    const sell = async (ids: string[]) => { const r = await this.act('sell', { items: ids }); if (r.ok) { this.h.sound.coins(); this.h.toast(t('soldFor', { n: r.data.total })); } };
-    return [
-      el('p', { class: 'purse' }, t('money'), ': ', money(p.money)),
-      ...(p.career && p.career.tutorial!==8 ? [tutorial(this.frame,true)] : []),
-      this.bagTitle(p),
-      el('h3', {}, t('sell')),
-      bag.length ? el('div', {}, el('ul', { class: 'list' }, ...bag.map(({type:k,serial,id}) => el('li', {}, pic(k,serial), el('div', {}, el('b', {}, name(findType(k).name)), el('small', {}, ' ' + serial), rarity(findType(k).rarity)), el('span', {}, name(grades[finish(k,serial).grade])), money(findType(k).value), button(t('sell'), () => void sell([id]), { class: 'small' })))), button(el('span', {}, t('sellAll'), ' · ', total), () => void sell(bag.map((i) => i.id)), { class: 'primary' })) : el('p', { class: 'empty' }, t('emptyBag')),
-      el('h3', {}, t('detector')),
-      el('div', { class: 'cards' }, ...detectors.map((d) => item(d, gearIcon(d.key), bar(t('depth'), d.depth / 0.5, `${Math.round(d.depth * 100)} cm`, mine.depth / 0.5), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, mine.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - mine.response / 260)))),
-      el('h3', {}, t('digger')),
-      el('div', { class: 'cards' }, ...diggers.map((d) => item(d, gearIcon(d.key), bar(t('width'), d.radius / 0.25, `${Math.round(d.radius * 200)} cm`, dig.radius / 0.25), bar(t('bite'), d.bite / 0.16, `${Math.round(d.bite * 100)} cm`, dig.bite / 0.16)))),
-      el('h3', {}, t('pinpointer')),
-      el('div', { class: 'cards' }, ...pins.map((d) => item(d, gearIcon(d.key), bar(t('range'), d.range / 0.35, `${Math.round(d.range * 100)} cm`, pin.range / 0.35), bar(t('focus'), d.focus / 2.2, '', pin.focus / 2.2)))),
-      el('h3', {}, t('torch')),
-      el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(gearIcon('battery'), 'pic tint'), el('div', {}, el('b', {}, t('battery')), el('p', {}, t('minutes', { n: BATTERY_MINUTES })), el('p', {}, `${t('batteries')}: ${p.batteries}`), this.buy(BATTERY_PRICE, () => this.act('buyBattery'))))),
-      el('h3', {}, t('markers')),
-      el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(gearIcon('marker'), 'pic tint'), el('div', {}, el('b', {}, t('markerName')), el('p', {}, t('markerNote')), el('p', {}, t('spareN', { n: p.markers })), this.buy(MARKER_PRICE, () => this.act('buyMarker'))))),
-    ];
-  }
-  private buy(price: number, fn: () => Promise<Reply>): HTMLElement {
-    const short = this.h.profile().money < price;
-    return el('div', { class: 'line' }, money(price), button(short ? el('span', {}, icon(ICONS.lock), t('e_money')) : t('buy'), () => void fn().then((r) => { if (r.ok) this.h.sound.coins(); }), { class: 'primary', disabled: short }));
-  }
-
-  /** Guardaroba e camerino: la prova si vede sul personaggio, il pagamento è una conferma sola. */
-  private async clothes(): Promise<Node[]> {
-    const p = this.h.profile(), now = structuredClone(this.trying ?? p.outfit);
-    const fresh = [...new Set(Object.values(now).map((w) => w!.key))].filter((k) => !p.wear.includes(k)), total = fresh.reduce((a, k) => a + WEAR_BY_KEY.get(k)!.price, 0);
-    const changed = JSON.stringify(now) !== JSON.stringify(p.outfit);
-    const wear = (slot: WearSlot, v: { key: string; color: number } | undefined) => { if (v) now[slot] = v; else delete now[slot]; this.trying = now; this.h.tryOn(now); void this.render(); };
-    const slots: WearSlot[] = ['hat', 'top', 'patch', 'legs', 'boots'];
-    const done = async () => { const r = await this.h.act(fresh.length ? 'buyWear' : 'dress', fresh.length ? { keys: fresh, outfit: now } : { outfit: now }); if (r.ok) { if (fresh.length) this.h.sound.coins(); this.trying = null; this.h.tryOn(null); } void this.render(); };
-    return [
-      el('p', { class: 'purse' }, t('money'), ': ', money(p.money)),
-      p.serials ? choice<'male' | 'female'>(t('sex'), [['male', t('male')], ['female', t('female')]], p.body.sex ?? 'male', sex => void this.act('sex', { sex })) : el('p', {}, t('restartServer')),
-      ...slots.map((s) => {
-        const w = now[s], items = WEAR.filter((i) => i.slot === s && (!i.exclusive || p.wear.includes(i.key)));
-        if (!items.length) return el('div');
-        return el('section', { class: 'wear' }, el('h3', {}, t(s)), el('div', { class: 'choice' },
-          (s === 'hat' || s === 'patch') && button(t('none'), () => wear(s, undefined), { 'aria-pressed': w ? 'false' : 'true' }),
-          ...items.map((i) => el('button', { type: 'button', 'aria-pressed': w?.key === i.key ? 'true' : 'false', class: `tier${i.tier}`, on: { click: () => wear(s, { key: i.key, color: w?.color ?? 0 }) } }, name(i.name), p.wear.includes(i.key) ? el('small', {}, icon(ICONS.check)) : money(i.price)))),
-          w && el('div', { class: 'colors', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => el('button', { type: 'button', style: `background:${c}`, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w.color === i ? 'true' : 'false', on: { click: () => wear(s, { key: w.key, color: i }) } }))));
-      }),
-      changed && el('footer', { class: 'pay' }, total > 0 && el('div', {}, t('total'), ' ', money(total), ' · ', t('left'), ' ', money(Math.max(0, p.money - total))),
-        el('div', { class: 'row' }, button(total > p.money ? t('e_money') : t(total ? 'confirm' : 'wearIt'), () => void done(), { class: 'primary', disabled: total > p.money }), button(t('cancel'), () => { this.trying = null; this.h.tryOn(null); void this.render(); }))),
-    ].filter(Boolean) as Node[];
   }
 
   private book = { type: 'three-swallows', show: 'all' as 'all' | 'found' | 'left', page: 0, open: '' };

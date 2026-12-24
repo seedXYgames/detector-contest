@@ -29,6 +29,8 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - 24 traguardi con premio in monete.
 - Lo zaino contiene 40 reperti o strumenti di riserva. Gli acquisti entrano nello zaino e il cambio di strumento occupa lo stesso posto. Le aste riservano un posto per il rientro di un invenduto o per la consegna al miglior offerente.
 - Zaino e Magazzino sono divisi in equipaggiamento, ritrovamenti e oggetti missione (le mappe del tesoro, che non si depositano). Il bordo ha il colore della rarità; gli strumenti usano la stessa scala: di serie Comune, di mezzo Raro, il migliore Eccezionale.
+- Personaggi scolpiti nel codice (`people.ts`, `keeperShapes.ts`) in due aiutanti separati, con stoffe, pelle e capelli disegnati dal materiale `Coat`. Ogni giocatore sceglie sesso, corporatura, carnagione, capelli, taglio, barba, naso e occhiali alla creazione e poi, gratis, dal sarto.
+- Negozi: insegna con il ritratto del bottegaio, schede per tipo di merce, conto sempre in vista. L’Aggiustatutto lavora sull’incudine: circa 1,5 secondi di forgiatura, poi l’esito con luci, fumo e suoni. Il server decide l’esito prima dell’animazione.
 - Sette gestori con nome, vestiti e attrezzi propri: emporio, sartoria, Aggiustatutto, Club, League, Magazzino, Hall of Fame.
 - Il Magazzino privato permette il deposito e il ritiro solo dentro l’edificio. Gli oggetti conservano ID e potenziamenti.
 - Edifici, piazza, npc e animali usano modelli gratuiti (CREDITS.md). Gli arredi a terra del villaggio stanno in `FURNITURE` (`src/shared/world.ts`): disegno e ostacoli leggono la stessa lista.

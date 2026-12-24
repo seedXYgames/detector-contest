@@ -24,6 +24,7 @@ import { prepareTrees } from './client/impostors';
 import { LOOKS } from './client/quality';
 import { RealAssets, setRealAssets } from './client/realAssets';
 import { Sharpness } from './client/sharpness';
+import { Coat } from './client/coat';
 import { Figure } from './client/figure';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
@@ -31,7 +32,9 @@ import { God } from './client/god';
 import { campFire, hearthAt, hearthFire, patrolAt } from './client/hearth';
 import { PIT } from './client/camp';
 import { Tracks } from './client/tracks';
+import { aspect } from './client/aspect';
 import { Keeper, KEEPERS } from './client/keepers';
+import { newPage, thumb } from './client/thumbs';
 import { drawMap,questMark,questPin } from './client/mapView';
 import { Lobby, logo, waiting } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
@@ -94,7 +97,7 @@ const village = new Village(scene);
 for (const m of village.meshes) env.cast(m);
 const figureMat = new StandardMaterial('figure', scene);
 figureMat.specularColor.set(0.06, 0.06, 0.05); figureMat.maxSimultaneousLights = 8;
-torchLit(figureMat);
+torchLit(figureMat); new Coat(figureMat);
 const sound = new Sound();
 const god = new God(scene);
 const stakes = new Stakes(scene, figureMat);
@@ -342,13 +345,10 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string =
     const { body } = draft;
     const input = el('input', { name: 'name', maxlength: 16, minlength: 2, required: true, autocomplete: 'nickname', 'aria-label': t('yourName'), placeholder: t('yourName') });
     input.value = draft.name; input.addEventListener('input', () => { draft.name = input.value; });
-    const row = (label: string, n: number, k: 'build' | 'hair' | 'skin', color?: readonly string[]) => {
-      const g = el('div', { class: 'colors', role: 'group', 'aria-label': label });
-      const draw = () => g.replaceChildren(...Array.from({ length: n }, (_, i) => button(color ? '' : 'SML'[i], () => { body[k] = i; draw(); figure.dress(body, DEFAULT_OUTFIT, 'grillo'); }, { style: color ? `background:${color[i]}` : '', class: color ? '' : 'txt', 'aria-label': `${label} ${i + 1}`, 'aria-pressed': body[k] === i ? 'true' : 'false' })));
-      draw();
-      return el('div', { class: 'slider' }, el('span', {}, label), g);
-    };
-    form = el('form', { class: 'form', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); void net.hello(fixed || input.value, body); } } }, fixed ? el('p', {}, el('b', { class: 'fixed' }, fixed), el('small', { class: 'dim' }, t('fixedName'))) : input, note && el('p', { class: 'err', role: 'alert' }, note), choice<'male' | 'female'>(t('sex'), [['male', t('male')], ['female', t('female')]], body.sex ?? 'male', sex => { body.sex = sex; figure.dress(body, DEFAULT_OUTFIT, 'grillo'); }), row(t('skin'), SKINS.length, 'skin', SKINS), row(t('hair'), HAIRS.length, 'hair', HAIRS), row(t('build'), 3, 'build'), el('button', { class: 'primary big' }, t('play')));
+    const look = el('div', { class: 'maker' });
+    const draw = () => { newPage(); look.replaceChildren(thumb('full', body, DEFAULT_OUTFIT, 220, 300), aspect(body, (b) => { const y = look.lastElementChild?.scrollTop ?? 0; Object.assign(body, b); figure.dress(body, DEFAULT_OUTFIT, 'grillo'); draw(); look.lastElementChild!.scrollTop = y; })); };
+    draw();
+    form = el('form', { class: 'form newcomer', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); void net.hello(fixed || input.value, body); } } }, fixed ? el('p', {}, el('b', { class: 'fixed' }, fixed), el('small', { class: 'dim' }, t('fixedName'))) : input, note && el('p', { class: 'err', role: 'alert' }, note), look, el('button', { class: 'primary big' }, t('play')));
   } else if (kind === 'signIn') form = el('div', { class: 'form' }, el('p', {}, t('signInFirst')), button(t('newGuest'), () => net.newGuest()));
   else if (kind === 'ready') form = button(t('play'), start, { class: 'primary big' });
   const access = kind === 'wait' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
@@ -516,7 +516,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     if (v.id === profile?.id) continue;
     seen.add(v.id);
     let o = others.get(v.id);
-    if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); labels.append(o.label); }
+    if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m), true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); labels.append(o.label); }
     o.view = v;
     o.f.levels = v.boosts ?? {};
     o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
@@ -920,7 +920,7 @@ function frame(): void {
     const oy = floorAt(world, o.x, o.z);
     if (v.up && !o.up) leap(o.hop); o.up = !!v.up; fly(o.hop, dt);
     if (v.coil) { const c = plateAt(v.coil[0],v.coil[1],o.f); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
-    o.f.town = inVillage(world, o.x, o.z);
+    o.f.town = inVillage(world, o.x, o.z); o.f.close = Math.hypot(o.x - camera.position.x, o.z - camera.position.z) < 12;
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);

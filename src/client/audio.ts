@@ -113,6 +113,28 @@ export class Sound {
   /** Interruttore della torcia: due scatti metallici. */
   torch(): void { this.burst(6500, 0.018, 0.5); this.blip(3400, 0.014, 0.05, 'square'); this.burst(5200, 0.014, 0.25, 0.032); this.blip(2700, 0.012, 0.025, 'square', 0.032); }
   click(): void { this.blip(900, 0.05, 0.06, 'triangle'); }
+  /** Mantice e martello del fabbro: ogni colpo suona un po' più acuto. */
+  bellows(): void { this.burst(520, 0.55, 0.32); this.burst(1500, 0.45, 0.1, 0.05); }
+  hammer(i: number): void {
+    const f = 430 + i * 70;
+    this.burst(5200, 0.05, 0.7); this.burst(240, 0.14, 0.7);
+    [1, 2.76, 5.4, 8.93].forEach((k, n) => this.blip(f * k, [0.75, 0.5, 0.28, 0.14][n], [0.13, 0.09, 0.05, 0.03][n], n ? 'sine' : 'triangle'));
+  }
+  /** Riuscito: accordo che sale, più ricco ai livelli alti. */
+  forged(level: number): void {
+    const root = 330 * 2 ** (Math.min(level, 9) / 24), notes = [0, 4, 7, 12, 16, 19, 24].slice(0, 4 + Math.ceil(level / 3));
+    this.burst(6800, 0.5, 0.22);
+    notes.forEach((n, i) => { const f = root * 2 ** (n / 12); this.blip(f, 0.55, 0.12, 'triangle', i * 0.075); this.blip(f * 2, 0.4, 0.04, 'sine', i * 0.075); });
+    const end = notes.length * 0.075 + 0.06;
+    for (const n of [0, 7, 12, 16]) this.blip(root * 2 ** (n / 12), 1.5, 0.085, 'triangle', end);
+    for (let i = 0; i < 3 + level; i++) this.blip(root * 2 ** ([24, 28, 31, 36][i % 4] / 12), 0.35, 0.028, 'sine', end + 0.1 + i * 0.07);
+  }
+  /** Fallito: lo schianto, tre note che scendono, il vapore. */
+  cracked(): void {
+    this.burst(7000, 0.09, 0.9); this.burst(170, 0.55, 0.95); this.burst(2400, 0.2, 0.4, 0.07);
+    [233, 196, 147].forEach((f, i) => { this.blip(f, 0.42, 0.075, 'sawtooth', 0.18 + i * 0.2); this.blip(f / 2, 0.5, 0.1, 'triangle', 0.18 + i * 0.2); });
+    this.burst(9000, 1.3, 0.2, 0.16);
+  }
   coins(): void { [1200, 1600, 2100].forEach((f, i) => this.blip(f, 0.18, 0.09, 'triangle', i * 0.06)); }
 
   /** Rottami e comuni: due note appena raccolti. Dal non comune in su una musica sempre più grande. */

@@ -4,7 +4,9 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Material } from '@babylonjs/core/Materials/material';
-import { encodeSkin } from './surface';
+
+/** Indice del materiale fotografico scritto nell'alfa del colore: 1 = nessuno. */
+export const encodeSkin = (id: number): number => (id < 0 ? 1 : (id + 1) / 16);
 
 export type V3 = [number, number, number];
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -22,17 +24,17 @@ export class Geo {
   /** Variazione di luminosità per primitiva (aspetto vissuto). */
   jit = 0.06;
   segs = 8;
-  private m: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+  protected m: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
   private st: number[][] = [];
   private s = 9781;
-  private skins = new Map<number, number>();
-  private skin = 1;
+  protected skins = new Map<number, number>();
+  protected skin = 1;
 
   constructor(seed = 1) { this.s = (seed | 0) || 1; }
   /** Colore → materiale fotografico (indici di `BUILD`): vale per tutto ciò che si disegna dopo. */
   paint(id: number, ...hexes: number[]): this { for (const h of hexes) this.skins.set(h, id); return this; }
   get empty(): boolean { return this.idx.length === 0; }
-  private rnd(): number { this.s = (Math.imul(this.s, 1103515245) + 12345) | 0; return ((this.s >>> 8) & 0xffff) / 65536; }
+  protected rnd(): number { this.s = (Math.imul(this.s, 1103515245) + 12345) | 0; return ((this.s >>> 8) & 0xffff) / 65536; }
   private mul(o: number[], tx = 0, ty = 0, tz = 0): this {
     const m = this.m, r = new Array<number>(12);
     for (let i = 0; i < 3; i++) {
@@ -50,7 +52,7 @@ export class Geo {
   rz(a: number): this { const c = Math.cos(a), s = Math.sin(a); return this.mul([c, -s, 0, s, c, 0, 0, 0, 1]); }
   sc(x: number, y: number, z: number): this { return this.mul([x, 0, 0, 0, y, 0, 0, 0, z]); }
 
-  private c3(hex: number): V3 {
+  protected c3(hex: number): V3 {
     this.skin = encodeSkin(this.skins.get(hex) ?? -1);
     const c = rgb(hex), k = 1 + (this.rnd() - 0.5) * 2 * this.jit;
     return [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];

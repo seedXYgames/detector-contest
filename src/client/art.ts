@@ -66,6 +66,9 @@ export const ICONS = {
   arrow: line('<path d="M12 2l7 18-7-4-7 4z" fill="currentColor"/>'),
   flag: line('<path d="M6 21V4M6 4l12 4-12 5" fill="currentColor"/>'),
   battery: line('<rect x="3" y="8" width="16" height="9" rx="2"/><path d="M21 11v3M10 9.500l-2 3h4l-2 3"/>'),
+  hammer: line('<path d="M3 21 13 11M10 4l10 10-3 3L7 7z" fill="currentColor"/>'),
+  next: line('<path d="M4 12h15M13 5l7 7-7 7" stroke-width="3"/>'),
+  bag: line('<path d="M6 9h12l1.500 12h-15zM9 9V7a3 3 0 0 1 6 0v2"/>'),
   check: line('<path d="M4 13l5 5L20 6" stroke-width="3"/>'),
 };
 /** Medaglia dei traguardi: una moneta appesa a un nastro. */

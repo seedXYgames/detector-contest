@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, MARKERS_MAX, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
+  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, MARKERS_MAX, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
@@ -302,8 +302,7 @@ export class Game {
       if (!name || !m.body) { link.send({ t: 'needName', fixed }); return null; }
       if (!fixed && (name.length < 2 || name.length > 16)) { link.send({ t: 'needName', reason: 'nameLength' }); return null; }
       if (!fixed && this.db.get('SELECT 1 FROM players WHERE name = ?', name)) { link.send({ t: 'needName', reason: 'nameTaken' }); return null; }
-      const pick = (v: unknown, n: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? (v as number) : 0);
-      const body: Body = { sex: m.body.sex === 'female' ? 'female' : 'male', skin: pick(m.body.skin, SKINS.length), build: pick(m.body.build, 3), hair: pick(m.body.hair, HAIRS.length) };
+      const body = cleanBody(m.body);
       // la chiave del browser può già appartenere a un altro personaggio: quello dell'account ne riceve una sua
       const key = this.db.get('SELECT 1 FROM players WHERE token = ?', token) ? `uid:${account!.uid}` : token;
       const id = this.db.tx(() => {
@@ -658,10 +657,10 @@ export class Game {
     torch: (s, a) => this.setTorch(s, a.on === true),
     battery: (s) => this.changeBattery(s),
     buyWear: (s, a) => this.buyWear(s, a.keys, a.outfit),
-    sex: (s, a) => {
+    look: (s, a) => {
       this.at(s, 'wear');
-      if (a.sex !== 'male' && a.sex !== 'female') return refuse('bad');
-      const body: Body = { ...s.view.body, sex: a.sex };
+      if (!a.body || typeof a.body !== 'object') return refuse('bad');
+      const body = cleanBody(a.body as Partial<Record<keyof Body, unknown>>);
       this.db.run('UPDATE players SET body = ? WHERE id = ?', JSON.stringify(body), s.player);
       s.view.body = body;
     },
