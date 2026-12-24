@@ -24,6 +24,8 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.6 
 - Gradi nei Club: responsabile, vice, membro.
 - 26 traguardi con premio in monete.
 - Lo zaino contiene 40 reperti o strumenti di riserva. Gli acquisti entrano nello zaino e il cambio di strumento occupa lo stesso posto. Le aste riservano un posto per il rientro di un invenduto o per la consegna al miglior offerente.
+- Zaino e Magazzino sono divisi in equipaggiamento, ritrovamenti e oggetti missione (le mappe del tesoro, che non si depositano). Il bordo ha il colore della rarità; gli strumenti usano la stessa scala: di serie Comune, di mezzo Raro, il migliore Eccezionale.
+- Sette gestori con nome, vestiti e attrezzi propri: emporio, sartoria, Aggiustatutto, Club, Dungeon, Magazzino, Hall of Fame.
 - Il Magazzino privato permette il deposito e il ritiro solo dentro l’edificio. Gli oggetti conservano ID e potenziamenti.
 - Nella Hall of Fame si espongono volontariamente i pezzi dello zaino, si completano 9 serie con premio e si visitano le collezioni degli altri.
 - Missioni: tre al giorno e tre alla settimana, uguali per tutti; il server conta e paga da solo.
@@ -35,7 +37,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.6 
 
 ## Comandi di debug
 
-Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` aggiungi 10.000 monete al tuo saldo salvato. Con `\mappa` ricevi una mappa del tesoro. Valgono gli stessi permessi della modalità god.
+Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` aggiungi 1.000.000.000 di monete al tuo saldo salvato. Con `\mappa` ricevi una mappa del tesoro. Valgono gli stessi permessi della modalità god.
 
 ## Modalità god (per le prove)
 

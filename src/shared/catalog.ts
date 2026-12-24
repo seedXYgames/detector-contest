@@ -151,6 +151,9 @@ export type ToolSlot = 'detector' | 'digger' | 'pinpointer';
 export const BAG_CAPACITY = 40;
 export const TOOLS: Record<ToolSlot, { key: string; name: Text; price: number; color: string }[]> = { detector: DETECTORS, digger: DIGGERS, pinpointer: PINPOINTERS };
 
+/** Gli strumenti usano la stessa scala di rarità dei reperti: di serie, di mezzo, il migliore. */
+export const toolRarity = (key: string): Rarity => (['common', 'rare', 'exceptional'] as const)[Object.values(TOOLS).reduce((n, l) => Math.max(n, l.findIndex((x) => x.key === key)), 0)];
+
 // ---------------------------------------------------------------- abbigliamento
 
 export type WearSlot = 'hat' | 'top' | 'legs' | 'boots' | 'patch';

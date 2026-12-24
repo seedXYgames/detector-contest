@@ -3,8 +3,8 @@ import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
 import { SERIES, SERIES_BY_KEY, wanted } from '../shared/collection';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
 import { QUEST } from '../shared/quests';
-import { findArt, ICONS } from './art';
-import { bar, countdown, money, rarity, when } from './bits';
+import { ICONS } from './art';
+import { bar, countdown, money, pic, rarity, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { choice } from './guide';
 import { name, t } from './i18n';
@@ -35,7 +35,7 @@ export class Activities {
   constructor(private f: Frame) {}
   private get h(): Host { return this.f.h; }
   private async read<T>(op: string, args: Record<string, unknown> = {}): Promise<T | undefined> { const r = await this.h.net.request(op, args); return r.ok ? (r.data as T) : undefined; }
-  private row(type: string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, icon(findArt(type), 'pic s'), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity)), ...right); }
+  private row(type: string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, pic(type), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity)), ...right); }
 
   // ------------------------------------------------------------ collezione
 
@@ -72,7 +72,7 @@ export class Activities {
       el('div', { class: 'cards' }, ...SERIES.map((s) => {
         const done = v.done.includes(s.key);
         return el('article', { class: `card series ${done ? 'got' : ''}` }, el('div', {}, el('b', {}, name(s.name)), el('p', {}, name(s.hint)),
-          el('div', { class: 'need' }, ...s.need.map(([type, n]) => { const k = Math.min(n, have(type)); return el('span', { class: k >= n ? 'ok' : '', title: name(findType(type).name) }, icon(findArt(type), 'pic s'), `${k}/${n}`); })),
+          el('div', { class: 'need' }, ...s.need.map(([type, n]) => { const k = Math.min(n, have(type)); return el('span', { class: k >= n ? 'ok' : '', title: name(findType(type).name) }, pic(type), `${k}/${n}`); })),
           done ? el('span', { class: 'done' }, icon(ICONS.check), t('completed')) : el('div', { class: 'line' }, t('reward'), money(s.coins))));
       })),
     ]);
@@ -158,7 +158,7 @@ export class Activities {
       if (r.ok) { s.type = ''; this.marketTab = 'auctions'; this.h.toast(t('auctionOpen')); this.f.redraw(); }
     };
     return tidy([el('p', { class: 'lead' }, t('sellIntro', { n: open })),
-      bag.length ? el('div', { class: 'choice' }, ...bag.map(([type, ids]) => el('button', { type: 'button', class: 'piece', 'aria-pressed': type === s.type ? 'true' : 'false', on: { click: () => pick(type) } }, icon(findArt(type), 'pic s'), `${name(findType(type).name)} ×${ids.length}`))) : el('p', { class: 'empty' }, t('emptyBag')),
+      bag.length ? el('div', { class: 'choice' }, ...bag.map(([type, ids]) => el('button', { type: 'button', class: 'piece', 'aria-pressed': type === s.type ? 'true' : 'false', on: { click: () => pick(type) } }, pic(type), `${name(findType(type).name)} ×${ids.length}`))) : el('p', { class: 'empty' }, t('emptyBag')),
       picked && el('div', { class: 'form lotform' }, el('b', {}, items.find(i => i.id === picked[1][0])?.serial), el('label', {}, t('minPrice'), this.number('lot-min', t('minPrice'), s.min, (v) => { s.min = v; })), el('label', {}, t('buyoutPrice'), this.number('lot-buy', t('optional'), s.buyout, (v) => { s.buyout = v; })),
         choice(t('duration'), [[10, t('min10')], [60, t('hour1')], [720, t('hour12')]], s.minutes, (v) => { s.minutes = v; }), el('p', { class: 'dim' }, t('shopValue'), ' ', money(findType(s.type).value)), button(t('startAuction'), () => void go(), { class: 'primary' }))]);
   }
@@ -173,7 +173,7 @@ export class Activities {
       const types = Object.keys(all).sort(byRarity);
       for (const k of Object.keys(want)) { const n = Math.min(want[k], all[k] ?? 0, 20); if (n) want[k] = n; else delete want[k]; }
       const step = (k: string, by: number) => { const n = (want[k] ?? 0) + by; if (n > 0) want[k] = n; else delete want[k]; this.f.redraw(); };
-      return el('section', { class: 'side' }, el('h3', {}, title), types.length ? el('ul', { class: 'list' }, ...types.map((k) => el('li', {}, icon(findArt(k), 'pic s'), el('div', {}, el('b', {}, name(findType(k).name)), el('small', { class: 'dim' }, ` ${t('ofN', { n: all[k] })}`)),
+      return el('section', { class: 'side' }, el('h3', {}, title), types.length ? el('ul', { class: 'list' }, ...types.map((k) => el('li', {}, pic(k), el('div', {}, el('b', {}, name(findType(k).name)), el('small', { class: 'dim' }, ` ${t('ofN', { n: all[k] })}`)),
         el('span', { class: 'stepper' }, button('−', () => step(k, -1), { 'aria-label': t('less'), disabled: !want[k] }), el('b', {}, want[k] ?? 0), button('+', () => step(k, 1), { 'aria-label': t('more'), disabled: (want[k] ?? 0) >= Math.min(20, all[k]) || (!want[k] && Object.keys(want).length >= 6) }))))) : el('p', { class: 'empty' }, t('emptyBagShort')), coins);
     };
     const go = async () => {
@@ -185,7 +185,7 @@ export class Activities {
     el('div', { class: 'row gap' }, button(t('sendOffer'), () => void go(), { class: 'primary' }))];
   }
   private offers(list: OfferView[]): Node[] {
-    const pile = (c: Counts, coins: number) => el('div', { class: 'need' }, ...Object.entries(c).map(([k, n]) => el('span', { title: name(findType(k).name) }, icon(findArt(k), 'pic s'), `×${n}`)), coins > 0 && money(coins));
+    const pile = (c: Counts, coins: number) => el('div', { class: 'need' }, ...Object.entries(c).map(([k, n]) => el('span', { title: name(findType(k).name) }, pic(k), `×${n}`)), coins > 0 && money(coins));
     const answer = async (o: OfferView, accept: boolean) => { const r = await this.f.act('offerAnswer', { offer: o.id, accept }); if (r.ok && accept) { this.h.sound.coins(); this.h.toast(t('tradeDone')); } };
     if (!list.length) return [el('p', { class: 'empty' }, t('noOffers'))];
     return [el('div', { class: 'cards wide' }, ...[...list].sort((a, b) => Number(a.mine) - Number(b.mine)).map((o) => el('article', { class: `card offer ${o.mine ? '' : 'mine'}` }, el('div', {}, el('b', {}, t(o.mine ? 'offerTo' : 'offerFrom', { n: o.name })), el('time', {}, ` ${when(o.at)}`),

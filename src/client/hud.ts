@@ -50,7 +50,7 @@ export class Hud {
     if (this.sky.dataset.k !== k) { this.sky.dataset.k = k; this.sky.innerHTML = weatherIcon(w, day); this.sky.title = t(`w_${w}`); this.sky.setAttribute('aria-label', t(`w_${w}`)); }
   }
   setProfile(p: Profile): void {
-    this.coins.textContent = String(p.money);
+    this.coins.textContent = num(p.money);
     this.torchBar.style.width = `${p.charge * 100}%`; this.torch.classList.toggle('on', p.torch); this.torch.classList.toggle('low', p.charge < 0.15); this.spare.textContent = `+${p.batteries}`;
   }
   /** Pezzi ancora da trovare: quanti, non dove. */

@@ -911,8 +911,8 @@ export class Game {
       return;
     }
     if (text === '\\soldi') {
-      this.db.run('UPDATE players SET money = money + 10000 WHERE id = ?', s.player);
-      this.log('debugCoins', s.player, { coins: 10000 });
+      this.db.run('UPDATE players SET money = min(money + 1000000000, 9000000000000) WHERE id = ?', s.player);
+      this.log('debugCoins', s.player, { coins: 1_000_000_000 });
       return 'soldi';
     }
     // \testaserver riempie il server di giocatori simulati, \testaservere li toglie

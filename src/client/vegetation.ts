@@ -8,7 +8,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
+import { HALLS, heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
 import { hash3, mix, sstep } from './envMath';
 import { writeMatrix } from './geo';
 import { ImpostorPlugin, kindOf, swap, toVertexData, treeKit } from './impostors';
@@ -191,6 +191,7 @@ export class Vegetation {
     const w = this.world!, mats: number[][] = this.scatter.map(() => []), cols: number[][] = this.scatter.map(() => []), tmp = new Float32Array(16);
     const free = (x: number, z: number, pad: number) => Math.max(Math.abs(x), Math.abs(z)) < w.half + 24 && pathAt(w, x, z) > 0.8 + pad && shoreAt(w, x, z) > 0.3 + pad * 0.5
       && (w.arena || (Math.hypot(x, z) > VILLAGE_R - 9 + 6 * pad && !(x > STATION.x0 - 2 && x < STATION.x1 + 2 && z > 0 && z < STATION.z1 + 2)))
+      && (w.arena || !HALLS.some((b) => x > b.x0 - 0.45 && x < b.x1 + 0.45 && z > b.z0 - 0.45 && z < b.z1 + 0.45))
       && !w.colliders.some((b) => x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) && !w.sites.some((o) => Math.hypot(o.x - x, o.z - z) < 4.5 + pad);
     const put = (kind: number, x: number, z: number, rot: number, s: number, t: C3) => { writeMatrix(tmp, 0, x, heightAt(w, x, z) - 0.03, z, rot, s, s, s); mats[kind].push(...tmp); cols[kind].push(t[0], t[1], t[2], 1); };
     const grid = (size: number, salt: number, fn: (i: number, j: number, x: number, z: number, h: number, wood: number) => void) => {

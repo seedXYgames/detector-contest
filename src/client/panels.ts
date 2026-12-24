@@ -1,7 +1,7 @@
 // Schermate del menu e della stazione.
 import type { Quality } from './quality';
 import {
-  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, BATTERY_MINUTES, BATTERY_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
+  BAG_CAPACITY, boosted, toolRarity, upgradePrice, UPGRADE_CHANCES, BATTERY_MINUTES, BATTERY_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
   type Outfit, type Rarity, type ToolSlot, type WearSlot,
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
@@ -14,7 +14,7 @@ import type { AccountLink } from './account';
 import { Activities } from './activities';
 import { findArt, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
-import { bar, money, rarity, ticking, when } from './bits';
+import { bar, money, pic, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { leftLegend, type God } from './god';
 import { choice, guidePanel, slider } from './guide';
@@ -195,66 +195,76 @@ export class Panels {
       p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved })));
   }
 
-  private stockTile(pic: string, label: string, serial: string, action: 'deposit' | 'retrieve' | 'equip', args: Record<string, string>, disabled = false): HTMLElement {
-    const move = async () => {
-      tile.disabled = true;
-      if (action === 'equip') await this.act('equip', { key: args.tool });
-      else await this.act('transfer', { ...args, to: action === 'deposit' ? 'warehouse' : 'bag' });
-    };
-    const tile = button(el('span', {}, icon(pic, 'pic s'), el('b', {}, label), el('small', {}, serial),
-      el('strong', {}, t(disabled ? 'bagFull' : action))), move, { class: 'stockTile', disabled });
-    return tile;
+  /** scheda aperta nello zaino e nel Magazzino */
+  private kind: 'gear' | 'finds' | 'quest' = 'gear';
+  /** reperto dello zaino di cui si legge la scheda */
+  private picked = '';
+  private kinds(gear: number, finds: number): HTMLElement {
+    return this.tabs([['gear', `${t('equipment')} · ${gear}`], ['finds', `${t('finds')} · ${finds}`], ['quest', `${t('questItems')} · ${this.myMaps().length}`]], this.kind, (v) => { this.kind = v; });
   }
+  private myMaps() { return this.h.maps().filter((m) => m.mine); }
 
-  private toolGrid(p: Profile, action: 'deposit' | 'retrieve' | 'equip', finds: BagItem[] = []): HTMLElement {
-    const stored = action === 'retrieve', disabled = stored && p.bagUsed >= BAG_CAPACITY;
-    const tiles: HTMLElement[] = [];
-    for (const slot of Object.keys(TOOLS) as ToolSlot[]) {
-      for (const x of TOOLS[slot]) {
-        if (!p.tools.includes(x.key) || p.equipped[slot] === x.key || !!p.storedTools?.includes(x.key) !== stored) continue;
-        tiles.push(this.stockTile(ICONS[slot], name(x.name) + ' +' + (p.upgrades[x.key] ?? 0), p.serials?.[x.key], action, { tool: x.key }, disabled));
-      }
-    }
-    for (const i of finds) tiles.push(this.stockTile(findArt(i.type), name(findType(i.type).name), i.serial, action, { item: i.id }, disabled));
-    if (!tiles.length) return action === 'equip' ? el('div') : el('p', { class: 'empty' }, t(stored ? 'emptyWarehouse' : 'emptyBag'));
-    return el('div', { class: 'stockGrid' }, ...tiles);
+  private tile(pic: string, rare: Rarity, label: string, serial: string, action: string, go: () => unknown, o: { disabled?: boolean; on?: boolean } = {}): HTMLElement {
+    const b = button(el('span', {}, icon(pic, 'pic s'), el('b', {}, label), el('small', {}, serial), action && el('strong', {}, action)),
+      () => { b.disabled = true; void Promise.resolve(go()).then(() => { b.disabled = !!o.disabled; }); }, { class: `stockTile b-${rare}`, title: `${label} · ${t(`r_${rare}`)}`, disabled: o.disabled, 'aria-pressed': o.on === undefined ? undefined : o.on ? 'true' : 'false' });
+    return b;
+  }
+  /** Caselle come in un inventario classico: quelle vuote si vedono. */
+  private grid(tiles: HTMLElement[], least: number): HTMLElement {
+    const n = Math.max(least, tiles.length);
+    return el('div', { class: 'stockGrid' }, ...tiles, ...Array.from({ length: n - tiles.length }, () => el('i', { class: 'cell' })));
+  }
+  /** Strumenti di riserva, nello zaino oppure in Magazzino. */
+  private spare(p: Profile, stored: boolean): { slot: ToolSlot; key: string; label: string }[] {
+    return (Object.keys(TOOLS) as ToolSlot[]).flatMap((slot) => TOOLS[slot].filter((x) => p.tools.includes(x.key) && p.equipped[slot] !== x.key && !!p.storedTools?.includes(x.key) === stored)
+      .map((x) => ({ slot, key: x.key, label: `${name(x.name)} +${p.upgrades[x.key] ?? 0}` })));
+  }
+  private mapTiles(): HTMLElement[] {
+    return this.myMaps().map((m) => this.tile(PINS.map, 'rare', t('yourMap', { n: m.step + 1 }), m.serial, t('seeMap'), () => this.open('map')));
+  }
+  private byRarity(l: BagItem[]): BagItem[] {
+    const k = (i: BagItem) => RARITIES.indexOf(findType(i.type).rarity);
+    return [...l].sort((x, y) => k(y) - k(x) || x.type.localeCompare(y.type));
   }
 
   private async warehouse(): Promise<Node[]> {
     const [bag, stock] = await Promise.all([this.h.net.request('bag'), this.h.net.request('warehouse')]);
     if (!stock.ok || !bag.ok) return [el('p', { class: 'err' }, t('e_notHere'))];
-    const p = this.h.profile();
-    return [el('div', { class: 'storage' },
-      el('section', {}, this.bagTitle(p), this.toolGrid(p, 'deposit', bag.data)),
-      el('section', {}, el('h3', {}, t('warehouse') + ' · ' + (stock.data.length + p.storedTools.length)), this.toolGrid(p, 'retrieve', stock.data)))];
+    const p = this.h.profile(), full = p.bagUsed >= BAG_CAPACITY;
+    const side = (stored: boolean): HTMLElement => {
+      const label = t(stored ? (full ? 'bagFull' : 'retrieve') : 'deposit'), disabled = stored && full, to = stored ? 'bag' : 'warehouse';
+      if (this.kind === 'quest') return stored ? el('p', { class: 'empty' }, t('questStay')) : this.grid(this.mapTiles(), 12);
+      return this.grid(this.kind === 'gear' ? this.spare(p, stored).map((x) => this.tile(ICONS[x.slot], toolRarity(x.key), x.label, p.serials?.[x.key], label, () => this.act('transfer', { tool: x.key, to }), { disabled }))
+        : this.byRarity(stored ? stock.data : bag.data).map((i) => this.tile(findArt(i.type), findType(i.type).rarity, name(findType(i.type).name), i.serial, label, () => this.act('transfer', { item: i.id, to }), { disabled })), 12);
+    };
+    return [this.kinds(this.spare(p, false).length + this.spare(p, true).length, bag.data.length + stock.data.length),
+      el('div', { class: 'storage' }, el('section', {}, this.bagTitle(p), side(false)),
+        el('section', {}, el('h3', {}, `${t('warehouse')} · ${stock.data.length + p.storedTools.length}`), side(true)))];
   }
 
   private async inventory(): Promise<Node[]> {
     const p = this.h.profile(), lv = levelOf(p.xp), a = xpForLevel(lv), b = xpForLevel(lv + 1);
-    const bag = ((await this.h.net.request('bag')).data ?? []) as BagItem[];
-    const groups = new Map<string, string[]>();
-    for (const i of bag) {
-      if (!groups.has(i.type)) groups.set(i.type, []);
-      groups.get(i.type)!.push(i.serial);
-    }
-    const slots: [ToolSlot, string][] = [['detector', ICONS.detector], ['digger', ICONS.digger], ['pinpointer', ICONS.pinpointer]];
+    const bag = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
+    const worn = (slot: ToolSlot) => {
+      const x = TOOLS[slot].find((o) => o.key === p.equipped[slot])!;
+      return el('div', { class: `slot b-${toolRarity(x.key)}` }, icon(ICONS[slot]), el('b', {}, t(slot)),
+        el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), `${name(x.name)} +${p.upgrades[x.key] ?? 0}`), el('small', { class: 'dim' }, p.serials?.[x.key]));
+    };
+    const shown = this.kind === 'gear' ? [this.grid(spare.map((x) => this.tile(ICONS[x.slot], toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), () => this.act('equip', { key: x.key }))), 10)]
+      : this.kind === 'quest' ? [this.grid(this.mapTiles(), 10)]
+        : [sel && this.card(sel.type, el('div', { class: 'line' }, money(findType(sel.type).value), el('small', { class: 'dim' }, sel.serial))),
+          this.grid(bag.map((i) => this.tile(findArt(i.type), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id })), 10)];
     return [
       el('section', { class: 'who' }, el('div', {}, el('h3', {}, p.name), el('p', {}, p.club ? p.club.name : t('noClub'))),
-        el('dl', {}, el('dt', {}, t('money')), el('dd', {}, money(p.money)), el('dt', {}, t('points')), el('dd', {}, p.points), ),
+        el('dl', {}, el('dt', {}, t('money')), el('dd', {}, money(p.money)), el('dt', {}, t('points')), el('dd', {}, num(p.points))),
         bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${p.xp} / ${b} XP`)),
-      el('h3', {}, t('rank')), this.ranks(),
-      el('h3', {}, t('equipment')),
-      el('div', { class: 'slots' }, ...slots.map(([slot, ic]) => {
-        const x = TOOLS[slot].find(x => x.key === p.equipped[slot])!;
-        return el('div', { class: 'slot' }, icon(ic), el('b', {}, t(slot)),
-          el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), name(x.name) + ' +' + (p.upgrades[x.key] ?? 0)),
-          el('small', { class: 'dim' }, p.serials?.[x.key]));
-      }), el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), el('small', { class: 'dim' }, p.batteryIds?.join(' · ')), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
+      el('h3', {}, t('worn')),
+      el('div', { class: 'slots worn' }, worn('detector'), worn('digger'), worn('pinpointer'),
+        el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', { title: p.batteryIds?.join(' · ') }, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
       this.bagTitle(p),
-      this.toolGrid(p, 'equip'),
-      groups.size ? el('div', { class: 'cards' }, ...[...groups].sort((x, y) => RARITIES.indexOf(findType(y[0]).rarity) - RARITIES.indexOf(findType(x[0]).rarity)).map(([k, ids]) => this.card(k,
-        el('div', { class: 'line' }, ids.length > 1 && el('b', {}, `×${ids.length}`), money(findType(k).value)),
-        ids.length === 1 ? el('small', { class: 'dim' }, ids[0]) : el('details', {}, el('summary', {}, 'ID ×' + ids.length), el('small', {}, ids.join(' ')))))) : p.bagUsed ? el('div') : el('p', { class: 'empty' }, t('emptyBag')),
+      this.kinds(spare.length, bag.length),
+      ...(shown.filter(Boolean) as Node[]),
+      el('h3', {}, t('rank')), this.ranks(),
     ];
   }
 
@@ -286,7 +296,7 @@ export class Panels {
     return [
       tabs,
       !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
-      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, icon(findArt(x.type), 'pic s'), el('div', {}, el('b', {}, name(findType(x.type).name)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
+      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, pic(x.type), el('div', {}, el('b', {}, name(findType(x.type).name)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
     ].filter(Boolean) as Node[];
   }
 
@@ -321,7 +331,7 @@ export class Panels {
       el('p', { class: 'purse' }, t('money'), ': ', money(p.money)),
       this.bagTitle(p),
       el('h3', {}, t('sell')),
-      bag.length ? el('div', {}, el('ul', { class: 'list' }, ...[...groups].map(([k, l]) => el('li', {}, icon(findArt(k), 'pic s'), el('div', {}, el('b', {}, name(findType(k).name)), el('small', {}, ' ' + l[0].serial), rarity(findType(k).rarity)), el('span', {}, `×${l.length}`), money(findType(k).value), button(t('sell'), () => void sell([l[0].id]), { class: 'small' })))), button(el('span', {}, t('sellAll'), ' · ', total), () => void sell(bag.map((i) => i.id)), { class: 'primary' })) : el('p', { class: 'empty' }, t('emptyBag')),
+      bag.length ? el('div', {}, el('ul', { class: 'list' }, ...[...groups].map(([k, l]) => el('li', {}, pic(k), el('div', {}, el('b', {}, name(findType(k).name)), el('small', {}, ' ' + l[0].serial), rarity(findType(k).rarity)), el('span', {}, `×${l.length}`), money(findType(k).value), button(t('sell'), () => void sell([l[0].id]), { class: 'small' })))), button(el('span', {}, t('sellAll'), ' · ', total), () => void sell(bag.map((i) => i.id)), { class: 'primary' })) : el('p', { class: 'empty' }, t('emptyBag')),
       el('h3', {}, t('detector')),
       el('div', { class: 'cards' }, ...detectors.map((d) => item(d, ICONS.detector, bar(t('depth'), d.depth / 0.5, `${Math.round(d.depth * 100)} cm`, mine.depth / 0.5), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, mine.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - mine.response / 260)))),
       el('h3', {}, t('digger')),
@@ -460,7 +470,13 @@ export class Panels {
   private map(): Node[] {
     const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
     ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
-    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(this.h.left().length ? [el('p', { class: 'leftline' }, t('leftHere', { n: this.h.left().reduce((a, v, i) => a + (i ? v : 0), 0) })), leftLegend(this.h.left())] : []), ...(w.arena ? [] : [mapLegend()])];
+    const left = this.h.left(), total = left.reduce((n, v, i) => n + (i ? v : 0), 0);
+    // tutto in una schermata: la legenda sta sopra e la carta prende lo spazio che resta
+    return [
+      el('div', { class: 'maptop' }, !w.arena && this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; }), !w.arena && mapLegend()),
+      ...(left.length ? [el('div', { class: 'maptop' }, el('b', {}, t('leftHere', { n: total })), leftLegend(left))] : []),
+      el('div', { class: 'mapbox' }, c),
+    ];
   }
 
   private settings(): Node[] {

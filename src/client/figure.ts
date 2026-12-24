@@ -21,34 +21,39 @@ export class Figure {
   readonly meshes: Mesh[] = [];
   private parts: Partial<Record<'body' | 'pack' | 'head' | 'legL' | 'legR' | 'armL' | 'armR', Mesh>> = {};
   private shaft!: Mesh; private coil!: Mesh; private spade!: Mesh; private pin!: Mesh;
-  level = 0;
-  private shine?: StandardMaterial;
-  private stars: Mesh[] = [];
+  /** potenziamento di ogni strumento: colore e scintille valgono in mano e appesi alla cintura */
+  levels: Partial<Record<Tool, number>> = {};
+  private shine: Partial<Record<Tool, StandardMaterial>> = {};
+  private stars: Partial<Record<Tool, Mesh[]>> = {};
   private phase = 0;
 
-  private polish(tool: Tool): void {
-    const n = this.level, active = tool === 'detector' ? this.shaft : tool === 'digger' ? this.spade : this.pin;
-    for (const star of this.stars) star.setEnabled(false);
-    for (const m of [this.shaft,this.coil,this.spade,this.pin]) m.material = this.mat;
-    if (!n) return;
-    const glow = this.shine ??= new StandardMaterial('polish', this.scene);
-    const pulse = n < 5 ? 0 : (n < 7 ? 0.1 : 0.36 + (n-7)*0.19) * (1 + 0.25*Math.sin(this.phase*1.7));
-    glow.specularPower = 36 + n*8;
-    glow.specularColor.setAll(n/9);
-    glow.emissiveColor.set(pulse, pulse*(n===8 ? 0.35 : 0.72), pulse*(n===9 ? 0.18 : 1.5));
-    active.material = glow;
-    if (tool === 'detector') this.coil.material = glow;
-    if (n < 7) return;
-    for (let i=0;i<2*(n-5);i++) {
-      if (!this.stars[i]) {
-        const g = new Geo(1);
-        for (const dim of [[0.08,0.012,0.012],[0.012,0.08,0.012],[0.012,0.012,0.08]]) g.box(0,0,0,dim[0],dim[1],dim[2],0xfff6d2);
-        this.stars.push(g.build('spark',this.scene,glow));
+  private polish(): void {
+    for (const [tool, mesh, long, wide] of [['detector', this.shaft, 1, 0.055], ['digger', this.spade, this.shovelLength, 0.085], ['pinpointer', this.pin, this.probeLength, 0.05]] as const) {
+      const n = this.levels[tool] ?? 0, stars = (this.stars[tool] ??= []);
+      if (!n) {
+        mesh.material = this.mat; if (tool === 'detector') this.coil.material = this.mat;
+        for (const star of stars) star.setEnabled(false);
+        continue;
       }
-      const star=this.stars[i], u=(this.phase*0.24+i*0.618)%1, a=i*2.4+this.phase;
-      star.parent=active; star.setEnabled(true);
-      star.position.set(Math.sin(a)*0.055,Math.cos(a)*0.055,u*(tool==='detector'?1:tool==='digger'?this.shovelLength:this.probeLength));
-      star.scaling.setAll(Math.sin(u*Math.PI)**2*(tool==='pinpointer'?0.55:1));
+      const glow = (this.shine[tool] ??= new StandardMaterial('polish', this.scene));
+      const pulse = n < 5 ? 0 : (n < 7 ? 0.1 : 0.36 + (n - 7) * 0.19) * (1 + 0.25 * Math.sin(this.phase * 1.7));
+      glow.specularPower = 36 + n * 8;
+      glow.specularColor.setAll(n / 9);
+      glow.emissiveColor.set(pulse, pulse * (n === 8 ? 0.35 : 0.72), pulse * (n === 9 ? 0.18 : 1.5));
+      mesh.material = glow; if (tool === 'detector') this.coil.material = glow;
+      const many = n < 7 ? 0 : 2 * (n - 5);
+      for (let i = 0; i < Math.max(many, stars.length); i++) {
+        if (i >= many) { stars[i].setEnabled(false); continue; }
+        if (!stars[i]) {
+          const g = new Geo(1);
+          for (const dim of [[0.08, 0.012, 0.012], [0.012, 0.08, 0.012], [0.012, 0.012, 0.08]]) g.box(0, 0, 0, dim[0], dim[1], dim[2], 0xfff6d2);
+          stars.push(g.build('spark', this.scene, glow, mesh));
+        }
+        const u = (this.phase * 0.24 + i * 0.618) % 1, a = i * 2.4 + this.phase;
+        stars[i].setEnabled(true);
+        stars[i].position.set(Math.sin(a) * wide, Math.cos(a) * wide, u * long);
+        stars[i].scaling.setAll(Math.sin(u * Math.PI) ** 2 * (tool === 'pinpointer' ? 0.7 : 1));
+      }
     }
   }
   private digT = 1;
@@ -197,7 +202,8 @@ export class Figure {
   }
 
   private buildTools(key: string, digger?: string, pinpointer?: string): void {
-    for (const star of this.stars) star.dispose(); this.stars = [];
+    for (const list of Object.values(this.stars)) for (const star of list) star.dispose();
+    this.stars = {};
     for (const m of [this.shaft, this.coil, this.spade, this.pin]) m?.dispose();
     const c = hex((DETECTORS.find((d) => d.key === key) ?? DETECTORS[0]).color);
     const make = (name: string, g: Geo) => { const m = g.build(name, this.scene, this.mat); this.meshes.push(m); this.onMesh(m); m.receiveShadows = true; m.setEnabled(false); return m; };
@@ -291,8 +297,8 @@ export class Figure {
         }
       }
     }
+    this.polish();
     if (!target || cheer) return;
-    this.polish(tool);
     const c = Math.cos(yaw), s = Math.sin(yaw), hx = this.hips + 0.029, hz = 0.24;
     const world = (lx: number, ly: number, lz: number) => new Vector3(x + lx * c + lz * s, y + ly, z - lx * s + lz * c);
     const hand = world(hx, 0.6 + bob, hz);
@@ -323,5 +329,5 @@ export class Figure {
     }
   }
   setVisible(v: boolean): void { this.root.setEnabled(v); if (!v) for (const m of [this.shaft, this.coil, this.spade, this.pin]) m?.setEnabled(false); }
-  dispose(): void { for (const m of this.meshes) m.dispose(); this.root.dispose(); this.shine?.dispose(); }
+  dispose(): void { for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
 }

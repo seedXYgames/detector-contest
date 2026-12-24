@@ -174,6 +174,7 @@ const S = {
   e_caddyTaken: ['Qualcuno è già alla guida.', 'Someone is already driving it.'], e_riding: ['Prima scendi dal caddy.', 'Get off the caddy first.'], e_parkBridge: ['Non puoi lasciare il caddy sul ponte.', 'You cannot leave the caddy on the bridge.'],
   e_noDig: ['Qui non si può scavare.', 'You cannot dig here.'], e_noDigVillage: ['Nel villaggio non si scava.', 'No digging in the village.'], e_tooDeep: ['Più a fondo di così non si va. Prova ad allargare.', 'You cannot go any deeper. Try widening the hole.'],
   e_noHole: ['La buca non è più aperta.', 'The hole is no longer open.'], e_taken: ['L’ha già raccolto qualcun altro.', 'Someone else already picked it up.'], e_notSeen: ['Il pezzo non è ancora allo scoperto.', 'The piece is still hidden.'], e_oldMonth: ['Quella mappa è chiusa.', 'That map is closed.'],
+  worn: ['Indossato', 'Equipped'], questItems: ['Oggetti missione', 'Mission items'], questStay: ['Le mappe del tesoro restano sempre con te.', 'Treasure maps always stay with you.'],
   warehouse: ['Magazzino', 'Warehouse'], deposit: ['Deposita', 'Store'], retrieve: ['Preleva', 'Retrieve'],
   reservedSlots: ['Posti riservati alle aste · {n}', 'Reserved for auctions · {n}'],
   bagFull: ['Zaino pieno', 'Backpack full'], emptyWarehouse: ['Il magazzino è vuoto.', 'The warehouse is empty.'],

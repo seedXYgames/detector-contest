@@ -22,12 +22,13 @@ import { Figure } from './client/figure';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
 import { God } from './client/god';
+import { Keeper, KEEPERS } from './client/keepers';
 import { drawMap } from './client/mapView';
 import { Lobby, logo } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
 import { Hud, type Goal, type Prompt } from './client/hud';
-import { errorText, getLang, name, setLang, t } from './client/i18n';
+import { errorText, getLang, name, num, setLang, t } from './client/i18n';
 import { MatchHud } from './client/matchHud';
 import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
@@ -96,11 +97,7 @@ let playing = false;
 
 const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.42, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
 const wildlife = new Wildlife(scene, figureMat);
-const staff = [[-5.4,16.43,Math.PI,1], [5.4,16.43,Math.PI,3], [7.6,11.8,-2.35,5], [-7.65,11.82,2.4,0], [-13.48,-4.32,1.9,4]].map(([x,z,yaw,color],i) => {
-  const f = new Figure(scene, figureMat, m => env.cast(m));
-  f.dress({ sex: i % 2 ? 'female' : 'male', skin: i % 3, build: i % 3, hair: i % 3 }, { ...DEFAULT_OUTFIT, top: { key: 'tee', color } }, 'grillo');
-  return { f, x, z, yaw };
-});
+const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 const figure = new Figure(scene, figureMat, (m) => env.cast(m, true));
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null }
@@ -185,7 +182,7 @@ const host: Host = {
   showSelf: (on) => { selfView = on; orbit = 0; },
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
-  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
+  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
   openChat: () => openChat(),
 };
 const mini = el('canvas', { width: 220, height: 220 });
@@ -195,6 +192,8 @@ let lastMap = -Infinity;
 const panels = new Panels(host, () => { screenName(); lock(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
 const labels = el('div', { class: 'labels' });
+const nameKeepers = (): void => { for (const { k, label } of keepers) label.replaceChildren(el('div', {}, k.name), el('small', {}, t(k.id))); };
+nameKeepers(); labels.append(...keepers.map((x) => x.label));
 ui.append(god.root, labels, hud.root, panels.root, gate);
 ui.lang = getLang();
 /** Il pulsante dell'account SeedXY si mostra solo sulle schermate di menu, mai durante la ricerca. */
@@ -208,7 +207,7 @@ applyQuality();
 async function sendChat(text: string): Promise<void> {
   const reply = await act('chat', { text });
   if (!reply.ok) return;
-  if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: (10000).toLocaleString(getLang()) }));
+  if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: num(1_000_000_000) }));
   if (reply.data === 'help') {
     for (const [command, it, en] of [
       ['help', 'Elenca i comandi', 'List commands'],
@@ -218,7 +217,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaserver', 'Avvia i bot', 'Start bots'],
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['teleport', 'Torna in città', 'Return to town'],
-      ['soldi', '+10.000 monete', '+10,000 coins'],
+      ['soldi', '+1.000.000.000 monete', '+1,000,000,000 coins'],
     ]) hud.add({ kind: 'chat', name: '\\' + command, text: getLang() === 'it' ? it : en, at: Date.now() });
   }
 }
@@ -406,7 +405,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     let o = others.get(v.id);
     if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null }; others.set(v.id, o); labels.append(o.label); }
     o.view = v;
-    o.f.level = v.boosts?.[v.tool] ?? 0;
+    o.f.levels = v.boosts ?? {};
     o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
     // sopra il nome il rango del formato mostrato; durante una guerra quello del Club
     const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([v.name, v.level, v.club, v.badge, v.clubRank, v.side]);
@@ -674,7 +673,8 @@ function frame(): void {
   ground.update(me.x, me.z);
   const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
-  figure.level = levels[kit()?.[selfView ? 'detector' : me.tool] ?? ''] ?? 0;
+  const held = kit();
+  figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
   if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
   else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
@@ -751,9 +751,12 @@ function frame(): void {
   env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), lamp.level, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
   village.update(env.day);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
-  for (const { f, x, z, yaw } of staff) {
-    if (world.arena || Math.hypot(me.x-x,me.z-z)>75) { f.hide(); continue; }
-    f.pose(dt,x,floorAt(world,x,z),z,yaw + 0.12*Math.sin(performance.now()*0.001+x),0,'detector',null);
+  for (const { k, label } of keepers) {
+    const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, floor = here ? floorAt(world, k.x, k.z) : 0;
+    if (here) k.update(dt, floor, far < 6 ? me : null); else k.hide();
+    const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.top, k.z) : null;
+    label.style.display = p ? '' : 'none';
+    if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
   }
   hud.setClock(hour, sky, env.day > 0.4);
   sound.ambience(env.weather.wind, env.weather.precipType === 'rain' ? env.weather.precip : 0, env.day, hudTalking());

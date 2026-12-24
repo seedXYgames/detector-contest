@@ -46,6 +46,12 @@ export const PLACES: Record<PlaceId, Vec2> = {
   ledger: { x: 0, z: 16 },
   dungeon: { x: -13.2, z: -6 },
 };
+export type KeeperId = Exclude<PlaceId, 'ledger'>;
+/** Chi sta dietro ai banconi e negli edifici, e da che parte guarda. */
+export const KEEPER_AT: Record<KeeperId, Vec2 & { yaw: number }> = {
+  tools: { x: -5.4, z: 16.45, yaw: Math.PI }, wear: { x: 5.4, z: 16.45, yaw: Math.PI }, club: { x: 7.6, z: 11.85, yaw: -2.35 }, smith: { x: -7.6, z: 11.9, yaw: 2.4 },
+  dungeon: { x: -13.4, z: -4.3, yaw: 1.9 }, warehouse: { x: 10.1, z: -17.3, yaw: -1.21 }, museum: { x: -10.1, z: -17.3, yaw: 1.21 },
+};
 export const PLACE_REACH = 2.4;
 export function atPlace(p: PlaceId, pos: Vec2, tolerance = 0): boolean {
   const { x, z } = PLACES[p];
@@ -68,6 +74,7 @@ export const PLANTERS: [number, number][] = [[-3.4, 7.5], [3.4, 7.5], [-7, 7.4],
 export const PUMPS: [number, number][] = [[-11.2, 9], [11.2, 9]];
 const POSTS: { x: number; z: number; r: number }[] = [
   ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })),
+  ...(['warehouse', 'museum'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),
   ...BENCHES.flatMap(([x, z, a]) => [-0.5, 0, 0.5].map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r: 0.3 }))),
 ];
 const WALL = 0.3;
