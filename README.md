@@ -14,7 +14,7 @@ Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLit
 1. Node.js 22.13 o superiore.
 2. `npm install`
 3. `npm run build`
-4. `npm start`, poi apri `http://localhost:8080`. Per provare in più persone, apri la pagina anche da un altro browser o in incognito: ogni browser ha il suo personaggio.
+4. `npm start`: la pagina `http://localhost:8080` si apre da sola nel browser. Per provare in più persone, apri la pagina anche da un altro browser o in incognito: ogni browser ha il suo personaggio.
 
 Durante lo sviluppo servono due terminali: `npm run dev:server` e `npm run dev` (pagina su `http://localhost:5173`).
 Prima di pubblicare: `npm test` e `npm run typecheck`.

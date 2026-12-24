@@ -1,4 +1,5 @@
 // Avvio: serve il gioco compilato e il mondo condiviso sulla stessa porta.
+import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -91,4 +92,13 @@ setInterval(backup, 3600_000);
 const stop = () => { for (const s of [...game.sessions]) { game.leave(s); s.close(); } db.close(); process.exit(0); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
-http.listen(PORT, () => console.log(`Detector Contest: http://localhost:${PORT} · mondo ${game.month}`));
+/** `npm start` apre la pagina nel browser; nel container il server parte senza `--open`. */
+const openPage = (url: string): void => {
+  const [cmd, ...args] = process.platform === 'darwin' ? ['open', url] : process.platform === 'win32' ? ['cmd', '/c', 'start', '', url] : ['xdg-open', url];
+  spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => console.log(`Apri ${url} nel browser.`)).unref();
+};
+http.listen(PORT, () => {
+  const url = `http://localhost:${PORT}`;
+  console.log(`Detector Contest: ${url} · mondo ${game.month}`);
+  if (process.argv.includes('--open')) openPage(url);
+});
