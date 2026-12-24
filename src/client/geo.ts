@@ -4,6 +4,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Material } from '@babylonjs/core/Materials/material';
+import { encodeSkin } from './surface';
 
 export type V3 = [number, number, number];
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -24,8 +25,12 @@ export class Geo {
   private m: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
   private st: number[][] = [];
   private s = 9781;
+  private skins = new Map<number, number>();
+  private skin = 1;
 
   constructor(seed = 1) { this.s = (seed | 0) || 1; }
+  /** Colore → materiale fotografico (indici di `BUILD`): vale per tutto ciò che si disegna dopo. */
+  paint(id: number, ...hexes: number[]): this { for (const h of hexes) this.skins.set(h, id); return this; }
   get empty(): boolean { return this.idx.length === 0; }
   private rnd(): number { this.s = (Math.imul(this.s, 1103515245) + 12345) | 0; return ((this.s >>> 8) & 0xffff) / 65536; }
   private mul(o: number[], tx = 0, ty = 0, tz = 0): this {
@@ -46,6 +51,7 @@ export class Geo {
   sc(x: number, y: number, z: number): this { return this.mul([x, 0, 0, 0, y, 0, 0, 0, z]); }
 
   private c3(hex: number): V3 {
+    this.skin = encodeSkin(this.skins.get(hex) ?? -1);
     const c = rgb(hex), k = 1 + (this.rnd() - 0.5) * 2 * this.jit;
     return [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
   }
@@ -70,7 +76,7 @@ export class Geo {
       if (nx * h[0] + ny * h[1] + nz * h[2] < 0) { w = w.slice().reverse(); nx = -nx; ny = -ny; nz = -nz; }
     }
     const base = this.pos.length / 3;
-    for (const p of w) { this.pos.push(p[0], p[1], p[2]); this.nor.push(nx, ny, nz); this.col.push(c[0], c[1], c[2], 1); }
+    for (const p of w) { this.pos.push(p[0], p[1], p[2]); this.nor.push(nx, ny, nz); this.col.push(c[0], c[1], c[2], this.skin); }
     this.idx.push(base, base + 1, base + 2);
     if (w.length === 4) this.idx.push(base, base + 2, base + 3);
   }
@@ -189,4 +195,13 @@ export class Geo {
     this.pos = []; this.nor = []; this.col = []; this.idx = [];
     return mesh;
   }
+}
+
+/** Rotazione attorno alla verticale e inclinazione (lx, lz = spostamento della cima per unità di altezza). */
+export function writeMatrix(m: Float32Array, o: number, x: number, y: number, z: number, rot: number, sx: number, sy: number, sz: number, lx = 0, lz = 0): void {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  m[o] = c * sx; m[o + 1] = 0; m[o + 2] = -s * sx; m[o + 3] = 0;
+  m[o + 4] = lx * sy; m[o + 5] = sy; m[o + 6] = lz * sy; m[o + 7] = 0;
+  m[o + 8] = s * sz; m[o + 9] = 0; m[o + 10] = c * sz; m[o + 11] = 0;
+  m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
 }

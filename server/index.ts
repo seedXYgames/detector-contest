@@ -24,7 +24,7 @@ const minutes = (key: string, usual: number): number => {
 const game = new Game(db, { timeZone: process.env.WORLD_TZ ?? 'Europe/Rome', rankedMinutes: minutes('RANKED_MINUTES', 8), warMinutes: minutes('WAR_MINUTES', 15), gods: (process.env.GOD_PLAYERS ?? '').split(',').map((n) => n.trim()).filter(Boolean) });
 const accounts = new Accounts();
 
-const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 const http = createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   if (url.pathname === '/health') { res.end(JSON.stringify({ month: game.month, players: game.sessions.size })); return; }

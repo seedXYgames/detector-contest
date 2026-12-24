@@ -11,6 +11,11 @@ import { findArt, ICONS, PINS } from './client/art';
 import { Sound } from './client/audio';
 import { button, el, icon } from './client/dom';
 import { Environment } from './client/environment';
+import { Film } from './client/film';
+import { prepareTrees } from './client/impostors';
+import { LOOKS } from './client/quality';
+import { RealAssets, setRealAssets } from './client/realAssets';
+import { Sharpness } from './client/sharpness';
 import { Figure } from './client/figure';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
@@ -40,7 +45,7 @@ const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ui = document.getElementById('ui-root') as HTMLDivElement;
 const SETTINGS = 'dc.settings.v1';
 const saved = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS) ?? '{}'); } catch { return {}; } })() as Partial<Settings>;
-const settings: Settings = { volume: saved.volume ?? 0.7, quality: saved.quality ?? (matchMedia('(pointer: coarse)').matches ? 'low' : 'high'), softFlash: saved.softFlash ?? matchMedia('(prefers-reduced-motion: reduce)').matches, sensitivity: saved.sensitivity ?? 1 };
+const settings: Settings = { volume: saved.volume ?? 0.7, quality: saved.quality && saved.quality in LOOKS ? saved.quality : matchMedia('(pointer: coarse)').matches ? 'low' : 'high', softFlash: saved.softFlash ?? matchMedia('(prefers-reduced-motion: reduce)').matches, sensitivity: saved.sensitivity ?? 1 };
 /** Lingua scelta dal giocatore: italiano finché non decide lui. */
 const LANG = 'dc.lang';
 setLang(localStorage.getItem(LANG) === 'en' ? 'en' : 'it');
@@ -58,6 +63,14 @@ function resize(): void { engine.resize(); const a = innerWidth / innerHeight; w
 resize();
 /** Tasto destro (o Z): zoom per guardare lontano, visto con gli occhi del personaggio. */
 let zooming = false, zoom = 0;
+// i materiali fotografici servono a tutto ciò che si disegna: si caricano prima della scena
+{
+  const bar = el('i', { class: 'fill' }), box = el('div', { class: 'gate' }, el('div', { class: 'gatebox' }, el('div', { class: 'logo' }, 'DETECTOR', el('br'), 'CONTEST'), el('p', { class: 'note' }, t('loading')), el('div', { class: 'track loadbar' }, bar)));
+  bar.style.width = '0'; ui.append(box);
+  const assets = await RealAssets.load(engine, (f) => { bar.style.width = `${Math.round(f * 90)}%`; });
+  setRealAssets(assets); await prepareTrees(assets); box.remove();
+}
+const film = new Film(camera), sharpness = new Sharpness();
 const env = new Environment(scene);
 const village = new Village(scene);
 for (const m of village.meshes) env.cast(m);
@@ -175,7 +188,8 @@ ui.lang = getLang();
 function screenName(): void { if (!gate.hidden || panels.current === 'menu' || panels.current === 'settings') ui.dataset.screen = 'menu'; else delete ui.dataset.screen; }
 
 let appliedQuality = '';
-function applyQuality(): void { appliedQuality = settings.quality; env.setQuality(settings.quality); ground?.setQuality(settings.quality); engine.setHardwareScalingLevel(settings.quality === 'high' ? 1 / Math.min(devicePixelRatio, 1.5) : 1.25); }
+function applyQuality(): void { appliedQuality = settings.quality; env.setQuality(settings.quality); ground?.setQuality(settings.quality); film.samples = LOOKS[settings.quality].samples; sharpness.cap = LOOKS[settings.quality].pixels; sharpness.reset(); sharpen(); }
+function sharpen(): void { engine.setHardwareScalingLevel(1 / sharpness.ratio); }
 applyQuality();
 
 async function act(op: string, args: Record<string, unknown> = {}): Promise<Reply> {
@@ -604,7 +618,8 @@ const ring = (() => { const g = new Geo(1); g.jit = 0; for (let i = 0; i < 20; i
 let last = performance.now(), lastMove = 0, lastProbe = 0, stepAt = 0;
 function frame(): void {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
-  last = now;
+  last = now; film.time = (now / 1000) % 1000;
+  if (sharpness.frame(dt)) sharpen();
   // le gare si giocano sempre di giorno e con il sereno
   const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow), sky: Weather = world.arena ? 'sun' : weather;
   if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
@@ -721,4 +736,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });

@@ -1,15 +1,14 @@
 // Terreno a settori con buche vere: solo le celle toccate da uno scavo passano a una griglia fine.
 import type { Scene } from '@babylonjs/core/scene';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
-import { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import { torchLit } from './torch';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { dugAt, extent } from '../shared/holes';
 import type { HoleView } from '../shared/protocol';
-import { clamp, hash2, lerp, smoothstep, valueNoise2 } from '../shared/rng';
-import { heightAt, mineralAt, pathAt, shoreAt, VILLAGE_R, type World } from '../shared/world';
+import { clamp, lerp, smoothstep, valueNoise2 } from '../shared/rng';
+import { heightAt, mineralAt, type World } from '../shared/world';
+import type { Quality } from './quality';
+import { groundMaterial, mix3, paintAt, type C3 } from './terrain';
 
 const SECTOR = 16;
 /** Riquadri di terreno: da vicino si dividono in settori da 1 m, da lontano restano a maglia larga. */
@@ -19,11 +18,16 @@ const COARSE = 4;
 const FINE = 20;
 /** Distanza (m) del giocatore dal riquadro: sotto la prima si passa al dettaglio, oltre la seconda si torna indietro. */
 const NEAR = 34, FAR = 60;
-const VIEW = { low: 380, high: 640 };
-type C3 = [number, number, number];
-const GRASS: C3 = [0.36, 0.5, 0.2], GRASS_DRY: C3 = [0.55, 0.52, 0.27], RED: C3 = [0.56, 0.33, 0.2], PATH: C3 = [0.62, 0.52, 0.38], SHORE: C3 = [0.5, 0.45, 0.32];
+const VIEW = { low: 380, medium: 520, high: 640 };
+type Paint = ReturnType<typeof paintAt>;
 const EARTH: C3 = [0.34, 0.22, 0.14], EARTH_RED: C3 = [0.46, 0.22, 0.13];
-const mix3 = (a: C3, b: C3, k: number): C3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+/** Vertici di un pezzo di terreno: colore più pesi dei materiali (prato, terra battuta, terra scavata, selciato). */
+class Patch {
+  pos: number[] = []; nor: number[] = []; col: number[] = []; gp: number[] = []; gw: number[] = []; idx: number[] = [];
+  put(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, p: Paint, earth = 0): void {
+    this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.gp.push(u, v); this.col.push(p[0], p[1], p[2], 1); this.gw.push(p[3], p[4], earth, p[5]);
+  }
+}
 
 export class Ground {
   readonly holes = new Map<number, HoleView & { until: number }>();
@@ -35,18 +39,10 @@ export class Ground {
   private cells = new Map<number, Set<HoleView & { until: number }>>();
   private fadeAt = 0;
   private outer: Mesh | null = null;
-  private quality: 'low' | 'high' = 'high';
+  private quality: Quality = 'high';
 
   constructor(private scene: Scene, readonly world: World) {
-    const m = (this.material = new StandardMaterial('ground', scene));
-    m.specularColor.set(0.02, 0.02, 0.02);
-    m.maxSimultaneousLights = 8;
-    torchLit(m);
-    const T = 128, data = new Uint8Array(T * T * 4);
-    for (let i = 0; i < T * T; i++) { const v = 205 + 50 * hash2(i % T, Math.floor(i / T), 5) - 22 * hash2((i % T) >> 2, Math.floor(i / T) >> 2, 9); data.set([v, v, v, 255], i * 4); }
-    const tex = RawTexture.CreateRGBATexture(data, T, T, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
-    tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE; tex.anisotropicFilteringLevel = 4;
-    m.diffuseTexture = tex;
+    this.material = groundMaterial(scene);
     this.tiles = (world.grid * 2) / TILE;
     this.coarse = new Array(this.tiles ** 2).fill(null);
     this.skirt();
@@ -54,38 +50,23 @@ export class Ground {
 
   /** Prato oltre il confine, fino ai piedi delle montagne: dal bordo della mappa non si vede mai il vuoto. */
   private skirt(): void {
-    const G = this.world.grid, pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [], edge: [number, number][] = [];
+    const G = this.world.grid, t = new Patch(), edge: [number, number][] = [];
     for (let i = -G; i < G; i += COARSE) edge.push([i, -G]);
     for (let i = -G; i < G; i += COARSE) edge.push([G, i]);
     for (let i = G; i > -G; i -= COARSE) edge.push([i, G]);
     for (let i = G; i >= -G; i -= COARSE) edge.push([-G, i]);
     const out = [0, 20, 80, 420];
     edge.forEach(([x, z], i) => out.forEach((r, k) => {
-      const m = 1 + r / G, y = heightAt(this.world, x, z) * [1, 0.9, 0.5, 0][k] - [0, 0, 2, 14][k], c = this.paint(x, z), g = [0, 0.4, 1, 1][k];
-      pos.push(x * m, y, z * m); nor.push(0, 1, 0); uv.push((x * m) / 2.2, (z * m) / 2.2); col.push(...mix3(c, GRASS, g), 1);
-      if (i && k) { const a = i * 4 + k, b = a - 4; idx.push(b - 1, a - 1, b, a - 1, a, b); }
+      const m = 1 + r / G, y = heightAt(this.world, x, z) * [1, 0.9, 0.5, 0][k] - [0, 0, 2, 14][k], c = this.paint(x, z);
+      t.put(x * m, y, z * m, 0, 1, 0, x * m, z * m, c);
+      if (i && k) { const a = i * 4 + k, b = a - 4; t.idx.push(b - 1, a - 1, b, a - 1, a, b); }
     }));
-    const m = (this.outer = new Mesh('skirt', this.scene)), vd = new VertexData(), mat = this.material.clone('skirt');
-    vd.positions = pos; vd.normals = nor; vd.colors = col; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
-    mat.backFaceCulling = false; m.material = mat; m.isPickable = false; m.hasVertexAlpha = false; m.freezeWorldMatrix();
+    this.outer = this.mesh('skirt', t); this.outer.material = groundMaterial(this.scene); this.outer.material.backFaceCulling = false;
   }
 
-  setQuality(q: 'low' | 'high'): void { this.quality = q; }
+  setQuality(q: Quality): void { this.quality = q; }
 
-  /** Colore del suolo in un vertice della griglia da 1 m. */
-  private paint(x: number, z: number): C3 {
-    const w = this.world, n = valueNoise2(x / 7, z / 7, 41), g = hash2(x, z, 3);
-    let c = mix3(GRASS, GRASS_DRY, smoothstep(0.4, 0.9, n));
-    c = mix3(c, RED, smoothstep(0.2, 0.7, mineralAt(w, x, z)) * (0.55 + 0.3 * n));
-    c = mix3(c, PATH, smoothstep(2, 0.9, pathAt(w, x, z)) * 0.9);
-    c = mix3(c, SHORE, smoothstep(1.9, 0.1, shoreAt(w, x, z)));
-    for (const o of w.sites) if (Math.abs(o.x - x) < 9 && Math.abs(o.z - z) < 9) c = mix3(c, PATH, smoothstep(7.5, 3.5, Math.hypot(o.x - x, o.z - z) + 2 * n) * 0.75);
-    const v = w.arena ? Math.min(Math.hypot(x, z - w.half + 9), Math.hypot(x, z + w.half - 9)) + 7 : Math.hypot(x, z);
-    c = mix3(c, PATH, smoothstep(15, 9, v + 4 * n) * 0.85);
-    if (!w.arena && v < VILLAGE_R) c = mix3(c, GRASS, smoothstep(12, 17, v) * 0.3);
-    const k = 0.9 + 0.2 * g;
-    return [c[0] * k, c[1] * k, c[2] * k];
-  }
+  private paint(x: number, z: number): Paint { return paintAt(this.world, x, z); }
 
   private key(x: number, z: number): number { return (Math.floor((z + this.world.grid) / SECTOR) + 1) * 1000 + Math.floor((x + this.world.grid) / SECTOR) + 1; }
   /** Buche che possono toccare un settore e i suoi dintorni immediati. */
@@ -154,20 +135,21 @@ export class Ground {
 
   /** Riquadro lontano, con una falda sul bordo che chiude le fessure fra livelli di dettaglio. */
   private build(x0: number, z0: number): Mesh {
-    const w = this.world, n = TILE / COARSE, m = n + 1, pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+    const w = this.world, n = TILE / COARSE, m = n + 1, t = new Patch();
     const put = (x: number, z: number, drop: number) => {
       const e = 2, nx = heightAt(w, x - e, z) - heightAt(w, x + e, z), nz = heightAt(w, x, z - e) - heightAt(w, x, z + e), l = Math.hypot(nx, 2 * e, nz);
-      pos.push(x, heightAt(w, x, z) - drop, z); nor.push(nx / l, (2 * e) / l, nz / l); uv.push(x / 2.2, z / 2.2); col.push(...this.paint(x, z), 1);
+      t.put(x, heightAt(w, x, z) - drop, z, nx / l, (2 * e) / l, nz / l, x, z, this.paint(x, z));
     };
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) put(x0 + i * COARSE, z0 + j * COARSE, 0);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * m + i; idx.push(a + 1, a + m + 1, a + m, a, a + 1, a + m); }
-    flap(pos, idx, n, m, (i, j) => put(x0 + i * COARSE, z0 + j * COARSE, 1.6));
-    return this.mesh('tile', pos, nor, col, uv, idx);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * m + i; t.idx.push(a + 1, a + m + 1, a + m, a, a + 1, a + m); }
+    flap(t, n, m, (i, j) => put(x0 + i * COARSE, z0 + j * COARSE, 1.6));
+    return this.mesh('tile', t);
   }
-  private mesh(name: string, pos: number[], nor: number[], col: number[], uv: number[], idx: number[], old?: Mesh): Mesh {
+  private mesh(name: string, t: Patch, old?: Mesh): Mesh {
     const mesh = old ?? new Mesh(name, this.scene), vd = new VertexData();
-    vd.positions = pos; vd.normals = nor; vd.colors = col; vd.uvs = uv; vd.indices = idx;
+    vd.positions = t.pos; vd.normals = t.nor; vd.colors = t.col; vd.indices = t.idx;
     vd.applyToMesh(mesh, true);
+    mesh.setVerticesData('gp', new Float32Array(t.gp), true, 2); mesh.setVerticesData('gw', new Float32Array(t.gw), true, 4);
     if (!old) { mesh.material = this.material; mesh.isPickable = false; mesh.receiveShadows = true; mesh.hasVertexAlpha = false; mesh.freezeWorldMatrix(); }
     return mesh;
   }
@@ -175,20 +157,20 @@ export class Ground {
   private rebuild(k: number): void {
     const S = this.tiles * PER, x0 = (k % S) * SECTOR - this.world.grid, z0 = Math.floor(k / S) * SECTOR - this.world.grid, w = this.world;
     const near = this.near(x0 + 1, z0 + 1).map((h) => ({ h, e: extent(h) + 0.12 })).filter(({ h, e }) => h.x + e > x0 && h.x - e < x0 + SECTOR && h.z + e > z0 && h.z - e < z0 + SECTOR);
-    const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+    const t = new Patch();
     const height = (x: number, z: number, list: typeof near): number => { let d = 0; for (const { h } of list) if (h.open) d = Math.max(d, dugAt(h, x, z)); return heightAt(w, x, z) - d; };
     const now = performance.now();
     const grid = (gx: number, gz: number, size: number, n: number, list: typeof near) => {
-      const base = pos.length / 3, st = size / n, e = list.length ? 0.03 : 0.8;
+      const base = t.pos.length / 3, st = size / n, e = list.length ? 0.03 : 0.8;
       for (let j = 0; j <= n; j++)
         for (let i = 0; i <= n; i++) {
           const x = gx + i * st, z = gz + j * st, y = height(x, z, list);
           const nx = height(x - e, z, list) - height(x + e, z, list), nz = height(x, z - e, list) - height(x, z + e, list), l = Math.hypot(nx, 2 * e, nz);
-          pos.push(x, y, z); nor.push(nx / l, (2 * e) / l, nz / l); const down = heightAt(w, x, z) - y; uv.push((x + down * 0.8) / 2.2, (z + down * 0.8) / 2.2); // sulle pareti la grana non si stira
-          col.push(...this.color(x, z, list, now), 1);
+          const down = heightAt(w, x, z) - y, [p, earth] = this.color(x, z, list, now);
+          t.put(x, y, z, nx / l, (2 * e) / l, nz / l, x + down * 0.8, z + down * 0.8, p, earth); // sulle pareti la grana non si stira
         }
       const m = n + 1;
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = base + j * m + i, b = a + 1, c = a + m, d = c + 1; idx.push(b, d, c, a, b, c); }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = base + j * m + i, b = a + 1, c = a + m, d = c + 1; t.idx.push(b, d, c, a, b, c); }
     };
     if (!near.length) grid(x0, z0, SECTOR, SECTOR, near);
     else
@@ -198,13 +180,16 @@ export class Ground {
           const hit = near.filter(({ h, e }) => h.x + e > cx && h.x - e < cx + 1 && h.z + e > cz && h.z - e < cz + 1);
           grid(cx, cz, 1, hit.length ? FINE : 1, hit);
         }
-    flap(pos, idx, SECTOR, near.length ? 0 : SECTOR + 1, (i, j) => { const x = x0 + i, z = z0 + j; pos.push(x, heightAt(w, x, z) - 0.7, z); nor.push(0, 1, 0); uv.push(x / 2.2, z / 2.2); col.push(...this.paint(x, z), 1); }, (i, j) => { const x = x0 + i, z = z0 + j; pos.push(x, height(x, z, near), z); nor.push(0, 1, 0); uv.push(x / 2.2, z / 2.2); col.push(...this.paint(x, z), 1); });
-    this.sectors.set(k, this.mesh('sector', pos, nor, col, uv, idx, this.sectors.get(k)));
+    const side = (x: number, y: number, z: number) => t.put(x, y, z, 0, 1, 0, x, z, this.paint(x, z));
+    flap(t, SECTOR, near.length ? 0 : SECTOR + 1, (i, j) => side(x0 + i, heightAt(w, x0 + i, z0 + j) - 0.7, z0 + j), (i, j) => side(x0 + i, height(x0 + i, z0 + j, near), z0 + j));
+    this.sectors.set(k, this.mesh('sector', t, this.sectors.get(k)));
   }
 
-  private color(x: number, z: number, list: { h: HoleView & { until: number } }[], now: number): C3 {
+  /** Pittura in un punto qualsiasi e quanto è terra appena scavata. */
+  private color(x: number, z: number, list: { h: HoleView & { until: number } }[], now: number): [Paint, number] {
     const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
-    let c = fx || fz ? mix3(mix3(this.paint(i, j), this.paint(i + 1, j), fx), mix3(this.paint(i, j + 1), this.paint(i + 1, j + 1), fx), fz) : this.paint(i, j);
+    const p = fx || fz ? [this.paint(i, j), this.paint(i + 1, j), this.paint(i, j + 1), this.paint(i + 1, j + 1)].reduce<number[]>((s, q, k) => { const f = (k & 1 ? fx : 1 - fx) * (k & 2 ? fz : 1 - fz); q.forEach((v, n) => { s[n] += v * f; }); return s; }, [0, 0, 0, 0, 0, 0]) : this.paint(i, j);
+    let c: C3 = [p[0], p[1], p[2]], dug = 0;
     for (const { h } of list) {
       const d = dugAt(h, x, z);
       if (h.open) {
@@ -212,19 +197,20 @@ export class Ground {
         const e = 0.045, rim = Math.max(d, dugAt(h, x - e, z), dugAt(h, x + e, z), dugAt(h, x, z - e), dugAt(h, x, z + e));
         const earth = mineralAt(this.world, x, z) > 0.46 ? EARTH_RED : EARTH, lip = 1.35 - smoothstep(0, 0.05, d) * 0.45 - Math.min(0.45, d * 1.5);
         const k = lip * (0.96 + 0.08 * valueNoise2(x / 0.12, z / 0.12, 7));
-        if (rim > 0.004) c = mix3(c, [earth[0] * k, earth[1] * k, earth[2] * k], smoothstep(0.004, 0.012, rim));
+        if (rim > 0.004) { const f = smoothstep(0.004, 0.012, rim); c = mix3(c, [earth[0] * k, earth[1] * k, earth[2] * k], f); dug = Math.max(dug, f); }
       } else if (h.fade) {
         const left = clamp((h.until - now) / h.fade.total, 0, 1);
-        c = mix3(c, [c[0] * 0.5, c[1] * 0.45, c[2] * 0.45], smoothstep(0, 0.05, d) * Math.sqrt(left));
+        const f = smoothstep(0, 0.05, d) * Math.sqrt(left);
+        c = mix3(c, [c[0] * 0.5, c[1] * 0.45, c[2] * 0.45], f); dug = Math.max(dug, f);
       }
     }
-    return c;
+    return [[c[0], c[1], c[2], p[3], p[4], p[5]], dug];
   }
-  dispose(): void { for (const m of [...this.coarse, ...this.sectors.values()]) m?.dispose(); this.outer?.dispose(false, false); this.outer?.material?.dispose(); this.material.dispose(true, true); }
+  dispose(): void { for (const m of [...this.coarse, ...this.sectors.values()]) m?.dispose(); this.outer?.material?.dispose(); this.outer?.dispose(); this.material.dispose(); }
 }
 
 /** Falda verticale lungo i quattro lati: usa i vertici della griglia (`m` per riga) oppure ne crea di nuovi. */
-function flap(pos: number[], idx: number[], n: number, m: number, low: (i: number, j: number) => void, high?: (i: number, j: number) => void): void {
+function flap({ pos, idx }: Patch, n: number, m: number, low: (i: number, j: number) => void, high?: (i: number, j: number) => void): void {
   const sides: [number, number][][] = [[], [], [], []];
   for (let i = 0; i <= n; i++) { sides[0].push([i, 0]); sides[1].push([n, i]); sides[2].push([n - i, n]); sides[3].push([0, n - i]); }
   for (const side of sides) {

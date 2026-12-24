@@ -6,9 +6,12 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { BRIDGE_HALF_WIDTH, type SiteKind, type World } from '../shared/world';
 import { Geo } from './geo';
-import { torchLit } from './torch';
+import { airy } from './matter';
+import { Props, type Prop } from './props';
+import { BUILD } from './realAssets';
+import { SurfacePlugin } from './surface';
 
-const WOOD = 0x8a5f3c, LOG = 0x9b6b42, DARK = 0x4a3426, STONE = 0x9a948a, ROOF = 0x7a4a34, CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a;
+const WOOD = 0x8a5f3c, LOG = 0x9b6b42, DARK = 0x4a3426, STONE = 0x9a948a, ROOF = 0x7a4a34, CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a, CANVAS_A = 0xa8703f, CANVAS_B = 0x4a6f5e;
 
 /** Baita di tronchi con portico, camino e legnaia; la facciata guarda −z. */
 function cabin(g: Geo, lit: Geo): void {
@@ -27,7 +30,7 @@ function cabin(g: Geo, lit: Geo): void {
 }
 /** Due tende, un fuoco e un tronco per sedersi. */
 function camp(g: Geo, lit: Geo): void {
-  for (const [x, z, c] of [[-2.6, 0.6, COPPER], [2.5, 0.9, TEAL]] as const) {
+  for (const [x, z, c] of [[-2.6, 0.6, CANVAS_A], [2.5, 0.9, CANVAS_B]] as const) {
     for (const s of [-1, 1]) for (const f of [-1, 1]) g.quad([x + s * 1.1, 0, z - 1.25], [x + s * 1.1, 0, z + 1.25], [x, 1.65, z + 1.25], [x, 1.65, z - 1.25], c, [s * f, 0.6 * f, 0]);
     for (const f of [-1, 1]) g.tri([x - 1.1, 0, z + 1.25], [x + 1.1, 0, z + 1.25], [x, 1.65, z + 1.25], CREAM, [0, 0, f]);
     for (const s of [-1, 1]) for (const f of [-1, 1]) g.tri([x + s * 1.1, 0, z - 1.25], [x + s * 0.35, 0, z - 1.25], [x, 1.65, z - 1.25], CREAM, [0, 0, f]);
@@ -36,7 +39,6 @@ function camp(g: Geo, lit: Geo): void {
   for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; g.sphere(Math.cos(a) * 0.45, 0.06, -1.4 + Math.sin(a) * 0.45, 0.15, 0.13, 0.15, STONE, 5, 4); }
   for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; g.beam([Math.cos(a) * 0.32, 0.03, -1.4 + Math.sin(a) * 0.32], [0, 0.36, -1.4], 0.08, DARK); }
   for (let i = 0; i < 3; i++) lit.sphere((i - 1) * 0.1, 0.18 + (i % 2) * 0.12, -1.4, 0.1, 0.2, 0.1, 0xffa23a, 5, 4);
-  g.cyl(0, 0.2, 0.2, 0.2, 0.2, 1.7, WOOD, 'x', 7);
 }
 /** Due tavoli con panche, un cestino e una lanterna. */
 function picnic(g: Geo, lit: Geo): void {
@@ -62,18 +64,17 @@ export class Places {
   private lit: StandardMaterial;
   private kinds = new Map<string, Mesh[]>();
   private copies: AbstractMesh[] = [];
+  private props: Props | null = null;
 
   constructor(private scene: Scene, private cast: (m: Mesh) => void) {
-    this.wood = new StandardMaterial('places', scene);
-    this.wood.specularColor.set(0.03, 0.03, 0.03); this.wood.maxSimultaneousLights = 8;
-    torchLit(this.wood);
+    this.wood = airy('places', scene, 0.35); new SurfacePlugin(this.wood);
     this.lit = new StandardMaterial('places-lit', scene);
     this.lit.diffuseColor.set(0.4, 0.4, 0.4); this.lit.maxSimultaneousLights = 8;
   }
   private shape(key: string, draw: (g: Geo, lit: Geo) => void): Mesh[] {
     let l = this.kinds.get(key);
     if (!l) {
-      const g = new Geo(11), lit = new Geo(3);
+      const g = new Geo(11).paint(BUILD.log, WOOD, LOG, DARK, 0xb98d5e, COPPER).paint(BUILD.stone, STONE).paint(BUILD.slate, ROOF).paint(BUILD.cloth, CANVAS_A, CANVAS_B, CREAM).paint(BUILD.door, TEAL), lit = new Geo(3);
       draw(g, lit);
       l = [g.build(key, this.scene, this.wood)];
       if (!lit.empty) l.push(lit.build(`${key}-lit`, this.scene, this.lit));
@@ -90,6 +91,14 @@ export class Places {
     };
     const draw: Record<SiteKind, typeof cabin> = { cabin, camp, picnic };
     for (const s of w.sites) put(this.shape(s.kind, draw[s.kind]), s.x, s.y, s.z, (s.turn * Math.PI) / 2);
+    // tronco dove sedersi al campeggio, stoviglie e cassetta sui tavoli: dentro ingombri che esistono già
+    const list: Prop[] = [];
+    for (const s of w.sites) {
+      const a = (s.turn * Math.PI) / 2, c = Math.cos(a), q = Math.sin(a), put = (model: string, x: number, y: number, z: number, yaw: number, scale: Prop['scale']) => list.push({ model, x: s.x + x * c + z * q, y: s.y + y, z: s.z - x * q + z * c, yaw: a + yaw, scale });
+      if (s.kind === 'camp') put('dead_tree_trunk', 0, 0, 0.2, 0, [0.57, 1.45, 1.45]);
+      if (s.kind === 'picnic') { put('tea_set_01', 1.7, 0.81, 0.62, 0.1, 0.62); put('plastic_crate_02', -1.4, 0.81, 0.02, 0.3, 0.7); }
+    }
+    this.props?.dispose(); this.props = new Props(this.scene, list); for (const m of this.props.meshes) this.cast(m);
     for (const b of w.bridges) { const h = Math.round(b.half * 5) / 5; put(this.shape(`bridge${h}`, (g) => bridge(g, h)), b.x, b.y, b.z, b.rot); }
   }
   /** Finestre e fuochi si accendono al crepuscolo. */

@@ -1,0 +1,137 @@
+// Materia condivisa da terreno, piante ed edifici: neve e bagnato, vento, foschia bassa, acqua, erba e foglie vicine alla telecamera.
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import type { Scene } from '@babylonjs/core/scene';
+import { STATION } from '../shared/world';
+import { torchLit } from './torch';
+
+/** Stato dell'aria, aggiornato una volta per fotogramma. `mist`: intensità, quota del suolo, deriva dei banchi. */
+export const air = { snow: 0, wet: 0, village: 0, windX: 0, windZ: 0, time: 0, mist: [0, 0, 0, 0] as [number, number, number, number], sky: [0.3, 0.4, 0.6] as [number, number, number] };
+type Flags = Record<string, boolean>;
+
+export const NOISE_GLSL = `
+float aH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float aVn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(aH(i),aH(i+vec2(1.0,0.0)),f.x),mix(aH(i+vec2(0.0,1.0)),aH(i+vec2(1.0,1.0)),f.x),f.y);}
+`;
+/** Sotto il tetto della stazione non nevica e non piove. */
+const UNDER_ROOF = `airA.z*step(${(STATION.x0 - 0.5).toFixed(1)},vPositionW.x)*step(vPositionW.x,${(STATION.x1 + 0.5).toFixed(1)})*step(${(STATION.z0 - 1).toFixed(1)},vPositionW.z)*step(vPositionW.z,${(STATION.z1 + 1).toFixed(1)})*step(vPositionW.y,3.25)`;
+
+class AirPlugin extends MaterialPluginBase {
+  constructor(m: StandardMaterial, private threshold: number, private sway: number) { super(m, 'DcAir', 211, { DCAIR: false }); this._enable(true); }
+  override getClassName(): string { return 'DcAir'; }
+  override prepareDefines(d: object): void { (d as Flags).DCAIR = true; }
+  override getUniforms() {
+    return { ubo: ['airA', 'airW', 'airM'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: '#ifdef DCAIR\nuniform vec4 airW;\n#endif\n', fragment: '#ifdef DCAIR\nuniform vec4 airA;\nuniform vec4 airM;\n#endif\n' };
+  }
+  override bindForSubMesh(u: UniformBuffer): void {
+    u.updateFloat4('airA', air.snow, air.wet, air.village, this.threshold);
+    u.updateFloat4('airW', air.windX, air.windZ, air.time, this.sway);
+    u.updateFloat4('airM', air.mist[0], air.mist[1], air.mist[2], air.mist[3]);
+  }
+  override getCustomCode(type: string): { [k: string]: string } | null {
+    if (type === 'vertex') return {
+      // vento: oscillazione lenta più un tremolio rapido, sfasati per posizione
+      CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+#ifdef DCAIR
+if(airW.w>0.0){
+  float aY=max(positionUpdated.y,0.0),aK=airW.w*aY*sqrt(aY),aP=dot(worldPos.xz,vec2(0.113,0.071));
+  float aG=0.55+sin(airW.z*1.15+aP)+0.45*sin(airW.z*2.7+aP*2.3),aF=sin(airW.z*6.3+worldPos.x*2.1+worldPos.z*1.7+worldPos.y*1.3);
+  worldPos.xz+=airW.xy*aG*aK+vec2(-airW.y,airW.x)*aF*aK*0.22;
+  worldPos.y-=length(airW.xy)*abs(aG)*aK*0.12;
+}
+#endif`,
+    };
+    if (type !== 'fragment') return null;
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCAIR\n${NOISE_GLSL}\nfloat airOut;\n#endif\n`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+#ifdef DCAIR
+airOut=1.0-${UNDER_ROOF};
+#ifdef DCGROUND
+airOut*=1.0-vGw.z;
+#endif
+float airSn=airA.x*airOut*smoothstep(airA.w,airA.w+0.3,normalW.y);
+baseColor.rgb=mix(baseColor.rgb*(1.0-0.32*airA.y*airOut),vec3(0.80,0.86,0.95)*(0.86+0.2*aVn(vPositionW.xz*0.55)*aVn(vPositionW.xz*0.13+7.0)+0.06*aVn(vPositionW.xz*9.0)),airSn*0.92);
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+#ifdef DCAIR
+// foschia che ristagna nelle conche e tra i tronchi: banchi lenti, più fitti in basso
+if(airM.x>0.001){
+  float md=distance(vEyePosition.xyz,vPositionW),mb=aVn(vPositionW.xz*0.021+airM.zw)*0.65+aVn(vPositionW.xz*0.063-airM.zw*1.7)*0.35;
+  float mk=airM.x*smoothstep(0.34,0.78,mb)*exp(-max(vPositionW.y-airM.y,0.0)*0.3)*smoothstep(9.0,70.0,md)*(1.0-0.6*smoothstep(200.0,600.0,md));
+  color.rgb=mix(color.rgb,vFogColor*1.15,clamp(mk,0.0,0.75));
+}
+#endif`,
+    };
+  }
+}
+
+/** Materiale dell'ambiente: riceve torce, meteo e foschia. `sway` = quanto il vento lo piega. */
+export function airy(name: string, scene: Scene, threshold = 0.35, sway = 0): StandardMaterial {
+  const m = new StandardMaterial(name, scene);
+  m.specularColor.set(0.02, 0.02, 0.02); m.specularPower = 24; m.maxSimultaneousLights = 8;
+  torchLit(m); new AirPlugin(m, threshold, sway);
+  return m;
+}
+
+/** Ciò che sta fra telecamera e personaggio si dirada, il sottobosco sfuma in lontananza, le foglie lasciano passare un po' di luce. */
+export class FoliagePlugin extends MaterialPluginBase {
+  /** Distanza oltre cui sfuma (0 = mai). */
+  end = 0;
+  constructor(m: StandardMaterial, private near: number, private leaves: boolean, private soft: boolean) { super(m, 'DcFoliage', 200, { DCFOL: false, DCFOLLEAF: false, DCFOLSOFT: false }); this._enable(true); }
+  override getClassName(): string { return 'DcFoliage'; }
+  override prepareDefines(d: object): void { const f = d as Flags; f.DCFOL = true; f.DCFOLLEAF = this.leaves; f.DCFOLSOFT = this.soft; }
+  override getUniforms() { return { ubo: [{ name: 'dcFade', size: 4, type: 'vec4' }], fragment: '#ifdef DCFOL\nuniform vec4 dcFade;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcFade', this.end > 0 ? this.end : 1e6, this.near, 0, 0); }
+  override getCustomCode(type: string): { [k: string]: string } | null {
+    return type !== 'fragment' ? null : {
+      CUSTOM_FRAGMENT_MAIN_BEGIN: `
+#ifdef DCFOL
+float fD=distance(vEyePosition.xyz,vPositionW),fH=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+if(fD>dcFade.x*(0.72+0.28*fH)||fD<dcFade.y+0.5*fH)discard;
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef DCFOLSOFT
+{
+  vec3 tl=normalize(vEyePosition.xyz-vPositionW);
+#ifdef DCFOLLEAF
+  if(vDiffuseUV.x>0.5)
+#endif
+  normalW=normalize(normalW+tl*max(0.0,0.35-dot(normalW,tl)));
+}
+#endif`,
+    };
+  }
+}
+
+/** Acqua viva: increspature, cielo riflesso di taglio, fondo che traspare guardando in basso. */
+export class WaterPlugin extends MaterialPluginBase {
+  constructor(m: StandardMaterial) { super(m, 'DcWater', 205, { DCWATER: false }); this._enable(true); }
+  override getClassName(): string { return 'DcWater'; }
+  override prepareDefines(d: object): void { (d as Flags).DCWATER = true; }
+  override getUniforms() { return { ubo: [{ name: 'dcWat', size: 4, type: 'vec4' }], fragment: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcWat', air.sky[0], air.sky[1], air.sky[2], air.time); }
+  override getCustomCode(type: string): { [k: string]: string } | null {
+    return type !== 'fragment' ? null : {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCWATER\n${NOISE_GLSL.replace(/aH\(/g, 'wH(').replace(/aVn\(/g, 'wVn(')}\nfloat wFres;\n#endif\n`,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef DCWATER
+{
+  vec2 p=vPositionW.xz;float t=dcWat.w;
+  vec2 g=(vec2(wVn(p*0.8+vec2(t*0.21,t*0.12)),wVn(p*0.8+vec2(17.0-t*0.16,t*0.19)))-0.5)*0.22+(vec2(wVn(p*2.9-vec2(t*0.42,t*0.1)),wVn(p*2.9+vec2(31.0,-t*0.37)))-0.5)*0.13;
+  normalW=normalize(vec3(g.x,1.0,g.y));
+  wFres=0.05+0.95*pow(1.0-max(dot(viewDirectionW,normalW),0.0),4.0);
+}
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+#ifdef DCWATER
+{
+  vec3 wR=reflect(-viewDirectionW,normalW);
+  color.rgb=mix(color.rgb,mix(vFogColor*1.1,dcWat.rgb,pow(max(wR.y,0.0),0.5)),clamp(wFres,0.0,1.0));
+  color.a=mix(0.72,0.98,clamp(wFres*1.6,0.0,1.0));
+}
+#endif`,
+    };
+  }
+}

@@ -7,8 +7,7 @@ import { FINDS, RARITIES, type Rarity } from '../shared/catalog';
 import type { GodItem } from '../shared/protocol';
 import { heightAt, type World } from '../shared/world';
 import { el } from './dom';
-import { writeMatrix } from './flora';
-import { Geo } from './geo';
+import { Geo, writeMatrix } from './geo';
 import { name, num, t } from './i18n';
 
 export const RARITY_COLOR: Record<Rarity, string> = { junk: '#8b8f92', common: '#f4efe0', uncommon: '#43d17c', rare: '#3fa2ff', exceptional: '#c45cff', unique: '#ffc21f' };

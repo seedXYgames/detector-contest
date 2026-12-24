@@ -1,0 +1,217 @@
+// Bosco e sottobosco. Vicino, alberi interi con fronde fotografiche; lontano, quadri ripresi dagli stessi individui.
+// Tronchi e massi stanno esattamente dove li mette la mappa condivisa: sono ostacoli. Tutto il resto (erba, felci, getti) è solo
+// decorazione che si attraversa, nasce a riquadri ed è sempre uguale per lo stesso seme.
+import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import type { Scene } from '@babylonjs/core/scene';
+import { heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
+import { hash3, mix, sstep } from './envMath';
+import { writeMatrix } from './geo';
+import { ImpostorPlugin, kindOf, swap, toVertexData, treeKit } from './impostors';
+import { airy, FoliagePlugin } from './matter';
+import { modelMaterial } from './props';
+import { LOOKS, type Look } from './quality';
+import { realAssets } from './realAssets';
+import { paintAt, woodAt, type C3 } from './terrain';
+import { growBush, growGrass, INDIVIDUALS, SPECIES } from './treeGen';
+
+/** Gruppo di istanze che si riempie quando il giocatore si sposta. */
+class Pool {
+  readonly mesh: Mesh;
+  private mats = new Float32Array(16 * 64); private cols = new Float32Array(4 * 64); private cap = 64; n = 0;
+  constructor(scene: Scene, name: string, vd: VertexData, material: StandardMaterial, readonly shadow: boolean) {
+    const m = (this.mesh = new Mesh(name, scene));
+    vd.applyToMesh(m); m.material = material; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.receiveShadows = true; m.hasVertexAlpha = false;
+    this.bind(); m.setEnabled(false);
+  }
+  private bind(): void { this.mesh.thinInstanceSetBuffer('matrix', this.mats, 16, false); this.mesh.thinInstanceSetBuffer('color', this.cols, 4, false); }
+  add(src: Float32Array, i: number, col: Float32Array): void {
+    if (this.n === this.cap) {
+      const a = new Float32Array(this.cap * 32), b = new Float32Array(this.cap * 8);
+      a.set(this.mats); b.set(this.cols); this.mats = a; this.cols = b; this.cap *= 2; this.bind();
+    }
+    const o = this.n * 16, s = i * 16, q = this.n * 4, t = i * 4;
+    for (let k = 0; k < 16; k++) this.mats[o + k] = src[s + k];
+    for (let k = 0; k < 4; k++) this.cols[q + k] = col[t + k];
+    this.n++;
+  }
+  flush(): void {
+    this.mesh.setEnabled(this.n > 0); this.mesh.thinInstanceCount = this.n;
+    if (this.n) { this.mesh.thinInstanceBufferUpdated('matrix'); this.mesh.thinInstanceBufferUpdated('color'); }
+  }
+}
+/** Piante di un tipo su tutta la mappa: matrici, tinte e gruppo di appartenenza. */
+interface Stand { m: Float32Array; c: Float32Array; kind: Uint8Array; cells: number[][]; pools: Pool[] }
+interface Tile { mats: Float32Array[]; cols: Float32Array[] }
+const TILE = 16, CHUNK = 88;
+
+export class Vegetation {
+  private treeMat: StandardMaterial; private farMat: StandardMaterial;
+  private wetMats: StandardMaterial[] = [];
+  private fades: { p: FoliagePlugin; reach: 'plants' | 'grass' | 'near' }[] = [];
+  private nearTrees: Pool[] = []; private midTrees: Pool[] = []; private rockPools: Pool[] = []; private stumps: Pool[] = []; private bushes: Pool[] = [];
+  private scatter: Pool[] = [];
+  private trees!: Stand; private stones!: Stand; private shoots!: Stand;
+  private far: Mesh[] = [];
+  private tiles = new Map<number, Tile>();
+  private world: World | null = null; private side = 0;
+  private at = { x: 1e9, z: 1e9 };
+  private look: Look = LOOKS.high;
+  private rockVars;
+
+  constructor(private scene: Scene, cast: (m: Mesh) => void) {
+    const A = realAssets(), kit = treeKit();
+    const skin = (m: StandardMaterial, tex: string, cut = 0.36) => { const t = A.tex.get(tex)!, n = A.tex.get(`${tex}_n`); t.hasAlpha = true; m.diffuseTexture = t; if (n) m.bumpTexture = n; m.backFaceCulling = false; m.twoSidedLighting = false; m.alphaCutOff = cut; this.wetMats.push(m); return m; };
+    // rami e tronchi fra telecamera e personaggio si diradano: non coprono mai la vista
+    this.treeMat = skin(airy('trees', scene, 0.35, 0.0085), 'tree'); new FoliagePlugin(this.treeMat, 3.7, true, true);
+    const bushMat = skin(airy('bushes', scene, 0.5, 0.07), 'tree'); this.fades.push({ p: new FoliagePlugin(bushMat, 2.2, true, true), reach: 'near' });
+    this.farMat = airy('far-trees', scene, 0.45); this.farMat.diffuseTexture = kit.atlas; this.farMat.alphaCutOff = 0.3; this.farMat.backFaceCulling = false; new ImpostorPlugin(this.farMat);
+    const pool = (name: string, vd: VertexData, m: StandardMaterial, shadow: boolean) => { const p = new Pool(scene, name, vd, m, shadow); if (shadow) cast(p.mesh); return p; };
+    const solid = (name: string) => { const fresh = !this.wetMats.includes(modelMaterial(scene, name, 0, 0.3)), m = modelMaterial(scene, name, 0, 0.3); if (fresh) { new FoliagePlugin(m, 2.4, false, false); this.wetMats.push(m); } return m; };
+    for (let k = 0; k < SPECIES * INDIVIDUALS; k++) { this.nearTrees.push(pool(`tree-a${k}`, kit.near[k], this.treeMat, true)); this.midTrees.push(pool(`tree-b${k}`, kit.mid[k], this.treeMat, true)); }
+    this.rockVars = [...A.models.get('rock_moss_set_01')!, ...A.models.get('rock_moss_set_02')!, ...A.models.get('namaqualand_boulder_02')!].filter((v) => v.dim[1] > 0.3 * v.size && Math.min(v.dim[0], v.dim[2]) > 0.55 * v.size);
+    this.rockVars.forEach((v, i) => this.rockPools.push(pool(`rock${i}`, v.prims[0].vd, solid(v.prims[0].mat), true)));
+    for (const n of ['tree_stump_01', 'tree_stump_02']) { const p = A.models.get(n)![0].prims[0]; this.stumps.push(pool(n, p.vd, solid(p.mat), true)); }
+    for (let k = 0; k < 3; k++) this.bushes.push(pool(`bush${k}`, toVertexData(growBush(k)), bushMat, true));
+    // sottobosco: l'ordine dei tipi è quello di `tile`
+    const grass = skin(airy('grass', scene, 0.75, 0.2), 'grass'); this.fades.push({ p: new FoliagePlugin(grass, 0.8, false, false), reach: 'grass' });
+    for (let k = 0; k < 2; k++) this.scatter.push(pool(`grass${k}`, toVertexData(growGrass(k)), grass, false));
+    for (const [name, n, sway] of [['fern_02', 4, 0.16], ['shrub_03', 4, 0.12], ['nettle_plant', 3, 0.14]] as const) {
+      const m = modelMaterial(scene, name, sway, 0.6); this.wetMats.push(m); this.fades.push({ p: new FoliagePlugin(m, 1.6, false, true), reach: 'plants' });
+      for (const v of A.models.get(name)!.slice(0, n)) this.scatter.push(pool(`${name}-${this.scatter.length}`, v.prims[0].vd, m, false));
+    }
+  }
+  setLook(l: Look): void { this.look = l; for (const f of this.fades) f.p.end = l[f.reach]; this.refresh(); }
+  refresh(): void { this.at.x = 1e9; }
+  setWet(wet: number): void { const s = mix(0.02, 0.16, wet); for (const m of [...this.wetMats, this.farMat]) { m.specularColor.set(s, s, s); m.specularPower = mix(20, 48, wet); } }
+
+  private cell(x: number, z: number): number { const g = this.world!.grid, c = (v: number) => Math.max(0, Math.min(this.side - 1, Math.floor((v + g) / CHUNK))); return c(z) * this.side + c(x); }
+  private stand(n: number, pools: Pool[]): Stand { return { m: new Float32Array(n * 16), c: new Float32Array(n * 4).fill(1), kind: new Uint8Array(n), cells: Array.from({ length: this.side ** 2 }, () => []), pools }; }
+
+  load(w: World): void {
+    this.world = w; this.side = Math.ceil((w.grid * 2) / CHUNK); this.tiles.clear(); this.refresh();
+    for (const m of this.far) m.dispose();
+    this.far = [];
+    // ---- alberi: posto, taglia e specie dalla mappa; età, altezza, inclinazione e tinta dal numero dell'albero
+    const T = (this.trees = this.stand(w.trees.length, []));
+    const shoots: { x: number; z: number; k: number }[] = [];
+    w.trees.forEach((t, k) => {
+      const age = hash3(k, 7, 17), ind = age < 0.42 ? 0 : age < 0.72 ? 1 : 2, hs = t.s * (0.82 + 0.42 * hash3(k, 3, 17)), la = hash3(k, 8, 17) * 6.28, ll = hash3(k, 9, 17) ** 4 * (t.variant === 5 ? 0.18 : 0.08);
+      T.kind[k] = kindOf(t.variant, ind); T.cells[this.cell(t.x, t.z)].push(k);
+      writeMatrix(T.m, k * 16, t.x, heightAt(w, t.x, t.z), t.z, t.rot, t.s, hs, t.s, Math.cos(la) * ll, Math.sin(la) * ll);
+      const b = 1.55 * (0.8 + 0.4 * hash3(k, 1, 17)), q = (hash3(k, 2, 17) - 0.45) * 0.26;
+      T.c.set([b * (1 + q), b, b * (1 - q), 1], k * 4);
+      // getti bassi al piede di qualche tronco, dove comunque non si scava
+      if (hash3(k, 4, 17) < 0.3) { const a = hash3(k, 5, 17) * 6.28; shoots.push({ x: t.x + Math.cos(a) * 0.3, z: t.z + Math.sin(a) * 0.3, k }); }
+    });
+    // ---- massi e ceppi: stesso ingombro dell'ostacolo
+    const R = (this.stones = this.stand(w.rocks.length, [...this.rockPools, ...this.stumps]));
+    w.rocks.forEach((t, k) => {
+      const y = heightAt(w, t.x, t.z), stump = t.s < 0.75 && woodAt(w, t.x, t.z) > 0.3 && hash3(k, 11, 3) < 0.5, b = 1.5 * (0.85 + 0.3 * hash3(k, 5, 3));
+      R.cells[this.cell(t.x, t.z)].push(k); R.c.set([b, b, b, 1], k * 4);
+      if (stump) { const c = (2 * t.s) / 1.5; R.kind[k] = this.rockPools.length + (k % 2); writeMatrix(R.m, k * 16, t.x, y - 0.05, t.z, t.rot, c, c * 1.25, c); return; }
+      const i = k % this.rockVars.length, v = this.rockVars[i], c = (2 * t.s) / Math.max(v.dim[0], v.dim[2]);
+      R.kind[k] = i; writeMatrix(R.m, k * 16, t.x, y - 0.1 * t.s, t.z, t.rot, c, c * (0.95 + 0.35 * hash3(k, 6, 3)), c);
+    });
+    const B = (this.shoots = this.stand(shoots.length, this.bushes));
+    shoots.forEach(({ x, z, k }, i) => {
+      const s = 0.42 + 0.4 * hash3(k, 6, 17), b = 1.5 * (0.75 + 0.4 * hash3(k, 10, 17));
+      B.kind[i] = Math.floor(hash3(k, 12, 17) * 3); B.cells[this.cell(x, z)].push(i);
+      writeMatrix(B.m, i * 16, x, heightAt(w, x, z) - 0.04, z, hash3(k, 13, 17) * 6.28, s, s, s); B.c.set([b, b, b * 0.9, 1], i * 4);
+    });
+    // ---- lontano: un quadro per albero, a riquadri che la telecamera può scartare
+    const quad = new VertexData(), cells = treeKit().cells;
+    quad.positions = [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]; quad.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]; quad.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; quad.indices = [0, 1, 2, 0, 2, 3];
+    T.cells.forEach((l, ci) => {
+      if (!l.length) return;
+      const n = l.length, X = (ci % this.side + 0.5) * CHUNK - w.grid, Z = (Math.floor(ci / this.side) + 0.5) * CHUNK - w.grid, m = new Float32Array(n * 16), c = new Float32Array(n * 4), imp = new Float32Array(n * 4), size = new Float32Array(n * 2);
+      let lo = Infinity, hi = -Infinity;
+      l.forEach((k, i) => {
+        const t = w.trees[k], y = T.m[k * 16 + 13], e = cells[T.kind[k]];
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+        writeMatrix(m, i * 16, t.x - X, y, t.z - Z, 0, 1, 1, 1); imp.set([e.u, e.v, e.w, e.h], i * 4);
+        size[i * 2] = e.half * t.s * (hash3(k, 4, 19) < 0.5 ? -1 : 1); size[i * 2 + 1] = e.tall * T.m[k * 16 + 5];
+        c.set(T.c.subarray(k * 4, k * 4 + 4), i * 4);
+      });
+      const mesh = new Mesh('far', this.scene), h = CHUNK / 2 + 6;
+      quad.applyToMesh(mesh); mesh.material = this.farMat; mesh.isPickable = false; mesh.hasVertexAlpha = false;
+      mesh.thinInstanceSetBuffer('matrix', m, 16, true); mesh.thinInstanceSetBuffer('color', c, 4, true); mesh.thinInstanceSetBuffer('imp', imp, 4, true); mesh.thinInstanceSetBuffer('impSize', size, 2, true);
+      mesh.position.set(X, 0, Z); mesh.setBoundingInfo(new BoundingInfo(new Vector3(-h, lo - 1, -h), new Vector3(h, hi + 24, h))); mesh.freezeWorldMatrix();
+      this.far.push(mesh);
+    });
+  }
+
+  /** Sottobosco di un riquadro: dipende solo dalla mappa, mai da dove si arriva. */
+  private tile(ti: number, tj: number): Tile {
+    const key = (ti + 512) * 1024 + tj + 512, hit = this.tiles.get(key);
+    if (hit) return hit;
+    const w = this.world!, mats: number[][] = this.scatter.map(() => []), cols: number[][] = this.scatter.map(() => []), tmp = new Float32Array(16);
+    const free = (x: number, z: number, pad: number) => Math.max(Math.abs(x), Math.abs(z)) < w.half + 24 && pathAt(w, x, z) > 0.8 + pad && shoreAt(w, x, z) > 0.3 + pad * 0.5
+      && (w.arena || (Math.hypot(x, z) > VILLAGE_R - 9 + 6 * pad && !(x > STATION.x0 - 2 && x < STATION.x1 + 2 && z > 0 && z < STATION.z1 + 2)))
+      && !w.colliders.some((b) => x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) && !w.sites.some((o) => Math.hypot(o.x - x, o.z - z) < 4.5 + pad);
+    const put = (kind: number, x: number, z: number, rot: number, s: number, t: C3) => { writeMatrix(tmp, 0, x, heightAt(w, x, z) - 0.03, z, rot, s, s, s); mats[kind].push(...tmp); cols[kind].push(t[0], t[1], t[2], 1); };
+    const grid = (size: number, salt: number, fn: (i: number, j: number, x: number, z: number, h: number, wood: number) => void) => {
+      const n = Math.round(TILE / size);
+      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+        const i = ti * n + a, j = tj * n + b, x = ti * TILE + (a + 0.1 + 0.8 * hash3(i, j, salt + 1)) * size, z = tj * TILE + (b + 0.1 + 0.8 * hash3(i, j, salt + 2)) * size;
+        fn(i, j, x, z, hash3(i, j, salt), woodAt(w, x, z));
+      }
+    };
+    // erba: folta nelle radure, a ciuffi radi nel folto. Resta bassa: la piastra e le buche si devono vedere
+    grid(0.8, 7001, (i, j, x, z, h, wood) => {
+      const patch = 0.5 + 0.5 * Math.sin(x * 0.19 + Math.sin(z * 0.13) * 2) * Math.sin(z * 0.17 + 1.3);
+      if (h > mix(0.85, 0.22, sstep(0.3, 0.75, wood)) * (0.4 + 0.7 * patch) || !free(x, z, 0)) return;
+      const g = paintAt(w, Math.round(x), Math.round(z)), t = (0.85 + 0.3 * hash3(i, j, 7006)) * 3.9, dry = 0.12 * hash3(i, j, 7007);
+      if (g[5] > 0.2 || (g[4] > 0.75 && h > 0.2)) return;
+      put(hash3(i, j, 7008) < 0.5 ? 0 : 1, x, z, hash3(i, j, 7005) * 6.28, 0.36 + 0.34 * hash3(i, j, 7004), [t * mix(g[1] * 0.72, g[0] * 0.85, 0.5) * (1 + dry), t * g[1], t * mix(g[1] * 0.6, g[2], 0.6)]);
+    });
+    // felci e piante basse: a gruppi, più felci all'ombra
+    grid(2, 7101, (i, j, x, z, h, wood) => {
+      const patch = 0.5 + 0.5 * Math.sin(x * 0.11 + 2 + Math.sin(z * 0.09) * 2.4) * Math.sin(z * 0.12);
+      if (h > (wood < 0.12 ? 0.06 : 0.1 + 0.5 * patch * patch) || !free(x, z, 0.5)) return;
+      const u = hash3(i, j, 7103), t = 1.6 * (0.8 + 0.35 * hash3(i, j, 7104)), q = hash3(i, j, 7105), k = u < 0.25 + 0.45 * wood ? 2 + Math.floor(q * 4) : u < 0.88 ? 6 + Math.floor(q * 4) : 10 + Math.floor(q * 3);
+      put(k, x, z, hash3(i, j, 7106) * 6.28, (k < 6 ? 0.62 : k < 10 ? 1.0 : 2.2) * (0.75 + 0.6 * hash3(i, j, 7107)), [t * 1.05, t, t * 0.85]);
+    });
+    const tile = { mats: mats.map((m) => new Float32Array(m)), cols: cols.map((c) => new Float32Array(c)) };
+    if (this.tiles.size > 600) this.tiles.delete(this.tiles.keys().next().value!);
+    this.tiles.set(key, tile);
+    return tile;
+  }
+
+  /** Riempie i gruppi attorno al giocatore. `clear` = punto da tenere sgombro (buche e zolle). */
+  update(x: number, z: number, cam: Vector3, clear: (x: number, z: number) => boolean): void {
+    swap.eyeX = cam.x; swap.eyeZ = cam.z;
+    if (!this.world || Math.hypot(x - this.at.x, z - this.at.z) < 4) return;
+    this.at = { x, z };
+    const L = this.look, reach = L.near;
+    swap.x = x; swap.z = z; swap.r = reach;
+    const pools = [...this.nearTrees, ...this.midTrees, ...this.rockPools, ...this.stumps, ...this.bushes, ...this.scatter];
+    for (const p of pools) p.n = 0;
+    const g = this.world.grid;
+    const each = (s: Stand, R: number, fn: (k: number, d: number) => void) => {
+      const c = (v: number) => Math.max(0, Math.min(this.side - 1, Math.floor((v + g) / CHUNK)));
+      for (let j = c(z - R); j <= c(z + R); j++) for (let i = c(x - R); i <= c(x + R); i++) for (const k of s.cells[j * this.side + i]) { const d = Math.hypot(s.m[k * 16 + 12] - x, s.m[k * 16 + 14] - z); if (d < R) fn(k, d); }
+    };
+    const T = this.trees, R = this.stones, B = this.shoots;
+    each(T, reach, (k, d) => (d < L.tree ? this.nearTrees : this.midTrees)[T.kind[k]].add(T.m, k, T.c));
+    // un masso è un ostacolo: si vede da più lontano dell'erba
+    each(R, Math.max(reach, 90), (k) => R.pools[R.kind[k]].add(R.m, k, R.c));
+    each(B, Math.min(reach, 60), (k) => this.bushes[B.kind[k]].add(B.m, k, B.c));
+    const far = Math.max(L.grass, L.plants) + TILE;
+    for (let tj = Math.floor((z - far) / TILE); tj <= (z + far) / TILE; tj++) for (let ti = Math.floor((x - far) / TILE); ti <= (x + far) / TILE; ti++) {
+      const d = Math.hypot((ti + 0.5) * TILE - x, (tj + 0.5) * TILE - z) - TILE * 0.72;
+      if (d > far - TILE) continue;
+      const t = this.tile(ti, tj), close = d < 24;
+      this.scatter.forEach((p, k) => {
+        if (d > (k < 2 ? L.grass : L.plants) + 4) return;
+        const m = t.mats[k];
+        for (let i = 0; i < m.length / 16; i++) if (!close || !clear(m[i * 16 + 12], m[i * 16 + 14])) p.add(m, i, t.cols[k]);
+      });
+    }
+    for (const p of pools) p.flush();
+  }
+}

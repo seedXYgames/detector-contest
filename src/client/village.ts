@@ -6,10 +6,14 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { BENCHES, DUNGEON, FOUNTAIN, HOUSES, LAMPS, PLANTERS, PUMPS, STATION, type Box } from '../shared/world';
 import { Geo } from './geo';
-import { torchLit } from './torch';
+import { airy } from './matter';
+import { Props, type Prop } from './props';
+import { BUILD } from './realAssets';
+import { SurfacePlugin } from './surface';
 import { t, type Key } from './i18n';
 
-const CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DARK = 0x4a3426, HONEY = 0xe0a93f, STONE = 0x9a948a, ROOF = 0xb5533a;
+const CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DARK = 0x4a3426, HONEY = 0xe0a93f, STONE = 0x9a948a, ROOF = 0xa05a42;
+const PLUM = 0x5b3e6c, KEEP = 0x8f8a88, SLATE_TEAL = 0x5a615c, SLATE_PLUM = 0x7a6285, OAK = 0x5a4030, BRICK = 0x9a4a3a, SOIL = 0x3d2a1c;
 
 export class Village {
   private signs: { mesh: Mesh; tex: DynamicTexture; key: Key | 'title'; fg: string; bg: string }[] = [];
@@ -17,30 +21,32 @@ export class Village {
   readonly meshes: Mesh[] = [];
 
   constructor(private scene: Scene) {
-    const mat = torchLit(new StandardMaterial('village', scene));
-    mat.specularColor.set(0.03, 0.03, 0.03); mat.maxSimultaneousLights = 8;
+    const mat = airy('village', scene, 0.35); mat.specularColor.set(0.05, 0.05, 0.05); new SurfacePlugin(mat);
     this.glass = new StandardMaterial('glass', scene);
     this.glass.diffuseColor.set(0.35, 0.45, 0.5); this.glass.maxSimultaneousLights = 8;
     const g = new Geo(11), lit = new Geo(3);
+    g.paint(BUILD.plank, TEAL, 0x5a3d6b, PLUM, BRICK).paint(BUILD.log, WOOD, DARK, 0xd9b27a, 0xc79a62, 0x7a4f30, COPPER).paint(BUILD.stone, STONE, KEEP, 0x7d7880).paint(BUILD.tile, ROOF)
+      .paint(BUILD.slate, SLATE_TEAL, SLATE_PLUM).paint(BUILD.plaster, CREAM, 0xe6c9a0, 0xd6d2ba, 0xe0b8a0).paint(BUILD.floor, 0xb98d5e, 0x8d6841).paint(BUILD.cloth, 0x8c3b3b, HONEY).paint(BUILD.door, OAK);
     this.station(g, lit);
     this.dungeon(g, lit);
-    HOUSES.forEach((h, i) => this.house(g, lit, h, [0xe6c9a0, 0xc9d3c0, 0xe0b8a0][i], [ROOF, TEAL, 0x7a5a8a][i]));
+    HOUSES.forEach((h, i) => this.house(g, lit, h, [0xe6c9a0, 0xd6d2ba, 0xe0b8a0][i], [ROOF, SLATE_TEAL, SLATE_PLUM][i]));
+    const props: Prop[] = this.goods();
     // fontana
     g.segs = 14;
-    g.cyl(FOUNTAIN.x, 0.25, FOUNTAIN.z, 1.55, 1.45, 0.5, STONE); g.cyl(0, 0.52, 0, 1.25, 1.25, 0.05, 0x4f9aa8); g.cyl(0, 0.8, 0, 0.22, 0.14, 1.1, STONE); g.cyl(0, 1.38, 0, 0.12, 0.55, 0.18, COPPER);
+    g.cyl(FOUNTAIN.x, 0.25, FOUNTAIN.z, 1.55, 1.45, 0.5, STONE); g.cyl(0, 0.5, 0, 1.6, 1.6, 0.09, 0xb9b2a4); g.cyl(0, 0.52, 0, 1.25, 1.25, 0.07, 0x3f6f78); g.cyl(0, 0.8, 0, 0.22, 0.14, 1.1, STONE); g.cyl(0, 1.38, 0, 0.12, 0.55, 0.18, COPPER);
     g.segs = 8;
     // lampioni, panchine, fioriere
     for (const [x, z] of LAMPS) {
       g.cyl(x, 1.45, z, 0.06, 0.045, 2.9, DARK); g.frustum(x, z, 2.85, 0.16, 0.16, 3.2, 0.32, 0.32, TEAL); lit.box(x, 3.02, z, 0.24, 0.26, 0.24, 0xffdf9a); g.frustum(x, z, 3.2, 0.42, 0.42, 3.42, 0.08, 0.08, COPPER);
     }
-    for (const [x, z, a] of BENCHES) {
-      g.push().tr(x, 0, z).ry(a); g.box(0, 0.42, 0, 1.5, 0.07, 0.42, WOOD); g.box(0, 0.75, 0.2, 1.5, 0.3, 0.06, WOOD); g.box(-0.6, 0.2, 0, 0.08, 0.42, 0.4, DARK); g.box(0.6, 0.2, 0, 0.08, 0.42, 0.4, DARK); g.pop();
-    }
+    for (const [x, z, a] of BENCHES) props.push({ model: 'painted_wooden_bench', x, y: 0, z, yaw: a, scale: [1.32, 1.02, 1.05] });
     for (const [x, z] of PLANTERS) {
       g.box(x, 0.2, z, 1, 0.4, 0.5, COPPER);
-      for (let i = 0; i < 5; i++) g.sphere(x - 0.36 + i * 0.18, 0.5 + (i % 2) * 0.06, z + (i % 3) * 0.06, 0.13, 0.13, 0.13, [0x5c8a45, 0xe0a93f, 0xc9584a][i % 3], 5, 4);
+      g.box(x, 0.405, z, 0.9, 0.03, 0.4, SOIL);
+      for (let i = 0; i < 5; i++) { const s = i % 2 ? 'fern_02' : 'shrub_03'; props.push({ model: s, variant: i % 4, x: x - 0.36 + i * 0.18, y: 0.4, z: z + ((i * 7) % 3 - 1) * 0.08, yaw: i * 1.9 + x, scale: i % 2 ? 0.42 : 1.05 }); }
     }
     this.add(g.build('village', scene, mat));
+    this.meshes.push(...new Props(scene, props).meshes);
     const litMat = new StandardMaterial('lit', scene);
     litMat.emissiveColor.set(0.95, 0.72, 0.38); litMat.diffuseColor.set(0.3, 0.3, 0.3); litMat.maxSimultaneousLights = 8;
     this.lit = litMat;
@@ -82,7 +88,7 @@ export class Village {
 
     // banconi
     const counter = (x: number, c: number) => { g.box(x, 0.5, 15.5, 5.2, 1, 0.8, c); g.box(x, 1.03, 15.5, 5.4, 0.08, 0.95, 0xd9b27a); g.box(x, 1.75, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 1.05, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 2.35, 17.45, 5.4, 0.08, 0.5, WOOD); };
-    counter(-5.4, TEAL); counter(5.4, ROOF);
+    counter(-5.4, TEAL); counter(5.4, BRICK);
     // strumenti esposti
     [0x2f7f86, 0xd9812e, 0xc9a13a].forEach((c, i) => { const x = -7.3 + i * 1.1; g.beam([x, 1.12, 17.4], [x + 0.35, 2.2, 17.6], 0.04, c); g.segs = 12; g.cyl(x, 1.13, 17.3, 0.17, 0.17, 0.04, DARK); g.segs = 8; g.box(x + 0.32, 2.05, 17.5, 0.12, 0.16, 0.08, DARK); });
     [0x7d8a8c, 0xb5642d, 0xc9a13a].forEach((c, i) => { const x = -4 + i * 0.6; g.beam([x, 1.4, 17.5], [x, 2.2, 17.5], 0.05, WOOD); g.frustum(x, 17.5, 1.1, 0.05, 0.03, 1.4, 0.2, 0.04, c); });
@@ -104,21 +110,40 @@ export class Village {
     for (const x of [-9, -3, 3, 9]) g.beam([x, H, z0], [x, H, z1], 0.14, WOOD);
   }
 
+  /** Merce sugli scaffali e sui banchi, orologio: tutto sopra o contro ciò che è già un ostacolo. */
+  private goods(): Prop[] {
+    const out: Prop[] = [], put = (model: string, x: number, y: number, z: number, yaw = 0, scale: Prop['scale'] = 1) => out.push({ model, x, y, z, yaw, scale });
+    // banconi
+    put('binder_notebook', -4.5, 1.07, 15.45, 0.12, 0.75); put('clipboard', -6.3, 1.07, 15.42, -0.2); put('desk_lamp_arm_01', -7.6, 1.07, 15.55, 0.6, 0.75);
+    put('potted_plant_04', 7.6, 1.07, 15.55, 0.4, 1.5); put('clipboard', 4.7, 1.07, 15.42, 0.25); put('cardboard_box_01', 3.2, 1.07, 15.55, 1.2, 0.6);
+    // angolo Club e banco di prova
+    put('tea_set_01', 8.22, 0.905, 9.9, 1.57, 0.8); put('binder_notebook', 8.2, 0.905, 10.9, 1.3, 0.8); put('potted_plant_04', 8.4, 0.905, 9.22, 0, 1.3);
+    // pareti
+    put('wall_clock', -8.68, 2.05, 15.2, -1.57, 1.25);
+    // vasi accanto alla fontana delle fioriere: sopra le fioriere stesse
+    for (const [x, z] of PLANTERS) if (Math.abs(x) > 5) put('potted_plant_02', x, 0.42, z, x, 0.62);
+    return out;
+  }
+
   private house(g: Geo, lit: Geo, b: Box, wall: number, roof: number): void {
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0, H = 2.7;
     g.box(cx, H / 2, cz, w, H, d, wall); g.box(cx, 0.2, cz, w + 0.12, 0.4, d + 0.12, STONE);
     for (const s of [-1, 1]) { g.quad([b.x0 - 0.4, H - 0.15, cz + s * (d / 2 + 0.45)], [b.x1 + 0.4, H - 0.15, cz + s * (d / 2 + 0.45)], [b.x1 + 0.4, H + 1.9, cz], [b.x0 - 0.4, H + 1.9, cz], roof, [0, 1, s * 0.6]); g.tri([s > 0 ? b.x1 : b.x0, H, b.z0], [s > 0 ? b.x1 : b.x0, H, b.z1], [s > 0 ? b.x1 : b.x0, H + 1.8, cz], wall, [s, 0, 0]); }
     g.box(cx + w * 0.28, H + 1.5, cz + 0.4, 0.5, 1.4, 0.5, STONE);
-    g.box(cx, 0.95, b.z1 + 0.03, 0.95, 1.9, 0.08, DARK); g.sphere(cx + 0.33, 0.95, b.z1 + 0.09, 0.05, 0.05, 0.05, HONEY, 5, 4);
+    // legature d'angolo, trave di gronda, architrave e soglia
+    for (const x of [b.x0 + 0.08, b.x1 - 0.08]) for (const z of [b.z0 + 0.08, b.z1 - 0.08]) g.box(x, H / 2, z, 0.22, H, 0.22, DARK);
+    for (const s of [-1, 1]) { g.box(cx, H - 0.12, cz + s * (d / 2 + 0.02), w + 0.7, 0.16, 0.14, DARK); for (let i = 0; i < 7; i++) g.box(b.x0 - 0.1 + ((w + 0.2) * i) / 6, H - 0.12, cz + s * (d / 2 + 0.24), 0.09, 0.12, 0.42, WOOD); }
+    g.box(cx, 2.0, b.z1 + 0.06, 1.25, 0.16, 0.12, DARK); g.box(cx, 0.06, b.z1 + 0.18, 1.2, 0.12, 0.3, STONE);
+    g.box(cx, 0.95, b.z1 + 0.03, 0.95, 1.9, 0.08, OAK); g.sphere(cx + 0.33, 0.95, b.z1 + 0.09, 0.05, 0.05, 0.05, HONEY, 5, 4);
     for (const s of [-1, 1]) { lit.box(cx + s * w * 0.31, 1.5, b.z1 + 0.02, 0.8, 0.8, 0.06, 0xffd98f); g.box(cx + s * w * 0.31, 1.5, b.z1 + 0.05, 0.05, 0.84, 0.05, CREAM); g.box(cx + s * w * 0.31, 1.05, b.z1 + 0.1, 0.95, 0.08, 0.2, CREAM); }
   }
 
   private dungeon(g: Geo, lit: Geo): void {
     const { x0, x1, z0, z1 } = DUNGEON, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    g.frustum(cx, cz, 0, x1 - x0, z1 - z0, 3.9, x1 - x0 - 0.7, z1 - z0 - 0.6, 0x6f6a72);
+    g.frustum(cx, cz, 0, x1 - x0, z1 - z0, 3.9, x1 - x0 - 0.7, z1 - z0 - 0.6, KEEP);
     for (let i = 0; i < 6; i++) { g.box(x0 + 0.7 + i * 1.1, 4.1, z0 + 0.5, 0.6, 0.5, 0.5, 0x7d7880); g.box(x0 + 0.7 + i * 1.1, 4.1, z1 - 0.5, 0.6, 0.5, 0.5, 0x7d7880); }
     // portone ad arco rivolto alla piazza (+x)
-    g.box(x1 - 0.02, 1.1, cz, 0.3, 2.2, 2, DARK); g.segs = 14; g.cyl(x1 - 0.02, 2.2, cz, 1, 1, 0.3, DARK, 'x'); g.segs = 8;
+    g.box(x1 - 0.02, 1.1, cz, 0.3, 2.2, 2, OAK); g.segs = 14; g.cyl(x1 - 0.02, 2.2, cz, 1, 1, 0.3, OAK, 'x'); g.segs = 8;
     for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; g.box(x1 + 0.08, 2.2 + Math.sin(a) * 1.18, cz + Math.cos(a) * 1.18, 0.34, 0.36, 0.4, STONE); }
     for (const s of [-1, 1]) { g.box(x1 + 0.08, 1.1, cz + s * 1.18, 0.34, 2.2, 0.36, STONE); g.cyl(x1 + 0.35, 1.7, cz + s * 1.8, 0.05, 0.08, 0.7, WOOD); lit.sphere(x1 + 0.35, 2.15, cz + s * 1.8, 0.12, 0.2, 0.12, 0xffb050); }
     for (const y of [0.6, 1.7]) g.box(x1 + 0.15, y, cz, 0.05, 0.12, 1.8, COPPER);

@@ -1,4 +1,5 @@
 // Schermate del menu e della stazione.
+import type { Quality } from './quality';
 import {
   BATTERY_MINUTES, BATTERY_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
   type Outfit, type Rarity, type ToolSlot, type WearSlot,
@@ -24,7 +25,7 @@ import { rankChip } from './rank';
 import { stopSweeps } from './sweep';
 
 export type PanelId = 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'bench' | 'wear' | 'ledger';
-export interface Settings { volume: number; quality: 'low' | 'high'; softFlash: boolean; sensitivity: number }
+export interface Settings { volume: number; quality: Quality; softFlash: boolean; sensitivity: number }
 
 /** Ciò che le schermate possono chiedere al gioco. */
 export interface Host {
@@ -392,7 +393,7 @@ export class Panels {
       slider(t('volume'), 0, 1, 0.05, s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; save(); }),
       slider(t('sensitivity'), 0.3, 2, 0.1, s.sensitivity, (v) => v.toFixed(1), (v) => { s.sensitivity = v; save(); }),
       choice<'it' | 'en'>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { this.h.setLanguage(l); this.open('settings'); }),
-      choice<'low' | 'high'>(t('quality'), [['low', t('low')], ['high', t('high')]], s.quality, (v) => { s.quality = v; save(); }),
+      choice<Quality>(t('quality'), [['low', t('low')], ['medium', t('medium')], ['high', t('high')]], s.quality, (v) => { s.quality = v; save(); }),
       choice(t('softFlash'), [[false, t('off')], [true, t('on')]], s.softFlash, (v) => { s.softFlash = v; save(); }),
       el('h3', {}, t('controls')), el('dl', { class: 'keys' }, ...t(touching ? 'touchKeys' : 'keys').split(';').flatMap((k) => { const [a, b] = k.split('|'); return [el('dt', {}, el('kbd', {}, a)), el('dd', {}, b)]; })),
     ];

@@ -8,6 +8,7 @@ import { Effect } from '@babylonjs/core/Materials/effect';
 import type { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { Rng } from '../shared/rng';
 import { clamp01, sstep, type SkyPalette, type WeatherState } from './envMath';
+import { STATION } from '../shared/world';
 import { u3, u4 } from './sky';
 import { TORCH_PROFILE_GLSL, TORCH_COLOR } from './torch';
 
@@ -16,6 +17,7 @@ precision highp float;
 attribute vec3 position;attribute vec3 normal;attribute vec2 uv;
 uniform mat4 view,projection;
 uniform vec3 uCam,uBox,uOffset,uVel,uTorchPos,uTorchDir,uAmb;
+uniform float uRoof;
 uniform vec4 uP; // width, length, density, upFraction
 uniform vec4 uQ; // swayAmp, swayFreq, time, torch
 varying vec2 vUv;varying vec3 vLight;varying float vFade;
@@ -35,6 +37,7 @@ void main(void){
   vc.xy+=side*uv.x*uP.x;
   vc.xyz+=va*(uv.y-0.5)*uP.y;
   gl_Position=projection*vc;
+  if(uRoof>0.5&&p.x>${(STATION.x0 - 0.7).toFixed(1)}&&p.x<${(STATION.x1 + 0.7).toFixed(1)}&&p.z>${(STATION.z0 - 0.9).toFixed(1)}&&p.z<${(STATION.z1 + 0.9).toFixed(1)}&&p.y<4.0)gl_Position=vec4(2.0,2.0,2.0,1.0);
   if(fract(normal.z*7.31)>uP.z)gl_Position=vec4(2.0,2.0,2.0,1.0);
   vUv=uv;
   vec3 L=p-uTorchPos;float d=length(L);L/=max(d,0.001);
@@ -77,7 +80,7 @@ class ParticleField {
     vd.applyToMesh(this.mesh, false);
     const names = ['uCam', 'uBox', 'uOffset', 'uVel', 'uTorchPos', 'uTorchDir', 'uAmb'];
     this.mat = new ShaderMaterial('dc.fx.' + name, scene, { vertex: 'dcPrecip', fragment: 'dcPrecip' }, {
-      attributes: ['position', 'normal', 'uv'], uniforms: ['view', 'projection', ...names, 'uP', 'uQ', 'uColor', 'uRound'], needAlphaBlending: true,
+      attributes: ['position', 'normal', 'uv'], uniforms: ['view', 'projection', ...names, 'uP', 'uQ', 'uColor', 'uRound', 'uRoof'], needAlphaBlending: true,
     });
     for (const n of names) this.u[n] = u3(this.mat, n);
     this.uP = u4(this.mat, 'uP'); this.uQ = u4(this.mat, 'uQ'); this.uColor = u4(this.mat, 'uColor');
@@ -116,6 +119,9 @@ export class WeatherFx {
     this.motes = new ParticleField(s, 'motes', q.motes, [14, 8, 14], true, true);
     this.fields = [this.rain, this.snow, this.debris, this.motes];
   }
+
+  /** Dentro la stazione non piove e non nevica. */
+  shelter(on: boolean): void { for (const f of this.fields) f.mat.setFloat('uRoof', on ? 1 : 0); }
 
   setQuality(q: FxDensity): void {
     const rebuild = q.rain !== this.q.rain;
