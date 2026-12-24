@@ -52,6 +52,7 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |
 | Durata di una gara | Ranked 8 minuti (`RANKED_MINUTES`), guerra tra Club 15 (`WAR_MINUTES`) |
 | Notifiche dei ritrovamenti | dal non comune in su, con una musica che cresce con la rarità (1, 3, 6 e 12 secondi); comuni e rottami solo nel registro; in gara solo quelli di quella gara, sulla mappa solo quelli della mappa |
+| Campo di gara | 80 × 80 m nell'1 contro 1, 118 × 118 m nel 5 contro 5 (`ARENA_SIZES`); nelle guerre tra Club il primo se si gioca in uno per parte, altrimenti il secondo. Pezzi buoni e rottami: 240 + 100 e 500 + 200 (`ARENA_STOCK`) |
 | Condizioni di gara | sempre giorno e sereno, stessi strumenti per tutti: Tasso, Vanghetta, Pungiglione; i pezzi trovati restano nel Dungeon |
 | Piazzamento | 5 partite in ciascun formato; la stima numerica resta sul server |
 | Guerre tra Club | formazioni pari, da 1 a 5 per parte; si parte ovunque ci si trovi, basta essere collegati e non in un'altra gara, con la conferma dei due responsabili; vincere più volte in 7 giorni contro lo stesso Club vale sempre meno |

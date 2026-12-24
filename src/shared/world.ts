@@ -7,7 +7,7 @@ export const GENERATOR_VERSION = 2;
 export interface Size { half: number; grid: number }
 export const MONTH_SIZE: Size = { half: 700, grid: 704 };
 /** Arene del Dungeon: più piccole, senza villaggio. */
-export const ARENA_SIZES = { duel: { half: 60, grid: 64 }, team: { half: 88, grid: 96 } } satisfies Record<string, Size>;
+export const ARENA_SIZES = { duel: { half: 40, grid: 64 }, team: { half: 59, grid: 64 } } satisfies Record<string, Size>;
 export type ArenaSize = keyof typeof ARENA_SIZES;
 export const VILLAGE_R = 25;
 
@@ -166,7 +166,9 @@ function build(seed: number, size: Size, arena: boolean): World {
   const relief = (x: number, z: number): number => {
     let h = arena ? (mid(x, z) - 0.5) * 13 : (wide(x, z) - 0.5) * 78 + (mid(x, z) - 0.5) * 17;
     // pendii ai margini della mappa
-    const m = Math.max(Math.abs(x), Math.abs(z)), rim = arena ? 10 : 26;
+    const e = Math.max(Math.abs(x), Math.abs(z)), rim = arena ? 10 : 26;
+    // nelle arene la griglia va ben oltre il campo: lì il pendio smette di salire, senza diventare un muro
+    const m = arena ? Math.min(e, half + 8) : e;
     if (m > half - rim) h += ((m - (half - rim)) / rim) ** 1.5 * (arena ? 3 : 9) * (0.8 + 0.5 * mid(x, z));
     return h * flat(x, z);
   };
