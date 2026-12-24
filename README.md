@@ -1,5 +1,7 @@
 # DETECTOR CONTEST
 
+<img src="public/logo.svg" alt="Detector Contest" width="420">
+
 <a href="https://seedxygames.github.io/"><img src="https://seedxygames.github.io/assets/images/seedxy-card.png" alt="SeedXY Games" width="360"></a>
 
 Gioco online di metal detector per browser: una mappa condivisa, tesori nuovi ogni mese, ogni pezzo si trova una volta sola.

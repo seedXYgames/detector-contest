@@ -70,7 +70,8 @@ wss.on('connection', (ws, req) => {
     try { m = JSON.parse(String(raw)); } catch { return; }
     if (!m || typeof m !== 'object') return;
     try {
-      if (session) game.handle(session, m);
+      if (m.t === 'lobby') { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ t: 'lobby', lobby: game.lobby() } satisfies ServerMessage)); }
+      else if (session) game.handle(session, m);
       else if (m.t === 'hello' && !greeting) void greet(m);
     } catch (e) {
       console.error('messaggio non gestito:', e);

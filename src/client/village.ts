@@ -16,7 +16,7 @@ const CREAM = 0xf0e2c4, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DAR
 const PLUM = 0x5b3e6c, KEEP = 0x8f8a88, SLATE_TEAL = 0x5a615c, SLATE_PLUM = 0x7a6285, OAK = 0x5a4030, BRICK = 0x9a4a3a, SOIL = 0x3d2a1c;
 
 export class Village {
-  private signs: { mesh: Mesh; tex: DynamicTexture; key: Key | 'title'; fg: string; bg: string }[] = [];
+  private signs: { mesh: Mesh; tex: DynamicTexture; key: Key; fg: string; bg: string }[] = [];
   private glass: StandardMaterial;
   readonly meshes: Mesh[] = [];
 
@@ -53,7 +53,7 @@ export class Village {
     this.add(lit.build('windows', scene, litMat));
 
     // insegne: si leggono arrivando dalla piazza (verso sud, -z)
-    this.sign('title', 0, 4.35, STATION.z0 - 0.16, 7.2, 0.95, 0, '#fbeecb', '#1f5a62');
+    this.sign('station', 0, 4.35, STATION.z0 - 0.16, 7.2, 0.95, 0, '#fbeecb', '#1f5a62');
     this.sign('warehouse', 8, 2.26, -15.85, 3.8, 0.53, Math.PI, '#fff0c7', '#215359');
     this.sign('museum', -8, 2.26, -15.85, 4.3, 0.53, Math.PI, '#ffe39c', '#442f52');
     this.sign('tools', -5.4, 2.75, 17.6, 4.2, 0.55, 0, '#fbeecb', '#2a6b72');
@@ -194,7 +194,7 @@ export class Village {
     g.cyl(x1 + 0.17, 1.15, cz, 0.16, 0.16, 0.06, HONEY, 'x');
   }
 
-  private sign(key: Key | 'title', x: number, y: number, z: number, w: number, h: number, ry: number, fg: string, bg: string): void {
+  private sign(key: Key, x: number, y: number, z: number, w: number, h: number, ry: number, fg: string, bg: string): void {
     const tex = new DynamicTexture(`sign-${key}`, { width: 1024, height: Math.round((1024 * h) / w) }, this.scene, true);
     const mat = new StandardMaterial(`sign-${key}`, this.scene);
     mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor.set(0.35, 0.35, 0.35); mat.specularColor.set(0, 0, 0); mat.maxSimultaneousLights = 8; mat.backFaceCulling = false;
@@ -211,7 +211,7 @@ export class Village {
       const c = s.tex.getContext() as unknown as CanvasRenderingContext2D, { width: w, height: h } = s.tex.getSize();
       c.fillStyle = s.bg; c.fillRect(0, 0, w, h);
       c.strokeStyle = '#d9a45a'; c.lineWidth = h * 0.05; c.strokeRect(h * 0.07, h * 0.07, w - h * 0.14, h - h * 0.14);
-      const text = s.key === 'title' ? 'DETECTOR CONTEST' : t(s.key);
+      const text = t(s.key);
       let size = h * 0.56;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       do { c.font = `800 ${size}px "Trebuchet MS", system-ui, sans-serif`; size *= 0.95; } while (c.measureText(text).width > w * 0.88);

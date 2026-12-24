@@ -6,9 +6,9 @@ import {
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, monthKey } from '../src/shared/clock';
-import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool } from '../src/shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
-import { rankOf, type Rank, type Ranked } from '../src/shared/rank';
+import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
 import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
@@ -1070,6 +1070,26 @@ export class Game {
        FROM players p LEFT JOIN finds f ON f.player = p.id AND (? IS NULL OR f.month = ?)
        LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club GROUP BY p.id ORDER BY rank, p.name`, month, month);
     return rows.filter((r, i) => i < 50 || r.id === player).map((r) => ({ rank: r.rank, name: r.name, club: r.club, points: r.points, me: r.id === player }));
+  }
+  private lobbyAt = -Infinity;
+  private lobbyView!: LobbyView;
+  /** Ciò che si vede prima di entrare. Le classifiche si rifanno al massimo ogni 5 secondi, per tutti insieme. */
+  lobby(): LobbyView {
+    const t = this.now();
+    if (t - this.lobbyAt >= 5000 || t < this.lobbyAt) {
+      this.lobbyAt = t;
+      const levels = this.db.all('SELECT p.name, p.xp, c.name AS club FROM players p LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club ORDER BY p.xp DESC, p.name LIMIT 10');
+      // con max() SQLite prende `mode` dalla stessa riga del punteggio più alto
+      const ranks = this.db.all(`SELECT p.name, c.name AS club, r.mode, max(r.mmr) AS best FROM ratings r JOIN players p ON p.id = r.player
+        LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club WHERE r.games >= ? GROUP BY p.id ORDER BY best DESC, p.name LIMIT 10`, PLACEMENT);
+      this.lobbyView = {
+        online: 0, left: [], wars: this.dungeon.warRows().slice(0, 5),
+        levels: levels.map((r, i) => ({ rank: i + 1, name: r.name, club: r.club, level: levelOf(r.xp) })),
+        ranks: ranks.map((r, i) => ({ rank: i + 1, name: r.name, club: r.club, mode: r.mode, tier: rankOf(r.best) })),
+        clubs: this.clubBoard(0).slice(0, 10).map(({ rank, name, tier, rating }) => ({ rank, name, tier, rating })),
+      };
+    }
+    return { ...this.lobbyView, online: this.sessions.size, left: this.left(this.main).n };
   }
   private findRows(where: string, arg: unknown): FindEntry[] {
     return this.db.all(`SELECT f.item AS id, printf('#%06d', s.serial) AS serial, f.type, f.month, f.at, p.name AS player, i.sold_at IS NOT NULL AS sold, i.place, i.owner <> f.player AS traded FROM finds f JOIN players p ON p.id = f.player JOIN items i ON i.id = f.item JOIN object_ids s ON s.ref='item:'||i.id ${where} ORDER BY f.at DESC LIMIT 300`, arg)

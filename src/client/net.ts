@@ -30,7 +30,7 @@ export class Net {
 
   connect(): void {
     const ws = (this.ws = new WebSocket(url()));
-    ws.onopen = () => { this.delay = 500; void this.hello(); };
+    ws.onopen = () => { this.delay = 500; this.lobby(); void this.hello(); };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as ServerMessage;
       if (m.t === 'res') { const p = this.pending.get(m.id); this.pending.delete(m.id); p?.done(m); return; }
@@ -57,6 +57,8 @@ export class Net {
   /** Ricomincia con un personaggio nuovo, lasciando intatto quello legato all'account. */
   newGuest(): void { localStorage.removeItem(TOKEN_KEY); this.restart(); }
   private raw(m: ClientMessage): void { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
+  /** Notizie per la schermata d'ingresso: si possono chiedere anche prima di avere un personaggio. */
+  lobby(): void { this.raw({ t: 'lobby' }); }
   send(m: ClientMessage): void { if (this.ready) this.raw(m); }
   request(op: string, args: Record<string, unknown> = {}): Promise<Reply> {
     const m: ClientMessage = { t: 'req', id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`, op, args };

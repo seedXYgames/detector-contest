@@ -91,8 +91,8 @@ export class Panels {
     this.sure = false;
     this.root.className = `overlay ${side ? 'side' : ''}`;
     this.body = el('div', { class: 'panel-body' });
-    const title = id === 'menu' ? el('div', { class: 'logo' }, 'DETECTOR', el('br'), 'CONTEST') : el('h2', {}, t(id as Key));
-    this.root.replaceChildren(el('div', { class: `panel p-${id}`, role: 'dialog', 'aria-label': id === 'menu' ? t('menu') : t(id as Key) },
+    const title = el('h2', {}, t(id as Key));
+    this.root.replaceChildren(el('div', { class: `panel p-${id}`, role: 'dialog', 'aria-label': t(id as Key) },
       el('header', {}, id !== 'menu' && button(t('menu'), () => this.open('menu'), { class: 'small' }), title, button('×', () => this.close(), { class: 'x', 'aria-label': t('close') })), this.body));
     void this.render();
   }

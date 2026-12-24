@@ -23,6 +23,7 @@ import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
 import { God } from './client/god';
 import { drawMap } from './client/mapView';
+import { Lobby, logo } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
 import { Hud, type Goal, type Prompt } from './client/hud';
@@ -67,7 +68,7 @@ resize();
 let zooming = false, zoom = 0;
 // i materiali fotografici servono a tutto ciò che si disegna: si caricano prima della scena
 {
-  const bar = el('i', { class: 'fill' }), box = el('div', { class: 'gate' }, el('div', { class: 'gatebox' }, el('div', { class: 'logo' }, 'DETECTOR', el('br'), 'CONTEST'), el('p', { class: 'note' }, t('loading')), el('div', { class: 'track loadbar' }, bar)));
+  const bar = el('i', { class: 'fill' }), box = el('div', { class: 'gate' }, el('div', { class: 'gatebox' }, logo(), el('p', { class: 'note' }, t('loading')), el('div', { class: 'track loadbar' }, bar)));
   bar.style.width = '0'; ui.append(box);
   const assets = await RealAssets.load(engine, (f) => { bar.style.width = `${Math.round(f * 90)}%`; });
   setRealAssets(assets); await prepareTrees(assets); box.remove();
@@ -192,7 +193,7 @@ const mapButton = button(mini, () => openPanel('map'), { class: 'minimap', 'aria
 hud.root.append(mapButton);
 let lastMap = -Infinity;
 const panels = new Panels(host, () => { screenName(); lock(); });
-const gate = el('div', { class: 'gate' });
+const gate = el('div', { class: 'gate' }), lobby = new Lobby();
 const labels = el('div', { class: 'labels' });
 ui.append(god.root, labels, hud.root, panels.root, gate);
 ui.lang = getLang();
@@ -237,7 +238,6 @@ const draft: { name: string; body: Body } = { name: '', body: { skin: 0, build: 
 function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string => '', fixed = ''): void {
   const note = say();
   gate.hidden = false; screenName();
-  const logo = el('div', { class: 'logo' }, 'DETECTOR', el('br'), 'CONTEST');
   const studio = el('a', { class: 'studio', href: 'https://seedxygames.github.io/', target: '_blank', rel: 'noopener' }, el('img', { src: './seedxy.svg', alt: 'SeedXY Games' }));
   let form: Node = el('p', { class: 'note' }, note || t('loading'));
   if (kind === 'name') {
@@ -254,21 +254,24 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string =
   } else if (kind === 'signIn') form = el('div', { class: 'form' }, el('p', {}, t('signInFirst')), button(t('newGuest'), () => net.newGuest()));
   else if (kind === 'ready') form = button(t('play'), start, { class: 'primary big' });
   const access = kind === 'wait' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
-  gate.replaceChildren(el('div', { class: 'gatebox' }, logo, form, access, studio));
+  lobby.draw();
+  gate.replaceChildren(el('div', { class: 'entry' }, lobby.world, el('div', { class: 'gatebox' }, logo(), form, access, studio), lobby.tops));
 }
 function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; screenName(); hud.root.hidden = false; playing = true; lock(); }
 
 // ---------------------------------------------------------------- server
 
 const account: AccountLink = (host.account = new AccountLink(() => net.restart()));
-const net: Net = (host.net = new Net(receive, () => { hud.setNet(t('offline')); if (!playing) showGate('wait', () => t('noServer')); }, () => account.proof()));
+const net: Net = (host.net = new Net(receive, () => { hud.setNet(t('offline')); lobby.set(null); if (!playing) showGate('wait', () => t('noServer')); }, () => account.proof()));
 showGate('wait');
+setInterval(() => { if (!gate.hidden && !document.hidden) net.lobby(); }, 5000);
 
 /** Torna alla schermata iniziale. */
 function out(): void { playing = false; document.exitPointerLock(); panels.close(); hud.root.hidden = true; }
 
 function receive(m: ServerMessage): void {
   switch (m.t) {
+    case 'lobby': lobby.set(m.lobby); break;
     case 'needName': out(); if (m.reason === 'signIn') showGate('signIn'); else { const why = m.reason; showGate('name', () => (why ? errorText(why) : ''), m.fixed); }; break;
     case 'welcome': {
       if (m.area !== area) {

@@ -1,10 +1,11 @@
 # Detector Contest: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
-Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.5 realizza davvero.
+Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.6 realizza davvero.
 
-## Cosa c'è (0.5)
+## Cosa c'è (0.6)
 
+- Schermata d'ingresso con il logo (`public/logo.svg`), i giocatori collegati, i pezzi rimasti per rarità, le ultime cinque guerre tra Club e le top 10 per livello, per rank (il migliore fra 1 contro 1 e 5 contro 5, a piazzamento finito) e per Club (almeno una guerra). Si aggiorna ogni 5 secondi. Nome e logo del gioco compaiono solo lì e nel caricamento: dentro il mondo la stazione porta l'insegna «Stazione».
 - Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.005 reperti (cinque esemplari della fibula unica) e 30.000 rottami. Elenco pubblico nella stazione, posizioni segrete.
 - Segnale simulato: ID da 0 a 99, tono di ferro e tono buono, profondità, terra rossa, orientamento del pezzo, ferro vicino, meteo.
 - Scavo con buche vere, zolla, pinpointer, copertura; la chiazza scura svanisce in 5-10 minuti.

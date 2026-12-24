@@ -11,6 +11,8 @@ export type Tool = 'detector' | 'digger' | 'pinpointer';
 
 export type ClientMessage =
   | { t: 'hello'; token: string; name?: string; body?: Body; /** accesso con l'account SeedXY: gettone firmato e nome utente scelto */ account?: { token: string; username: string | null } }
+  /** prima di entrare: com'è il mondo adesso */
+  | { t: 'lobby' }
   /** la mappa ricevuta è stata caricata */
   | { t: 'ready'; area: string }
   | { t: 'move'; x: number; z: number; yaw: number; tool: Tool }
@@ -96,7 +98,17 @@ export type GodItem = [id: string, type: number, x: number, z: number, depth: nu
 export interface AchievementView { key: string; have: number; at: number | null }
 export interface BoardRow { rank: number; name: string; /** Club attuale */ club: string | null; points: number; me: boolean }
 
+/** Schermata d'ingresso, uguale per tutti. `left` segue l'ordine di RARITIES. */
+export interface LobbyView {
+  online: number; left: number[]; wars: WarRow[];
+  levels: { rank: number; name: string; club: string | null; level: number }[];
+  /** il migliore fra i due formati Ranked di ogni giocatore, a piazzamento finito */
+  ranks: { rank: number; name: string; club: string | null; mode: Ranked; tier: Rank }[];
+  clubs: { rank: number; name: string; tier: Rank; rating: number }[];
+}
+
 export type ServerMessage =
+  | { t: 'lobby'; lobby: LobbyView }
   | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }
   | { t: 'welcome'; first: boolean; month: string; /** «month:…» oppure «match:…» */ area: string; arena: ArenaSize | null; seed: number; profile: Profile; holes: HoleView[]; log: LogEntry[]; sky: SkyView; x: number; z: number }
   /** `all` = elenco completo: chi non compare è uscito; altrimenti solo chi è nei dintorni */

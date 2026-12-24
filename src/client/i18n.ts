@@ -3,6 +3,9 @@ import type { Lang, Text } from '../shared/catalog';
 
 const S = {
   loading: ['Il villaggio si sveglia…', 'The village is waking up…'],
+  playersOnline: ['{n|giocatore|giocatori} online', '{n|player|players} online'], piecesLeft: ['Pezzi ancora da trovare', 'Pieces still to be found'],
+  top10: ['Top 10', 'Top 10'], topLevel: ['Livello', 'Level'], topRank: ['Rank', 'Rank'], topClub: ['Club', 'Clubs'], noTop: ['Ancora nessuno in classifica.', 'Nobody is ranked yet.'], lv: ['Lv {n}', 'Lv {n}'],
+  station: ['Stazione', 'Station'],
   yourName: ['Come ti chiami?', 'What is your name?'],
   play: ['Entra nel mondo', 'Enter the world'],
   resume: ['Riprendi', 'Resume'],
