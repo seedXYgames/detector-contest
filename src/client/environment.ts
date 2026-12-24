@@ -11,7 +11,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
 import type { Weather } from '../shared/signal';
-import { heightAt, type World } from '../shared/world';
+import { HALLS, HEARTH, heightAt, type World } from '../shared/world';
 import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } from './envMath';
 import { air, airy, WaterPlugin } from './matter';
 import { Places } from './places';
@@ -180,7 +180,17 @@ export class Environment {
     this.places.update(glow);
     this.breathe(dt, focus, p.zenith, p.night);
     this.green.update(focus.x, focus.z, cam, clear); this.green.setWet(air.wet * (1 - air.snow));
-    this.lamps.forEach((l, i) => { l.intensity = !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : glow * 1.1; });
+    this.lamps.forEach((l, i) => { l.intensity = !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : i === this.lent ? (this.lentPower + 0.25 * glow) : glow * 1.1; });
+  }
+
+  private lent = -1; private lentPower = 0;
+  /** Le luci sono contate: quella della piazza si presta alla sala in cui si entra (camino, Hall of Fame, magazzino). */
+  indoor(x: number, z: number, fire: number): void {
+    const l = this.lamps[2], hall = HALLS.find((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 2.5);
+    this.lent = -1;
+    if (hall) { this.lent = 2; this.lentPower = 0.75; l.position.set((hall.x0 + hall.x1) / 2, hall === HALLS[0] ? 2.6 : 3.4, (hall.z0 + hall.z1) / 2 + 0.6); l.diffuse.set(1, 0.84, 0.62); l.range = 16; }
+    else if (fire > 0.02 && z > 6.5 && Math.abs(x) < 11) { this.lent = 2; this.lentPower = fire * 0.95; l.position.set(HEARTH.x + 0.55, 0.75, HEARTH.z); l.diffuse.set(1, 0.5, 0.2); l.range = 8.5; }
+    else { l.position.set(0, 3.4, 3); l.diffuse.set(1, 0.72, 0.4); l.range = 22; }
   }
 
   /** Vento, suolo bagnato o innevato e foschia bassa seguono il meteo, senza scatti. */

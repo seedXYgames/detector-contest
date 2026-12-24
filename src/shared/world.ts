@@ -24,21 +24,19 @@ export interface Site { kind: SiteKind; x: number; z: number; turn: 0 | 1 | 2 | 
 
 // ---------------------------------------------------------------- villaggio (fisso)
 
-export const SPAWN: Vec2 = { x: 0, z: -4 };
+export const SPAWN: Vec2 = { x: 0, z: -6.4 };
 export const STATION: Box = { x0: -9, x1: 9, z0: 8, z1: 18 };
 export const DUNGEON: Box = { x0: -21, x1: -14, z0: -9, z1: -3 };
-export const HOUSES: Box[] = [
-  { x0: 13, x1: 19, z0: -12, z1: -7 },
-  { x0: 5, x1: 11, z0: -21, z1: -16 },
-  { x0: -11, x1: -5, z0: -21, z1: -16 },
-];
-export const HALLS = HOUSES.slice(1);
+/** Magazzino a sinistra, Hall of Fame a destra: due edifici in cui si entra, con la porta verso la piazza (+z). */
+export const WAREHOUSE: Box = { x0: -11.5, x1: -4.5, z0: -21.5, z1: -15.5 };
+export const MUSEUM: Box = { x0: 5, x1: 17.5, z0: -20.5, z1: -10.5 };
+export const HALLS = [WAREHOUSE, MUSEUM];
 const PEDESTRIAN_BUILDINGS = [STATION, ...HALLS];
-export const FOUNTAIN = { x: 0, z: 0, r: 1.5 };
+export const FOUNTAIN = { x: 0, z: 0, r: 3 };
 export type PlaceId = 'warehouse' | 'museum' | 'tools' | 'smith' | 'wear' | 'club' | 'ledger' | 'dungeon';
 export const PLACES: Record<PlaceId, Vec2> = {
-  warehouse: { x: 8, z: -18.2 },
-  museum: { x: -8, z: -18.2 },
+  warehouse: { x: -8, z: -18.2 },
+  museum: { x: 11.25, z: -12.4 },
   tools: { x: -5.4, z: 14 },
   smith: { x: -7, z: 10 },
   wear: { x: 5.4, z: 14 },
@@ -49,42 +47,64 @@ export const PLACES: Record<PlaceId, Vec2> = {
 export type KeeperId = Exclude<PlaceId, 'ledger'>;
 /** Chi sta dietro ai banconi e negli edifici, e da che parte guarda. */
 export const KEEPER_AT: Record<KeeperId, Vec2 & { yaw: number }> = {
-  tools: { x: -5.4, z: 16.45, yaw: Math.PI }, wear: { x: 5.4, z: 16.45, yaw: Math.PI }, club: { x: 7.6, z: 11.85, yaw: -2.35 }, smith: { x: -8.2, z: 11.72, yaw: Math.PI },
-  dungeon: { x: -13.4, z: -4.3, yaw: 1.9 }, warehouse: { x: 10.1, z: -17.3, yaw: -1.21 }, museum: { x: -10.1, z: -17.3, yaw: 1.21 },
+  tools: { x: -5.4, z: 16.45, yaw: Math.PI }, wear: { x: 5.4, z: 16.45, yaw: Math.PI }, club: { x: 7.6, z: 11.85, yaw: -2.35 }, smith: { x: -8.2, z: 11.75, yaw: Math.PI },
+  dungeon: { x: -13.1, z: -3.9, yaw: 1.9 }, warehouse: { x: -5.6, z: -17.2, yaw: -1.21 }, museum: { x: 13.6, z: -11.9, yaw: -2.6 },
 };
 export const PLACE_REACH = 2.4;
 export function atPlace(p: PlaceId, pos: Vec2, tolerance = 0): boolean {
   const { x, z } = PLACES[p];
-  if (p === 'warehouse' || p === 'museum') return Math.abs(pos.x - x) < 2.75 && pos.z < -16.25 && pos.z > -20.75;
+  if (p === 'warehouse' || p === 'museum') { const b = p === 'warehouse' ? WAREHOUSE : MUSEUM; return pos.x > b.x0 + 0.25 && pos.x < b.x1 - 0.25 && pos.z > b.z0 + 0.25 && pos.z < b.z1 - 0.6; }
   return Math.hypot(pos.x - x, pos.z - z) <= PLACE_REACH + tolerance;
 }
+/** Metà larghezza della porta di un edificio. */
+export const doorOf = (b: Box): number => (b === MUSEUM ? 1.5 : 1.3);
 export function hallWalls(b: Box): Box[] {
-  const mid = (b.x0 + b.x1) / 2;
+  const mid = (b.x0 + b.x1) / 2, d = doorOf(b);
   return [
-    { ...b, x1: b.x0 + 0.25 }, { ...b, x0: b.x1 - 0.25 },
-    { ...b, z1: b.z0 + 0.25 },
-    { ...b, z0: b.z1 - 0.25, x1: mid - 1.25 }, { ...b, z0: b.z1 - 0.25, x0: mid + 1.25 },
-    { x0: mid - 2.6, x1: mid + 2.6, z0: b.z0 + 0.3, z1: b.z0 + 1.25 },
+    { ...b, x1: b.x0 + 0.3 }, { ...b, x0: b.x1 - 0.3 },
+    { ...b, z1: b.z0 + 0.3 },
+    { ...b, z0: b.z1 - 0.3, x1: mid - d }, { ...b, z0: b.z1 - 0.3, x0: mid + d },
   ];
 }
+/** Bancone del magazzino. */
+export const STORE_DESK: Box = { x0: -10.4, x1: -5.6, z0: -21, z1: -20.1 };
+/** Teche della Hall of Fame: [x, z, reperto]; l'ultima, al centro della sala, custodisce il pezzo unico. */
+export const CASES: [number, number, string][] = [
+  ...['copper-coin', 'brass-button', 'thimble', 'goat-bell', 'copper-ring'].map((k, i) => [6.15, -12.4 - i * 1.65, k] as [number, number, string]),
+  ...['silver-coin', 'belt-buckle', 'swimmer-medal', 'silver-whistle', 'gilded-compass'].map((k, i) => [16.35, -12.4 - i * 1.65, k] as [number, number, string]),
+  [11.25, -17.4, 'three-swallows'],
+];
+/** Piedistalli con le sculture ai lati della sala. */
+export const PEDESTALS: [number, number, string, number][] = [[8.9, -19.8, 'marble_bust_01', 1.25], [13.6, -19.8, 'bronze_whale_statue', 0.6]];
+/** Camino della stazione, contro il muro di sinistra. */
+export const HEARTH = { x: -8.2, z: 13.35, half: 0.95 };
 /** Arredi della piazza, condivisi da disegno e ostacoli. Panchine: [x, z, rotazione]. */
-export const LAMPS: [number, number][] = [[-3.6, 3.4], [3.6, 3.4], [-12.6, -2.2], [10, -5], [-3, -14], [3, -14]];
-export const BENCHES: [number, number, number][] = [[-3.4, -3, 0.9], [3.4, -3, -0.9], [0, 6, 0]];
-export const PLANTERS: [number, number][] = [[-3.4, 7.5], [3.4, 7.5], [-7, 7.4], [7, 7.4]];
-export const PUMPS: [number, number][] = [[-11.2, 9], [11.2, 9]];
+export const LAMPS: [number, number][] = [[-5.4, 4.6], [5.4, 4.6], [-6.2, -4.4], [6.2, -4.4], [-12, -11.6], [2.6, -12.4], [-2.6, -12.4], [-11.6, 5.6], [11.6, 5.6]];
+export const BENCHES: [number, number, number][] = [[-5.2, -1.6, 1.25], [5.2, -1.6, -1.25], [-5.75, 7.2, 0], [5.75, 7.2, 0], [11.25, -14.4, 0]];
+export const PLANTERS: [number, number][] = [[-4.05, 7.4], [4.05, 7.4], [-8.2, 7.4], [8.2, 7.4]];
+/** Colonne del portico della stazione e del frontone della Hall of Fame. */
+export const PORCH: [number, number][] = [[-3, 6.5], [3, 6.5]];
+export const COLUMNS: [number, number][] = [[6, -9.1], [8.9, -9.1], [13.6, -9.1], [16.5, -9.1]];
+/** Torri del Dungeon: ai lati del portone. */
+export const TOWERS: [number, number, number][] = [[-14.2, -9.5, 1.45], [-14.2, -2.5, 1.45]];
+/** Aiuole: archi attorno alla fontana, dal grado al grado. */
+export const BEDS = { r: 5.05, half: 0.42, arcs: [[22, 68], [112, 158]] as [number, number][] };
 /** Oggetti a terra del villaggio, tondi per gli ostacoli: [modello, x, z, rotazione, raggio, scala, punti lungo il lato]. */
 export const FURNITURE: [string, number, number, number, number, number?, number[]?][] = [
-  ['wooden_picnic_table', 7.8, -2.9, 1.3, 0.75, 0.9, [-0.55, 0.55]], ['CoffeeCart_01', -7.4, -2.6, 0.9, 0.55, 1, [-0.6, 0, 0.6]], ['standing_chalkboard_01', 5.2, 6.9, 0.15, 0.42],
-  ['cannon_01', -12.2, -9.6, 0.9, 0.6, 1], ['garden_gnome', 13.7, -6.35, 0.2, 0.16], ['concrete_cat_statue', 15.0, -6.5, -0.2, 0.15, 1.5], ['watering_can_metal_01', -6.1, 7.5, 0.7, 0.2, 1.2],
-  ['wine_barrel_01', 11.55, -15.4, 0.4, 0.38], ['wine_barrel_01', 11.6, -16.35, 1.9, 0.38], ['wooden_bucket_01', 5.3, -15.55, 0, 0.2], ['planter_box_03', -11.6, -15.6, 0, 0.42], ['planter_box_03', -4.4, -15.6, 0, 0.42],
-  ['Barrel_01', -9.5, 14.1, 0.3, 0.3], ['Barrel_01', -9.5, 14.8, 2, 0.3], ['old_tyre', -9.13, 12.4, 1.57, 0.28], ['metal_jerrycan', -9.35, 13.3, 1.2, 0.2], ['ladder_sectioned_01', 12.82, -9.6, 1.57, 0.32],
-  // dentro le botteghe
-  ['wooden_bookshelf_worn', 8.36, 13.45, 1.57, 0.32, 0.95, [-0.35, 0.35]], ['metal_tool_chest', -8.42, 13.2, 1.57, 0.3], ['spinning_wheel_01', 8.35, 16.75, 0.5, 0.35, 0.9],
-  ['hand_truck', 5.75, -17.1, -1.2, 0.35], ['Barrel_01', 5.62, -18.9, 0, 0.3], ['Barrel_01', 5.62, -19.45, 1, 0.3], ['wooden_crate_02', 10.4, -19, 0, 0.3, 1, [0]],
+  ['standing_chalkboard_01', 3.9, 6.2, 2.9, 0.36, 0.85],
+  // magazzino, fuori e dentro
+  ['wine_barrel_01', -11, -14.95, 0.4, 0.38], ['wine_barrel_01', -11.75, -14.6, 1.9, 0.38], ['hand_truck', -5, -14.95, 0.3, 0.32],
+  ['steel_frame_shelves_01', -10.85, -18.2, 1.57, 0.35, 0.1, [-0.5, 0, 0.5]], ['wooden_military_crate', -5.35, -19, -1.57, 0.4], ['Barrel_01', -10.8, -16.4, 0, 0.3],
+  // Hall of Fame
+  ['potted_plant_02', 5.8, -20, 0, 0.35], ['potted_plant_02', 16.7, -20, 2, 0.35],
+  // stazione
+  ['wooden_bookshelf_worn', 8.36, 13.45, -1.57, 0.32, 0.95, [-0.35, 0.35]], ['spinning_wheel_01', 8.35, 16.75, 0.5, 0.35, 0.9], ['Rockingchair_01', -6.35, 12.2, -0.75, 0.42], ['vintage_grandfather_clock_01', 2.45, 17.45, 3.14, 0.3],
 ];
 const POSTS: { x: number; z: number; r: number }[] = [
   ...FURNITURE.flatMap(([, x, z, a, r, , row]) => (row ?? [0]).map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r }))),
-  ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })),
+  ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })),
+  ...CASES.map(([x, z]) => ({ x, z, r: 0.5 })), ...PEDESTALS.map(([x, z]) => ({ x, z, r: 0.38 })),
+  ...BEDS.arcs.flatMap(([a, b]) => Array.from({ length: 7 }, (_, i) => { const t = ((a + ((b - a) * i) / 6) * Math.PI) / 180; return { x: Math.cos(t) * BEDS.r, z: Math.sin(t) * BEDS.r, r: BEDS.half }; })),
   ...(['warehouse', 'museum'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),
   ...BENCHES.flatMap(([x, z, a]) => [-0.5, 0, 0.5].map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r: 0.3 }))),
 ];
@@ -101,9 +121,10 @@ export const COLLIDERS: Box[] = [
   { x0: -8.7, x1: -7.7, z0: 9, z1: 11.4 }, // officina
   { x0: 7.8, x1: 8.7, z0: 9, z1: 11.4 }, // angolo Club
   { x0: -1.2, x1: 1.2, z0: 17, z1: 17.7 }, // inventario pubblico
-  DUNGEON, HOUSES[0], ...HALLS.flatMap(hallWalls),
+  { x0: -8.75, x1: HEARTH.x + 0.1, z0: HEARTH.z - HEARTH.half, z1: HEARTH.z + HEARTH.half }, // camino
+  { x0: -9.75, x1: -9, z0: HEARTH.z - 0.75, z1: HEARTH.z + 0.75 }, // canna fumaria
+  DUNGEON, STORE_DESK, ...HALLS.flatMap(hallWalls),
   ...PLANTERS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.25, z1: z + 0.25 })),
-  ...PUMPS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.8, z1: z + 0.8 })),
 ];
 /** Uscite del villaggio da cui partono i sentieri. */
 const GATES: Vec2[] = [{ x: 0, z: -24 }, { x: 24, z: 2 }, { x: -24, z: 4 }, { x: 14, z: 20 }];
@@ -433,7 +454,7 @@ export function bridgeAt(w: World, x: number, z: number, margin = 0): Bridge | n
 export function floorAt(w: World, x: number, z: number): number {
   const h = heightAt(w, x, z);
   if (!w.arena && x > STATION.x0 && x < STATION.x1 && z > STATION.z0 && z < STATION.z1) return h + 0.06;
-  if (!w.arena && Math.abs(x) < 12 && z < -16 && HALLS.some(b => x > b.x0 && x < b.x1 && z > b.z0)) return h + 0.05;
+  if (!w.arena && z < -10 && z > -22 && Math.abs(x) < 18 && HALLS.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) return h + 0.05;
   const b = bridgeAt(w, x, z);
   return b ? Math.max(h, b.y + 0.06) : h;
 }
@@ -481,7 +502,7 @@ export const DIG_GAP = 0.2, BURY_GAP = 0.6;
 export function solidGap(w: World, trees: TreeIndex, x: number, z: number): number {
   let g = 1;
   for (const t of trees.near(x, z, 5.5)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 1) for (const p of [FOUNTAIN, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [FOUNTAIN, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
   for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) g = Math.min(g, Math.hypot(e.x - x, e.z - z) - CADDY.r);
   for (const b of trees.boxes(x, z)) {
     const dx = Math.max(b.x0 - x, x - b.x1), dz = Math.max(b.z0 - z, z - b.z1);
@@ -616,7 +637,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     if (l < 1e-3) break;
     x += (gx / l) * (0.04 - s); z += (gz / l) * (0.04 - s);
   }
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 1) for (const p of [FOUNTAIN, ...POSTS]) round(p.x, p.z, p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [FOUNTAIN, ...POSTS]) round(p.x, p.z, p.r);
   for (const b of trees.boxes(x, z)) {
     const px = clamp(x, b.x0, b.x1), pz = clamp(z, b.z0, b.z1);
     if (px === x && pz === z) {

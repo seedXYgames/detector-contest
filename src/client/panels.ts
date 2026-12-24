@@ -467,15 +467,19 @@ export class Panels {
 
   private zoom = true;
   private map(): Node[] {
-    const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
-    ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
+    const c = el('canvas', { width: 1200, height: 860, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
+    // la carta riempie il suo spazio: i punti del disegno seguono quelli dello schermo
+    const fit = () => { const b = c.parentElement?.getBoundingClientRect(); if (!b || b.width < 40 || b.height < 40) return; const k = Math.min(Math.max(1, 860 / Math.min(b.width, b.height)), 1500 / Math.max(b.width, b.height)), W = Math.round(b.width * k), H = Math.round(b.height * k); if (Math.abs(c.width - W) > 2 || Math.abs(c.height - H) > 2) { c.width = W; c.height = H; } };
+    ticking(c, () => { fit(); drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150); }, 700);
     const left = this.h.left(), total = left.reduce((n, v, i) => n + (i ? v : 0), 0);
-    // tutto in una schermata: la legenda sta sopra e la carta prende lo spazio che resta
-    return [
-      el('div', { class: 'maptop' }, !w.arena && this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; }), !w.arena && mapLegend()),
-      ...(left.length ? [el('div', { class: 'maptop' }, el('b', {}, t('leftHere', { n: total })), leftLegend(left))] : []),
+    // sei colonne uguali: cinque alla carta, una alle legende
+    return [el('div', { class: 'atlas' },
       el('div', { class: 'mapbox' }, c),
-    ];
+      el('aside', { class: 'mapside' },
+        !w.arena && this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; }),
+        !w.arena && mapLegend(),
+        ...(left.length ? [el('b', {}, t('leftHere', { n: total })), leftLegend(left)] : [])),
+    )];
   }
 
   private settings(): Node[] {

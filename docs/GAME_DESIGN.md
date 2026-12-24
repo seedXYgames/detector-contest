@@ -1,9 +1,9 @@
 # Detector Contest: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
-Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.7 realizza davvero.
+Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.8 realizza davvero.
 
-## Cosa c'è (0.7)
+## Cosa c'è (0.8)
 
 - Schermata d'ingresso con il logo (`public/logo.svg`), i giocatori collegati, i pezzi rimasti per rarità, le ultime cinque guerre tra Club e le top 10 per livello, per rank (il migliore fra 1 contro 1 e 5 contro 5, a piazzamento finito) e per Club (almeno una guerra). Si aggiorna ogni 5 secondi. Nome e logo del gioco compaiono solo lì e nel caricamento: dentro il mondo la stazione porta l'insegna «Stazione».
 - Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.005 reperti (cinque esemplari della fibula unica) e 30.000 rottami. Elenco pubblico nella stazione, posizioni segrete.
@@ -28,6 +28,11 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.7 
 - Sette gestori con nome, vestiti e attrezzi propri: emporio, sartoria, Aggiustatutto, Club, Dungeon, Magazzino, Hall of Fame.
 - Il Magazzino privato permette il deposito e il ritiro solo dentro l’edificio. Gli oggetti conservano ID e potenziamenti.
 - Edifici, piazza, npc e animali usano modelli gratuiti (CREDITS.md). Gli arredi a terra del villaggio stanno in `FURNITURE` (`src/shared/world.ts`): disegno e ostacoli leggono la stessa lista.
+- Gli npc sono quelli stilizzati di prima, alti poco più dei giocatori; dietro i banchi stanno su una pedana.
+- In città il detector resta in spalla: lì non si cerca.
+- Il camino della stazione è acceso dalle 17 alle 10 (ora di gioco). Uno fra Ottone, Taffetà, Contessa e Bullone, a caso ogni volta, va a piedi ad accenderlo e a spegnerlo; è uguale per tutti i giocatori (`src/client/hearth.ts`).
+- Il personaggio esulta dal non comune in su, si dispiace per i rottami, non reagisce ai comuni.
+- La statua gotica tolta dalla fontana è conservata in `reserve/gothic_statue` per usi futuri.
 - Salto con la barra spaziatrice (pulsante su telefono); in aria lo strumento tace.
 - Caddy, batterie e vestiario non mostrano l’ID. I ranghi 1v1 e 5v5 stanno accanto al nome nell’inventario.
 - Suoni del bosco secondo ora, meteo e distanza dall’acqua (`src/client/nature.ts`, ricette di The Dark Seed). Nessun fiatone.

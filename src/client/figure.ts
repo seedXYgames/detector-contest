@@ -57,7 +57,7 @@ export class Figure {
     }
   }
   private digT = 1;
-  private cheerT = 9;
+  private cheerT = 9; private sadT = 9;
   /** 0 = detector in mano, 1 = in spalla */
   private carry = 0; private slow = 0; private running = false;
   private look = '';
@@ -250,6 +250,10 @@ export class Figure {
 
   dig(): void { this.digT = 0; }
   cheer(): void { this.cheerT = 0; }
+  /** Un rottame: testa bassa, scuote il capo e lascia cadere le spalle. */
+  sigh(): void { this.sadT = 0; }
+  /** In città non si cerca: il detector resta in spalla. */
+  town = false;
 
   /** Troppo lontano per vederlo: non si disegna. */
   hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of [this.shaft, this.coil, this.spade, this.pin]) m.setEnabled(false); } }
@@ -257,8 +261,10 @@ export class Figure {
   get shouldered(): boolean { return this.running || this.carry > 0.4; }
   /** Di corsa il detector va in spalla; rallentando torna in mano. Un attimo di attesa evita che vada e venga urtando qualcosa. */
   private shoulder(dt: number, speed: number, holds: boolean): void {
+    if (holds && this.town) { this.running = true; this.slow = 0; } else {
     this.slow = speed < 2.6 ? this.slow + dt : 0;
     if (!holds || this.slow > 0.2) this.running = false; else if (speed > 3) this.running = true;
+    }
     this.carry += ((this.running ? 1 : 0) - this.carry) * (1 - Math.exp(-dt * 11));
     if (!holds || this.carry < 0.002) this.carry = 0;
   }
@@ -272,7 +278,8 @@ export class Figure {
     if (seated) { target = null; speed = 0; }
     this.shoulder(dt, speed, tool === 'detector' && !!target);
     this.phase += dt * (4 + speed * 3.2);
-    this.digT = Math.min(1, this.digT + dt * 2.8); this.cheerT += dt;
+    this.digT = Math.min(1, this.digT + dt * 2.8); this.cheerT += dt; this.sadT += dt;
+    const sad = this.sadT < 2.2 ? Math.min(1, this.sadT * 4, (2.2 - this.sadT) * 3) : 0;
     const k = Math.min(1, speed / 1.2), sw = Math.sin(this.phase) * 0.7 * k, idle = Math.sin(this.phase * 0.5) * 0.008;
     const p = this.parts;
     if (!p.body) return;
@@ -284,11 +291,12 @@ export class Figure {
     p.head!.position.y = 0.77 + bob * 1.2;
     p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
     p.armL!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -sw * 0.8; p.armR!.rotation.x = cheer ? -2.6 : seated ? -1.2 : -1.1 - 0.15 * this.carry;
+    if (sad) { p.head!.rotation.x = 0.55 * sad; p.head!.rotation.y = Math.sin(this.sadT * 7) * 0.32 * sad; p.body.position.y -= 0.02 * sad; p.head!.position.y -= 0.03 * sad; p.armL!.rotation.x = 0.12 * sad; if (tool !== 'detector') p.armR!.rotation.x = -1.1 + 1.2 * sad; } else p.head!.rotation.y = 0;
     for (const m of [this.shaft, this.coil, this.spade, this.pin]) m.setEnabled(false);
     if (this.equipped && !seated) {
       for (const m of [this.spade, this.pin]) {
         const shovel = m === this.spade;
-        if (target && !cheer && tool === (shovel ? 'digger' : 'pinpointer')) {
+        if (target && !cheer && !sad && tool === (shovel ? 'digger' : 'pinpointer')) {
           m.parent = null;
           m.scaling.setAll(1);
           m.rotation.setAll(0);
@@ -302,7 +310,7 @@ export class Figure {
       }
     }
     this.polish();
-    if (!target || cheer) return;
+    if (!target || cheer || (sad && tool !== 'detector')) return;
     const c = Math.cos(yaw), s = Math.sin(yaw), hx = this.hips + 0.029, hz = 0.24;
     const world = (lx: number, ly: number, lz: number) => new Vector3(x + lx * c + lz * s, y + ly, z - lx * s + lz * c);
     const hand = world(hx, 0.6 + bob, hz);

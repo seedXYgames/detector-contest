@@ -23,6 +23,7 @@ import { Figure } from './client/figure';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
 import { God } from './client/god';
+import { HearthFire, hearthAt } from './client/hearth';
 import { Keeper, KEEPERS } from './client/keepers';
 import { drawMap } from './client/mapView';
 import { Lobby, logo } from './client/lobby';
@@ -43,7 +44,7 @@ import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage,
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, HALLS, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, doorOf, HALLS, WAREHOUSE, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -60,8 +61,8 @@ setLang(localStorage.getItem(LANG) === 'en' ? 'en' : 'it');
 const engine = new Engine(canvas, true, { stencil: false, powerPreference: 'high-performance' });
 const scene = new Scene(engine);
 scene.skipPointerMovePicking = true;
-const camera = new TargetCamera('cam', new Vector3(6, 5, -14), scene);
-camera.minZ = 0.06; camera.maxZ = 1400; camera.rotation.set(0.2, -0.3, 0); camera.inputs?.clear();
+const camera = new TargetCamera('cam', new Vector3(-1, 3.2, -8), scene);
+camera.minZ = 0.06; camera.maxZ = 1400; camera.rotation.set(0.1, -0.1, 0); camera.inputs?.clear();
 /** In verticale il campo visivo si allarga, altrimenti dal telefono si vedrebbe solo una striscia. */
 let wide = 0.95;
 function resize(): void { engine.resize(); const a = innerWidth / innerHeight; wide = a >= 1 ? 0.95 : clamp(2 * Math.atan(Math.tan(0.36) / a), 0.95, 1.4); }
@@ -99,7 +100,8 @@ let playing = false;
 const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.42, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
 const ufo = new Ufo(scene);
 const wildlife = new Wildlife(scene, (m) => env.cast(m));
-const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
+const fire = new HearthFire(scene);
+const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 const figure = new Figure(scene, figureMat, (m) => env.cast(m, true));
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; hop: Hop; up: boolean }
@@ -202,7 +204,7 @@ const panels = new Panels(host, () => { screenName(); lock(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
 const labels = el('div', { class: 'labels' });
 const nameKeepers = (): void => { for (const { k, label } of keepers) label.replaceChildren(el('div', {}, k.name), el('small', {}, t(k.id))); };
-nameKeepers(); labels.append(...keepers.map((x) => x.label));
+nameKeepers(); for (const x of keepers) x.label.style.display = 'none'; labels.append(...keepers.map((x) => x.label));
 ui.append(god.root, labels, hud.root, panels.root, gate);
 ui.lang = getLang();
 /** Il pulsante dell'account SeedXY si mostra solo sulle schermate di menu, mai durante la ricerca. */
@@ -516,7 +518,7 @@ async function interact(): Promise<void> {
   if (!h) { const c = nearCaddy(); if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
-    if (r.ok) { figure.cheer(); const f = findType(r.data.type); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
+    if (r.ok) { const f = findType(r.data.type); if (isNotable(f.rarity)) figure.cheer(); else if (f.rarity === 'junk') figure.sigh(); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
 const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z));
@@ -634,11 +636,11 @@ function updateCamera(dt: number): void {
   for (let k = 0.15; k <= dist; k += 0.1) {
     const x = pivot.x - ray.x * k, z = pivot.z - ray.z * k, h = pivot.y - ray.y * k;
     const wall = trees.boxes(x, z).some((b) => b.x1 - b.x0 + b.z1 - b.z0 > 4.5 && x > b.x0 - 0.12 && x < b.x1 + 0.12 && z > b.z0 - 0.12 && z < b.z1 + 0.12 && h < y + 3.4);
-    const roof = !world.arena && x > -9 && x < 9 && z > 8 && z < 18 && h > 3 && me.z > 8;
+    const roof = !world.arena && x > -9 && x < 9 && z > 8 && z < 18 && h > 2.95 && me.z > 8;
     // la gronda della stazione non deve coprire la vista di chi guida
     const eave = drive.id !== null && x > -10 && x < 10 && z > 6.4 && z < 19.6 && h > 2.8;
-    const hall = !world.arena && z < -15.5 && z > -21.5 && HALLS.some(b => x > b.x0-0.1 && x < b.x1+0.1 &&
-      (h > 2.45 || (z > b.z1-0.35 && z < b.z1+0.1 && (h > 1.94 || Math.abs(x-(b.x0+b.x1)/2) > 1.15))));
+    // dentro il magazzino e la Hall of Fame la vista resta sotto il soffitto e non attraversa la facciata
+    const hall = !world.arena && z < -8 && HALLS.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 && z < b.z1 + 0.1 && (h > (b === WAREHOUSE ? 3 : 3.9) || (z > b.z1 - 0.4 && (h > (b === WAREHOUSE ? 2.4 : 3) || Math.abs(x - (b.x0 + b.x1) / 2) > doorOf(b) - 0.1))));
     if (wall || hall || roof || eave || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
@@ -689,6 +691,7 @@ function frame(): void {
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
+  figure.town = playing && inVillage(world, me.x, me.z);
   if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
   else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
@@ -733,6 +736,7 @@ function frame(): void {
     const oy = floorAt(world, o.x, o.z);
     if (v.up && !o.up) leap(o.hop); o.up = !!v.up; fly(o.hop, dt);
     if (v.coil) { const c = new Vector3(v.coil[0], heightAt(world, v.coil[0], v.coil[1]), v.coil[1]); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
+    o.f.town = inVillage(world, o.x, o.z);
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
@@ -764,19 +768,23 @@ function frame(): void {
   env.torch.direction.copyFrom(lamp.dir);
   otherTorches();
   env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), lamp.level, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
-  village.update(env.day);
+  // luce e fuoco dell'edificio in cui ci si trova
+  const hearth = hearthAt(Date.now() + clockSkew), town = !world.arena && Math.hypot(me.x, me.z) < 75;
+  fire.update(dt, hearth.lit, { x: Math.sin(env.weather.windDir) * env.weather.wind, z: Math.cos(env.weather.windDir) * env.weather.wind }, env.day, town);
+  env.indoor(me.x, me.z, fire.glow);
+  if (town) village.update(env.day, dt);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
   for (const { k, label } of keepers) {
-    const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, floor = here ? floorAt(world, k.x, k.z) : 0;
-    if (here) k.update(dt, floor, far < 6 ? me : null); else k.hide();
-    const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.top, k.z) : null;
+    const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, errand = hearth.errand?.who === k.id ? hearth.errand : null, floor = here ? floorAt(world, k.x, k.z) : 0;
+    if (here) k.update(dt, floor, far < 6 ? me : null, errand); else k.hide();
+    const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.height + k.top, k.z) : null;
     label.style.display = p ? '' : 'none';
     if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
   }
   hud.setClock(hour, sky, env.day > 0.4);
   ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena);
   const { wind, precip, precipType } = env.weather;
-  sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
+  sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z), fountain: world.arena ? 99 : Math.hypot(me.x, me.z) }, hudTalking());
   scene.render();
 }
 /** Metri dallo stagno o dal ruscello più vicino. */

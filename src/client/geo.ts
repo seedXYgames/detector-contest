@@ -185,6 +185,20 @@ export class Geo {
     for (let i = 0; i < p.length; i += 3) { const y = p[i + 1], z = p[i + 2]; p[i + 1] = -z; p[i + 2] = y; const ny = n[i + 1], nz = n[i + 2]; n[i + 1] = -nz; n[i + 2] = ny; }
     return this;
   }
+  /** Vertici emessi finora: punto di partenza per `soften`. */
+  get mark(): number { return this.pos.length / 3; }
+  /** Dal vertice `from` in poi le facce vicine con piega dolce condividono la normale: i solidi torniti non mostrano spigoli. */
+  soften(from: number, limit = 0.72): this {
+    const P = this.pos, N = this.nor, at = new Map<string, number[]>(), end = P.length / 3, out: number[] = [];
+    for (let i = from; i < end; i++) { const k = `${Math.round(P[i * 3] * 2000)},${Math.round(P[i * 3 + 1] * 2000)},${Math.round(P[i * 3 + 2] * 2000)}`, l = at.get(k); if (l) l.push(i); else at.set(k, [i]); }
+    for (const l of at.values()) for (const i of l) {
+      let x = 0, y = 0, z = 0;
+      for (const j of l) if (N[i * 3] * N[j * 3] + N[i * 3 + 1] * N[j * 3 + 1] + N[i * 3 + 2] * N[j * 3 + 2] > limit) { x += N[j * 3]; y += N[j * 3 + 1]; z += N[j * 3 + 2]; }
+      const d = Math.hypot(x, y, z) || 1; out.push(i, x / d, y / d, z / d);
+    }
+    for (let k = 0; k < out.length; k += 4) { N[out[k] * 3] = out[k + 1]; N[out[k] * 3 + 1] = out[k + 2]; N[out[k] * 3 + 2] = out[k + 3]; }
+    return this;
+  }
   build(name: string, scene: Scene, mat: Material, parent?: TransformNode | null): Mesh {
     const mesh = new Mesh(name, scene);
     const vd = new VertexData();

@@ -1,12 +1,13 @@
 // Carta del mondo: terreno, boschi, acque, sentieri, luoghi, caddy e giocatori. I pezzi sepolti solo in modalità god.
 // Alberi e massi non si segnano uno per uno: i puntini si scambiavano per reperti.
-import { DUNGEON, HOUSES, PLACES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
+import { DUNGEON, HALLS, PLACES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
 import type { PlayerView, TreasureView } from '../shared/protocol';
 import { el } from './dom';
 import type { God } from './god';
 import { t } from './i18n';
 
 interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[] }
+/** `span` = metà del lato corto della carta, che può essere larga quanto si vuole. */
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
 
@@ -37,13 +38,13 @@ export function mapLegend(): HTMLElement {
   return el('p', { class: 'maplegend' }, ...(['caddy', 'cabin', 'camp', 'picnic'] as Sign[]).map((k) => { const c = el('canvas', { width: 22, height: 22 }); sign(c.getContext('2d')!, k, 11, 11); return el('span', {}, c, t(k)); }));
 }
 
-function terrain(w: World, cx: number, cz: number, span: number, S: number): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d')!, img = g.createImageData(S, S), px = (2 * span) / S, n = w.grid * 2 + 1;
+function terrain(w: World, cx: number, cz: number, span: number, W: number, H: number): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!, img = g.createImageData(W, H), px = (2 * span) / Math.min(W, H), hw = (W * px) / 2, hh = (H * px) / 2, n = w.grid * 2 + 1;
   const woods = canopy(w);
-  for (let j = 0; j < S; j++)
-    for (let i = 0; i < S; i++) {
-      const x = cx - span + (i + 0.5) * px, z = cz + span - (j + 0.5) * px, o = (j * S + i) * 4;
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const x = cx - hw + (i + 0.5) * px, z = cz + hh - (j + 0.5) * px, o = (j * W + i) * 4;
       if (Math.max(Math.abs(x), Math.abs(z)) > w.half) { img.data.set([32, 60, 66, 255], o); continue; }
       const k = (Math.round(z) + w.grid) * n + Math.round(x) + w.grid, h = w.heights[k];
       // luce da nord-ovest: le colline si leggono anche nella carta intera
@@ -57,30 +58,30 @@ function terrain(w: World, cx: number, cz: number, span: number, S: number): HTM
       img.data.set([q[0], q[1], q[2], 255], o);
     }
   g.putImageData(img, 0, 0);
-  const P = (x: number, z: number): [number, number] => [(x - cx + span) / px, (cz + span - z) / px], near = (x: number, z: number) => Math.max(Math.abs(x - cx), Math.abs(z - cz)) < span + 4;
+  const P = (x: number, z: number): [number, number] => [(x - cx + hw) / px, (cz + hh - z) / px], near = (x: number, z: number) => Math.abs(x - cx) < hw + 4 && Math.abs(z - cz) < hh + 4;
   g.strokeStyle = '#6b4427'; g.lineWidth = Math.max(4, 1.9 / px);
   for (const b of w.bridges) { const s = Math.sin(b.rot) * Math.max(b.half, px * 4), k = Math.cos(b.rot) * Math.max(b.half, px * 4); g.beginPath(); g.moveTo(...P(b.x - s, b.z - k)); g.lineTo(...P(b.x + s, b.z + k)); g.stroke(); }
   for (const s of w.sites) if (near(s.x, s.z)) sign(g, s.kind, ...P(s.x, s.z));
   if (!w.arena) {
     const house = (q: Box, color: string) => { const [a, b] = P(q.x0, q.z1), [c1, d] = P(q.x1, q.z0); g.fillStyle = color; g.fillRect(a, b, c1 - a, d - b); };
-    house(STATION, '#b5533a'); house(DUNGEON, '#5b5662'); for (const h of HOUSES) house(h, '#c98a52');
+    house(STATION, '#b5533a'); house(DUNGEON, '#5b5662'); house(HALLS[0], '#5d7a70'); house(HALLS[1], '#c9b98a');
   }
   return c;
 }
 
 /** `span` = metà del lato mostrato attorno al giocatore; 0 = tutta la mappa. */
 export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = false): void {
-  const w = h.world(), me = h.me(), S = c.width, g = c.getContext('2d')!, R = span || w.half;
-  const keep = (v: number) => (mini && span ? v : span ? Math.max(-w.half + R, Math.min(w.half - R, v)) : 0), cx = keep(me.x), cz = keep(me.z);
-  if (!base || base.world !== w || base.span !== R || base.canvas.width !== S || Math.hypot(base.cx - cx, base.cz - cz) > R * 0.2) base = { world: w, cx, cz, span: R, canvas: terrain(w, cx, cz, R, S) };
-  const b = base, k = S / (2 * R), P = (x: number, z: number): [number, number] => [(x - b.cx + R) * k, (b.cz + R - z) * k];
+  const w = h.world(), me = h.me(), W = c.width, H = c.height, S = Math.min(W, H), g = c.getContext('2d')!, R = span || w.half;
+  const keep = (v: number, side: number) => { const q = (R * side) / S; return mini && span ? v : span && q < w.half ? Math.max(-w.half + q, Math.min(w.half - q, v)) : 0; }, cx = keep(me.x, W), cz = keep(me.z, H);
+  if (!base || base.world !== w || base.span !== R || base.canvas.width !== W || base.canvas.height !== H || Math.hypot(base.cx - cx, base.cz - cz) > R * 0.2) base = { world: w, cx, cz, span: R, canvas: terrain(w, cx, cz, R, W, H) };
+  const b = base, k = S / (2 * R), P = (x: number, z: number): [number, number] => [(x - b.cx) * k + W / 2, (b.cz - z) * k + H / 2];
   g.drawImage(b.canvas, 0, 0);
   for (const c of h.caddies()) {
     let [x, y] = P(c.x, c.z);
     // accanto a una baita o a un campeggio il segno si scosta, per leggerli entrambi
     const s = w.sites.find((q) => Math.hypot(q.x - c.x, q.z - c.z) < 12);
     if (s) { const [a, b] = P(s.x, s.z), d = Math.hypot(x - a, y - b) || 1, k = Math.max(1, 21 / d); x = a + (x - a) * k; y = b + (y - b) * k; }
-    if (x > -10 && y > -10 && x < S + 10 && y < S + 10) sign(g, 'caddy', x, y);
+    if (x > -10 && y > -10 && x < W + 10 && y < H + 10) sign(g, 'caddy', x, y);
   }
   // cerchi di ricerca delle mappe del tesoro, mai il punto esatto
   const zone = (z: { x: number; z: number; r: number }, color: string, text: string) => {
@@ -94,7 +95,7 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   g.lineWidth = 4; g.font = '700 17px system-ui'; g.strokeStyle = '#fbf1d8';
   for (const p of h.players()) {
     const [x, y] = P(p.x, p.z);
-    if (x < 0 || y < 0 || x > S || y > S) continue;
+    if (x < 0 || y < 0 || x > W || y > H) continue;
     g.fillStyle = p.side === undefined ? '#2f7f86' : p.side ? '#8c3b8f' : '#2f7f86'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke();
     if (mini) continue;
     g.strokeText(p.name, x + 11, y + 6); g.fillStyle = '#173f47'; g.fillText(p.name, x + 11, y + 6);
@@ -102,8 +103,8 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   if (!w.arena && span) {
     g.save();
     for (const id of ['warehouse', 'museum'] as const) {
-      const [x, y] = P(PLACES[id].x, PLACES[id].z), side = id === 'warehouse' ? 1 : -1;
-      g.fillStyle = side > 0 ? '#20565d' : '#573860';
+      const [x, y] = P(PLACES[id].x, PLACES[id].z), side = id === 'museum' ? 1 : -1;
+      g.fillStyle = side < 0 ? '#20565d' : '#573860';
       g.strokeStyle = '#fff3cb'; g.lineWidth = 3;
       g.fillRect(x-7,y-7,14,14); g.strokeRect(x-7,y-7,14,14);
       if (!mini) {
@@ -119,5 +120,5 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   if (mini) return;
   // scala: quanto misura un tratto della carta
   const len = R > 400 ? 200 : R > 100 ? 50 : 20;
-  g.fillStyle = '#173f47'; g.fillRect(18, S - 24, len * k, 5); g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(`${len} m`, 18, S - 32); g.fillText(`${len} m`, 18, S - 32);
+  g.fillStyle = '#173f47'; g.fillRect(18, H - 24, len * k, 5); g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(`${len} m`, 18, H - 32); g.fillText(`${len} m`, 18, H - 32);
 }

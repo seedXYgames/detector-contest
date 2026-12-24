@@ -20,6 +20,9 @@ export class Caddies {
       });
       rows = db.all('SELECT * FROM caddies WHERE month = ?', month);
     }
+    // il villaggio può cambiare con un aggiornamento: chi finirebbe dentro un muro torna al parcheggio
+    const stuck = (p: Pose) => caddyEnds(p).some((e) => solidGap(field.world, field.trees, e.x, e.z) < 0.1);
+    for (const r of rows) if (stuck({ x: r.x, z: r.z, yaw: r.yaw })) { r.x = r.home_x; r.z = r.home_z; r.yaw = r.home_yaw; }
     for (const r of rows) this.put({ id: r.id, serial: db.serial(`caddy:${month}:${r.id}`), x: r.x, z: r.z, yaw: r.yaw, by: null, home: { x: r.home_x, z: r.home_z, yaw: r.home_yaw }, left: now });
   }
   /** Parcheggiato diventa un ostacolo; in movimento no. */

@@ -23,7 +23,7 @@ const PACKS: [string, Index][] = [['models.bin', index as unknown as Index], ['t
 
 /** Strati ripetibili del terreno (g) e degli edifici (b), nell'ordine usato dagli shader. */
 export const GROUND = { litter: 0, grass: 1, rock: 2, dirt: 3, cobble: 4, snow: 5 } as const;
-export const BUILD = { log: 0, plank: 1, plaster: 2, slate: 3, rust: 4, concrete: 5, floor: 6, tile: 7, stone: 8, cloth: 9, door: 10 } as const;
+export const BUILD = { log: 0, plank: 1, plaster: 2, slate: 3, rust: 4, concrete: 5, floor: 6, tile: 7, stone: 8, cloth: 9, door: 10, brick: 11, ashlar: 12, parquet: 13, trim: 14 } as const;
 
 export class RealAssets {
   readonly vault: Scene;
@@ -41,7 +41,7 @@ export class RealAssets {
     const jobs: Promise<unknown>[] = [
       ...singles.map((k) => a.single(k)),
       a.layers('g', 6, 1024, '').then((t) => { a.ground = t; }), a.layers('g', 6, 1024, '_n').then((t) => { a.groundN = t; }),
-      a.layers('b', 11, 512, '').then((t) => { a.build = t; }), a.layers('b', 11, 512, '_n').then((t) => { a.buildN = t; }),
+      a.layers('b', 15, 512, '').then((t) => { a.build = t; }), a.layers('b', 15, 512, '_n').then((t) => { a.buildN = t; }),
       ...PACKS.map(([bin, pack]) => Tools.LoadFileAsync(url(bin), true).then((b) => a.unpack(pack, b))),
     ];
     for (const j of jobs) void j.then(() => progress(++done / jobs.length));
