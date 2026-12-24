@@ -55,7 +55,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Mappe del tesoro: a volte saltano fuori con un pezzo e portano a un reperto Raro o Eccezionale, in tre cerchi sempre più stretti. Si seguono da soli o con il Club; il tesoro lo raccoglie solo chi ha la mappa. Freccia e distanza a schermo, cerchio sulla carta, picchetti a terra all'ultima tappa.
 - Aste e scambi: aste con prezzo minimo e «compra subito»; proposte di scambio con pezzi e monete a chi è collegato.
 - Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
-- Tasto sinistro tenuto premuto: con il detector la piastra scorre ad arco fino al punto sotto il cursore (al massimo 1 m, sempre davanti al personaggio) e il busto gira solo nelle passate larghe; con la vanga si continua a scavare.
+- Tasto sinistro tenuto premuto: con il detector, fuori dal villaggio, la vista passa in prima persona, china sui piedi; la piastra parte quando si muove il mouse e scorre ad arco fino al punto sotto il cursore (al massimo 1 m, sempre davanti al personaggio) e il busto gira solo nelle passate larghe; con la vanga si continua a scavare.
 - La mano libera sta ferma lungo il fianco; con la torcia accesa la impugna, la punta dove si guarda e la luce parte da lì. Vale anche per gli altri giocatori.
 - Diario delle missioni: icona che rimbalza a destra, sopra Ottone e sulla mappa (sulla mappa apre le missioni; nella minimappa, durante il tutorial, resta sul bordo dalla parte giusta).
 - Miniature di reperti e attrezzi: tavole da 4096 × 4096 punti, un'immagine da 1024 per variante in `public/relics`, rifatte con `node scripts/portraits.cjs`.
@@ -91,7 +91,7 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Metal detector | Grillo (iniziale), Tasso 180, Gufo 650 |
 | Torcia | 25 minuti per batteria, 5 monete; finita la carica si passa da soli alla batteria di scorta |
 | Marker | 5 monete l’uno, tre in regalo a ogni giocatore, al massimo dieci piantati insieme |
-| Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra |
+| Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra in prima persona |
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |
 | Missioni | elenchi, obiettivi e premi in `src/shared/quests.ts`; cambiano a mezzanotte e il lunedì, ora del server |

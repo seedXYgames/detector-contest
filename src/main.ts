@@ -77,6 +77,10 @@ function resize(): void { engine.resize(); const a = innerWidth / innerHeight; w
 resize();
 /** Z: zoom per guardare lontano, visto con gli occhi del personaggio. */
 let zooming = false, zoom = 0;
+/** Tasto sinistro in ricerca: 0 = terza persona, 1 = dagli occhi del personaggio, chino sui propri piedi. */
+let peer = 0;
+/** Dove si trovava il cursore alla pressione: finché il mouse non si muove la piastra resta dov'è. */
+let still: { x: number; y: number } | null = null;
 // i materiali fotografici servono a tutto ciò che si disegna: si caricano prima della scena
 {
   const box = el('div', { class: 'gate solid' }, el('div', { class: 'gatebox' }, logo(), waiting()));
@@ -539,6 +543,8 @@ const touch: Touch = new Touch(canvas, {
 hud.root.append(touch.root);
 /** Il giocatore ha il controllo del personaggio: nessuna schermata aperta. */
 const steady = () => playing && !panels.current && hud.chat.hidden;
+/** Si sta passando la piastra a mano, col mouse: mai in paese né con il detector in spalla. */
+const searching = () => holding && !touch.on && !selfView && drive.id === null && me.tool === 'detector' && !figure.shouldered && !hop.up && steady();
 
 const pointer={x:0,y:0};
 let orbiting=false, range=4.8;
@@ -577,7 +583,7 @@ canvas.addEventListener('pointerdown', (e) => {
     orbiting=true; document.body.classList.add('orbiting');return;
   }
   if(e.button===0 && drive.id===null){
-    holding=true;
+    holding=true; still={x:e.clientX,y:e.clientY};
     if(me.tool==='digger'){updateAim();void dig();}
   }
 });
@@ -595,6 +601,7 @@ addEventListener('pointermove', (e) => {
   if(selfView && e.buttons){orbit+=e.movementX*0.01;return;}
   if(!steady()||touch.on)return;
   track(e);
+  if(still && Math.hypot(e.clientX-still.x,e.clientY-still.y)>3)still=null;
   if(orbiting)look(e.movementX*1.6,e.movementY*1.6);
 });
 function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
@@ -680,7 +687,8 @@ function moveCoil(x: number, z: number): void {
 /** Tasto sinistro premuto: la piastra scorre ad arco fino al punto indicato dal cursore, alla velocità di un braccio. */
 function sweep(dt: number, mx: number, mz: number): void {
   let x = coil.x + mx - me.x, z = coil.z + mz - me.z;
-  if (!touch.on && !orbiting && steady()) {
+  // mentre la vista scende o risale il punto sotto il cursore scorre da solo: la piastra aspetta
+  if (!touch.on && !orbiting && !still && peer > 0.9 && steady()) {
     const a = Math.atan2(x, z), r = Math.hypot(x, z), gx = aim.x - me.x, gz = aim.z - me.z, k = 1 - Math.exp(-dt * 13), most = 3 * dt;
     // davanti a sé, un po' oltre le spalle: con il cursore dietro i piedi il personaggio non si volta verso la visuale
     const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v)), now = wrap(a - me.yaw), to = wrap(Math.atan2(gx, gz) - me.yaw);
@@ -765,9 +773,12 @@ const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
 let dist = 4.8;
 function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
-  if (!steady()) zooming = false;
+  const near = searching();
+  if (!steady() || near) zooming = false;
+  peer = clamp(peer + (near ? dt : -dt) / 0.32, 0, 1);
   zoom += ((zooming && !selfView ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
-  camera.fov = wide * (1 - 0.63 * zoom);
+  const lean = peer * peer * (3 - 2 * peer);
+  camera.fov = (wide + (Math.max(wide, 1.18) - wide) * lean) * (1 - 0.63 * zoom);
   if (selfView) {
     // camerino: il personaggio a figura intera nella metà sinistra dello schermo
     const a = me.body + orbit - 0.3, narrow = innerWidth <= 720;
@@ -803,11 +814,17 @@ function updateCamera(dt: number): void {
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
   camera.rotation.set(me.pitch, me.yaw, 0);
+  if (!lean) return;
+  // dagli occhi, chini in avanti: in basso i piedi, al centro la piastra; nel tragitto si passa sopra la testa
+  want.set(me.x + s * 0.2, y + 1.1, me.z + c * 0.2);
+  Vector3.LerpToRef(camera.position, want, lean, camera.position);
+  camera.position.y += Math.sin(lean * Math.PI) * 0.45;
+  camera.rotation.x = me.pitch + (1.06 - me.pitch) * lean;
 }
 
 /** Punto del suolo sotto il mirino, dentro la portata del braccio. */
 function updateAim(): void {
-  const p=camera.position,cp=Math.cos(me.pitch),sp=Math.sin(me.pitch),s=Math.sin(me.yaw),c=Math.cos(me.yaw);
+  const p=camera.position,cp=Math.cos(camera.rotation.x),sp=Math.sin(camera.rotation.x),s=Math.sin(me.yaw),c=Math.cos(me.yaw);
   const lens=touch.on||orbiting?0:Math.tan(camera.fov/2),right=pointer.x*lens,up=pointer.y*lens;
   const dx=s*(cp+up*sp)+right*c, dz=c*(cp+up*sp)-right*s, dy=-sp+up*cp;
   let hit = false; onClod = false;
@@ -855,11 +872,12 @@ function frame(): void {
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
   figure.town = playing && inVillage(world, me.x, me.z);
   if (selfView) figure.slopeX=figure.slopeZ=0;
+  figure.eyes = peer > 0.45;
   figure.torch = !!profile?.torch && !world.arena && !selfView && !riding; figure.gaze = figure.torch ? gaze() : null;
   if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
   else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
-  figure.setVisible(playing && (selfView || Vector3.Distance(camera.position, pivot) > 0.7));
+  figure.setVisible(playing && (selfView || peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
   const digger = kit()?.digger;
   ring.setEnabled(playing && !riding && me.tool === 'digger' && !selfView);
   if (ring.isEnabled()) { ring.position.set(aim.x, ground.height(aim.x, aim.z) + 0.025, aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; const radius = r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
@@ -984,8 +1002,8 @@ function bankAt(x: number, z: number): number {
 function ahead(o: Other, d: number): Vector3 { const x = o.x + Math.sin(o.yaw) * d, z = o.z + Math.cos(o.yaw) * d; return new Vector3(x, heightAt(world, x, z), z); }
 /** Punto guardato, anche lontano: lì arriva il fascio della torcia. */
 function gaze(): Vector3 {
-  const cp = Math.cos(me.pitch), dx = Math.sin(me.yaw) * cp, dy = -Math.sin(me.pitch), dz = Math.cos(me.yaw) * cp, p = camera.position;
-  let k = dist + 0.6;
+  const cp = Math.cos(camera.rotation.x), dx = Math.sin(me.yaw) * cp, dy = -Math.sin(camera.rotation.x), dz = Math.cos(me.yaw) * cp, p = camera.position;
+  let k = dist * (1 - peer) + 0.6;
   for (; k < 90; k += 0.08 + k * 0.02) if (p.y + dy * k <= heightAt(world, p.x + dx * k, p.z + dz * k)) break;
   return new Vector3(p.x + dx * k, p.y + dy * k, p.z + dz * k);
 }

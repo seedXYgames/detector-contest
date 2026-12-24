@@ -14,6 +14,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { KEEP_LEAVES, swap } from './matter';
 import type { RealAssets } from './realAssets';
 import { growTree, INDIVIDUALS, SPECIES, type TreeArrays } from './treeGen';
 
@@ -33,7 +34,7 @@ precision highp float; attribute vec3 position; attribute vec2 uv; attribute vec
 void main(){vUv=uv;vC=color;gl_Position=worldViewProjection*vec4(position,1.0);}`;
 Effect.ShadersStore.dcSnapFragmentShader = `
 precision highp float; varying vec2 vUv; varying vec4 vC; uniform sampler2D tex;
-void main(){vec4 c=texture2D(tex,vUv);if(c.a<0.32)discard;gl_FragColor=vec4(c.rgb*vC.rgb,1.0);}`;
+void main(){vec4 c=texture2D(tex,vUv);vec2 x=dFdx(vUv)*vec2(textureSize(tex,0)),y=dFdy(vUv)*vec2(textureSize(tex,0));if(c.a*(1.0+0.25*max(0.0,0.5*log2(max(1e-8,max(dot(x,x),dot(y,y))))))<0.32)discard;gl_FragColor=vec4(c.rgb*vC.rgb,1.0);}`;
 
 let kit: Promise<TreeKit> | null = null;
 let ready: TreeKit | null = null;
@@ -54,10 +55,10 @@ export function prepareTrees(assets: RealAssets): Promise<TreeKit> {
       const n = kindOf(s, i), cx = n % COLS, cy = Math.floor(n / COLS);
       const m = new Mesh('dc.snap.' + n, scene);
       near[n].applyToMesh(m); m.material = mat; m.alwaysSelectAsActiveMesh = true;
-      // ogni cella dell'atlante misura 1 x 2 unità
-      m.scaling.set(0.485 / half, 1.96 / tall, 0.02); m.position.set(cx + 0.5, cy * 2 + 0.02, 5);
+      // ogni cella dell'atlante misura 1 x 2 unità; il margine evita che da lontano la base di un albero sbordi sulla cima di quello sotto
+      m.scaling.set(0.485 / half, 1.8 / tall, 0.02); m.position.set(cx + 0.5, cy * 2 + 0.06, 5);
       meshes.push(m);
-      cells.push({ u: (cx + 0.015) / COLS, v: (cy * 2 + 0.02) / (ROWS * 2), w: 0.97 / COLS, h: 1.96 / (ROWS * 2), half, tall });
+      cells.push({ u: (cx + 0.015) / COLS, v: (cy * 2 + 0.06) / (ROWS * 2), w: 0.97 / COLS, h: 1.8 / (ROWS * 2), half, tall });
     }
     const cam = new FreeCamera('dc.snapCam', new Vector3(COLS / 2, ROWS, 0), scene);
     cam.mode = Camera.ORTHOGRAPHIC_CAMERA; cam.minZ = 0.1; cam.maxZ = 20;
@@ -75,17 +76,19 @@ export function prepareTrees(assets: RealAssets): Promise<TreeKit> {
   })();
 }
 
-/** Centro e raggio entro cui l'albero vero sostituisce il quadro. */
-export const swap = { x: 0, z: 0, r: 0, eyeX: 0, eyeZ: 0 };
-
 export class ImpostorPlugin extends MaterialPluginBase {
   constructor(material: StandardMaterial) { super(material, 'DcImpostor', 205, { DCIMP: false }, true, true); }
   override getClassName(): string { return 'DcImpostor'; }
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCIMP = true; }
   override getAttributes(attributes: string[], _s: Scene, _m: AbstractMesh): void { attributes.push('imp', 'impSize'); }
-  override getUniforms() { return { ubo: [{ name: 'dcSwap', size: 4, type: 'vec4' }, { name: 'dcEye', size: 4, type: 'vec4' }], vertex: '#ifdef DCIMP\nuniform vec4 dcSwap;\nuniform vec4 dcEye;\n#endif\n' }; }
-  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat4('dcSwap', swap.x, swap.z, swap.r, 0); ubo.updateFloat4('dcEye', swap.eyeX, swap.eyeZ, 0, 0); }
+  override getUniforms() { return { ubo: [{ name: 'dcSwap', size: 4, type: 'vec4' }, { name: 'dcEye', size: 4, type: 'vec4' }], vertex: '#ifdef DCIMP\nuniform vec4 dcSwap;\nuniform vec4 dcEye;\n#endif\n', fragment: '#ifdef DCIMP\nuniform vec4 dcSwap;\nuniform vec4 dcEye;\n#endif\n' }; }
+  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat4('dcSwap', swap.x, swap.z, swap.r, swap.band); ubo.updateFloat4('dcEye', swap.eyeX, swap.eyeZ, 0, 0); }
   override getCustomCode(type: string): { [k: string]: string } | null {
+    // dove l'albero vero lascia un punto vuoto il quadro lo riempie: nessuno scatto nel passaggio
+    if (type === 'fragment') return { ...KEEP_LEAVES, CUSTOM_FRAGMENT_MAIN_BEGIN: `
+#ifdef DCIMP
+if((distance(vPositionW.xz,dcSwap.xy)-dcSwap.z)/dcSwap.w+1.0<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))))discard;
+#endif` };
     if (type !== 'vertex') return null;
     return {
       CUSTOM_VERTEX_DEFINITIONS: 'attribute vec4 imp;\nattribute vec2 impSize;\n',
@@ -97,7 +100,7 @@ export class ImpostorPlugin extends MaterialPluginBase {
   vec3 ir=vec3(tc.y,0.0,-tc.x);
   worldPos=vec4(ib+ir*position.x*abs(impSize.x)+vec3(0.0,position.y*impSize.y,0.0),1.0);
   vNormalW=normalize(ir*position.x*0.75+vec3(tc.x,0.0,tc.y)*0.55+vec3(0.0,0.62,0.0));
-  if(distance(ib.xz,dcSwap.xy)<dcSwap.z)worldPos=vec4(0.0,-1.0e6,0.0,1.0);
+  if(distance(ib.xz,dcSwap.xy)<dcSwap.z-dcSwap.w-6.0)worldPos=vec4(0.0,-1.0e6,0.0,1.0);
 }`,
     };
   }

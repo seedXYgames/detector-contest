@@ -340,6 +340,8 @@ export class Figure {
 
   /** Troppo lontano per vederlo: non si disegna. */
   hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of [this.shaft, this.coil, this.spade, this.pin]) m.setEnabled(false); } }
+  /** Vista dai suoi occhi: la testa non si disegna, corpo, piedi e strumento sì. */
+  eyes = false;
   /** Il metal detector è in spalla, o ci sta andando: la piastra non cerca. */
   get shouldered(): boolean { return this.running || this.carry > 0.4; }
   /** Di corsa il detector va in spalla; rallentando torna in mano. Un attimo di attesa evita che vada e venga urtando qualcosa. */
@@ -389,14 +391,15 @@ export class Figure {
     this.waveT += dt;
     p.body.position.y = bob; if (seated) p.pack!.position.set(...PACK_SEAT); else p.pack!.position.set(0, bob, 0);
     p.head!.position.y = 0.77 + bob * 1.2;
+    if (p.head!.isEnabled(false) === this.eyes) p.head!.setEnabled(!this.eyes);
     p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
     const lift=cheer?1:wave;
     this.raise += ((this.torch && !seated ? 1 : 0) - this.raise) * (1 - Math.exp(-dt * 12));
     const up = this.raise * (1 - lift), blend = (a: number, b: number) => a + (b - a) * up;
     // la mano libera: ferma lungo il fianco, oppure avanti con la torcia
-    const free = this.arm(-1,bob,new Vector3(blend(-this.hips-0.032-lift*(0.14+0.078*Math.sin(13*this.waveT)),-0.2),
-      bob+blend(seated?0.615:0.396+lift*0.565,0.6),blend(seated?0.29:0.055+0.085*lift,0.27)));
+    const free = this.arm(-1,bob,new Vector3(blend(-this.hips-0.032-lift*(0.14+0.078*Math.sin(13*this.waveT)),this.eyes?-0.37:-0.2),
+      bob+blend(seated?0.615:0.396+lift*0.565,0.6),blend(seated?0.29:0.055+0.085*lift,this.eyes?0.12:0.27)));
     this.lamp.setEnabled(this.raise > 0.35);
     if (this.lamp.isEnabled()) {
       let turn = 0, dip = 0.2;

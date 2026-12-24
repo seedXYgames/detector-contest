@@ -11,8 +11,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { HALLS, heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
 import { hash3, mix, sstep } from './envMath';
 import { writeMatrix } from './geo';
-import { ImpostorPlugin, kindOf, swap, toVertexData, treeKit } from './impostors';
-import { airy, FoliagePlugin } from './matter';
+import { ImpostorPlugin, kindOf, toVertexData, treeKit } from './impostors';
+import { airy, FoliagePlugin, swap } from './matter';
 import { modelMaterial } from './props';
 import { LOOKS, type Look } from './quality';
 import { realAssets } from './realAssets';
@@ -68,7 +68,7 @@ export class Vegetation {
     const A = realAssets(), kit = treeKit();
     const skin = (m: StandardMaterial, tex: string, cut = 0.36) => { const t = A.tex.get(tex)!, n = A.tex.get(`${tex}_n`); t.hasAlpha = true; m.diffuseTexture = t; if (n) m.bumpTexture = n; m.backFaceCulling = false; m.twoSidedLighting = false; m.alphaCutOff = cut; this.wetMats.push(m); return m; };
     // rami e tronchi fra telecamera e personaggio si diradano: non coprono mai la vista
-    this.treeMat = skin(airy('trees', scene, 0.35, 0.0085), 'tree'); new FoliagePlugin(this.treeMat, 3.7, true, true);
+    this.treeMat = skin(airy('trees', scene, 0.35, 0.0085), 'tree'); new FoliagePlugin(this.treeMat, 3.7, true, true, true);
     const bushMat = skin(airy('bushes', scene, 0.5, 0.07), 'tree'); this.fades.push({ p: new FoliagePlugin(bushMat, 2.2, true, true), reach: 'near' });
     this.farMat = airy('far-trees', scene, 0.45); this.farMat.diffuseTexture = kit.atlas; this.farMat.alphaCutOff = 0.3; this.farMat.backFaceCulling = false; new ImpostorPlugin(this.farMat);
     const pool = (name: string, vd: VertexData, m: StandardMaterial, shadow: boolean) => { const p = new Pool(scene, name, vd, m, shadow); if (shadow) cast(p.mesh); return p; };
@@ -88,7 +88,7 @@ export class Vegetation {
       for (const v of A.models.get(name)!.slice(0, n)) this.scatter.push(pool(`${name}-${this.scatter.length}`, v.prims[0].vd, m, false));
     }
   }
-  setLook(l: Look): void { this.look = l; for (const f of this.fades) f.p.end = f.reach === 'near' ? Math.min(80, l.near) : l[f.reach]; this.refresh(); }
+  setLook(l: Look): void { this.look = l; for (const f of this.fades) f.p.end = f.reach === 'near' ? l.near : l[f.reach]; this.refresh(); }
   refresh(): void { this.at.x = 1e9; }
   setWet(wet: number): void { const s = mix(0.02, 0.16, wet); for (const m of [...this.wetMats, this.farMat]) { m.specularColor.set(s, s, s); m.specularPower = mix(20, 48, wet); } }
 
@@ -224,11 +224,10 @@ export class Vegetation {
 
   /** Riempie i gruppi attorno al giocatore. `clear` = punto da tenere sgombro (buche e zolle). */
   update(x: number, z: number, cam: Vector3, clear: (x: number, z: number) => boolean): void {
-    swap.eyeX = cam.x; swap.eyeZ = cam.z;
+    swap.eyeX = cam.x; swap.eyeZ = cam.z; swap.x = x; swap.z = z; swap.r = this.look.near; swap.band = this.look.near * 0.22;
     if (!this.world || Math.hypot(x - this.at.x, z - this.at.z) < 4) return;
     this.at = { x, z };
     const L = this.look, reach = L.near;
-    swap.x = x; swap.z = z; swap.r = reach;
     const pools = [...this.nearTrees, ...this.midTrees, ...this.rockPools, ...this.stumps, ...this.bushes, ...this.scatter];
     for (const p of pools) p.n = 0;
     const g = this.world.grid;
@@ -237,10 +236,11 @@ export class Vegetation {
       for (let j = c(z - R); j <= c(z + R); j++) for (let i = c(x - R); i <= c(x + R); i++) for (const k of s.cells[j * this.side + i]) { const d = Math.hypot(s.m[k * 16 + 12] - x, s.m[k * 16 + 14] - z); if (d < R) fn(k, d); }
     };
     const T = this.trees, R = this.stones, B = this.shoots;
-    each(T, reach, (k, d) => (d < L.tree ? this.nearTrees : this.midTrees)[T.kind[k]].add(T.m, k, T.c));
+    // 10 m in più del necessario: fra un aggiornamento e l'altro si cammina, e la chioma sporge dal tronco
+    each(T, reach + 10, (k, d) => (d < L.tree ? this.nearTrees : this.midTrees)[T.kind[k]].add(T.m, k, T.c));
     // un masso è un ostacolo: si vede da più lontano dell'erba
     each(R, Math.max(reach, 190), (k) => R.pools[R.kind[k]].add(R.m, k, R.c));
-    each(B, Math.min(80, reach), (k,d) => {
+    each(B, reach + 4, (k,d) => {
       if (d>=24 || !clear(B.m[k*16+12],B.m[k*16+14])) this.bushes[B.kind[k]].add(B.m,k,B.c);
     });
     const far = Math.max(L.grass, L.plants) + TILE;

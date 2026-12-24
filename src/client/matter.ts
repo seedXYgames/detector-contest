@@ -76,21 +76,32 @@ export function airy(name: string, scene: Scene, threshold = 0.35, sway = 0): St
   return m;
 }
 
+/** Fascia in cui l'albero vero e il suo quadro si danno il cambio punto per punto: centro, raggio, larghezza. */
+export const swap = { x: 0, z: 0, r: 0, band: 1, eyeX: 0, eyeZ: 0 };
+/** Rimpicciolendo, le foglie ritagliate perdono opacità e la chioma si svuota: si compensa con il livello della mipmap. */
+export const KEEP_LEAVES: { [k: string]: string } = {
+  '!if\\s*\\(\\s*baseColor\\.a\\s*<\\s*alphaCutOff\\s*\\)': `vec2 kX=dFdx(vDiffuseUV)*vec2(textureSize(diffuseSampler,0)),kY=dFdy(vDiffuseUV)*vec2(textureSize(diffuseSampler,0));
+if(baseColor.a*(1.0+0.25*max(0.0,0.5*log2(max(1e-8,max(dot(kX,kX),dot(kY,kY))))))<alphaCutOff)`,
+};
 /** Ciò che sta fra telecamera e personaggio si dirada, il sottobosco sfuma in lontananza, le foglie lasciano passare un po' di luce. */
 export class FoliagePlugin extends MaterialPluginBase {
   /** Distanza oltre cui sfuma (0 = mai). */
   end = 0;
-  constructor(m: StandardMaterial, private near: number, private leaves: boolean, private soft: boolean) { super(m, 'DcFoliage', 200, { DCFOL: false, DCFOLLEAF: false, DCFOLSOFT: false }); this._enable(true); }
+  constructor(m: StandardMaterial, private near: number, private leaves: boolean, private soft: boolean, private tree = false) { super(m, 'DcFoliage', 200, { DCFOL: false, DCFOLLEAF: false, DCFOLSOFT: false, DCFOLTREE: false }); this._enable(true); }
   override getClassName(): string { return 'DcFoliage'; }
-  override prepareDefines(d: object): void { const f = d as Flags; f.DCFOL = true; f.DCFOLLEAF = this.leaves; f.DCFOLSOFT = this.soft; }
-  override getUniforms() { return { ubo: [{ name: 'dcFade', size: 4, type: 'vec4' }], fragment: '#ifdef DCFOL\nuniform vec4 dcFade;\n#endif\n' }; }
-  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcFade', this.end > 0 ? this.end : 1e6, this.near, 0, 0); }
+  override prepareDefines(d: object): void { const f = d as Flags; f.DCFOL = true; f.DCFOLLEAF = this.leaves; f.DCFOLSOFT = this.soft; f.DCFOLTREE = this.tree; }
+  override getUniforms() { return { ubo: [{ name: 'dcFade', size: 4, type: 'vec4' }, { name: 'dcTree', size: 4, type: 'vec4' }], fragment: '#ifdef DCFOL\nuniform vec4 dcFade;\nuniform vec4 dcTree;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcFade', this.end > 0 ? this.end : 1e6, this.near, 0, 0); u.updateFloat4('dcTree', swap.x, swap.z, swap.r, swap.band); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     return type !== 'fragment' ? null : {
+      ...(this.leaves ? KEEP_LEAVES : {}),
       CUSTOM_FRAGMENT_MAIN_BEGIN: `
 #ifdef DCFOL
 float fD=distance(vEyePosition.xyz,vPositionW),fH=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
 if(fD>dcFade.x*(0.72+0.28*fH)||fD<dcFade.y+0.5*fH)discard;
+#ifdef DCFOLTREE
+if((distance(vPositionW.xz,dcTree.xy)-dcTree.z)/dcTree.w+1.0>fH)discard;
+#endif
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
 #ifdef DCFOLSOFT

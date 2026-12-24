@@ -1,4 +1,5 @@
 // Alberi procedurali: scheletro (tronco curvo con radici, branche) e fronde fotografiche. Modulo puro, deterministico.
+// La versione leggera (`lod` 1) ha gli stessi rami e le stesse fronde, con meno facce: avvicinandosi l'albero non cambia.
 // Ogni specie ha più individui (maturo, slanciato, vecchio o spezzato); altezza, inclinazione e tinta variano per istanza.
 import { Rng } from '../shared/rng';
 
@@ -21,6 +22,8 @@ class Tree {
     a.pos.push(p[0], p[1], p[2]); a.nor.push(n[0], n[1], n[2]); a.uv.push(u, w); a.col.push(c[0] * k, c[1] * k, c[2] * k, 1);
     return a.pos.length / 3 - 1;
   }
+  /** Consuma la sorte di un ramo che da lontano non si disegna: il resto dell'albero resta identico. */
+  skip(): void { this.r.next(); this.r.next(); this.r.next(); }
   /** Tubo lungo una spezzata. `bark` = colonna della corteccia nell'atlante. */
   tube(pts: V[], rad: number[], bark: number, sides: number, k = 1, flare = 0): void {
     const ph = this.r.next() * 6.28, lobes = 4 + Math.floor(this.r.next() * 3);
@@ -90,13 +93,13 @@ const CONIFER: Conifer[] = [
 
 export function growTree(species: number, individual: number, lod: 0 | 1): TreeArrays {
   const r = new Rng(`dc.albero.${species}.${individual}`), S = TREE_SIZE[species];
-  const slim = individual === 1, old = individual === 2, sides = lod ? 5 : 10, rings = lod ? 4 : 11;
+  const slim = individual === 1, old = individual === 2, sides = lod ? 5 : 10, rings = 11;
   if (species < 4) {
     const C = CONIFER[species], t = new Tree(r, lod, C.tint);
     const broken = old && species !== 3, h = S.h * (slim ? 1.06 : old ? 0.96 : 1), top = broken ? h * 0.9 : h;
     const p = trunkPath(r, top, C.bend * (old ? 1.8 : 1), rings), r0 = C.r0 * (slim ? 0.82 : old ? 1.18 : 1);
-    t.tube(p, p.map((q) => Math.max(0.015, r0 * (1 - Math.max(0, q[1]) / h * 0.93))), C.bark, sides, 1, lod ? 1.4 : 2.6);
-    const n = Math.round(C.n * (slim ? 0.85 : old ? 0.8 : 1) * (lod ? 0.46 : 1)), grow = lod ? 1.42 : 1;
+    t.tube(p, p.map((q) => Math.max(0.015, r0 * (1 - Math.max(0, q[1]) / h * 0.93))), C.bark, sides, 1, 2.6);
+    const n = Math.round(C.n * (slim ? 0.85 : old ? 0.8 : 1));
     let an = r.next() * 6.28;
     for (let i = 0; i < n; i++) {
       const f = Math.pow((i + 0.5) / n, 0.88), y = h * (C.from + (0.985 - C.from) * f);
@@ -106,22 +109,22 @@ export function growTree(species: number, individual: number, lod: 0 | 1): TreeA
       if (y > top || (old && gone < 0.16)) { r.next(); continue; }
       const L = S.r * C.shape(f) * (slim ? 0.8 : 1) * (0.72 + 0.5 * r.next()), dir: V = [Math.cos(an), C.rise + (f > 0.86 ? (f - 0.86) * 5 : 0) + (r.next() - 0.5) * 0.16, Math.sin(an)];
       const cell = C.cells[i % 3], low = 1 - f, dk = 0.4 + 0.25 * f;
-      if (!lod && L > 1.2) t.tube([c, add(c, dir, L * (species === 2 ? 0.8 : 0.45))], [0.028 + 0.012 * L, 0.012], C.bark, 3, 0.6);
+      if (L > 1.2) if (lod) t.skip(); else t.tube([c, add(c, dir, L * (species === 2 ? 0.8 : 0.45))], [0.028 + 0.012 * L, 0.012], C.bark, 3, 0.6);
       if (species === 2) {
         // pino: ciuffi separati lungo il ramo, orientati a caso, non un'unica fronda
-        const m = lod ? 2 : 4;
+        const m = 4;
         for (let j = 0; j < m; j++) {
-          const g = 0.12 + 0.7 * ((j + r.next() * 0.8) / m), b = an + (r.next() - 0.5) * 2.4, l2 = L * (0.42 + 0.22 * r.next()) * (lod ? 1.45 : 1);
+          const g = 0.12 + 0.7 * ((j + r.next() * 0.8) / m), b = an + (r.next() - 0.5) * 2.4, l2 = L * (0.42 + 0.22 * r.next());
           t.frond(add(c, dir, L * g), [Math.cos(b), 0.05 + 0.6 * r.next(), Math.sin(b)], l2, l2 * 0.95, cell, 0.12, (r.next() - 0.5) * 2.6, 0.55 + 0.35 * g, 0.95 + 0.2 * f, [c[0], y - L * 0.35, c[2]]);
         }
         continue;
       }
-      t.frond(c, dir, L * 1.08, L * C.wid * (0.85 + 0.3 * r.next()) * grow, cell, C.droop * (0.7 + 0.6 * r.next()) * (0.4 + low), (r.next() - 0.5) * (i % 3 === 0 ? 2.0 : 0.7), dk, 1.02 + 0.16 * f, [c[0], y - L * 0.35, c[2]]);
+      t.frond(c, dir, L * 1.08, L * C.wid * (0.85 + 0.3 * r.next()), cell, C.droop * (0.7 + 0.6 * r.next()) * (0.4 + low), (r.next() - 0.5) * (i % 3 === 0 ? 2.0 : 0.7), dk, 1.02 + 0.16 * f, [c[0], y - L * 0.35, c[2]]);
     }
     // cima
     if (!broken) for (let i = 0; i < 3; i++) t.frond(along(p, h * 0.93), [Math.cos(i * 2.1) * 0.35, 1.3, Math.sin(i * 2.1) * 0.35], S.r * 0.3 + 0.35, 0.5, C.cells[0], 0, 1.2 * i, 0.8, 1.2, [0, h * 0.8, 0]);
     // rami secchi sotto la chioma
-    const stubs = Math.round(C.stubs * (old ? 1.6 : 1) * (lod ? 0.4 : 1));
+    const stubs = Math.round(C.stubs * (old ? 1.6 : 1));
     for (let i = 0; i < stubs; i++) {
       const y = h * (0.1 + (C.from + 0.06) * r.next()), a = r.next() * 6.28, c = along(p, y), L = 0.5 + r.next() * 1.3, d: V = [Math.cos(a), 0.1 - 0.4 * r.next(), Math.sin(a)];
       t.frond(c, d, L * 1.3, L * 0.8, 5, 0.15, (r.next() - 0.5) * 2.4, 0.8, 0.95, [0, y - 2, 0]);
@@ -131,17 +134,17 @@ export function growTree(species: number, individual: number, lod: 0 | 1): TreeA
   const dead = species === 5, t = new Tree(r, lod, dead ? [0.95, 0.95, 0.95] : [0.98, 1.0, 0.82]), bark = dead ? 3 : 2;
   const snapped = dead && old, h = S.h * (snapped ? 0.55 : slim ? 1.1 : 1), r0 = (dead ? 0.25 : 0.2) * (old ? 1.2 : slim ? 0.8 : 1);
   const p = trunkPath(r, h * (dead ? 1 : 0.82), 0.7, rings);
-  t.tube(p, p.map((q) => Math.max(0.02, r0 * (1 - Math.max(0, q[1]) / h * (snapped ? 0.35 : 0.88)))), bark, sides, 1, lod ? 1.4 : 2.4);
+  t.tube(p, p.map((q) => Math.max(0.02, r0 * (1 - Math.max(0, q[1]) / h * (snapped ? 0.35 : 0.88)))), bark, sides, 1, 2.4);
   const limbs = snapped ? 4 : dead ? 11 : 13;
   for (let i = 0; i < limbs; i++) {
     const f = (i + 0.5) / limbs, y = h * (dead ? 0.3 + 0.65 * f : 0.3 + 0.5 * f) * (snapped ? 0.95 : 1), a = i * 2.4 + r.next() * 0.8, L = S.r * (dead ? 0.85 : 1.0) * (1 - f * 0.45) * (0.7 + 0.5 * r.next());
     const up = dead ? 0.25 + 0.5 * r.next() : 0.65 + 0.5 * f, c = along(p, Math.min(y, p[p.length - 1][1])), d: V = [Math.cos(a), up, Math.sin(a)];
     const mid = add(c, d, L * 0.5), tip: V = [mid[0] + Math.cos(a + 0.4) * L * 0.5, mid[1] + up * L * 0.6, mid[2] + Math.sin(a + 0.4) * L * 0.5];
     t.tube([c, mid, tip], [r0 * 0.36 * (1 - f * 0.5), r0 * 0.2, 0.012], bark, lod ? 3 : 5, 0.85);
-    const m = dead ? (lod ? 1 : 3) : lod ? 4 : 9;
+    const m = dead ? 3 : 9;
     for (let j = 0; j < m; j++) {
       const g = 0.25 + 0.75 * ((j + 0.5) / m), q = g < 0.5 ? add(c, add(mid, c, -1), g * 2) : add(mid, add(tip, mid, -1), g * 2 - 1);
-      const b = a + (j % 2 ? 1 : -1) * (0.3 + r.next() * 1.3), l2 = (dead ? 1.0 : 1.15) * (0.7 + 0.6 * r.next()) * (lod ? 1.45 : 1);
+      const b = a + (j % 2 ? 1 : -1) * (0.3 + r.next() * 1.3), l2 = (dead ? 1.0 : 1.15) * (0.7 + 0.6 * r.next());
       t.frond(q, [Math.cos(b), dead ? 0.35 : 0.15 + 0.35 * r.next(), Math.sin(b)], l2, l2 * 0.8, dead ? 5 : 4, dead ? 0.05 : 0.4, (r.next() - 0.5) * 2.2, 0.62, 1.08, [0, h * 0.55, 0]);
     }
   }
