@@ -85,6 +85,7 @@ const S = {
   write: ['Scrivi a tutti…', 'Write to everyone…'], send: ['Invia', 'Send'],
 
   volume: ['Volume', 'Volume'], language: ['Lingua', 'Language'], quality: ['Qualità grafica', 'Graphics quality'], low: ['Bassa', 'Low'], medium: ['Media', 'Medium'], high: ['Alta', 'High'],
+  dragEquip: ['Trascina uno strumento nel suo spazio per equipaggiarlo.', 'Drag a tool onto its space to equip it.'],
   dragTurn: ['Trascina per girare', 'Drag to turn'],
   softFlash: ['Lampi attenuati', 'Softer flashes'], sensitivity: ['Sensibilità dello sguardo', 'Look sensitivity'], controls: ['Comandi', 'Controls'], on: ['Sì', 'On'], off: ['No', 'Off'],
   keys: [

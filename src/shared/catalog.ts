@@ -166,7 +166,7 @@ export const PINPOINTERS: PinpointerModel[] = [
 /** Marker: si consumano piantandoli e tutti li vedono sulla mappa. Ognuno parte con qualche pezzo di scorta. */
 export const MARKER_PRICE = 5, MARKERS_START = 3, MARKERS_MAX = 10;
 /** Attesa fra una scavata e l'altra, in ms. */
-export const DIG_COOLDOWN = 1500;
+export const DIG_COOLDOWN = 1000;
 export const BATTERY_PRICE = 5;
 /** Minuti reali di luce con una batteria. */
 export const BATTERY_MINUTES = 25;

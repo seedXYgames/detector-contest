@@ -10,8 +10,6 @@ import { Wildlife } from './client/wildlife';
 // Ciclo di gioco: comandi, telecamera, strumenti e collegamento fra scena, interfaccia e server.
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
-import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -28,6 +26,8 @@ import { RealAssets, setRealAssets } from './client/realAssets';
 import { Sharpness } from './client/sharpness';
 import { Coat } from './client/coat';
 import { Figure } from './client/figure';
+import { Dirt } from './client/dirt';
+import { Portrait } from './client/portrait';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
 import { God } from './client/god';
@@ -155,6 +155,19 @@ const clods = new Map<number, Mesh[]>();
 const markers: { m: Mesh; mate: boolean }[] = [];
 const beams: { m: Mesh; mat: StandardMaterial; t: number }[] = [];
 
+const dirt = new Dirt(scene, figureMat);
+const spills = (f: Figure) => { f.onDirt = (at, right, toss) => dirt.burst(at, heightAt(world, at.x, at.z) + 0.01, toss ? 9 : 6, toss ? right.scale(1.3).add(new Vector3(0, 0.5, 0)) : Vector3.Zero()); };
+spills(figure);
+const scooped = new Map<number, number>();
+/** Un altro giocatore ha scavato: chi ha la pala in mano lì vicino fa il gesto. */
+function watchDig(h: HoleView): void {
+  const n = h.scoops.length, grown = n > (scooped.get(h.id) ?? 0), last = h.scoops[n - 1];
+  scooped.set(h.id, n);
+  if (!h.open || !grown || !last || (digging && Math.hypot(last.x - me.x, last.z - me.z) < 2.6)) return;
+  let who: Other | null = null, d = 2.8;
+  for (const o of others.values()) { const k = Math.hypot(last.x - o.x, last.z - o.z); if (o.view.tool === 'digger' && k < d) { d = k; who = o; } }
+  who?.f.dig();
+}
 function showHole(h: HoleView): void {
   ground!.set(h);
   for (const m of clods.get(h.id) ?? []) m.dispose();
@@ -219,7 +232,7 @@ const host: Host = {
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
   showSelf: (on) => { selfView = on; orbit = 0; },
-  turn: (dx) => { orbit += dx * 0.01; },
+  turn: (dx) => { portrait.turn += dx * 0.01; },
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
   setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
@@ -239,6 +252,7 @@ const miniQuest=questPin();
 mapButton.append(miniQuest);
 hud.root.append(mapButton,journal);
 let lastMap = -Infinity;
+const portrait = new Portrait(scene, figureMat, camera, env.hemi, env.sun);
 const panels = new Panels(host, () => { screenName(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
 const labels = el('div', { class: 'labels' }), mouth = el('div', { class: 'tagname' });
@@ -422,7 +436,7 @@ function receive(m: ServerMessage): void {
     case 'caddies': syncCaddies(m.list, !!m.all); break;
     case 'signal': playSignal(m.r); break;
     case 'pin': pinValue = m.v; break;
-    case 'hole': showHole(m.hole); break;
+    case 'hole': showHole(m.hole); watchDig(m.hole); break;
     case 'holeGone': ground!.remove(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
     case 'log': {
       const e = m.entry;
@@ -530,7 +544,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     if (v.id === profile?.id) continue;
     seen.add(v.id);
     let o = others.get(v.id);
-    if (!o) { o = { f: new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m); }, true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); labels.append(o.label); }
+    if (!o) { o = { f: new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m); }, true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); spills(o.f); labels.append(o.label); }
     o.view = v;
     o.f.levels = v.boosts ?? {};
     o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
@@ -615,7 +629,6 @@ function guide(mx: number, my: number): void {
 }
 addEventListener('pointermove', (e) => {
   if(e.pointerType==='touch')return;
-  if(selfView && panels.current==='inventory')return;
   if(selfView && e.buttons){orbit+=e.movementX*0.01;return;}
   if(!steady()||touch.on)return;
   track(e);
@@ -654,13 +667,13 @@ function setTool(k: Tool): void { if (drive.id !== null) return; if (me.tool ===
 let digging = false;
 async function dig(): Promise<boolean> {
   if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return false;
-  const start = performance.now();
-  digging = true; figure.dig(); setTimeout(() => sound.dig(), 160);
-  const r = await act('dig', { x: aim.x, z: aim.z });
-  // l'attesa si conta da quando si è scavato, non da quando ha risposto il server
-  const rest = Math.max(0, DIG_COOLDOWN - (performance.now() - start));
-  if (r.ok) hud.cool(rest);
-  setTimeout(() => { digging = false; }, r.ok ? rest : 330);
+  const start = performance.now(), { x, z } = aim, rest = () => Math.max(0, DIG_COOLDOWN - (performance.now() - start));
+  digging = true; figure.dig(); hud.cool(DIG_COOLDOWN);
+  // la buca si apre quando la pala affonda, non quando si alza
+  await new Promise((ok) => setTimeout(ok, 300));
+  sound.dig();
+  const r = await act('dig', { x, z });
+  setTimeout(() => { digging = false; }, r.ok ? rest() : 330);
   return r.ok;
 }
 function nearHole(): HoleView | null {
@@ -794,44 +807,16 @@ function sendCoil(now: number): void {
 
 const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
 let dist = 4.8;
-/** Fondale dietro al personaggio nell'inventario: copre case e alberi alle sue spalle. */
-const NEAR = camera.minZ, backdrop = CreatePlane('backdrop', { size: 1 }, scene);
-{
-  const tex = new DynamicTexture('backdrop', 256, scene, false), g = tex.getContext() as CanvasRenderingContext2D, r = g.createRadialGradient(128, 112, 10, 128, 128, 180);
-  r.addColorStop(0, '#d9c79c'); r.addColorStop(0.55, '#8fa595'); r.addColorStop(1, '#2f5358'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); tex.update();
-  const m = new StandardMaterial('backdrop', scene); m.emissiveTexture = tex; m.disableLighting = true; m.fogEnabled = false; m.diffuseColor.set(0, 0, 0); m.specularColor.set(0, 0, 0);
-  backdrop.material = m; backdrop.isPickable = false; backdrop.setEnabled(false);
-}
-let frameBox = new DOMRect(0, 0, 1, 1);
-/** Il personaggio a figura intera, al centro del riquadro dell'inventario. */
-function portrait(y: number): void {
-  const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null;
-  if (box?.width) frameBox = box; else if (frameBox.width < 2) frameBox = new DOMRect(0, 0, innerWidth / 2, innerHeight);
-  const b = frameBox, a = me.body + orbit - 0.3, focal = innerHeight / (2 * Math.tan(camera.fov / 2));
-  const distance = Math.max(2.1 * focal / b.height, 1.25 * focal / b.width, 1.9);
-  camera.rotation.set(0.1, a + Math.PI, 0);
-  const f = camera.getDirection(Vector3.Forward()), r = camera.getDirection(Vector3.Right()), u = camera.getDirection(Vector3.Up());
-  // direzione che passa per il centro del riquadro
-  f.addInPlace(r.scale((b.x + b.width / 2 - innerWidth / 2) / focal)).addInPlace(u.scale((innerHeight / 2 - b.y - b.height / 2) / focal));
-  want.set(me.x, y + 0.74, me.z).subtractInPlace(f.scale(distance));
-  camera.position.copyFrom(want);
-  // ciò che sta fra la vista e il personaggio non si disegna
-  camera.minZ = Math.max(NEAR, distance - 1.1);
-  const deep = distance + 1.3;
-  backdrop.position.copyFrom(want).addInPlace(f.scale(deep)); backdrop.rotation.copyFrom(camera.rotation);
-  backdrop.scaling.set((b.width + 8) * deep / focal, (b.height + 8) * deep / focal, 1);
-}
 function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
   const near = searching();
+  // in prima persona la mano guida l'asta: il puntatore sparisce
+  document.body.classList.toggle('steering', near);
   if (!steady() || near) zooming = false;
   peer = clamp(peer + (near ? dt : -dt) / 0.32, 0, 1);
   zoom += ((zooming && !selfView ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
   const lean = peer * peer * (3 - 2 * peer);
   camera.fov = (wide + (Math.max(wide, 1.18) - wide) * lean) * (1 - 0.63 * zoom);
-  const posing = selfView && panels.current === 'inventory';
-  env.studio = posing; backdrop.setEnabled(posing); camera.minZ = NEAR;
-  if (posing) return portrait(y);
   if (selfView) {
     // camerino: il personaggio a figura intera nella metà sinistra dello schermo
     const a = me.body + orbit - 0.3, narrow = innerWidth <= 720;
@@ -923,7 +908,7 @@ function frame(): void {
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
-  figure.town = playing && (inVillage(world, me.x, me.z) || (selfView && panels.current === 'inventory'));
+  figure.town = playing && inVillage(world, me.x, me.z);
   if (selfView) figure.slopeX=figure.slopeZ=0;
   figure.eyes = peer > 0.45;
   figure.torch = !!profile?.torch && !world.arena && !selfView && !riding; figure.gaze = figure.torch ? gaze() : null;
@@ -931,6 +916,9 @@ function frame(): void {
   else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
   figure.setVisible(playing && (selfView || peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
+  // l'inventario ha un personaggio suo: quello nel mondo resta com'è
+  const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null, gear = kit();
+  if (panels.current !== 'inventory') { portrait.hide(); portrait.turn = 0; } else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
   const digger = kit()?.digger;
   ring.setEnabled(playing && !riding && me.tool === 'digger' && !selfView);
   if (ring.isEnabled()) { ring.position.set(aim.x, ground.height(aim.x, aim.z) + 0.025, aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; const radius = r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
@@ -1027,7 +1015,7 @@ function frame(): void {
     if (town) for (const { k } of keepers) tracks.walk(k.id, k.x, k.z, 0.8);
     wildlife.each((id, x, z) => tracks.walk(id, x, z, 3, 'paw'));
   }
-  tracks.update(dt);
+  tracks.update(dt); dirt.update(dt);
   if (town) village.update(env.day, dt);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
   for(const {statue,tag,rank} of champions) {

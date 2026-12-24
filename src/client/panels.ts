@@ -103,7 +103,7 @@ export class Panels {
     this.root.hidden = false;
     const side = id === 'wear', duo = id === 'inventory';
     this.stage = null;
-    this.h.showSelf(side || duo);
+    this.h.showSelf(side);
     this.sure = false;
     this.root.className = `overlay ${side ? 'side' : duo ? 'duo' : ''}`;
     this.body = el('div', { class: 'panel-body' });
@@ -190,6 +190,29 @@ export class Panels {
   }
 
   /** scheda aperta nello zaino e nel Magazzino */
+  /** Trascina un oggetto dello zaino: segue il puntatore e, lasciato sul suo spazio, si indossa. */
+  private draggable(b: HTMLElement, pic: string, slot: ToolSlot, drop: () => unknown): HTMLElement {
+    let from: { x: number; y: number } | null = null, ghost: HTMLElement | null = null, moved = false;
+    const goal = () => this.stage?.querySelector<HTMLElement>(`[data-slot="${slot}"]`) ?? null;
+    const over = (e: PointerEvent) => { const r = goal()?.getBoundingClientRect(); return !!r && e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14; };
+    const end = () => { from = null; ghost?.remove(); ghost = null; goal()?.classList.remove('want', 'onto'); };
+    b.classList.add('grab');
+    b.addEventListener('pointerdown', (e) => { if (e.button) return; from = { x: e.clientX, y: e.clientY }; moved = false; b.setPointerCapture(e.pointerId); });
+    b.addEventListener('pointermove', (e) => {
+      if (!from) return;
+      if (!ghost) {
+        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+        moved = true; ghost = el('div', { class: 'ghost' }, icon(pic)); this.root.append(ghost); goal()?.classList.add('want');
+      }
+      ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+      goal()?.classList.toggle('onto', over(e));
+    });
+    b.addEventListener('pointerup', (e) => { const hit = !!ghost && over(e); end(); if (hit) { this.h.sound.click(); void drop(); } });
+    b.addEventListener('pointercancel', end);
+    // il rilascio dopo un trascinamento non vale come clic
+    b.addEventListener('click', (e) => { if (moved) { moved = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    return b;
+  }
   private kind: 'gear' | 'finds' | 'quest' = 'gear';
   /** reperto dello zaino di cui si legge la scheda */
   private picked = '';
@@ -241,10 +264,10 @@ export class Panels {
     const bag = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
     const worn = (slot: ToolSlot, at: string) => {
       const x = TOOLS[slot].find((o) => o.key === p.equipped[slot])!;
-      return el('div', { class: `slot ${at} b-${toolRarity(x.key)}` }, icon(gearIcon(x.key)), el('b', {}, t(slot)),
+      return el('div', { class: `slot ${at} b-${toolRarity(x.key)}`, 'data-slot': slot }, el('b', { class: 'tag' }, t(slot)), icon(gearIcon(x.key)),
         el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), `${name(x.name)} +${p.upgrades[x.key] ?? 0}`), el('small', { class: 'dim' }, p.serials?.[x.key]));
     };
-    const shown = this.kind === 'gear' ? [this.grid(spare.map((x) => this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), () => this.act('equip', { key: x.key }))), 10)]
+    const shown = this.kind === 'gear' ? [this.grid(spare.map((x) => { const wear = () => this.act('equip', { key: x.key }); return this.draggable(this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), wear), gearIcon(x.key), x.slot, wear); }), 10), spare.length > 0 && el('p', { class: 'dim' }, t('dragEquip'))]
       : this.kind === 'quest' ? [this.grid(this.mapTiles(), 10)]
         : [sel && this.card(sel.type,sel.serial, el('div', { class: 'line' }, money(findType(sel.type).value), el('small', { class: 'dim' }, sel.serial))),
           this.grid(bag.map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id })), 10)];
@@ -254,8 +277,8 @@ export class Panels {
     } },
       worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'),
       el('div', { class: 'br' },
-        el('div', { class: 'slot small' }, icon(gearIcon('marker')), el('div', {}, el('b', {}, t('markers')), el('span', {}, t('spareN', { n: p.markers })))),
-        el('div', { class: 'slot' }, icon(gearIcon('torch')), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
+        el('div', { class: 'slot small' }, el('b', { class: 'tag' }, t('markers')), icon(gearIcon('marker')), el('span', {}, t('spareN', { n: p.markers }))),
+        el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), el('small', { class: 'dim' }, p.serials?.torch), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
       el('small', { class: 'turnHint' }, t('dragTurn')));
     this.stage = stage;
     return [stage, el('div', { class: 'packing' },

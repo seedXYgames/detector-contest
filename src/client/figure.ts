@@ -15,6 +15,21 @@ import type { PartJob, ToolPart } from './shapes';
 import { probeParts, spadeParts } from './tools';
 
 /** Metal detector in spalla: mano davanti al petto e punta alta dietro la schiena, nelle coordinate del personaggio. */
+/** Una scavata: l'attrezzo si alza, affonda, fa leva con il busto chino e rovescia la terra di lato. */
+const DIG_TIME = 0.85, BITE = 0.36, TOSS = 0.74;
+type Curve = readonly (readonly [number, number])[];
+const DIG = {
+  /** quanto la punta segue il bersaglio invece di stare in mano */
+  reach: [[0, 0], [0.18, 1], [0.84, 1], [1, 0]], tip: [[0, 0], [0.2, 0.3], [BITE, -0.05], [0.54, -0.09], [TOSS, 0.24], [1, 0.05]], side: [[0.54, 0], [TOSS + 0.06, 0.3], [1, 0]],
+  lean: [[0, 0], [0.2, -0.08], [BITE, 0.5], [0.54, 0.58], [TOSS, 0.2], [1, 0]], hand: [[0, 0], [0.2, 0.13], [BITE, -0.1], [0.54, -0.12], [TOSS, 0.06], [1, 0]], both: [[0, 0], [0.16, 1], [0.8, 1], [1, 0]],
+} satisfies Record<string, Curve>;
+const along = (c: Curve, t: number): number => {
+  if (t <= c[0][0]) return c[0][1];
+  for (let i = 1; i < c.length; i++) if (t < c[i][0]) { const [a, x] = c[i - 1], [b, y] = c[i], k = (t - a) / (b - a); return x + (y - x) * k * k * (3 - 2 * k); }
+  return c[c.length - 1][1];
+};
+/** Altezza dell'anca e delle spalle sopra di essa: il busto si piega da lì. */
+const HIP = 0.42, TORSO = 0.28;
 const SHOULDER = { hand: [0.29, 0.62, 0.26], tip: [0.38, 1.24, -0.6] } as const;
 /** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
 const PACK_SEAT = [0.51, 0.005, 0.06] as const;
@@ -203,6 +218,12 @@ export class Figure {
   }
 
   dig(): void { this.digT = 0; }
+  /** La terra salta: `toss` quando la pala la rovescia, altrimenti quando affonda. Punto e direzione in coordinate mondo. */
+  onDirt: ((at: Vector3, right: Vector3, toss: boolean) => void) | null = null;
+  /** 1 = in ginocchio, chino verso terra */
+  private low = 0;
+  private lean = 0;
+  private lump: Mesh | null = null;
   cheer(): void { this.cheerT = 0; }
   /** Un rottame: testa bassa, scuote il capo e lascia cadere le spalle. */
   sigh(): void { this.sadT = 0; }
@@ -229,7 +250,7 @@ export class Figure {
   private arm(side:number,bob:number,goal:Vector3):Vector3 {
     const upper=this.parts[side<0?'armL':'armR']!, lower=this.parts[side<0?'wristL':'wristR']!;
     const shoulder=upper.position;
-    shoulder.y=0.7+bob;
+    shoulder.y=HIP+bob+TORSO*Math.cos(this.lean);shoulder.z=TORSO*Math.sin(this.lean);
     const axis=goal.subtract(shoulder), d=Math.min(0.347,axis.length());
     axis.normalize();
     const pole=new Vector3(side*0.73,-1,-0.65);
@@ -250,25 +271,41 @@ export class Figure {
     if (seated) { target = null; speed = 0; } else if (tool === 'none') target = null;
     this.shoulder(dt, speed, tool === 'detector' && !!target);
     this.phase += dt * (4 + speed * 3.2); this.glint += dt * 4;
-    this.digT = Math.min(1, this.digT + dt * 2.8); this.cheerT += dt; this.sadT += dt;
+    this.digT = Math.min(1, this.digT + dt / DIG_TIME); this.cheerT += dt; this.sadT += dt;
     const sad = this.sadT < 2.2 ? Math.min(1, this.sadT * 4, (2.2 - this.sadT) * 3) : 0;
     const stride = Math.min(1, speed / 1.2), sw = Math.sin(this.phase) * 0.7 * stride, idle = Math.sin(this.phase * 0.5) * 0.008;
     const p = this.parts;
     if (!p.body) return;
+    const digs = tool === 'digger' && !!target && this.digT < 1;
+    // con il pinpointer, da fermi, un ginocchio a terra
+    const kneels = tool === 'pinpointer' && !!target && !this.town && !air && speed < 0.35 && this.cheerT >= 1.6 && !sad;
+    this.low += ((kneels ? 1 : 0) - this.low) * (1 - Math.exp(-dt * 9)); if (seated || this.low < 0.004) this.low = 0;
+    const low = this.low, lean = this.lean = low * 0.55 + (digs ? along(DIG.lean, this.digT) : 0), squat = digs ? Math.max(0, along(DIG.lean, this.digT)) : 0;
+    const drop = low * 0.158 + squat * 0.075;
+    p.legL!.position.y = p.legR!.position.y = 0.398 - drop;
     p.legL!.rotation.x = seated ? -1.35 : sw; p.legR!.rotation.x = seated ? -1.35 : -sw;
     if (tuck) { p.legL!.rotation.x = sw * (1 - tuck) - 0.75 * tuck; p.legR!.rotation.x = -sw * (1 - tuck) + 0.45 * tuck; }
     // il ginocchio si piega mentre la gamba torna avanti
     const bend = (v: number, d: number) => Math.max(0, d * Math.cos(this.phase)) * 0.75 * stride + Math.max(0, v) * 0.35;
     p.shinL!.rotation.x = seated ? 1.05 : bend(sw, -1) + 1.0 * tuck; p.shinR!.rotation.x = seated ? 1.05 : bend(-sw, 1) + 0.6 * tuck;
+    if (low || squat) {
+      const bent = (m: Mesh, to: number) => { m.rotation.x += (to - m.rotation.x) * low; };
+      bent(p.legL!, -1.48); bent(p.shinL!, 1.48); bent(p.legR!, 0.12); bent(p.shinR!, 1.5);
+      p.legL!.rotation.x -= squat * 0.95; p.legR!.rotation.x -= squat * 0.95; p.shinL!.rotation.x += squat * 1.55; p.shinR!.rotation.x += squat * 1.55;
+    }
     this.blink += dt; if (this.blink > 0.13) { const open = this.blink < this.nextBlink; if (!open) { this.blink = 0; this.nextBlink = 1.6 + Math.random() * 4.2; } }
     p.lids!.setEnabled(this.blink < 0.13 || cheerful(this.cheerT));
-    const bob = Math.abs(Math.cos(this.phase)) * 0.03 * stride + idle, cheer = this.cheerT < 1.6 ? Math.abs(Math.sin(this.cheerT * 7)) * 0.12 : 0;
+    const bob = Math.abs(Math.cos(this.phase)) * 0.03 * stride + idle - drop, cheer = this.cheerT < 1.6 ? Math.abs(Math.sin(this.cheerT * 7)) * 0.12 : 0;
     this.root.position.y += cheer;
     this.waveT += dt;
-    p.body.position.y = bob; if (seated) p.pack!.position.set(...PACK_SEAT); else p.pack!.position.set(0, bob, 0);
-    p.head!.position.y = 0.77 + bob * 1.2;
+    p.body.position.set(0, bob, 0); if (seated) p.pack!.position.set(...PACK_SEAT); else p.pack!.position.set(0, bob, 0);
+    p.head!.position.y = 0.77 + (bob + drop) * 1.2 - drop; p.head!.position.z = 0;
+    // il busto si piega dall'anca e si porta dietro zaino e testa
+    const lc = Math.cos(lean), ls = Math.sin(lean), hip = HIP + bob;
+    for (const m of [p.body, p.pack!, p.head!]) { const h = m.position.y - hip, d = m.position.z; m.position.y = hip + h * lc - d * ls; m.position.z = h * ls + d * lc; }
+    p.body.rotation.x = p.pack!.rotation.x = lean;
     if (p.head!.isEnabled(false) === this.eyes) p.head!.setEnabled(!this.eyes);
-    p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
+    p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += lean * 0.45; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
     const lift=cheer?1:wave;
     this.raise += ((this.torch && !seated ? 1 : 0) - this.raise) * (1 - Math.exp(-dt * 12));
@@ -302,8 +339,9 @@ export class Figure {
           m.rotation.setAll(0);
         } else {
           m.parent = this.apart ? this.root : p.body;
-          m.position.set((shovel ? -1 : 1)*this.hips,(shovel ? 0.588 : 0.532)+(this.apart ? p.body.position.y : 0),-0.249);
-          m.rotation.set(Math.PI/2,0,0);
+          const h = shovel ? 0.588 : 0.532, d = -0.249, b = p.body.position;
+          if (this.apart) m.position.set((shovel ? -1 : 1)*this.hips, b.y + h * lc - d * ls, b.z + h * ls + d * lc); else m.position.set((shovel ? -1 : 1)*this.hips, h, d);
+          m.rotation.set(Math.PI/2 + (this.apart ? lean : 0),0,0);
           m.scaling.setAll(shovel ? 0.81 : 1);
           this.shown.add(m);
         }
@@ -321,10 +359,16 @@ export class Figure {
     const swing=Math.atan2(lx-hx,Math.max(0.16,lz)), k=this.carry;
     const mix=(a:number,b:number)=>a+(b-a)*k;
     const [gx,gy,gz]=SHOULDER.hand;
-    const stroke=tool==='digger'?Math.sin(this.digT*Math.PI):0;
+    const u=tool==='digger'?this.digT:1, both=u<1?along(DIG.both,u):0;
     const goal=new Vector3(mix(hx+Math.sin(swing)*0.133,gx),
-      bob+mix(0.557+Math.max(-0.109,Math.min(0.1,(target.y-y)*0.45))+0.084*(lz-0.72)-stroke*0.104,gy),
-      mix(0.125+Math.min(0.16,Math.max(0,lz)*0.145)+stroke*0.05,gz));
+      bob+mix(0.557+Math.max(-0.109,Math.min(0.1,(target.y-y)*0.45))+0.084*(lz-0.72)+(u<1?along(DIG.hand,u):0),gy),
+      mix(0.125+Math.min(0.16,Math.max(0,lz)*0.145)+both*0.1,gz));
+    goal.x+=(0.08-goal.x)*both;
+    if(tool==='pinpointer'&&this.low){
+      // in ginocchio la mano scende finché la sonda tocca il punto
+      const at=new Vector3(lx,target.y-y,lz),from=new Vector3(0.216,HIP+bob+TORSO*Math.cos(this.lean),TORSO*Math.sin(this.lean));
+      Vector3.LerpToRef(goal,at.add(from.subtract(at).normalize().scale(this.probeLength)),this.low,goal);
+    }
     const grip=this.arm(1,bob,goal),hand=world(grip.x,grip.y,grip.z);
     if (tool === 'detector') {
       this.shown.add(this.shaft).add(this.coil);
@@ -343,11 +387,31 @@ export class Figure {
       const m = tool === 'digger' ? this.spade : this.pin, len = tool === 'digger' ? this.shovelLength : this.probeLength;
       this.shown.add(m);
       const back = target.subtract(hand).normalize();
-      const reach = tool === 'digger' ? Math.sin(Math.min(1, this.digT) * Math.PI) : 1;
-      const tip = Vector3.Lerp(hand.add(back.scale(len)), target, this.digT < 1 || tool === 'pinpointer' ? reach : 0);
+      const reach = tool === 'pinpointer' ? 1 : u < 1 ? along(DIG.reach, u) : 0, side = along(DIG.side, u);
+      const goal = tool === 'pinpointer' ? target : target.add(new Vector3(c * side, along(DIG.tip, u), -s * side));
+      const tip = Vector3.Lerp(hand.add(back.scale(len)), goal, reach);
+      if (tool === 'digger') this.spill(tip, new Vector3(c, 0, -s), u, len);
+      // la sinistra aiuta sul manico, se non regge la torcia
+      const help = both * (1 - this.raise);
+      if (help > 0.01) {
+        const d = tip.subtract(hand).normalize().scale(0.1), rest = new Vector3(-this.hips - 0.032, bob + 0.396, 0.055);
+        this.arm(-1, bob, Vector3.Lerp(rest, grip.add(new Vector3(d.x * c - d.z * s, d.y, d.x * s + d.z * c)), help));
+      }
       m.position.copyFrom(hand); m.scaling.z=Vector3.Distance(hand,tip)/len; m.lookAt(tip);
     }
   }
+  private before = 1;
+  /** La zolla sulla pala, dal morso al rovescio. */
+  private spill(tip: Vector3, right: Vector3, u: number, len: number): void {
+    const was = this.before; this.before = u;
+    if (was < BITE && u >= BITE) this.onDirt?.(tip, right, false);
+    if (was < TOSS + 0.04 && u >= TOSS + 0.04) this.onDirt?.(tip, right, true);
+    const full = u > 0.5 && u < TOSS + 0.04;
+    if (full && !this.lump) { const g = new Geo(5); g.jit = 0.12; g.sphere(0, 0, 0, 0.062, 0.042, 0.07, 0x5a3a26, 8, 6); g.sphere(0.03, 0.02, 0.02, 0.03, 0.026, 0.03, 0x6b4730, 6, 5); this.lump = g.build('lump', this.scene, this.mat, this.spade); this.lump.isPickable = false; }
+    if (this.lump) { this.lump.setEnabled(full); if (full) { this.lump.position.set(0, 0.03, len * 0.9); this.lump.scaling.z = 1 / Math.max(0.3, this.spade.scaling.z); } }
+  }
+  /** Tutto ciò che si vede da vicino, attrezzi e scintillii compresi. */
+  meshList(): Mesh[] { return [...this.root.getChildMeshes(), ...this.tools.flatMap((m) => (m && m.parent === null ? [m, ...m.getChildMeshes()] : []))].filter((m) => m !== this.doll.mesh) as Mesh[]; }
   setVisible(v: boolean): void { this.root.setEnabled(v); if (!v) for (const m of this.tools) m?.setEnabled(false); }
   dispose(): void { this.doll.dispose(); for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
 }

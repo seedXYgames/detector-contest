@@ -279,23 +279,31 @@ body.orbiting > canvas { cursor:grabbing!important; }
 @media (max-width: 860px) { .smithy { grid-template-columns: 1fr; } .rack { grid-auto-flow: column; grid-auto-columns: 170px; overflow-x: auto; padding-bottom: 4px; } .deal { grid-template-columns: auto 1fr; } .wares { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
 @media (max-width: 620px) { .benchTop { grid-template-columns: 1fr; } .shopHead .v-keeper { width: 74px; height: 74px; } .till { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .working :is(.hammer, .piece3d, .halo), .fresh.won .piece3d, .fresh.won .plus, .fresh.lost, .fresh.lost .piece3d, .fresh .verdict { animation: none; } .fresh.won::after { display: none; } }
-/* Inventario: a sinistra il personaggio da girare con l'equipaggiamento agli angoli, a destra statistiche e oggetti. Il riquadro è una finestra sulla scena. */
+/* Inventario: a sinistra il personaggio da girare con l'equipaggiamento agli angoli, a destra statistiche e oggetti. Il riquadro lascia vedere il ritratto disegnato sotto. */
 .overlay.duo { background: none; }
 .duo .panel { width: min(1040px, 100%); height: min(780px, 100%); background: none; box-shadow: 0 0 0 3px var(--copper), 0 0 0 200vmax #0d2228b8; }
 .duo .panel > header { background: var(--paper) url(/textures/parchment.webp) center / 2048px; border-bottom: 3px solid var(--copper); }
 .duo .panel-body { flex: 1; min-height: 0; overflow: hidden; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .packing { min-height: 0; overflow: auto; padding: 14px 18px 18px; background: var(--paper) url(/textures/parchment.webp) center / 2048px; border-left: 3px solid var(--copper); }
-.mirror { position: relative; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; box-shadow: inset 0 0 60px #0d222866; } .mirror:active { cursor: grabbing; }
+.mirror { position: relative; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; box-shadow: inset 0 0 70px #0d222859; } .mirror:active { cursor: grabbing; }
 .mirror .slot { width: 128px; padding: 7px; gap: 2px; font-size: 12px; justify-items: center; text-align: center; overflow-wrap: anywhere; pointer-events: none; } .mirror .slot button { pointer-events: auto; }
 .mirror .slot .bar { grid-template-columns: 1fr auto; font-size: 11px; } .mirror .slot .bar > span:first-child { display: none; }
-.mirror > * { position: absolute; } .mirror .tl { top: 12px; left: 12px; } .mirror .tr { top: 12px; right: 12px; } .mirror .bl { bottom: 12px; left: 12px; }
-.mirror .br { bottom: 12px; right: 12px; display: grid; gap: 6px; pointer-events: none; } .mirror .slot.small { grid-template-columns: auto 1fr; align-items: center; text-align: left; } .mirror .slot.small svg { width: 32px; height: 32px; } .mirror .slot.small div { display: grid; }
+.mirror > * { position: absolute; } .mirror .tl { top: 24px; left: 12px; } .mirror .tr { top: 24px; right: 12px; } .mirror .bl { bottom: 12px; left: 12px; }
+.mirror .br { bottom: 12px; right: 12px; display: grid; gap: 22px; pointer-events: none; } .mirror .slot.small { grid-template-columns: auto 1fr; align-items: center; text-align: left; } .mirror .slot.small svg { width: 32px; height: 32px; }
 .turnHint { bottom: 12px; left: 50%; transform: translateX(-50%); padding: 3px 10px; border-radius: 9px; background: #0d2228a6; color: var(--cream); pointer-events: none; white-space: nowrap; }
 @media (max-width: 720px) { .duo .panel-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46% minmax(0, 1fr); } .packing { border-left: 0; border-top: 3px solid var(--copper); } .mirror .slot { width: 96px; font-size: 10.5px; padding: 4px; } .mirror .slot > .i svg { width: 36px; height: 36px; } .turnHint { display: none; } }
 @media (max-height: 620px) { .mirror .slot { width: 104px; font-size: 11px; padding: 4px; } .mirror .slot > .i svg { width: 38px; height: 38px; } }
+/* etichetta della categoria, a cavallo del bordo */
+.mirror .slot { position: relative; padding-top: 15px; } .mirror > .slot { position: absolute; }
+.slot .tag { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 8px; border: 2px solid var(--copper); background: var(--ink); color: var(--cream); font-size: 11.5px; line-height: 1.2; white-space: nowrap; }
+.grab { cursor: grab; touch-action: none; } .ghost { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; filter: drop-shadow(0 8px 8px #0008); } .ghost .i svg { width: 84px; height: 84px; display: block; }
+.slot.want { outline: 3px dashed #ffd86b; outline-offset: 3px; } .slot.want.onto { outline-style: solid; background: #fff0c0; }
 /* attesa fra una scavata e l'altra */
 .tool { position: relative; overflow: hidden; } .tool .cool { position: absolute; inset: 0; background: #0d2228a6; transform-origin: right; animation: cool linear forwards; } @keyframes cool { to { transform: scaleX(0); } }
 /* Chat con le tonalità di Metin2: dintorni bianco, globale verde acqua, Club giallo, gruppo turchese, privato verde */
 .ch-local { --ch: #fff; } .ch-global { --ch: #a7ffd4; } .ch-club { --ch: #fdff7c; } .ch-party { --ch: #00ffe4; } .ch-private { --ch: #4ae14a; } .ch-help { --ch: #ffe6ba; }
 .log .c { color: var(--ch); } .chat input, .chat select { background: #12313a; color: var(--ch, #fff); border-color: var(--ch, #fff); } .chat input::placeholder { color: inherit; opacity: .6; }
 .say { width: max-content; max-width: 260px; margin: 0 auto 4px; white-space: normal; overflow-wrap: anywhere; text-align: center; font-weight: 700; line-height: 1.25; color: #fff; text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 0 0 4px #000; }
+/* nel riquadro dell'inventario si vede solo il personaggio: nomi e comandi restano nascosti */
+.labels:has(~ .overlay.duo:not([hidden])), .hud:has(~ .overlay.duo:not([hidden])) > :not(.toasts) { visibility: hidden; }
+body.steering canvas#game-canvas#game-canvas, body.steering #ui-root#ui-root, body.steering #ui-root#ui-root * { cursor: none !important; }
