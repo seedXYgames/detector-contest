@@ -147,6 +147,7 @@ const S = {
   m1: ['1v1', '1v1'], m5: ['5v5', '5v5'], tally: ['{w} {w|vinta|vinte} · {l} {l|persa|perse} · {d} pari', '{w} won · {l} lost · {d} drawn'], showRank: ['Mostra sopra il nome', 'Show above my name'], shownRank: ['Sopra il nome', 'Above my name'],
   vice: ['Vice', 'Deputy'], member: ['Membro', 'Member'], makeVice: ['Nomina vice', 'Make deputy'], unvice: ['Togli vice', 'Remove as deputy'], makeLeader: ['Passa la guida', 'Hand over'], remove: ['Allontana', 'Remove'],
   online: ['Collegato', 'Online'], offlineNow: ['Non collegato', 'Offline'], warsN: ['{n} {n|guerra|guerre}', '{n} {n|war|wars}'],
+  warWill: ['ci sarà uno scontro, {a} contro {b}!', 'a clash is coming, {a} versus {b}!'], warWon: ['{a} batte {b}, {p} punti a {q}!', '{a} beat {b}, {p} points to {q}!'], warDraw: ['pareggio fra {a} e {b}, {p} a {q}.', '{a} and {b} draw, {p} to {q}.'], warForfeit: ['(avversari ritirati)', '(opponents withdrew)'],
   declareWar: ['Dichiara guerra', 'Declare war'], warDeclared: ['Sfida inviata a {n}.', 'Challenge sent to {n}.'], warPending: ['Sfida aperta', 'Open challenge'], warsTab: ['Guerre tra Club', 'Club wars'], lastWars: ['Ultime guerre', 'Latest wars'], noWars: ['Nessuna guerra conclusa.', 'No finished wars.'],
 
   dungeonIntro: ['Ranked · {n} min    /    Guerre tra Club · {w} min', 'Ranked · {n} min    /    Club wars · {w} min'],

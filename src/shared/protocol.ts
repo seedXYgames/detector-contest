@@ -75,7 +75,9 @@ export type MarketNote = 'outbid' | 'won' | 'sold' | 'unsold' | 'offer' | 'accep
 export type MapNote = 'new' | 'step' | 'last' | 'done' | 'helped' | 'shared' | 'lost';
 export type LogEntry =
   | { kind: 'join'; at: number; name: string }
-  | { kind: 'chat'; channel?: import('./career').Channel; peer?: string; at: number; name: string; text: string }
+  | { kind: 'chat'; channel?: import('./career').Channel; /** chi parla, per la scritta sopra la testa (solo nei dintorni) */ from?: number; peer?: string; at: number; name: string; text: string }
+  /** guerra fra due Club: concordata, oppure finita se c'è `end` (vincitore -1 = pareggio) */
+  | { kind: 'war'; at: number; clubs: [string, string]; end?: { winner: number; points: [number, number]; forfeit?: boolean } }
   | { kind: 'find'; serial?:string; at: number; name: string; type: string; rarity: Rarity };
 export interface SkyView { weather: Weather; /** differenza fra l'orologio del server e quello del browser si ricava da `now` */ now: number }
 /** Andamento della prova con giocatori simulati. */

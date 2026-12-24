@@ -44,7 +44,7 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .log { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: hidden; display: flex; flex-direction: column; gap: 3px; }
 .log li { background: #12313ac9; padding: 3px 9px; border-radius: 8px; width: fit-content; max-width: 100%; overflow-wrap: anywhere; transition: opacity 1s; }
 .log li.old { opacity: 0; } .log.all { overflow: auto; pointer-events: auto; max-height: 45vh; } .log.all li { opacity: 1; }
-.log .c b { color: #ffd98a; } .log .j { font-size: 13px; color: #b9d6d2; } .log em { font-style: normal; font-weight: 700; color: var(--rc, #fff); }
+.log .j { font-size: 13px; color: #b9d6d2; } .log em { font-style: normal; font-weight: 700; color: var(--rc, #fff); }
 .log .r-uncommon { --rc: #8fe0b0; } .log .r-rare { --rc: #8ec9ff; } .log .r-exceptional { --rc: #e0b0ff; } .log .r-unique { --rc: #ffcf5c; }
 .chat { pointer-events: auto; margin-top: 6px; } .chat input { width: 100%; color: var(--ink); }
 .bottom { position: absolute; right: 14px; bottom: 14px; display: grid; justify-items: end; gap: 8px; }
@@ -295,3 +295,7 @@ body.orbiting > canvas { cursor:grabbing!important; }
 @media (max-height: 620px) { .mirror .slot { width: 104px; font-size: 11px; padding: 4px; } .mirror .slot > .i svg { width: 38px; height: 38px; } }
 /* attesa fra una scavata e l'altra */
 .tool { position: relative; overflow: hidden; } .tool .cool { position: absolute; inset: 0; background: #0d2228a6; transform-origin: right; animation: cool linear forwards; } @keyframes cool { to { transform: scaleX(0); } }
+/* Chat con le tonalità di Metin2: dintorni bianco, globale verde acqua, Club giallo, gruppo turchese, privato verde */
+.ch-local { --ch: #fff; } .ch-global { --ch: #a7ffd4; } .ch-club { --ch: #fdff7c; } .ch-party { --ch: #00ffe4; } .ch-private { --ch: #4ae14a; } .ch-help { --ch: #ffe6ba; }
+.log .c { color: var(--ch); } .chat input, .chat select { background: #12313a; color: var(--ch, #fff); border-color: var(--ch, #fff); } .chat input::placeholder { color: inherit; opacity: .6; }
+.say { width: max-content; max-width: 260px; margin: 0 auto 4px; white-space: normal; overflow-wrap: anywhere; text-align: center; font-weight: 700; line-height: 1.25; color: #fff; text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 0 0 4px #000; }

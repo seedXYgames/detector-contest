@@ -94,7 +94,7 @@ export class Social {
       for(const o of this.g.sessions) {
         const receive=channel==='local'?o.area===s.area && Math.hypot(o.view.x-s.view.x,o.view.z-s.view.z)<=35
           :channel==='private'?o===peer || o===s :channel==='party'?team?.has(o.player):this.g.clubOf(o.player)?.id===club;
-        if(receive) o.send({t:'log',entry:{kind:'chat',channel,at,name:s.view.name,text,peer:channel==='private'?peer?.view.name:undefined}});
+        if(receive) o.send({t:'log',entry:{kind:'chat',channel,at,name:s.view.name,text,from:channel==='local'?s.player:undefined,peer:channel==='private'?peer?.view.name:undefined}});
       }
     });
   }

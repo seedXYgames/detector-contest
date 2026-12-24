@@ -124,7 +124,7 @@ const tracks = new Tracks(scene, { height: (x, z) => ground!.height(x, z), snowy
 const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 const figure = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m, true); });
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
-interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; hop: Hop; up: boolean }
+interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
 const others = new Map<number, Other>();
 /** Salto: altezza da terra e velocità verticale. */
 interface Hop { y: number; v: number; up: boolean }
@@ -241,7 +241,7 @@ hud.root.append(mapButton,journal);
 let lastMap = -Infinity;
 const panels = new Panels(host, () => { screenName(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
-const labels = el('div', { class: 'labels' });
+const labels = el('div', { class: 'labels' }), mouth = el('div', { class: 'tagname' });
 const champions: {statue:Figure; tag:HTMLElement; mat:StandardMaterial; rank:number}[]=[];
 async function podium(season:string) {
   for(const x of champions.splice(0)){x.statue.dispose();x.mat.dispose();x.tag.remove();}
@@ -277,6 +277,7 @@ function nameKeepers():void {
   }
 }
 nameKeepers(); for (const x of keepers) x.label.style.display = 'none'; labels.append(...keepers.map((x) => x.label));
+labels.append(mouth);
 ui.append(god.root, labels, hud.root, panels.root, gate);
 ui.lang = getLang();
 /** Il pulsante dell'account SeedXY si mostra solo sulle schermate di menu, mai durante la ricerca. */
@@ -426,6 +427,7 @@ function receive(m: ServerMessage): void {
     case 'log': {
       const e = m.entry;
       hud.add(e, false, world.arena);
+      if (e.kind === 'chat' && e.from !== undefined) speak(e.from, e.text);
       // la musica segue la notifica: piena per i propri ritrovamenti, più discreta per quelli degli altri
       if (e.kind === 'find' && isNotable(e.rarity) && (world.arena || !isCelebrated(e.rarity))) sound.celebrate(e.rarity, e.name === profile?.name ? 1 : 0.5);
       break;
@@ -512,6 +514,15 @@ function getOff(): void {
   sound.drive(null); hud.ride(null); restCoil();
 }
 
+/** La scritta che esce dalla testa di chi parla nei dintorni; un nuovo messaggio prende il posto del vecchio. */
+function speak(id: number, text: string): void {
+  const own = id === profile?.id, o = others.get(id), label = own ? mouth : o?.label;
+  if (!label) return;
+  label.querySelector('.say')?.remove();
+  const say = el('div', { class: 'say' }, text);
+  label.prepend(say); if (o) o.say = say;
+  setTimeout(() => { say.remove(); if (o?.say === say) o.say = undefined; }, Math.min(9000, 3500 + text.length * 55));
+}
 function forget(id: number): void { const o = others.get(id); if (o) { o.f.dispose(); o.label.remove(); others.delete(id); } }
 function syncPlayers(list: PlayerView[], all: boolean): void {
   const seen = new Set<number>();
@@ -530,6 +541,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     o.label.dataset.k = k;
     o.label.className = `tagname${v.side === undefined ? '' : v.side === matchHud.view?.mine ? ' ally' : ' rival'}`;
     o.label.replaceChildren(...(v.title||mate?[el('small',{class:'over'}, mate?'◆ '+t('party')+' · ':'',name(titles[v.title??0]))]:[]),...(v.clubRank || v.badge ? [el('div', { class: 'over' }, icon(rankSvg(rank)), rankName(rank), el('small', {}, v.clubRank ? t('club') : t(v.badge!.mode === 'r1' ? 'm1' : 'm5')))] : []), el('div', {}, `Lv ${v.level} ${v.name}`, v.club && el('span', { class: 'club' }, ` [${v.club}]`)));
+    if (o.say) o.label.prepend(o.say);
   }
   if (all) for (const id of [...others.keys()]) if (!seen.has(id)) forget(id);
 }
@@ -565,12 +577,14 @@ canvas.addEventListener('wheel',e=>{
   e.preventDefault();
   range=clamp(range*Math.exp(clamp(e.deltaY*(e.deltaMode?0.038:0.0013),-0.4,0.4)),1.6,10);
 },{passive:false});
+const tint=()=>{hud.chat.className=`chat ch-${channel.value||'global'}`;};
+channel.addEventListener('change',tint);
 function openChat(id?:number,n?:string): void {
   if(id && n) {peerId=id; peerName=n;}
   const old=channel.value, options:Channel[]=['global','local','club','party'];
   if(peerId) options.push('private');
   channel.replaceChildren(...options.map(c=>el('option',{value:c},t(c)+(c==='private'?' · '+peerName:''))));
-  channel.value=id?'private':old||'global';
+  channel.value=id?'private':old||'global'; tint();
   keys.clear(); releaseMouse(); hud.openChat(true);
 }
 function openPanel(id: Parameters<Panels['open']>[0]): void { keys.clear(); holding = false; releaseMouse(); panels.open(id); }
@@ -949,6 +963,9 @@ function frame(): void {
   }
 
   // altri giocatori: moto continuo fra un aggiornamento e l'altro
+  const lips = mouth.firstChild && playing && !selfView && peer < 0.5 && zoom < 0.5 ? project(me.x, y + hop.y + (riding ? 2.1 : 1.55), me.z) : null;
+  mouth.style.display = lips ? '' : 'none';
+  if (lips) mouth.style.transform = `translate(${lips.x}px, ${lips.y}px) translate(-50%, -100%)`;
   if (!world.arena) flags.update(world, profile?.id ?? 0, me.x, me.z, playing && !selfView, project);
   god.update(world, me.x, me.z, selfView, project);
   const vp = scene.getTransformMatrix(), W = canvas.clientWidth, H = canvas.clientHeight, view = camera.viewport.toGlobal(W, H);

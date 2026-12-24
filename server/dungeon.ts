@@ -241,7 +241,10 @@ export class Dungeon {
     for (const f of later) f();
     this.show(m);
     for (const p of m.mates.keys()) { const s = g.sessionOf(p); if (s) { g.badge(s); s.send({ t: 'profile', profile: g.profile(p) }); } }
-    if (m.mode === 'war') g.broadcast({ t: 'club' });
+    if (m.mode === 'war') {
+      g.broadcast({ t: 'club' });
+      g.broadcast({ t: 'log', entry: { kind: 'war', at: t, clubs: m.names, end: { winner, points: [score[0].points, score[1].points], forfeit: forced !== undefined } } });
+    }
     this.changed();
   }
 
@@ -291,6 +294,7 @@ export class Dungeon {
     this.g.db.run('UPDATE wars SET state = ?, ended_at = ? WHERE id = ?', accept ? 'accepted' : 'refused', accept ? null : this.g.time(), id);
     this.g.log(accept ? 'warAccepted' : 'warRefused', s.player, { war: id });
     this.notify(w.a, accept ? 'warAccepted' : 'warRefused', w.name_b, after);
+    if (accept) after.push(() => this.g.broadcast({ t: 'log', entry: { kind: 'war', at: this.g.time(), clubs: [w.name_a, w.name_b] } }));
   }
   /** Una sfida non ancora giocata si può ritirare: nessuna vittoria, nessuna sconfitta. */
   withdraw(s: Session, id: number, after: Later): void {

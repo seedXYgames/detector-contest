@@ -1231,11 +1231,14 @@ export class Game {
   private recentLog(): LogEntry[] {
     const q = (kinds: string, n: number) => this.db.all(`SELECT e.*, p.name FROM events e JOIN players p ON p.id = e.player WHERE e.kind IN (${kinds}) ORDER BY e.seq DESC LIMIT ${n}`);
     // la chat ha la sua quota: molti ritrovamenti non la fanno sparire
-    return [...q("'chat'", 40), ...q("'join','find'", 40)].sort((a, b) => a.seq - b.seq).flatMap((e): LogEntry[] => {
+    const wars = this.db.all("SELECT * FROM (SELECT * FROM wars WHERE state = 'accepted' ORDER BY at DESC LIMIT 10) UNION ALL SELECT * FROM (SELECT * FROM wars WHERE state = 'done' ORDER BY ended_at DESC LIMIT 10)")
+      .map((w): LogEntry => ({ kind: 'war', at: w.state === 'done' ? w.ended_at : w.at, clubs: [w.name_a, w.name_b], ...(w.state === 'done' ? { end: { winner: w.winner, points: [w.points_a, w.points_b] } } : {}) }));
+    const said = [...q("'chat'", 40), ...q("'join','find'", 40)].sort((a, b) => a.seq - b.seq).flatMap((e): LogEntry[] => {
       const d = JSON.parse(e.data);
       if (e.kind === 'chat') return [{ kind: 'chat', at: e.at, name: e.name, text: d.text }];
       if (e.kind === 'join') return [{ kind: 'join', at: e.at, name: e.name }];
       return d.rarity === 'junk' ? [] : [{ kind: 'find', at: e.at, name: e.name, type: d.type, rarity: d.rarity }];
     });
+    return [...said, ...wars].sort((a, b) => a.at - b.at);
   }
 }

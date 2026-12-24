@@ -111,7 +111,7 @@ export class Hud {
     this.prompts.replaceChildren(...list.map((p) => el(p.run ? 'button' : 'span', { class: 'prompt', ...(p.run ? { type: 'button', tabindex: -1, on: { click: p.run } } : {}) }, el('kbd', {}, p.key), p.icon ? icon(p.icon) : null, p.label)));
   }
   add(e: LogEntry, quiet = false, arena = false): void {
-    const li = e.kind === 'chat' ? el('li', { class: 'c' }, e.channel && el('small',{},'['+t(e.channel)+(e.peer?' → '+e.peer:'')+'] '),el('b', {}, e.name), ' ', e.text) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
+    const li = e.kind === 'chat' ? el('li', { class: `c ch-${e.name.startsWith('\\') ? 'help' : e.channel ?? 'global'}` }, e.channel && e.channel !== 'local' && el('small',{},'['+t(e.channel)+(e.peer?' → '+e.peer:'')+'] '),el('b', {}, e.name), ' : ', e.text) : e.kind === 'war' ? el('li', { class: 'c ch-global war' }, el('b', {}, `⚔ ${t('war')} : `), warLine(e)) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
     if (quiet) li.classList.add('old'); else setTimeout(() => li.classList.add('old'), 12000);
     this.log.append(li);
     // chat e ritrovamenti hanno limiti separati
@@ -136,4 +136,13 @@ export class Hud {
   }
   setNet(text: string | null): void { this.net.hidden = !text; this.net.textContent = text ?? ''; }
   openChat(on: boolean): void { this.chat.hidden = !on; this.log.classList.toggle('all', on); this.chatInput.placeholder = t('write'); if (on) { this.chatInput.value = ''; this.chatInput.focus(); this.log.scrollTop = 1e6; } else this.chatInput.blur(); }
+}
+
+/** Annuncio di una guerra: chi contro chi, oppure com'è finita. */
+function warLine(e: Extract<LogEntry, { kind: 'war' }>): string {
+  const [a, b] = e.clubs, r = e.end;
+  if (!r) return t('warWill', { a, b });
+  if (r.winner < 0) return t('warDraw', { a, b, p: r.points[0], q: r.points[1] });
+  const w = r.winner ? 1 : 0;
+  return t('warWon', { a: e.clubs[w], b: e.clubs[1 - w], p: r.points[w], q: r.points[1 - w] }) + (r.forfeit ? ` ${t('warForfeit')}` : '');
 }
