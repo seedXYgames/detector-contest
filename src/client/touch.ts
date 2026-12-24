@@ -48,9 +48,13 @@ export class Touch {
     target.addEventListener('pointerup', stop); target.addEventListener('pointercancel', stop); target.addEventListener('lostpointercapture', stop);
   }
   private show(): void { document.body.classList.toggle('touching', this.on); this.relabel(); }
+  private canChange = false;
+  setBattery(on: boolean): void {
+    if (this.canChange !== on) { this.canChange = on; this.relabel(); }
+  }
   relabel(): void {
     const b = (key: string, label: string, fn: () => void) => button(icon(key), fn, { class: 'tb', 'aria-label': label, title: label });
-    this.root.replaceChildren(this.stick, this.pad, el('div', { class: 'tbar' }, b(ICONS.menu, t('menu'), () => this.h.menu()), b(ICONS.chat, t('chat'), () => this.h.chat()), b(ICONS.flag, t('marker'), () => this.h.marker()), b(ICONS.torch, t('torch'), () => this.h.torch()), b(ICONS.battery, t('change'), () => this.h.battery()), b(ICONS.zoom, t('zoom'), () => this.h.zoom())));
+    this.root.replaceChildren(this.stick, this.pad, el('div', { class: 'tbar' }, b(ICONS.menu, t('menu'), () => this.h.menu()), b(ICONS.chat, t('chat'), () => this.h.chat()), b(ICONS.flag, t('marker'), () => this.h.marker()), b(ICONS.torch, t('torch'), () => this.h.torch()), this.canChange && b(ICONS.battery, t('change'), () => this.h.battery()), b(ICONS.zoom, t('zoom'), () => this.h.zoom())));
     this.setTool(this.pad.dataset.tool ?? 'detector');
   }
   /** La zona sotto il pollice destro guida la piastra o la sonda, oppure scava. */

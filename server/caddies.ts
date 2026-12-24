@@ -20,11 +20,11 @@ export class Caddies {
       });
       rows = db.all('SELECT * FROM caddies WHERE month = ?', month);
     }
-    for (const r of rows) this.put({ id: r.id, x: r.x, z: r.z, yaw: r.yaw, by: null, home: { x: r.home_x, z: r.home_z, yaw: r.home_yaw }, left: now });
+    for (const r of rows) this.put({ id: r.id, serial: db.serial(`caddy:${month}:${r.id}`), x: r.x, z: r.z, yaw: r.yaw, by: null, home: { x: r.home_x, z: r.home_z, yaw: r.home_yaw }, left: now });
   }
   /** Parcheggiato diventa un ostacolo; in movimento no. */
   private put(c: Caddy): void { this.list.set(c.id, c); if (c.by === null) this.field.trees.caddies.set(c.id, c); else this.field.trees.caddies.delete(c.id); }
-  private see = (c: Caddy): CaddyView => ({ id: c.id, x: +c.x.toFixed(3), z: +c.z.toFixed(3), yaw: +c.yaw.toFixed(3), by: c.by });
+  private see = (c: Caddy): CaddyView => ({ id: c.id, serial: c.serial, x: +c.x.toFixed(3), z: +c.z.toFixed(3), yaw: +c.yaw.toFixed(3), by: c.by });
   views(): CaddyView[] { return [...this.list.values()].map(this.see); }
   view(id: number): CaddyView { return this.see(this.list.get(id)!); }
 

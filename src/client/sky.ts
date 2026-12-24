@@ -65,8 +65,8 @@ void main(void){
     float band=exp(-abs(dot(d,ax))*5.0);
     float st=stars(d,90.0,0.66,uB.z)+0.7*stars(d,190.0,0.7-0.25*band,uB.z+31.0)+2.2*stars(d,32.0,0.9,uB.z+77.0);
     vec3 sc=mix(vec3(0.75,0.85,1.0),vec3(1.0,0.9,0.75),h31(floor(d*90.0)));
-    col+=sc*st*sv*3.2;
-    col+=vec3(0.07,0.08,0.115)*band*sv*(0.35+fbm(d.xz*6.0+d.y*3.0));
+    col+=sc*st*sv*1.35;
+    col+=vec3(0.035,0.052,0.072)*band*sv*(0.35+fbm(d.xz*6.0+d.y*3.0));
   }
   // luna
   float mv=uB.y;
@@ -99,6 +99,26 @@ void main(void){
   float hz=exp(-max(d.y,0.0)*mix(22.0,1.6,uB.w));
   col=mix(col,uFog,clamp(hz*(0.55+0.45*uB.w)+uB.w*0.6,0.0,1.0));
   if(d.y<0.0)col=mix(col,uFog,smoothstep(0.0,-0.05,d.y));
+  if(d.y<0.42 && d.y> -0.22){
+    vec2 az=normalize(d.xz);
+    float angle=atan(az.y,az.x)*0.15915494;
+    float night=uC.z;
+    for(int layer=0;layer<3;layer++){
+      float k=float(layer),rise=d.y+uC.w*(0.00032+0.00023*k);
+      vec2 uv=az*(4.4+k*1.7)+k*18.6;
+      float crest=(0.24-0.073*k)*(0.31+1.22*fbm(uv))+0.018*(vn(uv*16.0)-0.5);
+      float cell=angle*(2200.0-250.0*k)+1.4*vn(uv*28.0);
+      float pine=(1.0-abs(fract(cell)*2.0-1.0))*(0.35+0.65*h21(vec2(floor(cell),k)));
+      float treeline=crest+pine*k*0.0045;
+      float depth=treeline-rise;
+      float shade=vn(uv*5.0+vec2(rise*13.0,rise*2.0));
+      vec3 rock=mix(vec3(0.39,0.52,0.63),vec3(0.13,0.27,0.34),night);
+      rock*=1.0-0.19*k+0.27*(shade-0.5);
+      float veil=clamp(0.59-0.11*k+0.66*smoothstep(0.0,0.12,crest-rise)+uB.w*0.64,0.0,1.0);
+      col=mix(col,mix(uFog*rock,uFog,veil),smoothstep(-0.001,0.001,depth));
+    }
+    col=mix(col,uFog,1.0-smoothstep(-0.02,0.095,d.y+uC.w*0.00055));
+  }
   gl_FragColor=vec4(col,1.0);
 }`;
 
@@ -151,7 +171,7 @@ export class SkyRenderer {
     const precip = weather.precipType === 'none' ? 0 : weather.precip;
     this.uA.set(pal.sunGlowAmount, clamp01(sky.starVisibility), clamp01(weather.cloud), time % 3600);
     this.uB.set(sky.moonPhase, sstep(-0.06, 0.03, sky.moonElevation), (sky.starSeed % 997) * 0.37, clamp01(Math.pow(clamp01(weather.fog), 0.8) + precip * 0.35));
-    this.uC.set(this.offX, this.offZ, 0, 0);
+    this.uC.set(this.offX, this.offZ, pal.night, cam.y);
   }
 
   dispose(): void { this.mesh.dispose(); this.mat.dispose(); }

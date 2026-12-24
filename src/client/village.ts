@@ -4,7 +4,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { BENCHES, DUNGEON, FOUNTAIN, HOUSES, LAMPS, PLANTERS, PUMPS, STATION, type Box } from '../shared/world';
+import { BENCHES, DUNGEON, FOUNTAIN, hallWalls, HOUSES, LAMPS, PLANTERS, PUMPS, STATION, type Box } from '../shared/world';
 import { Geo } from './geo';
 import { airy } from './matter';
 import { Props, type Prop } from './props';
@@ -54,10 +54,12 @@ export class Village {
 
     // insegne: si leggono arrivando dalla piazza (verso sud, -z)
     this.sign('title', 0, 4.35, STATION.z0 - 0.16, 7.2, 0.95, 0, '#fbeecb', '#1f5a62');
+    this.sign('warehouse', 8, 2.26, -15.85, 3.8, 0.53, Math.PI, '#fff0c7', '#215359');
+    this.sign('museum', -8, 2.26, -15.85, 4.3, 0.53, Math.PI, '#ffe39c', '#442f52');
     this.sign('tools', -5.4, 2.75, 17.6, 4.2, 0.55, 0, '#fbeecb', '#2a6b72');
     this.sign('wear', 5.4, 2.75, 17.6, 4.2, 0.55, 0, '#fbeecb', '#b5533a');
     this.sign('ledger', 0, 2.75, 17.6, 3.4, 0.45, 0, '#3b2a1c', '#e9c877');
-    this.sign('bench', -8.6, 2.5, 10.2, 2.6, 0.45, -Math.PI / 2, '#fbeecb', '#8a5f3c');
+    this.sign('smith', -8.6, 2.5, 10.2, 2.6, 0.45, -Math.PI / 2, '#fbeecb', '#8a5f3c');
     this.sign('club', 8.6, 2.5, 10.2, 2.6, 0.45, Math.PI / 2, '#fbeecb', '#5a3d6b');
     this.sign('dungeon', DUNGEON.x1 + 0.2, 3.95, -6, 2.8, 0.5, -Math.PI / 2, '#f0d9a0', '#3a3540');
     this.relabel();
@@ -97,8 +99,13 @@ export class Village {
     [0xd9812e, 0x4c6b3c, 0x8c3b3b, 0x3d4a6b, 0xc9a13a].forEach((c, i) => { const x = 3.4 + i * 0.62; g.frustum(x, 17.4, 1.15, 0.5, 0.18, 1.65, 0.34, 0.16, c); g.box(x, 1.55, 17.4, 0.58, 0.14, 0.14, c); });
     for (let i = 0; i < 4; i++) { g.cyl(3.6 + i * 0.75, 1.86, 17.4, 0.17, 0.12, 0.16, [0xc9584a, 0x2f7f86, 0xe0a93f, 0x5a4334][i]); }
     for (let i = 0; i < 3; i++) g.box(6.6 + i * 0.5, 1.17, 17.35, 0.18, 0.2, 0.32, DARK);
-    // banco di prova: cassette di terra
-    g.box(-8.2, 0.42, 10.2, 0.95, 0.84, 2.4, WOOD); [0x5a3c28, 0x8a4326].forEach((c, i) => { g.box(-8.2, 0.9, 9.65 + i * 1.1, 0.85, 0.16, 0.95, 0xd9b27a); g.box(-8.2, 0.99, 9.65 + i * 1.1, 0.74, 0.03, 0.84, c); });
+
+    g.box(-8.2, 0.42, 10.2, 0.86, 0.84, 2.4, WOOD);
+    g.box(-8.2, 0.86, 10.2, 0.98, 0.09, 2.46, DARK);
+    g.frustum(-8.2, 9.55, 0.9, 0.34, 0.52, 1.14, 0.18, 0.31, SLATE_TEAL);
+    g.box(-8.2, 1.2, 9.55, 0.38, 0.14, 0.72, KEEP);
+    g.box(-8.2, 0.96, 10.86, 0.1, 0.09, 0.55, COPPER);
+    g.box(-8.2, 1, 10.61, 0.36, 0.18, 0.17, KEEP);
     // angolo Club: bacheca, tavolo, sgabelli
     g.box(8.62, 1.75, 10.2, 0.08, 1, 2.4, 0xc79a62); for (let i = 0; i < 7; i++) g.box(8.56, 1.5 + (i % 3) * 0.26, 9.25 + i * 0.3, 0.02, 0.2, 0.2, [CREAM, HONEY, 0xc9584a][i % 3]);
     g.box(8.25, 0.42, 10.2, 0.85, 0.84, 2.3, 0x5a3d6b); g.box(8.25, 0.87, 10.2, 0.95, 0.07, 2.4, 0xd9b27a);
@@ -116,7 +123,7 @@ export class Village {
     // banconi
     put('binder_notebook', -4.5, 1.07, 15.45, 0.12, 0.75); put('clipboard', -6.3, 1.07, 15.42, -0.2); put('desk_lamp_arm_01', -7.6, 1.07, 15.55, 0.6, 0.75);
     put('potted_plant_04', 7.6, 1.07, 15.55, 0.4, 1.5); put('clipboard', 4.7, 1.07, 15.42, 0.25); put('cardboard_box_01', 3.2, 1.07, 15.55, 1.2, 0.6);
-    // angolo Club e banco di prova
+    // angolo Club e officina
     put('tea_set_01', 8.22, 0.905, 9.9, 1.57, 0.8); put('binder_notebook', 8.2, 0.905, 10.9, 1.3, 0.8); put('potted_plant_04', 8.4, 0.905, 9.22, 0, 1.3);
     // pareti
     put('wall_clock', -8.68, 2.05, 15.2, -1.57, 1.25);
@@ -127,14 +134,51 @@ export class Village {
 
   private house(g: Geo, lit: Geo, b: Box, wall: number, roof: number): void {
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0, H = 2.7;
-    g.box(cx, H / 2, cz, w, H, d, wall); g.box(cx, 0.2, cz, w + 0.12, 0.4, d + 0.12, STONE);
+    const hall = b === HOUSES[1] || b === HOUSES[2];
+    if (hall) {
+      const storage = b === HOUSES[1], accent = storage ? TEAL : PLUM;
+      const walls = hallWalls(b);
+      for (const [i, a] of walls.entries()) {
+        const height = i === walls.length - 1 ? 0.8 : H;
+        g.box((a.x0+a.x1)/2, height/2, (a.z0+a.z1)/2, a.x1-a.x0, height, a.z1-a.z0, i === walls.length - 1 ? accent : wall);
+      }
+      g.box(cx, 0.012, cz, w, 0.04, d, 0xb98d5e);
+      g.box(cx, 0.042, cz+0.65, 2.2, 0.02, 3.5, accent);
+      g.box(cx, 2.35, b.z1-0.125, 2.5, 0.7, 0.25, accent);
+      for (const s of [-1,1]) {
+        g.box(cx+s*1.28, 1, b.z1, 0.14, 2, 0.2, DARK);
+        g.box(cx+s*1.5, 2.08, b.z1+0.1, 0.14, 0.25, 0.2, COPPER);
+        lit.box(cx+s*1.5, 1.94, b.z1+0.12, 0.16, 0.2, 0.16, 0xffdf9a);
+      }
+      g.box(cx, 0.815, b.z0+0.8, 5.3, 0.07, 1, storage ? DARK : HONEY);
+      for (let i=-2; i<=2; i++) {
+        const x = cx+i, z = b.z0+0.8;
+        if (storage) {
+          for (let j=0; j<(i%2 ? 1 : 2); j++) {
+            const y = 1.16+j*0.64;
+            g.box(x,y,z,0.86,0.61,0.74,WOOD);
+            for (const s of [-1,1]) g.box(x+s*0.32,y,z,0.065,0.63,0.76,DARK);
+            g.box(x,y,z+0.38,0.28,0.13,0.025,CREAM);
+          }
+        } else {
+          g.cyl(x,0.94,z,0.33,0.28,0.18,STONE);
+          g.cyl(x,1.3,z,0.24,0.24,0.085,i%2 ? COPPER : HONEY,'z');
+          g.cyl(x,1.3,z+0.05,0.16,0.16,0.02,i%2 ? HONEY : COPPER,'z');
+          lit.box(x,1.035,z,0.52,0.025,0.44,0xffdf9a);
+        }
+      }
+    } else {
+      g.box(cx, H / 2, cz, w, H, d, wall); g.box(cx, 0.2, cz, w + 0.12, 0.4, d + 0.12, STONE);
+    }
     for (const s of [-1, 1]) { g.quad([b.x0 - 0.4, H - 0.15, cz + s * (d / 2 + 0.45)], [b.x1 + 0.4, H - 0.15, cz + s * (d / 2 + 0.45)], [b.x1 + 0.4, H + 1.9, cz], [b.x0 - 0.4, H + 1.9, cz], roof, [0, 1, s * 0.6]); g.tri([s > 0 ? b.x1 : b.x0, H, b.z0], [s > 0 ? b.x1 : b.x0, H, b.z1], [s > 0 ? b.x1 : b.x0, H + 1.8, cz], wall, [s, 0, 0]); }
     g.box(cx + w * 0.28, H + 1.5, cz + 0.4, 0.5, 1.4, 0.5, STONE);
     // legature d'angolo, trave di gronda, architrave e soglia
     for (const x of [b.x0 + 0.08, b.x1 - 0.08]) for (const z of [b.z0 + 0.08, b.z1 - 0.08]) g.box(x, H / 2, z, 0.22, H, 0.22, DARK);
     for (const s of [-1, 1]) { g.box(cx, H - 0.12, cz + s * (d / 2 + 0.02), w + 0.7, 0.16, 0.14, DARK); for (let i = 0; i < 7; i++) g.box(b.x0 - 0.1 + ((w + 0.2) * i) / 6, H - 0.12, cz + s * (d / 2 + 0.24), 0.09, 0.12, 0.42, WOOD); }
-    g.box(cx, 2.0, b.z1 + 0.06, 1.25, 0.16, 0.12, DARK); g.box(cx, 0.06, b.z1 + 0.18, 1.2, 0.12, 0.3, STONE);
-    g.box(cx, 0.95, b.z1 + 0.03, 0.95, 1.9, 0.08, OAK); g.sphere(cx + 0.33, 0.95, b.z1 + 0.09, 0.05, 0.05, 0.05, HONEY, 5, 4);
+    if (!hall) {
+      g.box(cx, 2.0, b.z1 + 0.06, 1.25, 0.16, 0.12, DARK); g.box(cx, 0.06, b.z1 + 0.18, 1.2, 0.12, 0.3, STONE);
+      g.box(cx, 0.95, b.z1 + 0.03, 0.95, 1.9, 0.08, OAK); g.sphere(cx + 0.33, 0.95, b.z1 + 0.09, 0.05, 0.05, 0.05, HONEY, 5, 4);
+    }
     for (const s of [-1, 1]) { lit.box(cx + s * w * 0.31, 1.5, b.z1 + 0.02, 0.8, 0.8, 0.06, 0xffd98f); g.box(cx + s * w * 0.31, 1.5, b.z1 + 0.05, 0.05, 0.84, 0.05, CREAM); g.box(cx + s * w * 0.31, 1.05, b.z1 + 0.1, 0.95, 0.08, 0.2, CREAM); }
   }
 

@@ -119,7 +119,10 @@ vec3 gNw;float gWetK;`,
   // la mappa dipinta dà la tinta della zona, la fotografia la materia
   vec3 macro=baseColor.rgb,grey=vec3(dot(acc,vec3(0.3,0.59,0.11)));
   vec3 det=mix(grey,acc,0.45)*4.0*macro*(0.86+0.28*gVn(vGp*0.045+3.0));
-  baseColor.rgb=mix(det,macro,far*0.45);
+  float moss=smoothstep(0.35,0.72,alt*0.4+gVn(vGp*0.065+7.0)*0.6+br*0.24);
+  float cover=(1.0-earth)*(1.0-wc)*(1.0-dirt)*smoothstep(16.0,26.0,length(vPositionW.xz));
+  vec3 turf=mix(vec3(0.69,0.74,0.71),vec3(0.86,1.03,0.93),moss);
+  baseColor.rgb=mix(det,macro,far*0.32)*mix(vec3(1.0),turf,cover);
   vec2 gn=(nac.xy*2.0-1.0)*mix(1.25,0.35,far)*(1.0-0.6*earth);
   float sn=airA.x*(1.0-vGw.z)*smoothstep(airA.w,airA.w+0.3,normalW.y);
   if(sn>0.01){vec3 c5,n5;gLayer(5.0,vGp,gx,gy,0.3,alt,c5,n5);gn=mix(gn,(n5.xy*2.0-1.0)*0.9,sn);}

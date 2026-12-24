@@ -91,22 +91,22 @@ export const FINDS: FindType[] = [
     story: { it: 'L’ago indica sempre il villaggio. Chi l’ha persa, evidentemente, non voleva tornarci.', en: 'The needle always points to the village. Whoever lost it clearly did not want to go back.' },
   },
   {
-    key: 'three-swallows', art: 'fibula', color: '#e3c069', rarity: 'unique', count: 1, value: 1500, id: 77, size: 1.05, elong: 0.55, depth: [0.16, 0.28],
+    key: 'three-swallows', art: 'fibula', color: '#e3c069', rarity: 'unique', count: 5, value: 1500, id: 77, size: 1.05, elong: 0.55, depth: [0.16, 0.28],
     name: { it: 'Fibula delle tre rondini', en: 'Three Swallows brooch' },
     story: { it: 'Sul dorso sono incise due rondini. La terza è nascosta sotto la staffa, dove l’orafo firmava i lavori destinati alla sua famiglia.', en: 'Two swallows are engraved on the back. The third hides under the clasp, where the goldsmith signed the pieces meant for his own family.' },
   },
   {
-    key: 'iron-nail', art: 'nail', color: '#7a5240', rarity: 'junk', count: 6500, value: 1, id: 14, size: 0.95, elong: 0.9, depth: [0.03, 0.28],
+    key: 'iron-nail', art: 'nail', color: '#7a5240', rarity: 'junk', count: 15000, value: 1, id: 14, size: 0.95, elong: 0.9, depth: [0.03, 0.28],
     name: { it: 'Chiodo di ferro', en: 'Iron nail' },
     story: { it: 'Teneva insieme qualcosa. Adesso tiene in tasca un po’ di ruggine.', en: 'It used to hold something together. Now it mostly holds rust.' },
   },
   {
-    key: 'rusty-cap', art: 'cap', color: '#8a5a3c', rarity: 'junk', count: 3800, value: 1, id: 27, size: 1.05, elong: 0, depth: [0.02, 0.2],
+    key: 'rusty-cap', art: 'cap', color: '#8a5a3c', rarity: 'junk', count: 9000, value: 1, id: 27, size: 1.05, elong: 0, depth: [0.02, 0.2],
     name: { it: 'Tappo arrugginito', en: 'Rusty bottle cap' },
     story: { it: 'Gazzosa, a giudicare dal profumo. Molto tempo fa.', en: 'Lemonade, judging by the smell. A long time ago.' },
   },
   {
-    key: 'iron-scrap', art: 'scrap', color: '#6b4a3c', rarity: 'junk', count: 2500, value: 1, id: 20, size: 1.1, elong: 0.4, depth: [0.05, 0.32],
+    key: 'iron-scrap', art: 'scrap', color: '#6b4a3c', rarity: 'junk', count: 6000, value: 1, id: 20, size: 1.1, elong: 0.4, depth: [0.05, 0.32],
     name: { it: 'Frammento di ferro', en: 'Iron scrap' },
     story: { it: 'Potrebbe essere stato qualunque cosa. Ha scelto di non dirlo.', en: 'It could have been anything. It would rather not say.' },
   },
@@ -148,6 +148,7 @@ export const BATTERY_PRICE = 5;
 export const BATTERY_MINUTES = 25;
 
 export type ToolSlot = 'detector' | 'digger' | 'pinpointer';
+export const BAG_CAPACITY = 40;
 export const TOOLS: Record<ToolSlot, { key: string; name: Text; price: number; color: string }[]> = { detector: DETECTORS, digger: DIGGERS, pinpointer: PINPOINTERS };
 
 // ---------------------------------------------------------------- abbigliamento
@@ -173,7 +174,18 @@ export const FREE_WEAR = WEAR.filter((w) => w.price === 0).map((w) => w.key);
 export const WEAR_COLORS = ['#d9812e', '#2f7f86', '#c9a13a', '#8c3b3b', '#4c6b3c', '#3d4a6b', '#e9dcc0', '#5a4334'] as const;
 
 export type Outfit = Partial<Record<WearSlot, { key: string; color: number }>>;
-export interface Body { skin: number; build: number; hair: number }
+export interface Body { sex?: 'male' | 'female'; skin: number; build: number; hair: number }
 export const SKINS = ['#f1c9a5', '#d9a077', '#a86f4a', '#6f4530'] as const;
 export const HAIRS = ['#3a2a20', '#8a5a2c', '#c9a13a', '#b9b4aa'] as const;
 export const DEFAULT_OUTFIT: Outfit = { top: { key: 'tee', color: 0 }, legs: { key: 'work-trousers', color: 5 }, boots: { key: 'rubber-boots', color: 1 } };
+
+export const UPGRADE_CHANCES = [100, 100, 100, 85, 70, 55, 40, 25, 10] as const;
+export const upgradePrice = (level: number) => 25 * (level + 1) ** 2;
+
+export function boosted<T extends DetectorModel | DiggerModel | PinpointerModel>(tool: T, level = 0): T {
+  if (!level) return tool;
+  const gain = 1 + level * 0.025;
+  if ('depth' in tool) return { ...tool, depth: tool.depth * gain, response: Math.round(tool.response / gain), stability: tool.stability + (1 - tool.stability) * 0.05 * level };
+  if ('radius' in tool) return { ...tool, radius: tool.radius * gain, bite: tool.bite * gain };
+  return { ...tool, range: tool.range * gain, focus: tool.focus * gain };
+}

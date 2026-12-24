@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS players (
   detector TEXT NOT NULL, digger TEXT NOT NULL, pinpointer TEXT NOT NULL,
   batteries INTEGER NOT NULL DEFAULT 0, charge REAL NOT NULL DEFAULT 1, torch INTEGER NOT NULL DEFAULT 0,
   outfit TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS upgrades (player INTEGER NOT NULL, key TEXT NOT NULL, level INTEGER NOT NULL CHECK(level BETWEEN 1 AND 9), PRIMARY KEY(player,key));
+CREATE TABLE IF NOT EXISTS stored_tools (player INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (player, key));
 CREATE TABLE IF NOT EXISTS owned (player INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (player, key));
 CREATE TABLE IF NOT EXISTS finds (
   item TEXT PRIMARY KEY, month TEXT NOT NULL, player INTEGER NOT NULL, type TEXT NOT NULL, at INTEGER NOT NULL,
@@ -101,7 +103,61 @@ export class Db {
       if (!this.sql.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_uid ON players (uid) WHERE uid IS NOT NULL');
     this.sql.exec('CREATE INDEX IF NOT EXISTS items_src ON items (src) WHERE src IS NOT NULL;');
+    this.tx(() => this.registerObjects());
   }
+  private registerObjects(): void {
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS object_ids (
+        serial INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT UNIQUE, batteryOwner INTEGER,
+        CHECK ((ref IS NULL) <> (batteryOwner IS NULL)));
+      CREATE INDEX IF NOT EXISTS spare_ids ON object_ids(batteryOwner) WHERE batteryOwner IS NOT NULL;
+      CREATE TRIGGER IF NOT EXISTS retired_item AFTER DELETE ON items BEGIN
+        DELETE FROM object_ids WHERE ref='item:'||OLD.id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS new_batteries AFTER UPDATE OF batteries ON players WHEN NEW.batteries > OLD.batteries BEGIN
+        INSERT INTO object_ids(batteryOwner)
+          WITH RECURSIVE n(i) AS (SELECT NEW.batteries - OLD.batteries UNION ALL SELECT i-1 FROM n WHERE i>1)
+          SELECT NEW.id FROM n;
+      END;
+      CREATE TRIGGER IF NOT EXISTS used_batteries AFTER UPDATE OF batteries ON players WHEN NEW.batteries < OLD.batteries BEGIN
+        DELETE FROM object_ids WHERE serial IN (SELECT serial FROM object_ids WHERE batteryOwner=NEW.id ORDER BY serial LIMIT OLD.batteries - NEW.batteries);
+      END;
+      CREATE TRIGGER IF NOT EXISTS initial_batteries AFTER INSERT ON players BEGIN
+        INSERT INTO object_ids(batteryOwner)
+          WITH RECURSIVE n(i) AS (SELECT NEW.batteries UNION ALL SELECT i-1 FROM n WHERE i>0)
+          SELECT NEW.id FROM n;
+      END;
+    `);
+    const migrate = !this.meta('objectIds');
+    const refs = {
+      items: "'item:' || @id",
+      owned: "'owned:' || @player || ':' || @key",
+      players: "'torch:' || @id",
+      caddies: "'caddy:' || @month || ':' || @id",
+      treasures: "'map:' || @id",
+    };
+    for (const [table, ref] of Object.entries(refs)) {
+      this.sql.exec(`CREATE TRIGGER IF NOT EXISTS serial_${table} AFTER INSERT ON ${table} BEGIN
+        INSERT OR IGNORE INTO object_ids(ref) VALUES (${ref.replaceAll('@', 'NEW.')});
+      END;`);
+      if (migrate) this.sql.exec(`INSERT OR IGNORE INTO object_ids(ref) SELECT ${ref.replaceAll('@', '')} FROM ${table}`);
+    }
+    if (migrate) {
+      this.sql.exec(`
+        INSERT OR IGNORE INTO object_ids(ref) SELECT 'item:' || item FROM match_finds;
+        INSERT INTO object_ids(batteryOwner)
+          WITH RECURSIVE cells(owner,n) AS (SELECT id,batteries FROM players UNION ALL SELECT owner,n-1 FROM cells WHERE n>0)
+          SELECT owner FROM cells;
+        UPDATE players SET body=json_set(body,'$.sex','male') WHERE json_extract(body,'$.sex') IS NULL;
+      `);
+      this.setMeta('objectIds', '1');
+    }
+  }
+
+  serial(ref: string): string {
+    return this.get("SELECT printf('#%06d', serial) AS code FROM object_ids WHERE ref=?", ref)!.code;
+  }
+
   private st(q: string) {
     let s = this.cache.get(q);
     if (!s) this.cache.set(q, (s = this.sql.prepare(q)));

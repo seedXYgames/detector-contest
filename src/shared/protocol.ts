@@ -25,7 +25,7 @@ export type ClientMessage =
 
 export interface PlayerView {
   id: number; name: string; level: number; club: string | null; x: number; z: number; yaw: number; tool: Tool;
-  coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string;
+  coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string; digger: string; pinpointer: string; boosts?: Partial<Record<Tool, number>>;
   badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
 /** Rango sopra il nome; `rank` nullo = in piazzamento. */
@@ -38,30 +38,32 @@ export interface HoleView {
   seen: SeenItem[];
 }
 /** `by` = giocatore alla guida; null = parcheggiato */
-export interface CaddyView { id: number; x: number; z: number; yaw: number; by: number | null }
+export interface CaddyView { serial: string; id: number; x: number; z: number; yaw: number; by: number | null }
 export interface Standing { rank: Rank | null; /** partite di piazzamento già giocate */ games: number; wins: number; losses: number; draws: number }
 export interface Profile {
   id: number; name: string; /** personaggio legato all'account SeedXY */ account: boolean; ranks: Record<Ranked, Standing>; shown: Ranked; money: number; xp: number; points: number; club: { id: number; name: string; leader: boolean; vice: boolean } | null;
-  equipped: Record<ToolSlot, string>; tools: string[]; batteries: number; charge: number; torch: boolean;
+  storedTools: string[]; bagUsed: number; reserved: number;
+  serials: Record<string, string>; batteryIds: string[];
+  equipped: Record<ToolSlot, string>; upgrades: Record<string, number>; tools: string[]; batteries: number; charge: number; torch: boolean;
   wear: string[]; outfit: Outfit; body: Body;
 }
-export interface BagItem { id: string; type: string; month: string; at: number }
-export type ItemPlace = 'bag' | 'museum' | 'sale' | 'sold' | 'traded';
-export interface FindEntry { id: string; type: string; month: string; at: number; player: string; sold?: boolean; /** dove si trova adesso il pezzo */ place: ItemPlace }
+export interface BagItem { serial: string; id: string; type: string; month: string; at: number }
+export type ItemPlace = 'warehouse' | 'bag' | 'museum' | 'sale' | 'sold' | 'traded';
+export interface FindEntry { serial: string; id: string; type: string; month: string; at: number; player: string; sold?: boolean; /** dove si trova adesso il pezzo */ place: ItemPlace }
 
 // ---------------------------------------------------------------- collezione, missioni, mappe, scambi
 
-export interface MuseumView { id: number; name: string; club: string | null; mine: boolean; items: { id: string; type: string; month: string; /** chi l'ha dissotterrato */ by: string | null }[]; /** serie già premiate */ done: string[] }
+export interface MuseumView { id: number; name: string; club: string | null; mine: boolean; items: { id: string; type: string; month: string; serial: string; /** chi l'ha dissotterrato */ by: string | null }[]; /** serie già premiate */ done: string[] }
 export interface MuseumRow { id: number; name: string; club: string | null; pieces: number; kinds: number; series: number; me: boolean }
 export interface QuestView { key: string; have: number; done: boolean }
 export interface QuestsView { day: QuestView[]; week: QuestView[]; dayEnds: number; weekEnds: number; }
 export interface Clue { /** direzione dal villaggio: 0 = nord, in senso orario, otto punti */ dir: number; dist: number; water: boolean; wood: boolean; red: boolean; site: 'cabin' | 'camp' | 'picnic' | null }
 /** Mappa del tesoro: il cerchio si stringe a ogni tappa. */
-export interface TreasureView { id: number; owner: string; mine: boolean; shared: boolean; step: number; x: number; z: number; r: number; clue: Clue }
-export interface AuctionView { id: number; type: string; seller: string; mine: boolean; /** offerta attuale */ bid: number | null; bidder: string | null; leading: boolean; /** offerta minima accettata adesso */ next: number; buyout: number | null; endsAt: number }
+export interface TreasureView { serial: string; id: number; owner: string; mine: boolean; shared: boolean; step: number; x: number; z: number; r: number; clue: Clue }
+export interface AuctionView { serial: string; id: number; type: string; seller: string; mine: boolean; /** offerta attuale */ bid: number | null; bidder: string | null; leading: boolean; /** offerta minima accettata adesso */ next: number; buyout: number | null; endsAt: number }
 export type Counts = Record<string, number>;
 export interface OfferView { id: number; mine: boolean; name: string; /** visti da chi legge */ give: Counts; get: Counts; pay: number; earn: number; at: number }
-export interface MarketView { auctions: AuctionView[]; offers: OfferView[]; history: { id: number; type: string; at: number; price: number; kind: 'sold' | 'won' | 'unsold' }[] }
+export interface MarketView { auctions: AuctionView[]; offers: OfferView[]; history: { id: number; type: string; serial: string; at: number; price: number; kind: 'sold' | 'won' | 'unsold' }[] }
 export type MarketNote = 'outbid' | 'won' | 'sold' | 'unsold' | 'offer' | 'accepted' | 'refused';
 export type MapNote = 'new' | 'step' | 'last' | 'done' | 'helped' | 'shared' | 'lost';
 export type LogEntry =

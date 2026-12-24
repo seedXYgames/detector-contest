@@ -110,7 +110,13 @@ export class Dungeon {
     });
     const area: Area = { key: `match:${id}`, match: null, field: undefined as unknown as Field };
     area.field = new Field(world, memoryStore(), g.showIn(area), () => g.time());
-    for (const it of bury(world, arenaStock(size), `g${id}`, randomBytes(16).toString('hex'))) area.field.addItem({ ...it, state: 'buried', hole: null });
+    const stock = bury(world, arenaStock(size), `g${id}`, randomBytes(16).toString('hex'));
+    g.db.tx(() => {
+      for (const it of stock) {
+        g.db.run('INSERT INTO object_ids(ref) VALUES (?)', 'item:' + it.id);
+        area.field.addItem({ ...it, state: 'buried', hole: null });
+      }
+    });
     const name = (p: number) => g.db.get('SELECT name FROM players WHERE id = ?', p)!.name as string;
     const mates = new Map<number, Mate>();
     sides.forEach((l, side) => { for (const p of l) mates.set(p, { player: p, name: name(p), side: side as Side, ready: false, quit: false, points: 0, count: 0 }); });
@@ -177,7 +183,7 @@ export class Dungeon {
       this.g.say(m.area, { t: 'log', entry: { kind: 'find', at: t, name: p.name, type: it.type, rarity: type.rarity } });
       this.show(m);
     });
-    return { type: it.type, points, xp: 0, match: true };
+    return { serial: this.g.db.serial('item:' + id), type: it.type, points, xp: 0, match: true };
   }
 
   quit(s: Session, after: Later): void {

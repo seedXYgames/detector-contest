@@ -1,7 +1,7 @@
 // Schermate del menu e della stazione.
 import type { Quality } from './quality';
 import {
-  BATTERY_MINUTES, BATTERY_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
+  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, BATTERY_MINUTES, BATTERY_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
   type Outfit, type Rarity, type ToolSlot, type WearSlot,
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
@@ -17,14 +17,14 @@ import type { Sound } from './audio';
 import { bar, money, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { leftLegend, type God } from './god';
-import { benchPanel, choice, guidePanel, slider } from './guide';
+import { choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, num, t, type Key } from './i18n';
 import { drawMap, mapLegend } from './mapView';
 import type { Net, Reply } from './net';
 import { rankChip } from './rank';
 import { stopSweeps } from './sweep';
 
-export type PanelId = 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'bench' | 'wear' | 'ledger';
+export type PanelId = 'warehouse' | 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'smith' | 'wear' | 'ledger';
 export interface Settings { volume: number; quality: Quality; softFlash: boolean; sensitivity: number }
 
 /** Ciò che le schermate possono chiedere al gioco. */
@@ -50,9 +50,9 @@ export interface Host {
   setLanguage(l: 'it' | 'en'): void;
   openChat(): void;
 }
-const PLACE_PANEL: Record<PlaceId, PanelId> = { tools: 'tools', bench: 'bench', wear: 'wear', club: 'club', ledger: 'ledger', dungeon: 'dungeon' };
+const PLACE_PANEL: Record<PlaceId, PanelId> = { warehouse: 'warehouse', museum: 'museum', tools: 'tools', smith: 'smith', wear: 'wear', club: 'club', ledger: 'ledger', dungeon: 'dungeon' };
 /** Dove si trova adesso un proprio ritrovamento. */
-const WHERE: Record<ItemPlace, Key> = { bag: 'inBag', museum: 'inMuseum', sale: 'onSale', sold: 'sold', traded: 'traded' };
+const WHERE: Record<ItemPlace, Key> = { warehouse: 'warehouse', bag: 'inBag', museum: 'inMuseum', sale: 'onSale', sold: 'sold', traded: 'traded' };
 export const panelOf = (p: PlaceId): PanelId => PLACE_PANEL[p];
 
 export class Panels {
@@ -65,6 +65,7 @@ export class Panels {
   /** pulsante del mouse premuto: ridisegnare adesso farebbe perdere il clic */
   private down = false;
   private marketTimer = 0;
+  private upgradeResult?: { key: string; success: boolean; level: number };
   constructor(private h: Host, private onClose: () => void) {
     // al camerino si trascina fuori dal riquadro per girare il personaggio: lì non chiude
     this.root.addEventListener('mousedown', (e) => { if (e.target === this.root && !this.root.classList.contains('side')) this.close(); });
@@ -82,9 +83,10 @@ export class Panels {
     if (id === 'chat') { this.close(); this.h.openChat(); return; }
     stopSweeps();
     if (this.trying) { this.trying = null; this.h.tryOn(null); }
+    this.upgradeResult = undefined;
     this.current = id;
     this.root.hidden = false;
-    const side = id === 'wardrobe' || id === 'wear' || id === 'inventory';
+    const side = id === 'wear' || id === 'inventory';
     this.h.showSelf(side);
     this.sure = false;
     this.root.className = `overlay ${side ? 'side' : ''}`;
@@ -104,9 +106,9 @@ export class Panels {
   }
   /** Ricarica la schermata aperta quando cambiano i dati (denaro, Club…). */
   refresh(only?: PanelId): void {
-    if (only ? this.current !== only : !this.current || ['guide', 'bench', 'settings', 'menu', 'map'].includes(this.current)) return;
+    if (only ? this.current !== only : !this.current || ['guide', 'settings', 'menu', 'map'].includes(this.current)) return;
     // una prova in corso al camerino non va azzerata
-    if (this.trying && (this.current === 'wear' || this.current === 'wardrobe')) return;
+    if (this.trying && this.current === 'wear') return;
     void this.render();
   }
 
@@ -125,13 +127,39 @@ export class Panels {
     switch (id) {
       case 'menu': return this.menu();
       case 'inventory': return this.inventory();
-      case 'wardrobe': return this.clothes(false);
-      case 'wear': return this.clothes(true);
+      case 'wear': return this.clothes();
       case 'tools': return this.shop();
-      case 'bench': return [benchPanel(this.h.sound, DETECTORS.find((d) => d.key === this.h.profile().equipped.detector)!, this.h.weather())];
+      case 'smith': {
+        const p = this.h.profile();
+        if (!p.serials) return [el('p', { class: 'lead' }, t('restartServer'))];
+        const result = this.upgradeResult;
+        return [el('p', { class: 'lead' }, t('forgeHint')), money(p.money), ...[...DETECTORS, ...DIGGERS, ...PINPOINTERS].filter(x => p.tools.includes(x.key) && !p.storedTools?.includes(x.key)).map(x => {
+          const level = p.upgrades[x.key] ?? 0, cost = upgradePrice(level);
+          const stats = (n: number) => {
+            const m = boosted(x, n), cm = (d: number) => (d * 100).toFixed(1) + ' cm';
+            return 'depth' in m ? cm(m.depth) + ' · ' + (m.stability * 100).toFixed(1) + '% · ' + m.response + ' ms'
+              : 'bite' in m ? cm(2 * m.radius) + ' × ' + cm(m.bite) : cm(m.range) + ' · ×' + m.focus.toFixed(2);
+          };
+          const labels = 'depth' in x ? [t('depth'),t('stability'),t('response')] : 'bite' in x ? [t('width'),t('bite')] : [t('range'),t('focus')];
+          const chance = UPGRADE_CHANCES[level];
+          const buy = button(el('span', { class: 'line' }, '+' + (level + 1), money(cost)), async () => {
+            buy.disabled = true;
+            const r = await this.h.act('upgrade', { key: x.key, level });
+            if (this.current !== 'smith') return;
+            this.upgradeResult = r.ok ? r.data : undefined;
+            void this.render();
+          }, { class: 'primary' });
+          buy.disabled = p.money < cost;
+          return el('section', {}, el('h3', {}, name(x.name) + ' +' + level, ' ', el('small', { class: 'dim' }, p.serials[x.key])), el('small', {}, labels.join(' · ')), el('p', {}, stats(level), level < 9 && ' → ' + stats(level + 1)), level < 9 && el('div', { class: 'row' }, buy, el('b', {}, t('upgradeChance', { n: chance }))),
+            chance < 100 && el('p', {}, t('upgradeRisk', { n: level - 1 })),
+            result?.key === x.key && el('p', { role: 'status', class: result.success ? 'done' : 'err' },
+              t(result.success ? 'upgradeOk' : 'upgradeFail', { p: name(x.name), n: result.level })));
+        })];
+      }
       case 'guide': return [guidePanel(this.h.sound)];
       case 'ledger': return this.ledger();
       case 'finds': return this.finds();
+      case 'warehouse': return this.warehouse();
       case 'museum': return this.activities.museum();
       case 'quests': return this.activities.quests();
       case 'market': return this.activities.market();
@@ -149,9 +177,8 @@ export class Panels {
 
   private menu(): Node[] {
     return [
-      el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
-      el('div', { class: 'row' }, button(t('resume'), () => this.close(), { class: 'primary' }), button(t('guide'), () => this.open('guide')), this.h.match() && this.quit()),
-      el('div', { class: 'menulang' }, choice<'it' | 'en'>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { this.h.setLanguage(l); this.open('menu'); })),
+      el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).filter(k => k !== 'map' && k !== 'settings' && k !== 'museum').map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
+      el('div', { class: 'row menuActions' }, button(t('map'), () => this.open('map')), button(t('guide'), () => this.open('guide')), button(t('settings'), () => this.open('settings')), button(t('resume'), () => this.close(), { class: 'primary' }), this.h.match() && this.quit()),
     ];
   }
 
@@ -162,11 +189,54 @@ export class Panels {
     return button(t(over ? 'backToTown' : this.sure ? 'quitSure' : 'quitMatch'), () => { if (over || this.sure) { this.close(); void this.h.act('matchQuit'); } else { this.sure = true; void this.render(); } }, { class: this.sure ? 'primary' : '' });
   }
 
+  private bagTitle(p: Profile): HTMLElement {
+    const used = p.bagUsed ?? 0;
+    return el('div', {}, el('h3', { class: used >= BAG_CAPACITY ? 'err' : '' }, `${t('bag')} · ${used}/${BAG_CAPACITY}`),
+      p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved })));
+  }
+
+  private stockTile(pic: string, label: string, serial: string, action: 'deposit' | 'retrieve' | 'equip', args: Record<string, string>, disabled = false): HTMLElement {
+    const move = async () => {
+      tile.disabled = true;
+      if (action === 'equip') await this.act('equip', { key: args.tool });
+      else await this.act('transfer', { ...args, to: action === 'deposit' ? 'warehouse' : 'bag' });
+    };
+    const tile = button(el('span', {}, icon(pic, 'pic s'), el('b', {}, label), el('small', {}, serial),
+      el('strong', {}, t(disabled ? 'bagFull' : action))), move, { class: 'stockTile', disabled });
+    return tile;
+  }
+
+  private toolGrid(p: Profile, action: 'deposit' | 'retrieve' | 'equip', finds: BagItem[] = []): HTMLElement {
+    const stored = action === 'retrieve', disabled = stored && p.bagUsed >= BAG_CAPACITY;
+    const tiles: HTMLElement[] = [];
+    for (const slot of Object.keys(TOOLS) as ToolSlot[]) {
+      for (const x of TOOLS[slot]) {
+        if (!p.tools.includes(x.key) || p.equipped[slot] === x.key || !!p.storedTools?.includes(x.key) !== stored) continue;
+        tiles.push(this.stockTile(ICONS[slot], name(x.name) + ' +' + (p.upgrades[x.key] ?? 0), p.serials?.[x.key], action, { tool: x.key }, disabled));
+      }
+    }
+    for (const i of finds) tiles.push(this.stockTile(findArt(i.type), name(findType(i.type).name), i.serial, action, { item: i.id }, disabled));
+    if (!tiles.length) return action === 'equip' ? el('div') : el('p', { class: 'empty' }, t(stored ? 'emptyWarehouse' : 'emptyBag'));
+    return el('div', { class: 'stockGrid' }, ...tiles);
+  }
+
+  private async warehouse(): Promise<Node[]> {
+    const [bag, stock] = await Promise.all([this.h.net.request('bag'), this.h.net.request('warehouse')]);
+    if (!stock.ok || !bag.ok) return [el('p', { class: 'err' }, t('e_notHere'))];
+    const p = this.h.profile();
+    return [el('div', { class: 'storage' },
+      el('section', {}, this.bagTitle(p), this.toolGrid(p, 'deposit', bag.data)),
+      el('section', {}, el('h3', {}, t('warehouse') + ' · ' + (stock.data.length + p.storedTools.length)), this.toolGrid(p, 'retrieve', stock.data)))];
+  }
+
   private async inventory(): Promise<Node[]> {
     const p = this.h.profile(), lv = levelOf(p.xp), a = xpForLevel(lv), b = xpForLevel(lv + 1);
     const bag = ((await this.h.net.request('bag')).data ?? []) as BagItem[];
-    const groups = new Map<string, number>();
-    for (const i of bag) groups.set(i.type, (groups.get(i.type) ?? 0) + 1);
+    const groups = new Map<string, string[]>();
+    for (const i of bag) {
+      if (!groups.has(i.type)) groups.set(i.type, []);
+      groups.get(i.type)!.push(i.serial);
+    }
     const slots: [ToolSlot, string][] = [['detector', ICONS.detector], ['digger', ICONS.digger], ['pinpointer', ICONS.pinpointer]];
     return [
       el('section', { class: 'who' }, el('div', {}, el('h3', {}, p.name), el('p', {}, p.club ? p.club.name : t('noClub'))),
@@ -175,11 +245,16 @@ export class Panels {
       el('h3', {}, t('rank')), this.ranks(),
       el('h3', {}, t('equipment')),
       el('div', { class: 'slots' }, ...slots.map(([slot, ic]) => {
-        const own = TOOLS[slot].filter((x) => p.tools.includes(x.key));
-        return el('div', { class: 'slot' }, icon(ic), el('b', {}, t(slot)), ...own.map((x) => el('button', { type: 'button', class: 'swap', 'aria-pressed': p.equipped[slot] === x.key ? 'true' : 'false', on: { click: () => this.act('equip', { key: x.key }) } }, el('i', { style: `background:${x.color}` }), name(x.name), p.equipped[slot] === x.key && icon(ICONS.check))));
-      }), el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch')), bar(t('battery'), p.charge, `${Math.round(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
-      el('h3', {}, `${t('bag')} (${bag.length})`),
-      groups.size ? el('div', { class: 'cards' }, ...[...groups].sort((x, y) => RARITIES.indexOf(findType(y[0]).rarity) - RARITIES.indexOf(findType(x[0]).rarity)).map(([k, n]) => this.card(k, el('div', { class: 'line' }, n > 1 && el('b', {}, `×${n}`), money(findType(k).value))))) : el('p', { class: 'empty' }, t('emptyBag')),
+        const x = TOOLS[slot].find(x => x.key === p.equipped[slot])!;
+        return el('div', { class: 'slot' }, icon(ic), el('b', {}, t(slot)),
+          el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), name(x.name) + ' +' + (p.upgrades[x.key] ?? 0)),
+          el('small', { class: 'dim' }, p.serials?.[x.key]));
+      }), el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), el('small', { class: 'dim' }, p.batteryIds?.join(' · ')), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
+      this.bagTitle(p),
+      this.toolGrid(p, 'equip'),
+      groups.size ? el('div', { class: 'cards' }, ...[...groups].sort((x, y) => RARITIES.indexOf(findType(y[0]).rarity) - RARITIES.indexOf(findType(x[0]).rarity)).map(([k, ids]) => this.card(k,
+        el('div', { class: 'line' }, ids.length > 1 && el('b', {}, `×${ids.length}`), money(findType(k).value)),
+        ids.length === 1 ? el('small', { class: 'dim' }, ids[0]) : el('details', {}, el('summary', {}, 'ID ×' + ids.length), el('small', {}, ids.join(' ')))))) : p.bagUsed ? el('div') : el('p', { class: 'empty' }, t('emptyBag')),
     ];
   }
 
@@ -211,7 +286,7 @@ export class Panels {
     return [
       tabs,
       !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
-      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, icon(findArt(x.type), 'pic s'), el('div', {}, el('b', {}, name(findType(x.type).name)), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
+      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, icon(findArt(x.type), 'pic s'), el('div', {}, el('b', {}, name(findType(x.type).name)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
     ].filter(Boolean) as Node[];
   }
 
@@ -233,24 +308,26 @@ export class Panels {
   private async shop(): Promise<Node[]> {
     const p = this.h.profile(), bag = ((await this.h.net.request('bag')).data ?? []) as BagItem[];
     const total = bag.reduce((a, i) => a + findType(i.type).value, 0);
-    const mine = DETECTORS.find((d) => d.key === p.equipped.detector)!, dig = DIGGERS.find((d) => d.key === p.equipped.digger)!, pin = PINPOINTERS.find((d) => d.key === p.equipped.pinpointer)!;
+    const detectors = DETECTORS.map(m => boosted(m,p.upgrades[m.key])), diggers = DIGGERS.map(m => boosted(m,p.upgrades[m.key])), pins = PINPOINTERS.map(m => boosted(m,p.upgrades[m.key]));
+    const mine = detectors.find((d) => d.key === p.equipped.detector)!, dig = diggers.find((d) => d.key === p.equipped.digger)!, pin = pins.find((d) => d.key === p.equipped.pinpointer)!;
     const item = (x: { key: string; name: any; price: number; color: string }, ic: string, ...bars: Node[]) =>
-      el('article', { class: 'card tool' }, icon(ic, 'pic tint'), el('div', {}, el('b', {}, el('i', { class: 'dot', style: `background:${x.color}` }), name(x.name)), ...bars,
-        p.tools.includes(x.key) ? (Object.values(p.equipped).includes(x.key) ? el('span', { class: 'done' }, icon(ICONS.check), t('equipped')) : button(t('equip'), () => void this.act('equip', { key: x.key })))
-          : this.buy(x.price, () => this.act('buyTool', { key: x.key }))));
+      el('article', { class: 'card tool' }, icon(ic, 'pic tint'), el('div', {}, el('b', {}, el('i', { class: 'dot', style: `background:${x.color}` }), name(x.name) + (p.upgrades[x.key] ? " +" + p.upgrades[x.key] : "")), ...bars,
+        p.storedTools?.includes(x.key) ? el('span', { class: 'dim' }, t('warehouse')) : p.tools.includes(x.key) ? (Object.values(p.equipped).includes(x.key) ? el('span', { class: 'done' }, icon(ICONS.check), t('equipped')) : button(t('equip'), () => void this.act('equip', { key: x.key })))
+          : p.bagUsed >= BAG_CAPACITY ? el('b', { class: 'err' }, t('bagFull')) : this.buy(x.price, () => this.act('buyTool', { key: x.key }))));
     const groups = new Map<string, BagItem[]>();
     for (const i of bag) groups.set(i.type, [...(groups.get(i.type) ?? []), i]);
     const sell = async (ids: string[]) => { const r = await this.act('sell', { items: ids }); if (r.ok) { this.h.sound.coins(); this.h.toast(t('soldFor', { n: r.data.total })); } };
     return [
       el('p', { class: 'purse' }, t('money'), ': ', money(p.money)),
+      this.bagTitle(p),
       el('h3', {}, t('sell')),
-      bag.length ? el('div', {}, el('ul', { class: 'list' }, ...[...groups].map(([k, l]) => el('li', {}, icon(findArt(k), 'pic s'), el('div', {}, el('b', {}, name(findType(k).name)), rarity(findType(k).rarity)), el('span', {}, `×${l.length}`), money(findType(k).value), button(t('sell'), () => void sell([l[0].id]), { class: 'small' })))), button(el('span', {}, t('sellAll'), ' · ', total), () => void sell(bag.map((i) => i.id)), { class: 'primary' })) : el('p', { class: 'empty' }, t('emptyBag')),
+      bag.length ? el('div', {}, el('ul', { class: 'list' }, ...[...groups].map(([k, l]) => el('li', {}, icon(findArt(k), 'pic s'), el('div', {}, el('b', {}, name(findType(k).name)), el('small', {}, ' ' + l[0].serial), rarity(findType(k).rarity)), el('span', {}, `×${l.length}`), money(findType(k).value), button(t('sell'), () => void sell([l[0].id]), { class: 'small' })))), button(el('span', {}, t('sellAll'), ' · ', total), () => void sell(bag.map((i) => i.id)), { class: 'primary' })) : el('p', { class: 'empty' }, t('emptyBag')),
       el('h3', {}, t('detector')),
-      el('div', { class: 'cards' }, ...DETECTORS.map((d) => item(d, ICONS.detector, bar(t('depth'), d.depth / 0.5, `${Math.round(d.depth * 100)} cm`, mine.depth / 0.5), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, mine.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - mine.response / 260)))),
+      el('div', { class: 'cards' }, ...detectors.map((d) => item(d, ICONS.detector, bar(t('depth'), d.depth / 0.5, `${Math.round(d.depth * 100)} cm`, mine.depth / 0.5), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, mine.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - mine.response / 260)))),
       el('h3', {}, t('digger')),
-      el('div', { class: 'cards' }, ...DIGGERS.map((d) => item(d, ICONS.digger, bar(t('width'), d.radius / 0.25, `${Math.round(d.radius * 200)} cm`, dig.radius / 0.25), bar(t('bite'), d.bite / 0.16, `${Math.round(d.bite * 100)} cm`, dig.bite / 0.16)))),
+      el('div', { class: 'cards' }, ...diggers.map((d) => item(d, ICONS.digger, bar(t('width'), d.radius / 0.25, `${Math.round(d.radius * 200)} cm`, dig.radius / 0.25), bar(t('bite'), d.bite / 0.16, `${Math.round(d.bite * 100)} cm`, dig.bite / 0.16)))),
       el('h3', {}, t('pinpointer')),
-      el('div', { class: 'cards' }, ...PINPOINTERS.map((d) => item(d, ICONS.pinpointer, bar(t('range'), d.range / 0.35, `${Math.round(d.range * 100)} cm`, pin.range / 0.35), bar(t('focus'), d.focus / 2.2, '', pin.focus / 2.2)))),
+      el('div', { class: 'cards' }, ...pins.map((d) => item(d, ICONS.pinpointer, bar(t('range'), d.range / 0.35, `${Math.round(d.range * 100)} cm`, pin.range / 0.35), bar(t('focus'), d.focus / 2.2, '', pin.focus / 2.2)))),
       el('h3', {}, t('torch')),
       el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(ICONS.torch, 'pic tint'), el('div', {}, el('b', {}, t('battery')), el('p', {}, t('minutes', { n: BATTERY_MINUTES })), el('p', {}, `${t('batteries')}: ${p.batteries}`), this.buy(BATTERY_PRICE, () => this.act('buyBattery'))))),
     ];
@@ -261,7 +338,7 @@ export class Panels {
   }
 
   /** Guardaroba e camerino: la prova si vede sul personaggio, il pagamento è una conferma sola. */
-  private async clothes(shop: boolean): Promise<Node[]> {
+  private async clothes(): Promise<Node[]> {
     const p = this.h.profile(), now = structuredClone(this.trying ?? p.outfit);
     const fresh = [...new Set(Object.values(now).map((w) => w!.key))].filter((k) => !p.wear.includes(k)), total = fresh.reduce((a, k) => a + WEAR_BY_KEY.get(k)!.price, 0);
     const changed = JSON.stringify(now) !== JSON.stringify(p.outfit);
@@ -270,15 +347,15 @@ export class Panels {
     const done = async () => { const r = await this.h.act(fresh.length ? 'buyWear' : 'dress', fresh.length ? { keys: fresh, outfit: now } : { outfit: now }); if (r.ok) { if (fresh.length) this.h.sound.coins(); this.trying = null; this.h.tryOn(null); } void this.render(); };
     return [
       el('p', { class: 'purse' }, t('money'), ': ', money(p.money)),
+      p.serials ? choice<'male' | 'female'>(t('sex'), [['male', t('male')], ['female', t('female')]], p.body.sex ?? 'male', sex => void this.act('sex', { sex })) : el('p', {}, t('restartServer')),
       ...slots.map((s) => {
-        const w = now[s], items = WEAR.filter((i) => i.slot === s && (shop || p.wear.includes(i.key)));
+        const w = now[s], items = WEAR.filter((i) => i.slot === s);
         if (!items.length) return el('div');
         return el('section', { class: 'wear' }, el('h3', {}, t(s)), el('div', { class: 'choice' },
           (s === 'hat' || s === 'patch') && button(t('none'), () => wear(s, undefined), { 'aria-pressed': w ? 'false' : 'true' }),
-          ...items.map((i) => el('button', { type: 'button', 'aria-pressed': w?.key === i.key ? 'true' : 'false', class: `tier${i.tier}`, on: { click: () => wear(s, { key: i.key, color: w?.color ?? 0 }) } }, name(i.name), p.wear.includes(i.key) ? shop && icon(ICONS.check) : money(i.price)))),
+          ...items.map((i) => el('button', { type: 'button', 'aria-pressed': w?.key === i.key ? 'true' : 'false', class: `tier${i.tier}`, on: { click: () => wear(s, { key: i.key, color: w?.color ?? 0 }) } }, name(i.name), p.wear.includes(i.key) ? el('small', {}, p.serials?.[i.key], icon(ICONS.check)) : money(i.price)))),
           w && el('div', { class: 'colors', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => el('button', { type: 'button', style: `background:${c}`, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w.color === i ? 'true' : 'false', on: { click: () => wear(s, { key: w.key, color: i }) } }))));
       }),
-      !shop && el('p', { class: 'dim' }, t('onlyShop')),
       changed && el('footer', { class: 'pay' }, total > 0 && el('div', {}, t('total'), ' ', money(total), ' · ', t('left'), ' ', money(Math.max(0, p.money - total))),
         el('div', { class: 'row' }, button(total > p.money ? t('e_money') : t(total ? 'confirm' : 'wearIt'), () => void done(), { class: 'primary', disabled: total > p.money }), button(t('cancel'), () => { this.trying = null; this.h.tryOn(null); void this.render(); }))),
     ].filter(Boolean) as Node[];
@@ -305,7 +382,7 @@ export class Panels {
       me!.leader && m.id !== p.id && sure('makeLeader', 'clubRole', { player: m.id, role: 'leader' }),
       m.id !== p.id && (me!.leader || (me!.vice && m.role === 'member')) && sure('remove', 'clubRemove', { player: m.id }))));
     return [
-      el('p', { class: 'lead' }, t('clubIntro')), !here && !me && el('p', { class: 'dim' }, t('atClub')),
+      !here && !me && el('p', { class: 'dim' }, t('atClub')),
       ...[...list].sort((a, b) => Number(b.mine) - Number(a.mine)).map((c) => el('article', { class: `card club ${c.mine ? 'mine' : ''}` }, el('div', {}, el('div', { class: 'line head' }, el('b', { class: 'big' }, c.name), rankChip(c.rank, t('warsN', { n: c.wars }))), el('span', { class: 'dim' }, `${t(c.open ? 'openClub' : 'closedClub')} · ${t('leader')}: ${c.leader}`),
         c.mine ? people(c) : el('p', {}, `${t('members')} (${c.members.length}): ${c.members.map((m) => m.name).join(', ')}`),
         ...(c.requests?.length ? [el('h4', {}, t('requests')), ...c.requests.map((r) => el('div', { class: 'line' }, r.name, small('accept', 'clubAnswer', { player: r.id, accept: true }, true), small('decline', 'clubAnswer', { player: r.id, accept: false })))] : []),
@@ -383,7 +460,7 @@ export class Panels {
   private map(): Node[] {
     const c = el('canvas', { width: 900, height: 900, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
     ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150), 700);
-    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(this.h.left().length ? [el('p', { class: 'leftline' }, t('leftHere', { n: this.h.left().reduce((a, v, i) => a + (i ? v : 0), 0) })), leftLegend(this.h.left())] : []), ...(w.arena ? [] : [mapLegend()]), el('p', { class: 'dim' }, t(w.arena ? 'mapArena' : 'mapNote'))];
+    return [...(w.arena ? [] : [this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; })]), c, ...(this.h.left().length ? [el('p', { class: 'leftline' }, t('leftHere', { n: this.h.left().reduce((a, v, i) => a + (i ? v : 0), 0) })), leftLegend(this.h.left())] : []), ...(w.arena ? [] : [mapLegend()])];
   }
 
   private settings(): Node[] {

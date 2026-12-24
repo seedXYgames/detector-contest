@@ -17,7 +17,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   a('uncommon', 'uncommon', 1, 20, ['Non se ne vedono tanti', 'Not seen every day'], ['Trova un pezzo Non comune.', 'Find an Uncommon piece.']),
   a('rare', 'rare', 1, 60, ['Fascio di luce', 'Beam of light'], ['Trova un pezzo Raro.', 'Find a Rare piece.']),
   a('exceptional', 'exceptional', 1, 200, ['Si gira tutto il server', 'The whole server turned'], ['Trova un pezzo Eccezionale.', 'Find an Exceptional piece.']),
-  a('unique', 'unique', 1, 500, ['Ce n’era uno solo', 'There was only one'], ['Trova il pezzo Unico del mese.', 'Find the Unique piece of the month.']),
+  a('unique', 'unique', 1, 500, ['Uno su cinque', 'One of five'], ['Trova un pezzo Unico del mese.', 'Find a Unique piece of the month.']),
   a('junk', 'junk', 50, 50, ['Ferro vecchio', 'Scrap dealer'], ['Dissotterra 50 rottami. Con dignità.', 'Dig up 50 pieces of junk. With dignity.']),
   a('night', 'night', 5, 40, ['Turno di notte', 'Night shift'], ['Trova 5 pezzi da collezione di notte.', 'Find 5 collectibles at night.']),
   a('deep', 'deep', 1, 60, ['Fino al gomito', 'Up to the elbow'], ['Trova un pezzo sepolto a più di 33 cm.', 'Find a piece buried deeper than 33 cm.']),

@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
+  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, monthKey } from '../src/shared/clock';
@@ -10,7 +10,7 @@ import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindE
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, PLACE_REACH, PLACES, rollCaddy, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { Bots } from './bots';
 import { bury, monthStock, scatter, type Buried, type Stock } from './bury';
@@ -139,6 +139,18 @@ export class Game {
     if (w.generator !== GENERATOR_VERSION) { this.replaceWorld(month, w.generator); w = this.db.get('SELECT seed, generator FROM worlds WHERE month = ?', month)!; }
     const area: Area = { key: `month:${month}`, match: null, field: undefined as unknown as Field };
     const f = (area.field = new Field(generateWorld(w.seed), this.monthStore(month), this.showIn(area), this.now));
+    const counts = new Map(this.db.all('SELECT type, count(*) n FROM items WHERE month = ? GROUP BY type', month).map(r => [r.type, r.n]));
+    const extra: Stock = [];
+    for (const [type, n] of monthStock()) {
+      if ((type.rarity === 'junk' || type.rarity === 'unique') && counts.has(type.key) && counts.get(type.key) < n) extra.push([type, n - counts.get(type.key)]);
+    }
+    if (extra.length) {
+      const existing = this.db.all('SELECT type,x,z,depth,angle,salt FROM items WHERE month = ?', month) as unknown as Buried[];
+      const items = bury(f.world, extra, month + '-extra', randomBytes(16).toString('hex'), existing);
+      this.db.tx(() => {
+        for (const t of items) this.db.run('INSERT INTO items (id,month,type,x,z,depth,depth0,angle,salt) VALUES (?,?,?,?,?,?,?,?,?)', t.id, month, t.type, t.x, t.z, t.depth, t.depth, t.angle, t.salt);
+      });
+    }
     for (const r of this.db.all("SELECT * FROM items WHERE month = ? AND state <> 'taken'", month))
       f.addItem({ id: r.id, type: r.type, x: r.x, z: r.z, depth: r.depth, angle: r.angle, salt: r.salt, state: r.state, hole: r.hole });
     for (const r of this.db.all('SELECT * FROM holes WHERE month = ? AND gone = 0', month))
@@ -258,7 +270,7 @@ export class Game {
       if (!fixed && (name.length < 2 || name.length > 16)) { link.send({ t: 'needName', reason: 'nameLength' }); return null; }
       if (!fixed && this.db.get('SELECT 1 FROM players WHERE name = ?', name)) { link.send({ t: 'needName', reason: 'nameTaken' }); return null; }
       const pick = (v: unknown, n: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? (v as number) : 0);
-      const body: Body = { skin: pick(m.body.skin, SKINS.length), build: pick(m.body.build, 3), hair: pick(m.body.hair, HAIRS.length) };
+      const body: Body = { sex: m.body.sex === 'female' ? 'female' : 'male', skin: pick(m.body.skin, SKINS.length), build: pick(m.body.build, 3), hair: pick(m.body.hair, HAIRS.length) };
       // la chiave del browser può già appartenere a un altro personaggio: quello dell'account ne riceve una sua
       const key = this.db.get('SELECT 1 FROM players WHERE token = ?', token) ? `uid:${account!.uid}` : token;
       const id = this.db.tx(() => {
@@ -282,7 +294,7 @@ export class Game {
       ...link, player: row.id, lastMove: t, lastDig: 0, lastChat: 0, logged: { x: row.x, z: row.z, at: t }, instrument: new Instrument(), seenCoil: 0, trusted: trusted || (!!row.uid && this.gods.has(row.name.toLowerCase())), god: false,
       view: {
         id: row.id, name: row.name, level: levelOf(row.xp), club: this.clubOf(row.id)?.name ?? null, x: row.x, z: row.z, yaw: 0, tool: 'detector', coil: null,
-        torch: false, outfit: JSON.parse(row.outfit), body: JSON.parse(row.body), detector: row.detector, badge: null,
+        torch: false, outfit: JSON.parse(row.outfit), body: JSON.parse(row.body), detector: row.detector, digger: row.digger, pinpointer: row.pinpointer, badge: null,
       },
       area: this.main,
     };
@@ -311,6 +323,7 @@ export class Game {
   }
 
   private welcome(s: Session, first: boolean): void {
+    this.refreshBoosts(s);
     const { field, key, match } = s.area;
     s.send({
       t: 'welcome', first, month: this.month, area: key, arena: match?.size ?? null, seed: field.world.seed, profile: this.profile(s.player), holes: field.views(),
@@ -407,6 +420,7 @@ export class Game {
     if (s.area.match) refuse('bad');
     if (s.view.ride !== undefined) refuse('riding');
     this.caddies.free(id, s.view);
+    if (s.view.torch) this.setTorch(s, false);
     after.push(() => {
       const c = this.caddies.view(id), v = s.view;
       this.caddies.take(id, s.player);
@@ -490,7 +504,7 @@ export class Game {
     const span = Math.min(250, t - s.seenCoil);
     if (v.ride !== undefined || v.tool !== 'detector' || span < 15 || !Array.isArray(m.p) || !m.p.length || m.p.length > 12) return;
     s.seenCoil = t;
-    const model = DETECTORS.find((d) => d.key === v.detector)!, f = s.area.field, match = s.area.match, quiet = !!match && !this.dungeon.live(match);
+    const model = boosted(DETECTORS.find((d) => d.key === v.detector)!, v.boosts?.detector), f = s.area.field, match = s.area.match, quiet = !!match && !this.dungeon.live(match);
     m.p.forEach((p, i) => {
       const x = num(p?.[0]), z = num(p?.[1]), dir = num(p?.[2]);
       if (Math.hypot(x - v.x, z - v.z) > REACH.coil) return;
@@ -510,7 +524,7 @@ export class Game {
   private probe(s: Session, m: Extract<ClientMessage, { t: 'probe' }>): void {
     const v = s.view, x = num(m.x), y = num(m.y), z = num(m.z);
     if (v.ride !== undefined || v.tool !== 'pinpointer' || Math.hypot(x - v.x, z - v.z) > REACH.probe) return;
-    const model = PINPOINTERS.find((p) => p.key === this.tool(s, 'pinpointer'))!, d = s.area.field.distances(x, y, z);
+    const model = boosted(PINPOINTERS.find((p) => p.key === this.tool(s, 'pinpointer'))!, v.boosts?.pinpointer), d = s.area.field.distances(x, y, z);
     s.send({ t: 'pin', v: +pinpoint(d, model.range, model.focus).toFixed(3) });
   }
 
@@ -558,10 +572,49 @@ export class Game {
     sell: (s, a, after) => this.sell(s, a.items, after),
     buyTool: (s, a) => this.buyTool(s, str(a.key, 40)),
     buyBattery: (s) => this.buyBattery(s),
+    upgrade: (s, a) => {
+      this.at(s, 'smith');
+      const key = str(a.key, 40);
+      this.slotOf(key);
+      if (!this.owns(s.player, key)) refuse('notYours');
+      if (this.stored(s.player, key)) refuse('stored');
+      const level = this.upgrades(s.player)[key] ?? 0;
+      if (level >= 9 || a.level !== level) refuse('bad');
+      this.pay(s, upgradePrice(level));
+      const chance = UPGRADE_CHANCES[level];
+      const success = chance === 100 || this.random() * 100 < chance;
+      const result = { key, previous: level, level: level + (success ? 1 : -1), success, chance };
+      this.db.run('INSERT OR REPLACE INTO upgrades VALUES (?,?,?)', s.player, key, result.level);
+      this.refreshBoosts(s);
+      this.log('upgrade', s.player, result);
+      return result;
+    },
+    transfer: (s, a) => {
+      this.at(s, 'warehouse');
+      if (a.to !== 'warehouse' && a.to !== 'bag') return refuse('bad');
+      const deposit = a.to === 'warehouse';
+      if (!deposit) this.requireSpace(s.player);
+      if (a.tool !== undefined) {
+        const key = str(a.tool, 40), slot = this.slotOf(key);
+        if (!this.owns(s.player, key) || this.row(s.player)[slot] === key || this.stored(s.player, key) === deposit) refuse('notYours');
+        this.db.run(deposit ? 'INSERT INTO stored_tools VALUES (?,?)' : 'DELETE FROM stored_tools WHERE player=? AND key=?', s.player, key);
+      } else {
+        const item = str(a.item, 32);
+        if (!this.db.run('UPDATE items SET place=? WHERE id=? AND owner=? AND sold_at IS NULL AND place=?',
+          a.to, item, s.player, deposit ? 'bag' : 'warehouse').changes) refuse('notYours');
+      }
+    },
     equip: (s, a) => this.equip(s, str(a.key, 40)),
     torch: (s, a) => this.setTorch(s, a.on === true),
     battery: (s) => this.changeBattery(s),
     buyWear: (s, a) => this.buyWear(s, a.keys, a.outfit),
+    sex: (s, a) => {
+      this.at(s, 'wear');
+      if (a.sex !== 'male' && a.sex !== 'female') return refuse('bad');
+      const body: Body = { ...s.view.body, sex: a.sex };
+      this.db.run('UPDATE players SET body = ? WHERE id = ?', JSON.stringify(body), s.player);
+      s.view.body = body;
+    },
     dress: (s, a) => this.dress(s, a.outfit),
     ride: (s, a, after) => this.ride(s, num(a.caddy), after),
     park: (s, _a, after) => this.park(s, after),
@@ -583,8 +636,8 @@ export class Game {
     warWithdraw: (s, a, after) => this.dungeon.withdraw(s, num(a.war), after),
     warLine: (s, a, after) => this.dungeon.lineUp(s, num(a.war), a.players, after),
     warReady: (s, a, after) => this.dungeon.confirm(s, num(a.war), after),
-    museumShow: (s, a, after) => { this.outside(s); return this.museum.show(s, this.itemIds(a.items), after); },
-    museumBack: (s, a) => { this.outside(s); this.museum.back(s, this.itemIds(a.items)); },
+    museumShow: (s, a, after) => { this.at(s, 'museum'); return this.museum.show(s, this.itemIds(a.items), after); },
+    museumBack: (s, a) => { this.at(s, 'museum'); const ids = this.itemIds(a.items); this.requireSpace(s.player, ids.length); this.museum.back(s, ids); },
     mapShare: (s, a, after) => this.treasures.share(s, num(a.map), after),
     mapDrop: (s, a, after) => this.treasures.drop(s, num(a.map), after),
     auction: (s, a, after) => this.market.sell(s, str(a.item, 32), num(a.min), a.buyout == null ? null : num(a.buyout), num(a.minutes), after),
@@ -599,9 +652,13 @@ export class Game {
     if (!Array.isArray(v) || !v.length || v.length > 500 || new Set(v).size !== v.length) return refuse('bad');
     return v.map((id) => str(id, 32));
   }
+  private findsAt(player: number, place: 'bag' | 'warehouse'): BagItem[] {
+    return this.db.all("SELECT i.id, printf('#%06d', s.serial) AS serial, i.type, i.month, coalesce(f.at, 0) AS at FROM items i JOIN object_ids s ON s.ref='item:'||i.id LEFT JOIN finds f ON f.item = i.id WHERE i.owner = ? AND i.sold_at IS NULL AND i.place = ? ORDER BY f.at DESC", player, place) as BagItem[];
+  }
   private readonly reads: Record<string, (s: Session, a: Record<string, unknown>) => unknown> = {
     // un pezzo avuto da un giocatore di prova può non avere più il suo ritrovamento
-    bag: (s): BagItem[] => this.db.all("SELECT i.id, i.type, i.month, coalesce(f.at, 0) AS at FROM items i LEFT JOIN finds f ON f.item = i.id WHERE i.owner = ? AND i.sold_at IS NULL AND i.place = 'bag' ORDER BY f.at DESC", s.player) as BagItem[],
+    bag: s => this.findsAt(s.player, 'bag'),
+    warehouse: s => { this.at(s, 'warehouse'); return this.findsAt(s.player, 'warehouse'); },
     myFinds: (s): FindEntry[] => this.findRows('WHERE f.player = ?', s.player),
     allFinds: (): FindEntry[] => this.findRows('WHERE f.month = ? AND f.points > 0', this.month),
     ledger: () => ({
@@ -636,7 +693,7 @@ export class Game {
     this.inPlay(s);
     this.near(s, x, z, REACH.dig);
     if (t - s.lastDig < DIG_PAUSE) refuse('slow');
-    const tool = DIGGERS.find((d) => d.key === this.tool(s, 'digger'))!;
+    const tool = boosted(DIGGERS.find((d) => d.key === this.tool(s, 'digger'))!, s.view.boosts?.digger);
     const { hole, scoop, moved } = s.area.field.dig({ player: s.player, x: s.view.x, z: s.view.z }, x, z, tool, after);
     s.lastDig = t;
     this.log('dig', s.player, { area: s.area.key, hole: hole.id, ...scoop, moved: moved.map((i) => [i.id, i.state]) });
@@ -664,6 +721,7 @@ export class Game {
     this.near(s, h.x, h.z, REACH.hand);
     const { src, depth0 } = this.db.get('SELECT src, depth0 FROM items WHERE id = ?', id) ?? refuse('taken'), map = typeof src === 'string' && src.startsWith('t') ? Number(src.slice(1)) : null;
     if (map !== null) this.treasures.check(s.player, map);
+    this.requireSpace(s.player);
     // la verifica vale nella stessa transazione che assegna il pezzo
     if (!this.db.run("UPDATE items SET state = 'taken', owner = ? WHERE id = ? AND month = ? AND state <> 'taken'", s.player, id, month).changes) refuse('taken');
     const type = findType(it.type), gain = REWARD[type.rarity], hour = gameHour(t), night = hour < 5 || hour >= 21, depth: number = depth0 ?? it.depth;
@@ -685,13 +743,13 @@ export class Game {
       if (isCelebrated(type.rarity)) this.say(this.main, { t: 'beam', x: h.x, z: h.z, name: s.view.name, type: it.type, rarity: type.rarity });
     });
     this.award(s.player, after);
-    return { type: it.type, ...gain };
+    return { serial: this.db.serial('item:' + id), type: it.type, ...gain };
   }
 
   // ------------------------------------------------------------ emporio
 
   private at(s: Session, ...places: PlaceId[]): void {
-    if (s.area.match || !places.some((p) => Math.hypot(PLACES[p].x - s.view.x, PLACES[p].z - s.view.z) <= PLACE_REACH + 0.5)) refuse('notHere');
+    if (s.area.match || !places.some((p) => atPlace(p, s.view, 0.5))) refuse('notHere');
   }
   pay(s: Session, price: number): void {
     if (!this.db.run('UPDATE players SET money = money - ? WHERE id = ? AND money >= ?', price, s.player, price).changes) refuse('money');
@@ -716,6 +774,21 @@ export class Game {
     return { total };
   }
 
+  private stored(player: number, key: string): boolean {
+    return !!this.db.get('SELECT 1 FROM stored_tools WHERE player=? AND key=?', player, key);
+  }
+  private capacity(player: number) {
+    const reserved = this.db.get("SELECT count(*) AS n FROM auctions WHERE state='open' AND coalesce(bidder,seller)=?", player)!.n;
+    const finds = this.db.get("SELECT count(*) AS n FROM items WHERE owner=? AND place='bag' AND sold_at IS NULL", player)!.n;
+    const tools = this.db.all(`SELECT o.key FROM owned o JOIN players p ON p.id=o.player
+      LEFT JOIN stored_tools st ON st.player=o.player AND st.key=o.key
+      WHERE o.player=? AND st.key IS NULL AND o.key NOT IN (p.detector,p.digger,p.pinpointer)`, player);
+    return { reserved, bagUsed: reserved + finds + tools.filter(o => !WEAR_BY_KEY.has(o.key)).length };
+  }
+  requireSpace(player: number, count = 1): void {
+    if (count > 0 && this.capacity(player).bagUsed + count > BAG_CAPACITY) refuse('bagFull');
+  }
+
   private slotOf(key: string): ToolSlot {
     for (const slot of Object.keys(TOOLS) as ToolSlot[]) if (TOOLS[slot].some((t) => t.key === key)) return slot;
     return refuse('bad');
@@ -724,17 +797,29 @@ export class Game {
     this.at(s, 'tools');
     const slot = this.slotOf(key), tool = TOOLS[slot].find((t) => t.key === key)!;
     if (this.owns(s.player, key)) refuse('owned');
+    this.requireSpace(s.player);
     this.pay(s, tool.price);
     this.db.run('INSERT INTO owned VALUES (?, ?)', s.player, key);
     this.log('buy', s.player, { key, price: tool.price });
-    this.equip(s, key);
+  }
+  private upgrades(player: number): Record<string, number> {
+    return Object.fromEntries(this.db.all('SELECT key,level FROM upgrades WHERE player = ?', player).map(r => [r.key, r.level]));
+  }
+  private refreshBoosts(s: Session): void {
+    const r = this.row(s.player), u = this.upgrades(s.player);
+    s.view.digger = s.area.match ? ARENA_KIT.digger : r.digger;
+    s.view.pinpointer = s.area.match ? ARENA_KIT.pinpointer : r.pinpointer;
+    s.view.boosts = s.area.match ? {} : { detector: u[r.detector], digger: u[r.digger], pinpointer: u[r.pinpointer] };
+    s.instrument.reset();
   }
   private equip(s: Session, key: string): void {
     const slot = this.slotOf(key);
     if (!this.owns(s.player, key)) refuse('notYours');
+    if (this.stored(s.player, key)) refuse('stored');
     // il nome della colonna viene dall'elenco fisso degli strumenti
     this.db.run(`UPDATE players SET ${slot} = ? WHERE id = ?`, key, s.player);
     if (slot === 'detector' && !s.area.match) { s.view.detector = key; s.instrument.reset(); }
+    this.refreshBoosts(s);
     this.log('equip', s.player, { key });
   }
   private buyBattery(s: Session): void {
@@ -745,6 +830,7 @@ export class Game {
   }
   private setTorch(s: Session, on: boolean): void {
     // nelle arene è sempre giorno: le batterie restano per la mappa del mese
+    if (on && s.view.ride !== undefined) refuse('riding');
     if (on && s.area.match) refuse('daylight');
     if (on && this.row(s.player).charge <= 0) refuse('flat');
     this.db.run('UPDATE players SET torch = ? WHERE id = ?', on ? 1 : 0, s.player);
@@ -752,6 +838,7 @@ export class Game {
     this.log('torch', s.player, { on, charge: this.row(s.player).charge });
   }
   private changeBattery(s: Session): void {
+    if (this.row(s.player).charge > 0) refuse('charged');
     if (!this.db.run('UPDATE players SET batteries = batteries - 1, charge = 1 WHERE id = ? AND batteries > 0', s.player).changes) refuse('noBattery');
     this.log('battery', s.player, {});
   }
@@ -786,6 +873,7 @@ export class Game {
     return { total };
   }
   private dress(s: Session, outfit: unknown): void {
+    this.at(s, 'wear');
     const o = this.outfit(s, outfit);
     this.db.run('UPDATE players SET outfit = ? WHERE id = ?', JSON.stringify(o), s.player);
     s.view.outfit = o;
@@ -794,7 +882,7 @@ export class Game {
 
   // ------------------------------------------------------------ comunità
 
-  private chat(s: Session, raw: string, after: (() => void)[]): void {
+  private chat(s: Session, raw: string, after: (() => void)[]): void | 'help' | 'soldi' {
     const text = clean(raw).slice(0, 200), t = this.now();
     if (!text) refuse('bad');
     // comandi di prova: non finiscono mai in chat, neppure se sbagliati o non permessi
@@ -806,8 +894,27 @@ export class Game {
   }
 
   /** \god mostra tutti i pezzi sepolti a chi è autorizzato, \gode torna alla vista normale. */
-  private command(s: Session, text: string, after: (() => void)[]): void {
+  private command(s: Session, text: string, after: (() => void)[]): void | 'help' | 'soldi' {
     if (!s.trusted) return refuse('command');
+    if (text === '\\help') return 'help';
+    if (text === '\\teleport') {
+      this.outside(s);
+      this.getOff(s);
+      this.db.run('UPDATE players SET x=?, z=? WHERE id=?', SPAWN.x, SPAWN.z, s.player);
+      after.push(() => {
+        Object.assign(s.view, SPAWN, { coil: null });
+        s.logged = { ...SPAWN, at: this.now() };
+        s.lastMove = s.logged.at;
+        s.instrument.reset();
+        s.send({ t: 'place', ...SPAWN });
+      });
+      return;
+    }
+    if (text === '\\soldi') {
+      this.db.run('UPDATE players SET money = money + 10000 WHERE id = ?', s.player);
+      this.log('debugCoins', s.player, { coins: 10000 });
+      return 'soldi';
+    }
     // \testaserver riempie il server di giocatori simulati, \testaservere li toglie
     if (text === '\\testaserver') { after.push(() => this.bots.start(s)); return; }
     if (text === '\\testaservere') { after.push(() => this.bots.stop(s)); return; }
@@ -965,18 +1072,24 @@ export class Game {
     return rows.filter((r, i) => i < 50 || r.id === player).map((r) => ({ rank: r.rank, name: r.name, club: r.club, points: r.points, me: r.id === player }));
   }
   private findRows(where: string, arg: unknown): FindEntry[] {
-    return this.db.all(`SELECT f.item AS id, f.type, f.month, f.at, p.name AS player, i.sold_at IS NOT NULL AS sold, i.place, i.owner <> f.player AS traded FROM finds f JOIN players p ON p.id = f.player JOIN items i ON i.id = f.item ${where} ORDER BY f.at DESC LIMIT 300`, arg)
-      .map((r) => ({ id: r.id, type: r.type, month: r.month, at: r.at, player: r.player, sold: !!r.sold, place: r.traded ? 'traded' : r.sold ? 'sold' : r.place }));
+    return this.db.all(`SELECT f.item AS id, printf('#%06d', s.serial) AS serial, f.type, f.month, f.at, p.name AS player, i.sold_at IS NOT NULL AS sold, i.place, i.owner <> f.player AS traded FROM finds f JOIN players p ON p.id = f.player JOIN items i ON i.id = f.item JOIN object_ids s ON s.ref='item:'||i.id ${where} ORDER BY f.at DESC LIMIT 300`, arg)
+      .map((r) => ({ id: r.id, serial: r.serial, type: r.type, month: r.month, at: r.at, player: r.player, sold: !!r.sold, place: r.traded ? 'traded' : r.sold ? 'sold' : r.place }));
   }
 
   private row(player: number): Row { return this.db.get('SELECT * FROM players WHERE id = ?', player)!; }
   profile(player: number): Profile {
     const r = this.row(player), club = this.clubOf(player);
-    const owned = this.db.all('SELECT key FROM owned WHERE player = ?', player).map((o) => o.key as string);
+    const gear = this.db.all(`SELECT o.key, printf('#%06d', s.serial) AS code FROM owned o
+      JOIN object_ids s ON s.ref='owned:'||o.player||':'||o.key WHERE o.player=?`, player);
+    const owned = gear.map(o => o.key as string);
+    const serials = Object.fromEntries(gear.map(o => [o.key, o.code]));
+    serials.torch = this.db.serial('torch:' + player);
+    const batteryIds = this.db.all("SELECT printf('#%06d', serial) AS code FROM object_ids WHERE batteryOwner=? ORDER BY serial", player).map(r => r.code);
     return {
       id: r.id, name: r.name, account: !!r.uid, ranks: { r1: this.dungeon.standing(player, 'r1'), r5: this.dungeon.standing(player, 'r5') }, shown: r.shown, money: r.money, xp: r.xp, points: this.db.get('SELECT coalesce(sum(points), 0) AS n FROM finds WHERE player = ?', player)!.n,
       club: club ? { id: club.id, name: club.name, leader: club.leader === player, vice: !!club.vice } : null,
-      equipped: { detector: r.detector, digger: r.digger, pinpointer: r.pinpointer },
+      ...this.capacity(player), storedTools: this.db.all('SELECT key FROM stored_tools WHERE player=?', player).map(o => o.key),
+      serials, batteryIds, upgrades: this.upgrades(player), equipped: { detector: r.detector, digger: r.digger, pinpointer: r.pinpointer },
       tools: owned.filter((k) => !WEAR_BY_KEY.has(k)), wear: owned.filter((k) => WEAR_BY_KEY.has(k)),
       batteries: r.batteries, charge: r.charge, torch: !!r.torch, outfit: JSON.parse(r.outfit), body: JSON.parse(r.body),
     };

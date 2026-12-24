@@ -1,6 +1,6 @@
 // Carta del mondo: terreno, boschi, acque, sentieri, luoghi, caddy e giocatori. I pezzi sepolti solo in modalità god.
 // Alberi e massi non si segnano uno per uno: i puntini si scambiavano per reperti.
-import { DUNGEON, HOUSES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
+import { DUNGEON, HOUSES, PLACES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
 import type { PlayerView, TreasureView } from '../shared/protocol';
 import { el } from './dom';
 import type { God } from './god';
@@ -69,9 +69,9 @@ function terrain(w: World, cx: number, cz: number, span: number, S: number): HTM
 }
 
 /** `span` = metà del lato mostrato attorno al giocatore; 0 = tutta la mappa. */
-export function drawMap(c: HTMLCanvasElement, h: Source, span: number): void {
+export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = false): void {
   const w = h.world(), me = h.me(), S = c.width, g = c.getContext('2d')!, R = span || w.half;
-  const keep = (v: number) => (span ? Math.max(-w.half + R, Math.min(w.half - R, v)) : 0), cx = keep(me.x), cz = keep(me.z);
+  const keep = (v: number) => (mini && span ? v : span ? Math.max(-w.half + R, Math.min(w.half - R, v)) : 0), cx = keep(me.x), cz = keep(me.z);
   if (!base || base.world !== w || base.span !== R || base.canvas.width !== S || Math.hypot(base.cx - cx, base.cz - cz) > R * 0.2) base = { world: w, cx, cz, span: R, canvas: terrain(w, cx, cz, R, S) };
   const b = base, k = S / (2 * R), P = (x: number, z: number): [number, number] => [(x - b.cx + R) * k, (b.cz + R - z) * k];
   g.drawImage(b.canvas, 0, 0);
@@ -90,17 +90,33 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number): void {
     g.font = '800 17px system-ui'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#fbf1d8'; g.strokeText(text, x, y - r - 8); g.fillStyle = color; g.fillText(text, x, y - r - 8); g.textAlign = 'start';
   };
   if (!w.arena) { for (const m of h.maps()) zone(m, '#5d2c80', t('mapZone')); }
-  h.god.draw(g, P, span || w.arena ? 2.6 : 1);
+  if (!mini) h.god.draw(g, P, span || w.arena ? 2.6 : 1);
   g.lineWidth = 4; g.font = '700 17px system-ui'; g.strokeStyle = '#fbf1d8';
   for (const p of h.players()) {
     const [x, y] = P(p.x, p.z);
     if (x < 0 || y < 0 || x > S || y > S) continue;
     g.fillStyle = p.side === undefined ? '#2f7f86' : p.side ? '#8c3b8f' : '#2f7f86'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke();
+    if (mini) continue;
     g.strokeText(p.name, x + 11, y + 6); g.fillStyle = '#173f47'; g.fillText(p.name, x + 11, y + 6);
+  }
+  if (!w.arena && span) {
+    g.save();
+    for (const id of ['warehouse', 'museum'] as const) {
+      const [x, y] = P(PLACES[id].x, PLACES[id].z), side = id === 'warehouse' ? 1 : -1;
+      g.fillStyle = side > 0 ? '#20565d' : '#573860';
+      g.strokeStyle = '#fff3cb'; g.lineWidth = 3;
+      g.fillRect(x-7,y-7,14,14); g.strokeRect(x-7,y-7,14,14);
+      if (!mini) {
+        g.textAlign = side > 0 ? 'left' : 'right';
+        g.strokeText(t(id), x+side*13, y+5); g.fillText(t(id), x+side*13, y+5);
+      }
+    }
+    g.restore();
   }
   const [x, y] = P(me.x, me.z);
   g.save(); g.translate(x, y); g.rotate(me.yaw); g.fillStyle = '#e0642c'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();
+  if (mini) return;
   // scala: quanto misura un tratto della carta
   const len = R > 400 ? 200 : R > 100 ? 50 : 20;
   g.fillStyle = '#173f47'; g.fillRect(18, S - 24, len * k, 5); g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(`${len} m`, 18, S - 32); g.fillText(`${len} m`, 18, S - 32);

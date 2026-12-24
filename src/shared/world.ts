@@ -32,17 +32,35 @@ export const HOUSES: Box[] = [
   { x0: 5, x1: 11, z0: -21, z1: -16 },
   { x0: -11, x1: -5, z0: -21, z1: -16 },
 ];
+export const HALLS = HOUSES.slice(1);
+const PEDESTRIAN_BUILDINGS = [STATION, ...HALLS];
 export const FOUNTAIN = { x: 0, z: 0, r: 1.5 };
-export type PlaceId = 'tools' | 'bench' | 'wear' | 'club' | 'ledger' | 'dungeon';
+export type PlaceId = 'warehouse' | 'museum' | 'tools' | 'smith' | 'wear' | 'club' | 'ledger' | 'dungeon';
 export const PLACES: Record<PlaceId, Vec2> = {
+  warehouse: { x: 8, z: -18.2 },
+  museum: { x: -8, z: -18.2 },
   tools: { x: -5.4, z: 14 },
-  bench: { x: -7, z: 10 },
+  smith: { x: -7, z: 10 },
   wear: { x: 5.4, z: 14 },
   club: { x: 7, z: 10 },
   ledger: { x: 0, z: 16 },
   dungeon: { x: -13.2, z: -6 },
 };
 export const PLACE_REACH = 2.4;
+export function atPlace(p: PlaceId, pos: Vec2, tolerance = 0): boolean {
+  const { x, z } = PLACES[p];
+  if (p === 'warehouse' || p === 'museum') return Math.abs(pos.x - x) < 2.75 && pos.z < -16.25 && pos.z > -20.75;
+  return Math.hypot(pos.x - x, pos.z - z) <= PLACE_REACH + tolerance;
+}
+export function hallWalls(b: Box): Box[] {
+  const mid = (b.x0 + b.x1) / 2;
+  return [
+    { ...b, x1: b.x0 + 0.25 }, { ...b, x0: b.x1 - 0.25 },
+    { ...b, z1: b.z0 + 0.25 },
+    { ...b, z0: b.z1 - 0.25, x1: mid - 1.25 }, { ...b, z0: b.z1 - 0.25, x0: mid + 1.25 },
+    { x0: mid - 2.6, x1: mid + 2.6, z0: b.z0 + 0.3, z1: b.z0 + 1.25 },
+  ];
+}
 /** Arredi della piazza, condivisi da disegno e ostacoli. Panchine: [x, z, rotazione]. */
 export const LAMPS: [number, number][] = [[-3.6, 3.4], [3.6, 3.4], [-12.6, -2.2], [10, -5], [-3, -14], [3, -14]];
 export const BENCHES: [number, number, number][] = [[-3.4, -3, 0.9], [3.4, -3, -0.9], [0, 6, 0]];
@@ -62,10 +80,10 @@ export const COLLIDERS: Box[] = [
   { x0: 2.6, x1: STATION.x1, z0: STATION.z0, z1: STATION.z0 + WALL },
   { x0: -8, x1: -2.8, z0: 15.1, z1: 15.9 }, // bancone strumenti
   { x0: 2.8, x1: 8, z0: 15.1, z1: 15.9 }, // bancone abiti
-  { x0: -8.7, x1: -7.7, z0: 9, z1: 11.4 }, // banco di prova
+  { x0: -8.7, x1: -7.7, z0: 9, z1: 11.4 }, // officina
   { x0: 7.8, x1: 8.7, z0: 9, z1: 11.4 }, // angolo Club
   { x0: -1.2, x1: 1.2, z0: 17, z1: 17.7 }, // inventario pubblico
-  DUNGEON, ...HOUSES,
+  DUNGEON, HOUSES[0], ...HALLS.flatMap(hallWalls),
   ...PLANTERS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.25, z1: z + 0.25 })),
   ...PUMPS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.8, z1: z + 0.8 })),
 ];
@@ -343,16 +361,18 @@ function build(seed: number, size: Size, arena: boolean): World {
 
   const STEP = 4.2, m = Math.floor((grid - 2) / STEP), wood = noise((x, z) => fbm2(x / (arena ? 30 : 48) + 7.7, z / (arena ? 30 : 48) - 3.1, salt + 19, 3));
   // grandi radure e grandi boschi si alternano sulla mappa del mese
-  const zone = (x: number, z: number) => (arena ? 0 : (valueNoise2(x / 170 + 3.3, z / 170 - 8.2, salt + 23) - 0.5) * 0.34);
+  const zone = (x: number, z: number) => (arena ? 0 : (valueNoise2(x / 170 + 3.3, z / 170 - 8.2, salt + 23) - 0.5) * 0.68);
   const plant = (x: number, z: number): void => {
     const roll = veg.next(), s = veg.range(0.6, 1.05), rot = veg.range(0, 6.283), v = veg.next();
     if (arena ? Math.min(Math.hypot(x, z - half + 9), Math.hypot(x, z + half - 9)) < 9 : Math.hypot(x, z) < VILLAGE_R + 5) return;
     if (path[at(w, x, z)] < 48 || shore[at(w, x, z)] < 24) return;
     if (sites.some((o) => Math.abs(o.x - x) < 7.5 && Math.abs(o.z - z) < 7.5)) return;
     const e = Math.max(Math.abs(x), Math.abs(z)), k = Math.max(smoothstep(0.42, 0.62, wood(x, z) + zone(x, z)) * 0.72, smoothstep(half - 8, half + 4, e)) + 0.03;
-    const list = roll < k ? w.trees : roll > 0.978 ? w.rocks : null;
+    const slope = arena ? 0 : Math.hypot(heightAt(w,x+12,z)-heightAt(w,x-12,z), heightAt(w,x,z+12)-heightAt(w,x,z-12));
+    const crag = smoothstep(2, 7, slope) * smoothstep(0.38, 0.7, valueNoise2(x/64,z/64,salt+76));
+    const list = roll < k * (1 - 0.84 * crag) ? w.trees : roll > 0.978 - crag * 0.32 ? w.rocks : null;
     if (!list) return;
-    const t: Tree = list === w.trees ? { x, z, s, rot, variant: v < 0.36 ? 0 : v < 0.6 ? 1 : v < 0.75 ? 2 : v < 0.84 ? 3 : v < 0.97 ? 4 : 5 } : { x, z, s: 0.4 + v * 0.9, rot, variant: 0 };
+    const t: Tree = list === w.trees ? { x, z, s, rot, variant: v < 0.36 ? 0 : v < 0.6 ? 1 : v < 0.75 ? 2 : v < 0.84 ? 3 : v < 0.97 ? 4 : 5 } : { x, z, s: 0.4 + v * 0.9 + (path[at(w,x,z)] > 110 && shore[at(w,x,z)] > 100 ? 2.7 * crag * v ** 3 : 0), rot, variant: 0 };
     list.push(t);
     if (arena) list.push({ ...t, x: -x, z: -z });
   };
@@ -395,6 +415,7 @@ export function bridgeAt(w: World, x: number, z: number, margin = 0): Bridge | n
 export function floorAt(w: World, x: number, z: number): number {
   const h = heightAt(w, x, z);
   if (!w.arena && x > STATION.x0 && x < STATION.x1 && z > STATION.z0 && z < STATION.z1) return h + 0.06;
+  if (!w.arena && Math.abs(x) < 12 && z < -16 && HALLS.some(b => x > b.x0 && x < b.x1 && z > b.z0)) return h + 0.05;
   const b = bridgeAt(w, x, z);
   return b ? Math.max(h, b.y + 0.06) : h;
 }
@@ -441,7 +462,7 @@ export const DIG_GAP = 0.2, BURY_GAP = 0.6;
 /** Distanza (m) dal bordo dell'oggetto solido più vicino: case, tronchi, massi, tende, legna, tavoli. Negativa = dentro. Oltre 1 m non conta. */
 export function solidGap(w: World, trees: TreeIndex, x: number, z: number): number {
   let g = 1;
-  for (const t of trees.near(x, z, 2.4)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
+  for (const t of trees.near(x, z, 5.5)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
   if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 1) for (const p of [FOUNTAIN, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
   for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) g = Math.min(g, Math.hypot(e.x - x, e.z - z) - CADDY.r);
   for (const b of trees.boxes(x, z)) {
@@ -526,8 +547,8 @@ export const caddyEnds = (c: Pose): [Vec2, Vec2] => {
 export function rollCaddy(w: World, trees: TreeIndex, x: number, z: number, yaw: number): Vec2 {
   for (let k = 0; k < 2; k++)
     for (const e of caddyEnds({ x, z, yaw })) {
-      const p = collide(w, trees, e.x, e.z, CADDY.r), r = CADDY.r, S = STATION;
-      if (!w.arena && p.x > S.x0 - r && p.x < S.x1 + r && p.z > S.z0 - r && p.z < S.z1 + r) {
+      const p = collide(w, trees, e.x, e.z, CADDY.r), r = CADDY.r;
+      if (!w.arena) for (const S of PEDESTRIAN_BUILDINGS) if (p.x > S.x0 - r && p.x < S.x1 + r && p.z > S.z0 - r && p.z < S.z1 + r) {
         const m = Math.min(p.x - S.x0 + r, S.x1 + r - p.x, p.z - S.z0 + r, S.z1 + r - p.z);
         if (m === p.z - S.z0 + r) p.z = S.z0 - r; else if (m === S.z1 + r - p.z) p.z = S.z1 + r; else if (m === p.x - S.x0 + r) p.x = S.x0 - r; else p.x = S.x1 + r;
       }
@@ -566,7 +587,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1e-6;
     if (d < cr + r) { x = cx + (dx / d) * (cr + r); z = cz + (dz / d) * (cr + r); }
   };
-  for (const t of trees.near(x, z, 2)) round(t.x, t.z, footprint(t));
+  for (const t of trees.near(x, z, 5.5)) round(t.x, t.z, footprint(t));
   for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) round(e.x, e.z, CADDY.r);
   const deck = bridgeAt(w, x, z);
   if (!deck) for (let k = 0; k < 3; k++) {

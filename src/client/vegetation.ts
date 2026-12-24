@@ -50,6 +50,7 @@ interface Tile { mats: Float32Array[]; cols: Float32Array[] }
 const TILE = 16, CHUNK = 88;
 
 export class Vegetation {
+  private meadow: StandardMaterial;
   private treeMat: StandardMaterial; private farMat: StandardMaterial;
   private wetMats: StandardMaterial[] = [];
   private fades: { p: FoliagePlugin; reach: 'plants' | 'grass' | 'near' }[] = [];
@@ -78,6 +79,8 @@ export class Vegetation {
     for (const n of ['tree_stump_01', 'tree_stump_02']) { const p = A.models.get(n)![0].prims[0]; this.stumps.push(pool(n, p.vd, solid(p.mat), true)); }
     for (let k = 0; k < 3; k++) this.bushes.push(pool(`bush${k}`, toVertexData(growBush(k)), bushMat, true));
     // sottobosco: l'ordine dei tipi è quello di `tile`
+    this.meadow = skin(airy('meadow',scene,0.75,0.08),'grass',0.19);
+    new FoliagePlugin(this.meadow, 9, false, false);
     const grass = skin(airy('grass', scene, 0.75, 0.2), 'grass'); this.fades.push({ p: new FoliagePlugin(grass, 0.8, false, false), reach: 'grass' });
     for (let k = 0; k < 2; k++) this.scatter.push(pool(`grass${k}`, toVertexData(growGrass(k)), grass, false));
     for (const [name, n, sway] of [['fern_02', 4, 0.16], ['shrub_03', 4, 0.12], ['nettle_plant', 3, 0.14]] as const) {
@@ -85,7 +88,7 @@ export class Vegetation {
       for (const v of A.models.get(name)!.slice(0, n)) this.scatter.push(pool(`${name}-${this.scatter.length}`, v.prims[0].vd, m, false));
     }
   }
-  setLook(l: Look): void { this.look = l; for (const f of this.fades) f.p.end = l[f.reach]; this.refresh(); }
+  setLook(l: Look): void { this.look = l; for (const f of this.fades) f.p.end = f.reach === 'near' ? Math.min(80, l.near) : l[f.reach]; this.refresh(); }
   refresh(): void { this.at.x = 1e9; }
   setWet(wet: number): void { const s = mix(0.02, 0.16, wet); for (const m of [...this.wetMats, this.farMat]) { m.specularColor.set(s, s, s); m.specularPower = mix(20, 48, wet); } }
 
@@ -96,13 +99,37 @@ export class Vegetation {
     this.world = w; this.side = Math.ceil((w.grid * 2) / CHUNK); this.tiles.clear(); this.refresh();
     for (const m of this.far) m.dispose();
     this.far = [];
+    const cards = new VertexData();
+    cards.positions = [-1,-0.13,0,1,-0.13,0,1,0.47,0,-1,0.47,0,0,-0.13,-1,0,-0.13,1,0,0.43,1,0,0.43,-1];
+    cards.normals = Array(8).fill([0,1,0]).flat();
+    cards.uvs = [0.002,0,0.248,0,0.248,1,0.002,1,0.502,0,0.748,0,0.748,1,0.502,1];
+    cards.indices = [0,1,2,0,2,3,4,5,6,4,6,7];
+    for (let i=-w.grid;i<w.grid;i+=CHUNK) for (let j=-w.grid;j<w.grid;j+=CHUNK) {
+      const ms:number[]=[], cs:number[]=[], tmp=new Float32Array(16);
+      for (let a=i;a<i+CHUNK;a+=2) for (let b=j;b<j+CHUNK;b+=2) {
+        const x=a+hash3(a,b,32)*2,z=b+hash3(a,b,36)*2;
+        if (Math.max(Math.abs(x),Math.abs(z))>w.grid-2 || Math.hypot(x,z)<VILLAGE_R || pathAt(w,x,z)<1.6 || shoreAt(w,x,z)<0.7) continue;
+        const tint=paintAt(w,Math.round(x),Math.round(z));
+        if (hash3(a,b,31)>0.53+0.41*tint[3]-0.4*tint[4]) continue;
+        const s=0.81+0.66*hash3(a,b,13);
+        writeMatrix(tmp,0,x-i,heightAt(w,x,z),z-j,hash3(a,b,24)*6.28,s*1.14,s,s*1.14);
+        ms.push(...tmp); cs.push(3.4*tint[0],3.7*tint[1],3.2*tint[2],1);
+      }
+      if (!ms.length) continue;
+      const mesh=new Mesh('meadow',this.scene);
+      cards.applyToMesh(mesh); mesh.material=this.meadow; mesh.isPickable=false; mesh.hasVertexAlpha=false;
+      mesh.thinInstanceSetBuffer('matrix',new Float32Array(ms),16,true);
+      mesh.thinInstanceSetBuffer('color',new Float32Array(cs),4,true);
+      mesh.position.set(i,0,j); mesh.freezeWorldMatrix(); this.far.push(mesh);
+    }
     // ---- alberi: posto, taglia e specie dalla mappa; età, altezza, inclinazione e tinta dal numero dell'albero
     const T = (this.trees = this.stand(w.trees.length, []));
+    const width = (s: number, k: number) => s * (w.arena ? 1 : 1.27 + 0.32 * hash3(k, 25, 17));
     const shoots: { x: number; z: number; k: number }[] = [];
     w.trees.forEach((t, k) => {
-      const age = hash3(k, 7, 17), ind = age < 0.42 ? 0 : age < 0.72 ? 1 : 2, hs = t.s * (0.82 + 0.42 * hash3(k, 3, 17)), la = hash3(k, 8, 17) * 6.28, ll = hash3(k, 9, 17) ** 4 * (t.variant === 5 ? 0.18 : 0.08);
+      const age = hash3(k, 7, 17), ind = age < 0.42 ? 0 : age < 0.72 ? 1 : 2, canopy = width(t.s, k), hs = t.s * (0.82 + 0.42 * hash3(k, 3, 17)) * (w.arena ? 1 : 1.22), la = hash3(k, 8, 17) * 6.28, ll = hash3(k, 9, 17) ** 4 * (t.variant === 5 ? 0.18 : 0.08);
       T.kind[k] = kindOf(t.variant, ind); T.cells[this.cell(t.x, t.z)].push(k);
-      writeMatrix(T.m, k * 16, t.x, heightAt(w, t.x, t.z), t.z, t.rot, t.s, hs, t.s, Math.cos(la) * ll, Math.sin(la) * ll);
+      writeMatrix(T.m, k * 16, t.x, heightAt(w, t.x, t.z), t.z, t.rot, canopy, hs, canopy, Math.cos(la) * ll, Math.sin(la) * ll);
       const b = 1.55 * (0.8 + 0.4 * hash3(k, 1, 17)), q = (hash3(k, 2, 17) - 0.45) * 0.26;
       T.c.set([b * (1 + q), b, b * (1 - q), 1], k * 4);
       // getti bassi al piede di qualche tronco, dove comunque non si scava
@@ -117,9 +144,21 @@ export class Vegetation {
       const i = k % this.rockVars.length, v = this.rockVars[i], c = (2 * t.s) / Math.max(v.dim[0], v.dim[2]);
       R.kind[k] = i; writeMatrix(R.m, k * 16, t.x, y - 0.1 * t.s, t.z, t.rot, c, c * (0.95 + 0.35 * hash3(k, 6, 3)), c);
     });
+    if (!w.arena) {
+      for (let i=-w.grid;i<w.grid;i+=4) for (let j=-w.grid;j<w.grid;j+=4) {
+        const x=i+hash3(i,j,912)*4, z=j+hash3(i,j,913)*4;
+        const patch=0.5+0.5*Math.sin(0.18*x+Math.sin(z*0.13)*2)*Math.cos(0.16*z+Math.sin(x*0.07));
+        if (hash3(i,j,914)>patch*patch*(0.6+woodAt(w,x,z)) || Math.hypot(x,z)<32) continue;
+        for (let n=0;n<3;n++) {
+          const k=w.trees.length+((i+w.grid)*w.grid*2+j+w.grid)*3+n;
+          const u=x+3.4*(hash3(k,1,16)-0.5), v=z+3.4*(hash3(k,2,16)-0.5);
+          if (pathAt(w,u,v)>1.85 && shoreAt(w,u,v)>0.45 && !w.sites.some(o=>Math.hypot(u-o.x,v-o.z)<6)) shoots.push({x:u,z:v,k});
+        }
+      }
+    }
     const B = (this.shoots = this.stand(shoots.length, this.bushes));
     shoots.forEach(({ x, z, k }, i) => {
-      const s = 0.42 + 0.4 * hash3(k, 6, 17), b = 1.5 * (0.75 + 0.4 * hash3(k, 10, 17));
+      const s = 0.5 + 0.74 * hash3(k, 6, 17), b = 1.5 * (0.75 + 0.4 * hash3(k, 10, 17));
       B.kind[i] = Math.floor(hash3(k, 12, 17) * 3); B.cells[this.cell(x, z)].push(i);
       writeMatrix(B.m, i * 16, x, heightAt(w, x, z) - 0.04, z, hash3(k, 13, 17) * 6.28, s, s, s); B.c.set([b, b, b * 0.9, 1], i * 4);
     });
@@ -134,7 +173,7 @@ export class Vegetation {
         const t = w.trees[k], y = T.m[k * 16 + 13], e = cells[T.kind[k]];
         lo = Math.min(lo, y); hi = Math.max(hi, y);
         writeMatrix(m, i * 16, t.x - X, y, t.z - Z, 0, 1, 1, 1); imp.set([e.u, e.v, e.w, e.h], i * 4);
-        size[i * 2] = e.half * t.s * (hash3(k, 4, 19) < 0.5 ? -1 : 1); size[i * 2 + 1] = e.tall * T.m[k * 16 + 5];
+        size[i * 2] = e.half * width(t.s, k) * (hash3(k, 4, 19) < 0.5 ? -1 : 1); size[i * 2 + 1] = e.tall * T.m[k * 16 + 5];
         c.set(T.c.subarray(k * 4, k * 4 + 4), i * 4);
       });
       const mesh = new Mesh('far', this.scene), h = CHUNK / 2 + 6;
@@ -162,19 +201,19 @@ export class Vegetation {
       }
     };
     // erba: folta nelle radure, a ciuffi radi nel folto. Resta bassa: la piastra e le buche si devono vedere
-    grid(0.8, 7001, (i, j, x, z, h, wood) => {
+    grid(2 / 3, 7001, (i, j, x, z, h, wood) => {
       const patch = 0.5 + 0.5 * Math.sin(x * 0.19 + Math.sin(z * 0.13) * 2) * Math.sin(z * 0.17 + 1.3);
-      if (h > mix(0.85, 0.22, sstep(0.3, 0.75, wood)) * (0.4 + 0.7 * patch) || !free(x, z, 0)) return;
+      if (h > mix(0.97, 0.43, sstep(0.3, 0.75, wood)) * (0.58 + 0.52 * patch) || !free(x, z, 0)) return;
       const g = paintAt(w, Math.round(x), Math.round(z)), t = (0.85 + 0.3 * hash3(i, j, 7006)) * 3.9, dry = 0.12 * hash3(i, j, 7007);
       if (g[5] > 0.2 || (g[4] > 0.75 && h > 0.2)) return;
-      put(hash3(i, j, 7008) < 0.5 ? 0 : 1, x, z, hash3(i, j, 7005) * 6.28, 0.36 + 0.34 * hash3(i, j, 7004), [t * mix(g[1] * 0.72, g[0] * 0.85, 0.5) * (1 + dry), t * g[1], t * mix(g[1] * 0.6, g[2], 0.6)]);
+      put(hash3(i, j, 7008) < 0.5 ? 0 : 1, x, z, hash3(i, j, 7005) * 6.28, 0.39 + 0.38 * hash3(i, j, 7004), [t * mix(g[1] * 0.72, g[0] * 0.85, 0.5) * (1 + dry), t * g[1], t * mix(g[1] * 0.6, g[2], 0.6)]);
     });
     // felci e piante basse: a gruppi, più felci all'ombra
     grid(2, 7101, (i, j, x, z, h, wood) => {
       const patch = 0.5 + 0.5 * Math.sin(x * 0.11 + 2 + Math.sin(z * 0.09) * 2.4) * Math.sin(z * 0.12);
-      if (h > (wood < 0.12 ? 0.06 : 0.1 + 0.5 * patch * patch) || !free(x, z, 0.5)) return;
-      const u = hash3(i, j, 7103), t = 1.6 * (0.8 + 0.35 * hash3(i, j, 7104)), q = hash3(i, j, 7105), k = u < 0.25 + 0.45 * wood ? 2 + Math.floor(q * 4) : u < 0.88 ? 6 + Math.floor(q * 4) : 10 + Math.floor(q * 3);
-      put(k, x, z, hash3(i, j, 7106) * 6.28, (k < 6 ? 0.62 : k < 10 ? 1.0 : 2.2) * (0.75 + 0.6 * hash3(i, j, 7107)), [t * 1.05, t, t * 0.85]);
+      if (h > (0.11 + 0.19 * wood + 0.43 * patch * patch) || !free(x, z, 0.5)) return;
+      const u = hash3(i, j, 7103), t = 1.6 * (0.8 + 0.35 * hash3(i, j, 7104)), q = hash3(i, j, 7105), k = u < 0.48 + 0.32 * wood ? 2 + Math.floor(q * 4) : u < 0.88 ? 6 + Math.floor(q * 4) : 10 + Math.floor(q * 3);
+      put(k, x, z, hash3(i, j, 7106) * 6.28, (k < 6 ? 0.86 : k < 10 ? 1.0 : 2.2) * (0.75 + 0.6 * hash3(i, j, 7107)), [t * 1.05, t, t * 0.85]);
     });
     const tile = { mats: mats.map((m) => new Float32Array(m)), cols: cols.map((c) => new Float32Array(c)) };
     if (this.tiles.size > 600) this.tiles.delete(this.tiles.keys().next().value!);
@@ -199,8 +238,10 @@ export class Vegetation {
     const T = this.trees, R = this.stones, B = this.shoots;
     each(T, reach, (k, d) => (d < L.tree ? this.nearTrees : this.midTrees)[T.kind[k]].add(T.m, k, T.c));
     // un masso è un ostacolo: si vede da più lontano dell'erba
-    each(R, Math.max(reach, 90), (k) => R.pools[R.kind[k]].add(R.m, k, R.c));
-    each(B, Math.min(reach, 60), (k) => this.bushes[B.kind[k]].add(B.m, k, B.c));
+    each(R, Math.max(reach, 190), (k) => R.pools[R.kind[k]].add(R.m, k, R.c));
+    each(B, Math.min(80, reach), (k,d) => {
+      if (d>=24 || !clear(B.m[k*16+12],B.m[k*16+14])) this.bushes[B.kind[k]].add(B.m,k,B.c);
+    });
     const far = Math.max(L.grass, L.plants) + TILE;
     for (let tj = Math.floor((z - far) / TILE); tj <= (z + far) / TILE; tj++) for (let ti = Math.floor((x - far) / TILE); ti <= (x + far) / TILE; ti++) {
       const d = Math.hypot((ti + 0.5) * TILE - x, (tj + 0.5) * TILE - z) - TILE * 0.72;

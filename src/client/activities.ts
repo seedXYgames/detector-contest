@@ -1,5 +1,5 @@
 // Schermate di collezione, missioni, mappe del tesoro, aste e scambi.
-import { findType, RARITIES } from '../shared/catalog';
+import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
 import { SERIES, SERIES_BY_KEY, wanted } from '../shared/collection';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
 import { QUEST } from '../shared/quests';
@@ -39,7 +39,7 @@ export class Activities {
 
   // ------------------------------------------------------------ collezione
 
-  private museumTab: 'mine' | 'others' = 'mine';
+  private museumTab: 'mine' | 'others' = 'others';
   private visiting: number | null = null;
   async museum(): Promise<Node[]> {
     const tabs = this.f.tabs([['mine', t('myMuseum')], ['others', t('otherMuseums')]], this.museumTab, (v) => { this.museumTab = v; this.visiting = null; });
@@ -54,12 +54,20 @@ export class Activities {
     const bag = v.mine ? ((await this.read<BagItem[]>('bag')) ?? []) : [], mine = grouped(bag);
     // dello zaino, i pezzi che mancano ancora a una serie
     const useful = mine.flatMap(([type, ids]) => ids.slice(0, Math.max(0, wanted(type) - have(type))));
-    const show = (items: string[]) => void this.f.act('museumShow', { items }), by = new Map(v.items.map((i) => [i.id, i.by]));
+    const show = (items: string[]) => void this.f.act('museumShow', { items });
+    const full = this.h.profile().bagUsed >= BAG_CAPACITY;
     return tidy([
       tabs,
       !v.mine && el('div', { class: 'row' }, button(t('back'), () => { this.visiting = null; this.f.redraw(); }, { class: 'small' }), el('b', { class: 'big' }, t('museumOf', { n: v.name })), v.club && el('span', { class: 'dim' }, `[${v.club}]`)),
-      v.mine && el('p', { class: 'lead' }, t('museumIntro')),
       useful.length > 0 && el('div', { class: 'row gap' }, button(t('showUseful', { n: useful.length }), () => show(useful), { class: 'primary' })),
+      v.mine && el('p', { class: 'dim' }, t('publicDisplay')),
+      el('h3', {}, `${t('onShow')} (${v.items.length})`),
+      v.items.length ? el('ul', { class: 'list' }, ...v.items.map(i => this.row(i.type,
+        el('span', { class: 'dim', title: t('foundBy') }, [i.serial, i.by].filter(Boolean).join(' · ')),
+        v.mine && button(t(full ? 'bagFull' : 'takeBack'), () => void this.f.act('museumBack', { items: [i.id] }), { class: 'small', disabled: full })))) : el('p', { class: 'empty' }, t('emptyMuseum')),
+      v.mine && el('h3', {}, `${t('bag')} (${bag.length})`),
+      v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type, el('span', {}, i.serial),
+        button(t('exhibit'), () => show([i.id]), { class: 'small' })))) : el('p', { class: 'empty' }, t('emptyBag'))),
       el('h3', {}, `${t('series')} (${v.done.length}/${SERIES.length})`),
       el('div', { class: 'cards' }, ...SERIES.map((s) => {
         const done = v.done.includes(s.key);
@@ -67,10 +75,6 @@ export class Activities {
           el('div', { class: 'need' }, ...s.need.map(([type, n]) => { const k = Math.min(n, have(type)); return el('span', { class: k >= n ? 'ok' : '', title: name(findType(type).name) }, icon(findArt(type), 'pic s'), `${k}/${n}`); })),
           done ? el('span', { class: 'done' }, icon(ICONS.check), t('completed')) : el('div', { class: 'line' }, t('reward'), money(s.coins))));
       })),
-      el('h3', {}, `${t('onShow')} (${v.items.length})`),
-      shown.length ? el('ul', { class: 'list' }, ...shown.map(([type, ids]) => this.row(type, el('span', { class: 'dim', title: t('foundBy') }, [...new Set(ids.map((i) => by.get(i)).filter(Boolean))].slice(0, 3).join(', ')), el('span', {}, `×${ids.length}`), v.mine && button(t('takeBack'), () => void this.f.act('museumBack', { items: [ids[0]] }), { class: 'small' })))) : el('p', { class: 'empty' }, t('emptyMuseum')),
-      v.mine && el('h3', {}, `${t('bag')} (${bag.length})`),
-      v.mine && (mine.length ? el('ul', { class: 'list' }, ...mine.map(([type, ids]) => this.row(type, el('span', {}, `×${ids.length}`), button(t('exhibit'), () => show([ids[0]]), { class: 'small' })))) : el('p', { class: 'empty' }, t('emptyBag'))),
     ]);
   }
 
@@ -87,16 +91,16 @@ export class Activities {
       return el('article', { class: `card quest ${v.done ? 'got' : ''}` }, el('div', {}, el('b', {}, name(q.text)), bar('', v.have / q.goal, `${v.have} / ${q.goal}`),
         v.done ? el('span', { class: 'done' }, icon(ICONS.check), t('completed')) : el('div', { class: 'line' }, money(q.coins), el('span', { class: 'dim' }, `+${q.xp} XP`))));
     }));
-    return [tabs, el('p', { class: 'lead' }, t('questIntro')),
+    return [tabs,
       el('h3', { class: 'split' }, t('today'), countdown(now, d.dayEnds, (x) => t('newIn', { t: x }))), list(d.day),
       el('h3', { class: 'split' }, t('thisWeek'), countdown(now, d.weekEnds, (x) => t('newIn', { t: x }))), list(d.week)];
   }
   private maps(maps: TreasureView[]): Node[] {
     const me = this.h.me(), p = this.h.profile();
-    return tidy([el('p', { class: 'lead' }, t('mapsIntro')),
+    return tidy([
       maps.length ? el('div', { class: 'cards wide' }, ...maps.map((m) => {
         const d = Math.hypot(m.x - me.x, m.z - me.z);
-        return el('article', { class: 'card treasure' }, el('div', {}, el('b', {}, m.mine ? t('yourMap', { n: m.step + 1 }) : t('clubMap', { p: m.owner, n: m.step + 1 })), el('p', {}, clueText(m.clue)),
+        return el('article', { class: 'card treasure' }, el('div', {}, el('b', {}, m.mine ? t('yourMap', { n: m.step + 1 }) : t('clubMap', { p: m.owner, n: m.step + 1 })), el('small', {}, ' ' + m.serial), el('p', {}, clueText(m.clue)),
           el('p', { class: 'dim' }, m.step === 2 ? t('mapLast', { r: m.r }) : d <= m.r ? t('mapInside') : t('mapCircle', { d: Math.round(d - m.r), r: m.r })),
           el('div', { class: 'line' }, button(t('seeMap'), () => this.f.openMap(), { class: 'small primary' }),
             m.shared && m.mine && el('span', { class: 'done' }, icon(ICONS.check), t('sharedClub')),
@@ -136,17 +140,18 @@ export class Activities {
         const field = this.number(`bid-${a.id}`, t('bidFrom', { n: a.next }), this.bids.get(a.id) ?? String(a.next), (v) => this.bids.set(a.id, v), a.next);
         // un'offerta scritta prima di un rilancio altrui sale al nuovo minimo
         if (Number(field.value) < a.next) field.value = String(a.next);
-        return this.row(a.type, el('div', { class: 'lot' }, el('span', { class: 'dim' }, `${a.mine ? t('yourLot') : a.seller} · `, countdown(() => this.h.now(), a.endsAt)),
+        return this.row(a.type, el('div', { class: 'lot' }, el('span', { class: 'dim' }, `${a.serial} · ${a.mine ? t('yourLot') : a.seller} · `, countdown(() => this.h.now(), a.endsAt)),
           el('span', {}, a.bid === null ? t('startsAt') : a.leading ? t('youLead') : `${a.bidder}: `, money(a.bid ?? a.next))),
           a.mine ? (a.bid === null ? button(t('withdrawLot'), () => void this.f.act('auctionOff', { auction: a.id }), { class: 'small' }) : null)
             : el('div', { class: 'line' }, !a.leading && field, !a.leading && button(t('bid'), () => void bid(a.id, Math.round(Number(field.value))), { class: 'small primary' }), a.buyout !== null && button(t('buyNow', { n: a.buyout }), () => void bid(a.id, a.buyout!), { class: 'small' })));
       })) : el('p', { class: 'empty' }, t('noAuctions')),
       m.history.length > 0 && el('h3', {}, t('auctionHistory')),
-      m.history.length > 0 && el('ul', { class: 'list' }, ...m.history.map((x) => this.row(x.type, el('span', { class: 'dim' }, t(`h_${x.kind}`)), x.kind !== 'unsold' && money(x.price), el('time', {}, when(x.at))))),
+      m.history.length > 0 && el('ul', { class: 'list' }, ...m.history.map((x) => this.row(x.type, el('span', { class: 'dim' }, x.serial, ' · ', t(`h_${x.kind}`)), x.kind !== 'unsold' && money(x.price), el('time', {}, when(x.at))))),
     ]);
   }
   private async sell(m: MarketView): Promise<Node[]> {
-    const bag = grouped((await this.read<BagItem[]>('bag')) ?? []), s = this.lot, picked = bag.find(([k]) => k === s.type), open = m.auctions.filter((a) => a.mine).length;
+    const items = (await this.read<BagItem[]>('bag')) ?? [];
+    const bag = grouped(items), s = this.lot, picked = bag.find(([k]) => k === s.type), open = m.auctions.filter((a) => a.mine).length;
     const pick = (type: string) => { s.type = type; s.min = String(findType(type).value); s.buyout = ''; this.f.redraw(); };
     const go = async () => {
       const r = await this.f.act('auction', { item: picked![1][0], min: Math.round(Number(s.min)), buyout: s.buyout ? Math.round(Number(s.buyout)) : null, minutes: s.minutes });
@@ -154,14 +159,14 @@ export class Activities {
     };
     return tidy([el('p', { class: 'lead' }, t('sellIntro', { n: open })),
       bag.length ? el('div', { class: 'choice' }, ...bag.map(([type, ids]) => el('button', { type: 'button', class: 'piece', 'aria-pressed': type === s.type ? 'true' : 'false', on: { click: () => pick(type) } }, icon(findArt(type), 'pic s'), `${name(findType(type).name)} ×${ids.length}`))) : el('p', { class: 'empty' }, t('emptyBag')),
-      picked && el('div', { class: 'form lotform' }, el('label', {}, t('minPrice'), this.number('lot-min', t('minPrice'), s.min, (v) => { s.min = v; })), el('label', {}, t('buyoutPrice'), this.number('lot-buy', t('optional'), s.buyout, (v) => { s.buyout = v; })),
+      picked && el('div', { class: 'form lotform' }, el('b', {}, items.find(i => i.id === picked[1][0])?.serial), el('label', {}, t('minPrice'), this.number('lot-min', t('minPrice'), s.min, (v) => { s.min = v; })), el('label', {}, t('buyoutPrice'), this.number('lot-buy', t('optional'), s.buyout, (v) => { s.buyout = v; })),
         choice(t('duration'), [[10, t('min10')], [60, t('hour1')], [720, t('hour12')]], s.minutes, (v) => { s.minutes = v; }), el('p', { class: 'dim' }, t('shopValue'), ' ', money(findType(s.type).value)), button(t('startAuction'), () => void go(), { class: 'primary' }))]);
   }
   private async trade(): Promise<Node[]> {
     const d = this.deal, people = (await this.read<{ id: number; name: string }[]>('traders')) ?? [];
     if (!people.some((p) => p.id === d.to)) { d.to = 0; d.want = {}; }
     const who: HTMLSelectElement = el('select', { 'aria-label': t('tradeWith'), on: { change: () => { d.to = Number(who.value); d.want = {}; this.f.redraw(); } } }, el('option', { value: 0 }, t('tradeWith')), ...people.map((p) => el('option', { value: p.id, selected: p.id === d.to }, p.name)));
-    const head = [el('p', { class: 'lead' }, t('tradeIntro')), people.length ? el('div', { class: 'row gap' }, who) : el('p', { class: 'empty' }, t('nobodyHere'))];
+    const head = [people.length ? el('div', { class: 'row gap' }, who) : el('p', { class: 'empty' }, t('nobodyHere'))];
     if (!d.to) return head;
     const mine = Object.fromEntries(grouped((await this.read<BagItem[]>('bag')) ?? []).map(([k, l]) => [k, l.length])), theirs = (await this.read<Counts>('bagOf', { player: d.to })) ?? {};
     const side = (title: string, all: Counts, want: Counts, coins: HTMLElement) => {

@@ -1,3 +1,5 @@
+import { choice } from './client/guide';
+import { Wildlife } from './client/wildlife';
 // Ciclo di gioco: comandi, telecamera, strumenti e collegamento fra scena, interfaccia e server.
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
@@ -20,7 +22,7 @@ import { Figure } from './client/figure';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
 import { God } from './client/god';
-import { choice } from './client/guide';
+import { drawMap } from './client/mapView';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
 import { Hud, type Goal, type Prompt } from './client/hud';
@@ -32,13 +34,13 @@ import { rankName, rankSvg } from './client/rank';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Lang, type Outfit } from './shared/catalog';
+import { ARENA_KIT, DEFAULT_OUTFIT, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit } from './shared/catalog';
 import { gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, PLACE_REACH, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, HALLS, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -92,6 +94,12 @@ let month = '', profile: Profile | null = null, clockSkew = 0, weather: Weather 
 let playing = false;
 
 const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.42, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
+const wildlife = new Wildlife(scene, figureMat);
+const staff = [[-5.4,16.43,Math.PI,1], [5.4,16.43,Math.PI,3], [7.6,11.8,-2.35,5], [-7.65,11.82,2.4,0], [-13.48,-4.32,1.9,4]].map(([x,z,yaw,color],i) => {
+  const f = new Figure(scene, figureMat, m => env.cast(m));
+  f.dress({ sex: i % 2 ? 'female' : 'male', skin: i % 3, build: i % 3, hair: i % 3 }, { ...DEFAULT_OUTFIT, top: { key: 'tee', color } }, 'grillo');
+  return { f, x, z, yaw };
+});
 const figure = new Figure(scene, figureMat, (m) => env.cast(m, true));
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null }
@@ -163,22 +171,26 @@ function launchBeam(x: number, z: number, unique: boolean): void {
 
 // ---------------------------------------------------------------- interfaccia
 
-const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void act('chat', { text }); lock(); }, (k) => setTool(k));
+const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void sendChat(text); lock(); }, (k) => setTool(k));
 const matchHud = new MatchHud(() => void act('matchQuit'), (go) => (go ? sound.celebrate('uncommon') : sound.click()));
 hud.root.append(matchHud.root);
 const host: Host = {
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
   god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, now: () => Date.now() + clockSkew,
-  at: (p) => !world.arena && Math.hypot(PLACES[p].x - me.x, PLACES[p].z - me.z) <= PLACE_REACH,
+  at: (p) => !world.arena && atPlace(p, me),
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
   showSelf: (on) => { selfView = on; orbit = 0; },
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
-  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; if (left.length) hud.setLeft(findsLeft()); village.relabel(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
+  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
   openChat: () => openChat(),
 };
+const mini = el('canvas', { width: 220, height: 220 });
+const mapButton = button(mini, () => openPanel('map'), { class: 'minimap', 'aria-label': t('map'), title: t('map') + ' (M)' });
+hud.root.append(mapButton);
+let lastMap = -Infinity;
 const panels = new Panels(host, () => { screenName(); lock(); });
 const gate = el('div', { class: 'gate' });
 const labels = el('div', { class: 'labels' });
@@ -192,12 +204,30 @@ function applyQuality(): void { appliedQuality = settings.quality; env.setQualit
 function sharpen(): void { engine.setHardwareScalingLevel(1 / sharpness.ratio); }
 applyQuality();
 
+async function sendChat(text: string): Promise<void> {
+  const reply = await act('chat', { text });
+  if (!reply.ok) return;
+  if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: (10000).toLocaleString(getLang()) }));
+  if (reply.data === 'help') {
+    for (const [command, it, en] of [
+      ['help', 'Elenca i comandi', 'List commands'],
+      ['god', 'Mostra i reperti', 'Reveal finds'],
+      ['gode', 'Nascondi i reperti', 'Hide finds'],
+      ['mappa', 'Ricevi una mappa del tesoro', 'Get a treasure map'],
+      ['testaserver', 'Avvia i bot', 'Start bots'],
+      ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
+      ['teleport', 'Torna in città', 'Return to town'],
+      ['soldi', '+10.000 monete', '+10,000 coins'],
+    ]) hud.add({ kind: 'chat', name: '\\' + command, text: getLang() === 'it' ? it : en, at: Date.now() });
+  }
+}
+
 async function act(op: string, args: Record<string, unknown> = {}): Promise<Reply> {
   const r = await net.request(op, args);
   if (!r.ok && r.err !== 'slow') hud.toast(errorText(r.err));
   return r;
 }
-function dressMe(): void { if (profile) figure.dress(profile.body, tryOutfit ?? profile.outfit, kit()?.detector ?? 'grillo'); }
+function dressMe(): void { if (profile) figure.dress(profile.body, tryOutfit ?? profile.outfit, kit()?.detector ?? 'grillo', kit()?.digger, kit()?.pinpointer); }
 /** Strumenti in mano: in gara sono uguali per tutti. */
 const kit = () => (world.arena ? ARENA_KIT : profile?.equipped);
 
@@ -214,18 +244,17 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string =
     const { body } = draft;
     const input = el('input', { name: 'name', maxlength: 16, minlength: 2, required: true, autocomplete: 'nickname', 'aria-label': t('yourName'), placeholder: t('yourName') });
     input.value = draft.name; input.addEventListener('input', () => { draft.name = input.value; });
-    const row = (label: string, n: number, k: keyof Body, color?: readonly string[]) => {
+    const row = (label: string, n: number, k: 'build' | 'hair' | 'skin', color?: readonly string[]) => {
       const g = el('div', { class: 'colors', role: 'group', 'aria-label': label });
       const draw = () => g.replaceChildren(...Array.from({ length: n }, (_, i) => button(color ? '' : 'SML'[i], () => { body[k] = i; draw(); figure.dress(body, DEFAULT_OUTFIT, 'grillo'); }, { style: color ? `background:${color[i]}` : '', class: color ? '' : 'txt', 'aria-label': `${label} ${i + 1}`, 'aria-pressed': body[k] === i ? 'true' : 'false' })));
       draw();
       return el('div', { class: 'slider' }, el('span', {}, label), g);
     };
-    form = el('form', { class: 'form', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); void net.hello(fixed || input.value, body); } } }, fixed ? el('p', {}, el('b', { class: 'fixed' }, fixed), el('small', { class: 'dim' }, t('fixedName'))) : input, note && el('p', { class: 'err', role: 'alert' }, note), row(t('skin'), SKINS.length, 'skin', SKINS), row(t('hair'), HAIRS.length, 'hair', HAIRS), row(t('build'), 3, 'build'), el('button', { class: 'primary big' }, t('play')));
+    form = el('form', { class: 'form', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); void net.hello(fixed || input.value, body); } } }, fixed ? el('p', {}, el('b', { class: 'fixed' }, fixed), el('small', { class: 'dim' }, t('fixedName'))) : input, note && el('p', { class: 'err', role: 'alert' }, note), choice<'male' | 'female'>(t('sex'), [['male', t('male')], ['female', t('female')]], body.sex ?? 'male', sex => { body.sex = sex; figure.dress(body, DEFAULT_OUTFIT, 'grillo'); }), row(t('skin'), SKINS.length, 'skin', SKINS), row(t('hair'), HAIRS.length, 'hair', HAIRS), row(t('build'), 3, 'build'), el('button', { class: 'primary big' }, t('play')));
   } else if (kind === 'signIn') form = el('div', { class: 'form' }, el('p', {}, t('signInFirst')), button(t('newGuest'), () => net.newGuest()));
   else if (kind === 'ready') form = button(t('play'), start, { class: 'primary big' });
   const access = kind === 'wait' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
-  gate.replaceChildren(el('div', { class: 'gatebox' }, logo, form, access,
-    choice<Lang>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { host.setLanguage(l); showGate(kind, say, fixed); }), studio));
+  gate.replaceChildren(el('div', { class: 'gatebox' }, logo, form, access, studio));
 }
 function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; screenName(); hud.root.hidden = false; playing = true; lock(); }
 
@@ -262,7 +291,7 @@ function receive(m: ServerMessage): void {
       for (const l of clods.values()) for (const k of l) k.dispose();
       clods.clear();
       for (const id of [...ground!.holes.keys()]) ground!.remove(id);
-      profile = m.profile; dressMe(); hud.setProfile(m.profile);
+      profile = m.profile; dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
       clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
       me.x = m.x; me.z = m.z; restCoil();
       for (const h of m.holes) showHole(h);
@@ -294,7 +323,7 @@ function receive(m: ServerMessage): void {
       if (profile?.torch && m.profile.torch && m.profile.batteries < profile.batteries && m.profile.charge > profile.charge) { sound.torch(); hud.toast(t('batterySwapped', { n: m.profile.batteries })); }
       // il consumo della torcia arriva ogni secondo: non deve ridisegnare le schermate
       const same = profile && JSON.stringify({ ...profile, charge: 0 }) === JSON.stringify({ ...m.profile, charge: 0 });
-      profile = m.profile; dressMe(); hud.setProfile(m.profile);
+      profile = m.profile; dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
       if (!same) panels.refresh();
       break;
     }
@@ -374,7 +403,8 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     let o = others.get(v.id);
     if (!o) { o = { f: new Figure(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null }; others.set(v.id, o); labels.append(o.label); }
     o.view = v;
-    o.f.dress(v.body, v.outfit, v.detector);
+    o.f.level = v.boosts?.[v.tool] ?? 0;
+    o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
     // sopra il nome il rango del formato mostrato; durante una guerra quello del Club
     const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([v.name, v.level, v.club, v.badge, v.clubRank, v.side]);
     if (o.label.dataset.k === k) continue;
@@ -424,9 +454,13 @@ addEventListener('mousemove', (e) => {
   if (holding && me.tool === 'detector') guide(e.movementX, e.movementY); else look(e.movementX, e.movementY);
 });
 function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
-function changeBattery(): void { void act('battery').then((r) => { if (r.ok) sound.click(); }); }
+function changeBattery(): void { if (profile?.charge) return hud.toast(t('e_charged')); void act('battery').then((r) => { if (r.ok) sound.click(); }); }
 addEventListener('keydown', (e) => {
   if (!playing || !hud.chat.hidden) return;
+  if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (!panels.current || panels.current === 'map')) {
+    if (panels.current) panels.close(); else openPanel('map');
+    return;
+  }
   if (e.code === 'Escape' && panels.current) { panels.close(); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (panels.current) panels.close(); else openPanel('menu'); return; }
   if (panels.current || e.repeat || e.ctrlKey || e.metaKey) return;
@@ -436,7 +470,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact();
   if (e.code === 'KeyR') void coverHole();
-  if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyM') openPanel('map'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
+  if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyZ') zooming = false; });
@@ -467,7 +501,7 @@ async function interact(): Promise<void> {
   if (!h) { const c = nearCaddy(); if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
-    if (r.ok) { figure.cheer(); const f = findType(r.data.type); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
+    if (r.ok) { figure.cheer(); const f = findType(r.data.type); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
 const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z));
@@ -562,11 +596,15 @@ function updateCamera(dt: number): void {
   camera.fov = wide * (1 - 0.63 * zoom);
   if (selfView) {
     // camerino: il personaggio a figura intera nella metà sinistra dello schermo
-    const a = me.body + orbit;
-    want.set(me.x + Math.sin(a) * 2.7, y + 1.0, me.z + Math.cos(a) * 2.7);
+    const a = me.body + orbit - 0.3, narrow = innerWidth <= 720;
+    const free = narrow ? innerWidth : innerWidth - 538;
+    const focal = innerHeight / (2 * Math.tan(camera.fov / 2));
+    const distance = Math.max(2.7, 0.55 + 2.12 * focal / free, narrow ? 5.2 * focal / innerHeight : 0);
+    const shift = (free - innerWidth) * 0.5 + 0.49 * focal / distance;
+    want.set(me.x + Math.sin(a) * distance, y + 1.0, me.z + Math.cos(a) * distance);
     camera.position.copyFrom(want);
     const right = new Vector3(Math.cos(a), 0, -Math.sin(a));
-    camera.setTarget(new Vector3(me.x, y + 0.72, me.z).add(right.scale(-0.75)));
+    camera.setTarget(new Vector3(me.x, y + 0.72 - (narrow ? 0.33 * innerHeight * distance / focal : 0), me.z).add(right.scale(shift * distance / focal)));
     return;
   }
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
@@ -584,7 +622,9 @@ function updateCamera(dt: number): void {
     const roof = !world.arena && x > -9 && x < 9 && z > 8 && z < 18 && h > 3 && me.z > 8;
     // la gronda della stazione non deve coprire la vista di chi guida
     const eave = drive.id !== null && x > -10 && x < 10 && z > 6.4 && z < 19.6 && h > 2.8;
-    if (wall || roof || eave || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
+    const hall = !world.arena && z < -15.5 && z > -21.5 && HALLS.some(b => x > b.x0-0.1 && x < b.x1+0.1 &&
+      (h > 2.45 || (z > b.z1-0.35 && z < b.z1+0.1 && (h > 1.94 || Math.abs(x-(b.x0+b.x1)/2) > 1.15))));
+    if (wall || hall || roof || eave || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
   camera.rotation.set(me.pitch, me.yaw, 0);
@@ -629,13 +669,16 @@ function frame(): void {
   updateAim();
 
   ground.update(me.x, me.z);
-  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = selfView || !playing || riding ? null : me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z) : aim;
-  if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target);
+  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? new Vector3(coil.x, heightAt(world, coil.x, coil.z), coil.z) : aim;
+  const levels = profile && !world.arena ? profile.upgrades : {};
+  figure.level = levels[kit()?.[selfView ? 'detector' : me.tool] ?? ''] ?? 0;
+  if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
+  else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
   figure.setVisible(playing && (selfView || Vector3.Distance(camera.position, pivot) > 0.7));
   const digger = kit()?.digger;
   ring.setEnabled(playing && !riding && me.tool === 'digger' && !selfView);
-  if (ring.isEnabled()) { ring.position.set(aim.x, ground.height(aim.x, aim.z) + 0.025, aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; ring.scaling.set(r, 1, r); }
+  if (ring.isEnabled()) { ring.position.set(aim.x, ground.height(aim.x, aim.z) + 0.025, aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; const radius = r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
 
   if (playing) {
     if (now - lastMove > 66) { lastMove = now; net.send({ t: 'move', x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.body.toFixed(3), tool: me.tool }); }
@@ -643,6 +686,11 @@ function frame(): void {
     if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; net.send({ t: 'probe', x: aim.x, y: aim.y - heightAt(world, aim.x, aim.z), z: aim.z }); }
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
     if (!riding && me.speed > 0.3 && now > stepAt) { stepAt = now + 620 / Math.max(1, me.speed * 0.6); sound.step(); }
+    mapButton.hidden = !!panels.current || !hud.chat.hidden;
+    if (!mapButton.hidden && now - lastMap > 100) {
+      drawMap(mini, host, world.arena ? 0 : 85, true);
+      lastMap = now;
+    }
     hud.drawTrace();
     hud.setGoals(goals());
     hud.setLockNote(!touch.on && !locked() && !panels.current && hud.chat.hidden && matchHud.view?.state !== 'over');
@@ -653,7 +701,7 @@ function frame(): void {
     else if (riding) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go });
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
-    else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn'), icon: ICONS.caddy, run: go });
+    else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn') + ' ' + nearCaddy()!.serial, icon: ICONS.caddy, run: go });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     hud.setPrompts(panels.current ? [] : list);
   }
@@ -699,6 +747,11 @@ function frame(): void {
   otherTorches();
   env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), lamp.level, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
   village.update(env.day);
+  wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
+  for (const { f, x, z, yaw } of staff) {
+    if (world.arena || Math.hypot(me.x-x,me.z-z)>75) { f.hide(); continue; }
+    f.pose(dt,x,floorAt(world,x,z),z,yaw + 0.12*Math.sin(performance.now()*0.001+x),0,'detector',null);
+  }
   hud.setClock(hour, sky, env.day > 0.4);
   sound.ambience(env.weather.wind, env.weather.precipType === 'rain' ? env.weather.precip : 0, env.day, hudTalking());
   scene.render();

@@ -131,7 +131,7 @@ export function skyColors(sky: SkyState, weather: WeatherState, out: SkyPalette 
   for (let k = 0; k < 3; k++) {
     const base = mix(mix(out.horizon[k], out.zenith[k], 0.45) * 0.8, out.cloud[k], cl * 0.8) * dim;
     const grey = luma(out.horizon) * dim * 0.9 + 0.006 * ml;
-    out.fog[k] = mix(base, grey, fg * 0.6);
+    out.fog[k] = mix(mix(base, grey, fg * 0.6), [0.115, 0.186, 0.225][k] * (1 - 0.28 * cl), night * 0.88);
   }
   // l'orizzonte visibile sotto la coltre tende al colore delle nuvole
   for (let k = 0; k < 3; k++) out.horizon[k] = mix(out.horizon[k], out.cloud[k] * 1.15, cl * cl * 0.85);
@@ -155,7 +155,7 @@ export function skyColors(sky: SkyState, weather: WeatherState, out: SkyPalette 
   } else {
     out.lightIsSun = false; out.lightIntensity = moonI;
     dirFromAzEl(sky.moonAzimuth, Math.max(0.2, sky.moonElevation), out.lightDir);
-    out.lightColor[0] = 0.62; out.lightColor[1] = 0.74; out.lightColor[2] = 1;
+    out.lightColor[0] = 0.52; out.lightColor[1] = 0.76; out.lightColor[2] = 0.9;
   }
   return out;
 }

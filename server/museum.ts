@@ -43,8 +43,8 @@ export class Museum {
     const { db } = this.g, p = db.get('SELECT id, name FROM players WHERE id = ?', player) ?? refuse('bad');
     return {
       id: p.id, name: p.name, club: this.g.clubOf(player)?.name ?? null, mine: player === me,
-      items: db.all("SELECT i.id, i.type, i.month, q.name AS by FROM items i LEFT JOIN finds f ON f.item = i.id LEFT JOIN players q ON q.id = f.player WHERE i.owner = ? AND i.place = 'museum' AND i.sold_at IS NULL ORDER BY f.at LIMIT 1000", player)
-        .map((r) => ({ id: r.id, type: r.type, month: r.month, by: r.by })),
+      items: db.all("SELECT i.id, printf('#%06d', s.serial) AS serial, i.type, i.month, q.name AS by FROM items i JOIN object_ids s ON s.ref='item:'||i.id LEFT JOIN finds f ON f.item = i.id LEFT JOIN players q ON q.id = f.player WHERE i.owner = ? AND i.place = 'museum' AND i.sold_at IS NULL ORDER BY f.at DESC", player)
+        .map((r) => ({ id: r.id, serial: r.serial, type: r.type, month: r.month, by: r.by })),
       done: db.all('SELECT key FROM series WHERE player = ?', player).map((r) => r.key),
     };
   }
@@ -53,7 +53,7 @@ export class Museum {
     return this.g.db.all(
       `SELECT p.id, p.name, c.name AS club, count(*) AS pieces, count(DISTINCT i.type) AS kinds, (SELECT count(*) FROM series s WHERE s.player = p.id) AS series
        FROM items i JOIN players p ON p.id = i.owner LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club
-       WHERE i.place = 'museum' AND i.sold_at IS NULL GROUP BY p.id ORDER BY series DESC, kinds DESC, pieces DESC, p.name LIMIT 100`)
+       WHERE i.place = 'museum' AND i.sold_at IS NULL GROUP BY p.id ORDER BY series DESC, kinds DESC, pieces DESC, p.name`)
       .map((r) => ({ id: r.id, name: r.name, club: r.club, pieces: r.pieces, kinds: r.kinds, series: r.series, me: r.id === me }));
   }
 }

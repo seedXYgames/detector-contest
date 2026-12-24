@@ -49,7 +49,7 @@ export function scatter(world: World, trees: TreeIndex, at: { x: number; z: numb
   return out;
 }
 
-export function bury(world: World, stock: Stock, prefix: string, secret: string): Buried[] {
+export function bury(world: World, stock: Stock, prefix: string, secret: string, existing: Target[] = []): Buried[] {
   const r = new Rng(`dc:bury:${secret}`), trees = new TreeIndex(world), best = DETECTORS[DETECTORS.length - 1];
   const out: Target[] = [], cells = new Map<number, Target[]>();
   const key = (i: number, j: number) => (j + 1000) * 4000 + i + 1000;
@@ -63,6 +63,7 @@ export function bury(world: World, stock: Stock, prefix: string, secret: string)
     const k = key(Math.floor(t.x / 2), Math.floor(t.z / 2)), l = cells.get(k);
     if (l) l.push(t); else cells.set(k, [t]);
   };
+  existing.forEach(add); out.length = 0;
   const make = (type: FindType, x: number, z: number): Target => {
     const depth = Math.min(r.range(...type.depth), reachOf(type.key, best, mineralAt(world, x, z)) * 0.95);
     return { type: type.key, x, z, depth, angle: r.range(0, Math.PI), salt: r.int(1, 2 ** 30) };

@@ -1,5 +1,5 @@
 // Passata illustrata: sezione del terreno, piastra, display, vista dall'alto con la direzione e traccia dell'ID.
-// Usa la stessa simulazione della ricerca; serve alla guida e al banco di prova.
+// Usa la stessa simulazione della ricerca; serve alla guida.
 import { findType, type DetectorModel } from '../shared/catalog';
 import { IRON_MAX, respond, type Reading, type Target, type Weather } from '../shared/signal';
 import { findArt } from './art';

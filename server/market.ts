@@ -54,11 +54,13 @@ export class Market {
     const won = a.buyout !== null && amount >= a.buyout, pay = won ? a.buyout : coins(amount, 1);
     if (!won && pay < nextBid(a)) refuse('lowBid');
     // prima si restituisce l'offerta superata: chi rilancia su se stesso paga solo la differenza
+    if (a.bidder !== s.player) this.g.requireSpace(s.player);
     if (a.bidder !== null) this.g.give(a.bidder, a.bid, 0, after);
     this.g.pay(s, pay);
     db.run('UPDATE auctions SET bid = ?, bidder = ?, ends_at = max(ends_at, ?) WHERE id = ?', pay, s.player, t + LAST_CALL, id);
     this.g.log('bid', s.player, { auction: id, bid: pay });
     if (a.bidder !== null && a.bidder !== s.player) this.tell(a.bidder, 'outbid', { name: s.view.name, type: a.type, n: pay }, after);
+    if (a.bidder === null && !won) this.g.give(a.seller, 0, 0, after);
     if (won) this.settle(db.get('SELECT * FROM auctions WHERE id = ?', id)!, after);
     this.changed(after);
     return { won };
@@ -81,6 +83,7 @@ export class Market {
     this.close(a, 'sold');
     this.g.give(a.seller, a.bid, 0, after);
     this.g.log('auctionSold', a.seller, { auction: a.id, item: a.item, to: a.bidder, price: a.bid });
+    this.g.give(a.bidder, 0, 0, after);
     const name = (id: number): string => this.g.db.get('SELECT name FROM players WHERE id = ?', id)?.name ?? '';
     this.tell(a.seller, 'sold', { name: name(a.bidder), type: a.type, n: a.bid }, after);
     this.tell(a.bidder, 'won', { name: name(a.seller), type: a.type, n: a.bid }, after);
@@ -128,6 +131,8 @@ export class Market {
     const { db } = this.g, o = db.get("SELECT * FROM offers WHERE id = ? AND b = ? AND state = 'open'", id, s.player) ?? refuse('noOffer');
     if (accept) {
       const mine = this.pick(o.b, JSON.parse(o.want)), theirs = this.pick(o.a, JSON.parse(o.give));
+      this.g.requireSpace(o.a, mine.length - theirs.length);
+      this.g.requireSpace(o.b, theirs.length - mine.length);
       for (const [from, to, n, code] of [[o.a, o.b, o.pay, 'tradeGone'], [o.b, o.a, o.ask, 'money']] as const) {
         if (!n) continue;
         if (!db.run('UPDATE players SET money = money - ? WHERE id = ? AND money >= ?', n, from, n).changes) refuse(code);
@@ -151,11 +156,11 @@ export class Market {
     const { db } = this.g;
     return {
       auctions: db.all("SELECT a.*, p.name AS who, q.name AS top FROM auctions a JOIN players p ON p.id = a.seller LEFT JOIN players q ON q.id = a.bidder WHERE a.state = 'open' AND a.ends_at > ? ORDER BY a.seller = ? DESC, a.ends_at LIMIT 300", this.g.time(), player)
-        .map((a) => ({ id: a.id, type: a.type, seller: a.who, mine: a.seller === player, bid: a.bid, bidder: a.top, leading: a.bidder === player, next: nextBid(a), buyout: a.buyout, endsAt: a.ends_at })),
+        .map((a) => ({ id: a.id, serial: db.serial('item:' + a.item), type: a.type, seller: a.who, mine: a.seller === player, bid: a.bid, bidder: a.top, leading: a.bidder === player, next: nextBid(a), buyout: a.buyout, endsAt: a.ends_at })),
       offers: db.all("SELECT o.*, p.name AS an, q.name AS bn FROM offers o JOIN players p ON p.id = o.a JOIN players q ON q.id = o.b WHERE o.state = 'open' AND (o.a = ? OR o.b = ?) ORDER BY o.id DESC LIMIT 50", player, player)
         .map((o) => { const mine = o.a === player, give = JSON.parse(o.give), want = JSON.parse(o.want); return { id: o.id, mine, name: mine ? o.bn : o.an, give: mine ? give : want, get: mine ? want : give, pay: mine ? o.pay : o.ask, earn: mine ? o.ask : o.pay, at: o.at }; }),
       history: db.all("SELECT * FROM auctions WHERE (seller = ? AND state <> 'open') OR (bidder = ? AND state = 'sold') ORDER BY ends_at DESC LIMIT 12", player, player)
-        .map((a) => ({ id: a.id, type: a.type, at: a.ends_at, price: a.bid ?? a.min, kind: a.state === 'unsold' ? 'unsold' : a.seller === player ? 'sold' : 'won' })),
+        .map((a) => ({ id: a.id, serial: db.serial('item:' + a.item), type: a.type, at: a.ends_at, price: a.bid ?? a.min, kind: a.state === 'unsold' ? 'unsold' : a.seller === player ? 'sold' : 'won' })),
     };
   }
 

@@ -204,7 +204,7 @@ class Bot {
 
   private *life(): Step {
     // chi arriva si veste a modo suo, poi si parte
-    if (!this.profile.xp) { const o: Outfit = {}; for (const [slot, w] of Object.entries(this.profile.outfit)) if (w) o[slot as keyof Outfit] = { key: w.key, color: Math.floor(range(0, WEAR_COLORS.length)) }; this.ask('dress', { outfit: o }); }
+    if (!this.profile.xp && (yield* this.visit('wear'))) { const o: Outfit = {}; for (const [slot, w] of Object.entries(this.profile.outfit)) if (w) o[slot as keyof Outfit] = { key: w.key, color: Math.floor(range(0, WEAR_COLORS.length)) }; this.ask('dress', { outfit: o }); }
     yield range(300, 4000);
     // per prima cosa il Club: chi lo fonda e chi si iscrive
     if (!this.profile.club && (this.founder || Math.random() < 0.7)) yield* this.joinClub();
@@ -253,13 +253,15 @@ class Bot {
 
   /** In paese: vendere, comprare strumenti migliori e vestiti, occuparsi del Club. */
   private *town(): Step {
-    const bag = this.deals((this.ask('bag').data as BagItem[] | undefined) ?? []);
+    const finds = (this.ask('bag').data as BagItem[] | undefined) ?? [];
+    if (finds.length) { yield* this.go({ x: -8, z: -14 }, 0.5); yield* this.visit('museum'); this.busy = false; }
+    const bag = this.deals(finds);
     if (bag.length && (yield* this.visit('tools'))) {
       this.ask('sell', { items: bag.slice(0, 500).map((i) => i.id) });
       yield 700;
       for (const slot of ['detector', 'digger', 'pinpointer'] as ToolSlot[]) {
         const next = TOOLS[slot].find((x) => !this.profile.tools.includes(x.key) && x.price <= this.profile.money);
-        if (next && this.ask('buyTool', { key: next.key }).ok) yield 700;
+        if (next && this.ask('buyTool', { key: next.key }).ok) { this.ask('equip', { key: next.key }); yield 700; }
       }
       if (this.profile.batteries < 1 && this.profile.money > BATTERY_PRICE * 2) this.ask('buyBattery');
       this.busy = false; yield 100;
@@ -279,7 +281,7 @@ class Bot {
     for (const i of (this.ask('museum').data as MuseumView).items) add(i.type);
     // in collezione va ciò che serve a una serie; i doppioni si vendono
     const show = bag.filter((i) => missing(i.type) && add(i.type));
-    if (show.length) this.ask('museumShow', { items: show.map((i) => i.id) });
+    if (show.length && !this.ask('museumShow', { items: show.map((i) => i.id) }).ok) show.length = 0;
     let rest = bag.filter((i) => !show.includes(i));
 
     const m = this.ask('market').data as MarketView, t = this.g.time();
@@ -537,7 +539,7 @@ export class Bots {
       // le gare con almeno una persona restano nel suo storico
       db.run(`DELETE FROM matches WHERE id IN (SELECT match FROM match_players WHERE player IN ${ALL}) AND id NOT IN (SELECT match FROM match_players WHERE player NOT IN ${ALL})`);
       for (const table of ['match_players', 'match_finds']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL} AND match NOT IN (SELECT id FROM matches)`);
-      for (const table of ['finds', 'quests', 'series', 'owned', 'ratings', 'achievements', 'applications', 'members', 'requests', 'events']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL}`);
+      for (const table of ['finds', 'quests', 'series', 'stored_tools', 'owned', 'ratings', 'achievements', 'applications', 'members', 'requests', 'events']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL}`);
       db.run('DELETE FROM players WHERE bot = 1');
       db.run("DELETE FROM meta WHERE key = 'testaserver'");
       g.log('testOff', by.player, { players: ids.size, items: list.length });

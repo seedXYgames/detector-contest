@@ -110,3 +110,17 @@ describe('lettura del segnale', () => {
     expect(delay(top)).toBeLessThan(delay(starter));
   });
 });
+
+it('il rumore del terreno produce diversi ID bassi, ripetibili nello stesso punto', () => {
+  const ids = new Set<number>();
+  for (let i=0;i<1000;i++) {
+    const coil = {x:i*0.3,z:0,dir:0};
+    const r = respond([], coil, starter, 1, 'sun');
+    if (r.strength < 0.04) continue;
+    expect(r.id).toBe(respond([],coil,starter,1,'sun').id);
+    expect(r.id).toBeLessThanOrEqual(18);
+    expect(r.iron).toBe(1);
+    ids.add(r.id);
+  }
+  expect(ids.size).toBeGreaterThan(5);
+});

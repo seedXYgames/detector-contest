@@ -59,7 +59,7 @@ baseColor.rgb=mix(baseColor.rgb*(1.0-0.32*airA.y*airOut),vec3(0.80,0.86,0.95)*(0
 // foschia che ristagna nelle conche e tra i tronchi: banchi lenti, più fitti in basso
 if(airM.x>0.001){
   float md=distance(vEyePosition.xyz,vPositionW),mb=aVn(vPositionW.xz*0.021+airM.zw)*0.65+aVn(vPositionW.xz*0.063-airM.zw*1.7)*0.35;
-  float mk=airM.x*smoothstep(0.34,0.78,mb)*exp(-max(vPositionW.y-airM.y,0.0)*0.3)*smoothstep(9.0,70.0,md)*(1.0-0.6*smoothstep(200.0,600.0,md));
+  float mk=airM.x*smoothstep(0.24,0.77,mb)*exp(-max(vPositionW.y-airM.y-1.5,0.0)*0.19)*smoothstep(6.0,48.0,md)*(1.0-0.6*smoothstep(200.0,600.0,md));
   color.rgb=mix(color.rgb,vFogColor*1.15,clamp(mk,0.0,0.75));
 }
 #endif`,
@@ -120,6 +120,15 @@ export class WaterPlugin extends MaterialPluginBase {
 {
   vec2 p=vPositionW.xz;float t=dcWat.w;
   vec2 g=(vec2(wVn(p*0.8+vec2(t*0.21,t*0.12)),wVn(p*0.8+vec2(17.0-t*0.16,t*0.19)))-0.5)*0.22+(vec2(wVn(p*2.9-vec2(t*0.42,t*0.1)),wVn(p*2.9+vec2(31.0,-t*0.37)))-0.5)*0.13;
+  vec2 flow=vec2(0.78,-0.63);
+  vec2 q=vec2(dot(p,flow),dot(p,vec2(-flow.y,flow.x)));
+  float swell=wVn(q*vec2(0.42,0.83)-vec2(t*0.24,0.0));
+  q+=vec2(swell*0.9,0.35*sin(q.x*0.8+t*0.42));
+  float fine=1.0-smoothstep(12.0,65.0,distance(vPositionW,vEyePosition.xyz));
+  float crest=wVn(q*vec2(3.2,9.0)-vec2(t*1.3,0.0));
+  g+=flow*(swell-0.5)*0.17+fine*vec2(crest-0.5,wVn(q*vec2(11.0,4.0)+t*0.83)-0.5)*0.19;
+  diffuseColor.rgb*=mix(vec3(0.42,0.78,0.98),vec3(1.02,1.45,1.34),swell);
+  diffuseColor.rgb+=vec3(0.25,0.37,0.34)*smoothstep(0.69,0.94,crest)*smoothstep(0.45,0.8,swell)*fine;
   normalW=normalize(vec3(g.x,1.0,g.y));
   wFres=0.05+0.95*pow(1.0-max(dot(viewDirectionW,normalW),0.0),4.0);
 }
@@ -129,6 +138,8 @@ export class WaterPlugin extends MaterialPluginBase {
 {
   vec3 wR=reflect(-viewDirectionW,normalW);
   color.rgb=mix(color.rgb,mix(vFogColor*1.1,dcWat.rgb,pow(max(wR.y,0.0),0.5)),clamp(wFres,0.0,1.0));
+  float banks=wVn(wR.xz*4.0+vPositionW.xz*0.055);
+  color.rgb=mix(color.rgb,dcWat.rgb*vec3(0.16,0.29,0.26),smoothstep(0.12,0.65,wFres)*banks*0.64);
   color.a=mix(0.72,0.98,clamp(wFres*1.6,0.0,1.0));
 }
 #endif`,

@@ -1,4 +1,4 @@
-// Simulazione del metal detector. Un'unica funzione per ricerca, guida e banco di prova:
+// Simulazione del metal detector. Un'unica funzione per ricerca e guida:
 // ID e suono nascono dalla stessa risposta. Tutto è deterministico: ripetere la stessa passata
 // nelle stesse condizioni dà lo stesso andamento, anche a un altro giocatore.
 import { findType, type DetectorModel } from './catalog';
@@ -99,7 +99,7 @@ export function respond(targets: readonly Target[], coil: Coil, model: DetectorM
   }
   // brontolio del suolo mineralizzato: sempre ferroso, mai buono
   const ground = mineral * smoothstep(0.74, 0.9, valueNoise2(coil.x / 0.3, coil.z / 0.3, 907)) * 0.09;
-  if (ground > 0) { ironW += ground; ironId += ground * 7; }
+  if (ground > 0) { ironW += ground; ironId += ground * (2 + 16 * valueNoise2(coil.x * 2, coil.z * 2, 3127)); }
 
   const strength = ironW + goodW;
   if (strength < SILENCE) return QUIET;

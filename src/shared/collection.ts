@@ -13,7 +13,7 @@ export const SERIES: Series[] = [
   s('everyone', 150, ['Uno di ciascuno', 'One of each'], ['Tutti i pezzi comuni e non comuni.', 'Every common and uncommon piece.'], [['copper-coin', 1], ['brass-button', 1], ['thimble', 1], ['goat-bell', 1], ['silver-coin', 1], ['copper-ring', 1], ['belt-buckle', 1]]),
   s('podium', 300, ['Teche chiuse a chiave', 'Locked cabinets'], ['Due medaglie, due fischietti: servono vetri spessi.', 'Two medals, two whistles: thick glass required.'], [['swimmer-medal', 2], ['silver-whistle', 2]]),
   s('north', 500, ['La stanza della bussola', 'The compass room'], ['La sala da cui passano tutti.', 'The room everyone walks through.'], [['gilded-compass', 1], ['swimmer-medal', 1]]),
-  s('swallows', 1000, ['Le tre rondini', 'The three swallows'], ['Ne esiste una al mese.', 'There is one a month.'], [['three-swallows', 1]]),
+  s('swallows', 1000, ['Le tre rondini', 'The three swallows'], ['Ne esistono cinque al mese.', 'There are five each month.'], [['three-swallows', 1]]),
 ];
 export const SERIES_BY_KEY = new Map(SERIES.map((x) => [x.key, x]));
 /** Quanti pezzi di un tipo servono al massimo per una serie: oltre, sono doppioni. */

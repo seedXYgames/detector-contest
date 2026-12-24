@@ -10,7 +10,6 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
-import { valueNoise2 } from '../shared/rng';
 import type { Weather } from '../shared/signal';
 import { heightAt, type World } from '../shared/world';
 import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } from './envMath';
@@ -18,7 +17,7 @@ import { air, airy, WaterPlugin } from './matter';
 import { Places } from './places';
 import { LOOKS, type Quality } from './quality';
 import { SkyRenderer } from './sky';
-import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchLit, torchTexture } from './torch';
+import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchTexture } from './torch';
 import { Vegetation } from './vegetation';
 import { WeatherFx } from './weatherFx';
 
@@ -46,7 +45,6 @@ export class Environment {
   private sky: SkyRenderer;
   private fx: WeatherFx;
   private lamps: PointLight[] = [];
-  private ridge!: Mesh;
   private places: Places;
   private green: Vegetation;
   private windPhase = 0; private mistY: number | null = null;
@@ -82,17 +80,10 @@ export class Environment {
       this.lamps.push(l);
     }
     scene.fogMode = Scene.FOGMODE_EXP2;
-    this.mountains();
     this.places = new Places(scene, (m) => this.cast(m));
     this.green = new Vegetation(scene, (m) => this.cast(m));
     const wm = (this.waterMat = airy('water', scene, 9)); new WaterPlugin(wm);
     wm.diffuseColor.set(0.1, 0.2, 0.19); wm.specularColor.set(0.9, 0.88, 0.8); wm.specularPower = 180; wm.alpha = 0.82; wm.backFaceCulling = false;
-  }
-
-  private material(name: string): StandardMaterial {
-    const m = new StandardMaterial(name, this.scene);
-    m.specularColor.set(0.02, 0.02, 0.02); m.maxSimultaneousLights = 8;
-    return torchLit(m);
   }
 
   setQuality(q: Quality): void {
@@ -112,28 +103,6 @@ export class Environment {
     if (!own) { this.torchShadows?.addShadowCaster(m, false); return; }
     for (const o of this.own) if (o.isDisposed()) this.own.delete(o);
     this.own.add(m);
-  }
-
-  /** Montagne all'orizzonte: tre creste frastagliate, sempre uguali. */
-  private mountains(): void {
-    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
-    [[414, 47, 0], [594, 112, 1], [846, 212, 2]].forEach(([r, h, k]) => {
-      const n = 96, base = pos.length / 3;
-      for (let i = 0; i <= n; i++) {
-        const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-        const top = h * (0.45 + 0.9 * valueNoise2(c * 5 + 20, s * 5 + k * 9, 77 + k)) + (i % 2) * h * 0.08;
-        pos.push(c * r, -40, s * r, c * (r + h * 0.5), top, s * (r + h * 0.5));
-        nor.push(-c * 0.8, 0.6, -s * 0.8, -c * 0.8, 0.6, -s * 0.8);
-        const g = [[0.16, 0.26, 0.16], [0.24, 0.31, 0.32], [0.38, 0.42, 0.5]][k];
-        col.push(g[0], g[1], g[2], 1, g[0] * 1.35 + (k === 2 ? 0.3 : 0), g[1] * 1.35 + (k === 2 ? 0.3 : 0), g[2] * 1.35 + (k === 2 ? 0.28 : 0), 1);
-        if (i < n) { const b = base + i * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
-      }
-    });
-    const m = new Mesh('mountains', this.scene), vd = new VertexData();
-    vd.positions = pos; vd.normals = nor; vd.colors = col; vd.indices = idx; vd.applyToMesh(m);
-    // fanno da sfondo: seguono la telecamera e il terreno le copre sempre
-    const mat = this.material('mountains'); mat.backFaceCulling = false; mat.disableDepthWrite = true;
-    m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.ridge = m;
   }
 
   /** Vegetazione e acqua del mese. */
@@ -192,7 +161,7 @@ export class Environment {
     this.sun.position.set(Math.round(focus.x / snap) * snap - dir.x * 120, focus.y - dir.y * 120, Math.round(focus.z / snap) * snap - dir.z * 120);
     this.sun.orthoLeft = this.sun.orthoBottom = -R; this.sun.orthoRight = this.sun.orthoTop = R;
     this.scene.fogColor.set(...p.fog);
-    this.scene.fogDensity = 0.0009 + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
+    this.scene.fogDensity = 0.00155 + 0.0031 * p.night + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
     this.scene.clearColor.set(p.fog[0], p.fog[1], p.fog[2], 1);
     this.sky.update(dt, this.time, cam, sky, w, p);
     // di giorno il fascio si perde nella luce
@@ -209,7 +178,6 @@ export class Environment {
     this.fx.update(dt, this.time, cam, w, p, 0, 0, this.torchPos, this.torchDir, lv);
     const glow = 1 - this.day, lit = this.world && !this.world.arena && Math.hypot(focus.x, focus.z) < 160;
     this.places.update(glow);
-    this.ridge.position.set(cam.x, cam.y * 0.7, cam.z);
     this.breathe(dt, focus, p.zenith, p.night);
     this.green.update(focus.x, focus.z, cam, clear); this.green.setWet(air.wet * (1 - air.snow));
     this.lamps.forEach((l, i) => { l.intensity = !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : glow * 1.1; });
@@ -225,7 +193,7 @@ export class Environment {
     this.windPhase += dt * (0.7 + 1.6 * w.wind); air.windX = wx; air.windZ = wz; air.time = this.windPhase % 4096;
     for (let k = 0; k < 3; k++) air.sky[k] = zenith[k];
     const gy = this.world ? heightAt(this.world, focus.x, focus.z) : 0, m = air.mist;
-    m[0] = Math.min(1, (0.05 + 0.3 * night + 0.7 * w.fog + 0.2 * air.wet) * (1 - 0.45 * w.wind));
+    m[0] = Math.min(1, (0.09 + 0.5 * night + 0.7 * w.fog + 0.2 * air.wet) * (1 - 0.45 * w.wind));
     m[1] = this.mistY = this.mistY === null || Math.abs(gy - this.mistY) > 25 ? gy : this.mistY + (gy - this.mistY) * Math.min(1, dt * 0.5);
     m[2] = (m[2] + dt * 0.012 * wx) % 1024; m[3] = (m[3] + dt * 0.012 * wz) % 1024;
     this.fx.shelter(!arena);

@@ -5,11 +5,13 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.5 
 
 ## Cosa c'è (0.5)
 
-- Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.001 reperti (un solo pezzo unico) e 12.800 rottami. Elenco pubblico nella stazione, posizioni segrete.
+- Mappa del mese di 1.400 × 1.400 m: colline, boschi, laghetti, torrenti con ponti, sentieri, baite, campeggi, aree picnic. 20.005 reperti (cinque esemplari della fibula unica) e 30.000 rottami. Elenco pubblico nella stazione, posizioni segrete.
 - Segnale simulato: ID da 0 a 99, tono di ferro e tono buono, profondità, terra rossa, orientamento del pezzo, ferro vicino, meteo.
 - Scavo con buche vere, zolla, pinpointer, copertura; la chiazza scura svanisce in 5-10 minuti.
 - Ogni pezzo può essere raccolto una volta sola, anche se due giocatori lo prendono insieme o la connessione cade.
-- Villaggio con emporio, banco di prova, abiti con camerino, angolo Club, inventario del mese.
+- Villaggio con emporio, Aggiustatutto, abiti con camerino, angolo Club, inventario del mese.
+- L’Aggiustatutto potenzia ogni strumento fino a +9. Ogni passaggio costa 25 monete moltiplicate per il quadrato del livello di arrivo. Le probabilità da +1 a +9 sono 100%, 100%, 100%, 85%, 70%, 55%, 40%, 25% e 10%. Un fallimento costa il prezzo intero e abbassa di uno il livello di partenza. Dal +7 compaiono bagliori e scintille. Nel Dungeon si usa la dotazione standard.
+- Conigli, volpi e, più raramente, cinghiali e alci fuggono verso gli alberi e i massi.
 - Case, legna, tende, tavoli, tronchi e sassi sono ostacoli: la piastra ci scivola contro senza salirci, lì non si scava e i pezzi stanno ad almeno 60 cm. Nei mondi già sepolti i pezzi coperti si spostano da soli lì accanto al primo avvio.
 - Una cinquantina di caddy fra villaggio, baite, campeggi, aree picnic e sentieri: E per salire e scendere, fino a 40 km/h (a piedi di corsa 17), fari automatici al buio. Uno per volta alla guida, gratis; restano dove li lasci e fanno da ostacolo. Se nessuno è nei paraggi, dopo 10 minuti tornano al parcheggio. Chi guida posa lo zaino sul sedile accanto. Non entrano nella stazione né nelle gare e non si lasciano sui ponti.
 - La carta mostra boschi, sentieri, luoghi, caddy liberi e giocatori; i pezzi sepolti solo in modalità god.
@@ -20,13 +22,19 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.5 
 - Dungeon: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.
 - 26 traguardi con premio in monete.
-- Collezione personale: si espongono i pezzi dello zaino, si completano 9 serie con premio e si visitano le collezioni degli altri.
+- Lo zaino contiene 40 reperti o strumenti di riserva. Gli acquisti entrano nello zaino e il cambio di strumento occupa lo stesso posto. Le aste riservano un posto per il rientro di un invenduto o per la consegna al miglior offerente.
+- Il Magazzino privato permette il deposito e il ritiro solo dentro l’edificio. Gli oggetti conservano ID e potenziamenti.
+- Nella Hall of Fame si espongono volontariamente i pezzi dello zaino, si completano 9 serie con premio e si visitano le collezioni degli altri.
 - Missioni: tre al giorno e tre alla settimana, uguali per tutti; il server conta e paga da solo.
 - Mappe del tesoro: a volte saltano fuori con un pezzo e portano a un reperto Raro o Eccezionale, in tre cerchi sempre più stretti. Si seguono da soli o con il Club; il tesoro lo raccoglie solo chi ha la mappa. Freccia e distanza a schermo, cerchio sulla carta, picchetti a terra all'ultima tappa.
 - Aste e scambi: aste con prezzo minimo e «compra subito»; proposte di scambio con pezzi e monete a chi è collegato.
 - Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
 - Comandi per telefono e tablet; carta con dintorni e mappa intera.
 - Guida al segnale, zaino, ritrovamenti, classifiche totale e mensile (con il Club tra parentesi quadre accanto al nome) e dei Club, chat, registro, celebrazione dei pezzi rari.
+
+## Comandi di debug
+
+Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` aggiungi 10.000 monete al tuo saldo salvato. Con `\mappa` ricevi una mappa del tesoro. Valgono gli stessi permessi della modalità god.
 
 ## Modalità god (per le prove)
 

@@ -17,6 +17,10 @@ Stack: TypeScript · Babylon.js · Vite · WebGL2 per il gioco; Node.js · SQLit
 Durante lo sviluppo servono due terminali: `npm run dev:server` e `npm run dev` (pagina su `http://localhost:5173`).
 Prima di pubblicare: `npm test` e `npm run typecheck`.
 
+Con **M** apri e chiudi la mappa. A sud della fontana trovi il Magazzino a est e la Hall of Fame a ovest. Entra a piedi e premi **E**. Con **I** puoi equipaggiare gli strumenti nello zaino.
+
+In chat `\help` elenca i comandi di prova, `\teleport` ti riporta in città fuori dalle gare e `\soldi` aggiunge 10.000 monete.
+
 Per le prove, in chat `\god` mostra tutti i pezzi sepolti, sul terreno e sulla mappa; `\gode` torna alla normalità. `\mappa` ti dà subito una mappa del tesoro. `\testaserver` fa entrare 100 giocatori simulati, senza grafica, che cercano, vendono, salgono di livello, fondano Club e si sfidano; `\testaservere` chiude la prova e toglie dal mondo ciò che hanno fatto. Funziona tutto da `localhost`; su un server online solo per i nomi in `GOD_PLAYERS`.
 Per provare il Dungeon da soli bastano due finestre con personaggi diversi e `RANKED_MINUTES=1 npm start`.
 

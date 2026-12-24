@@ -127,7 +127,7 @@ export class Treasures {
   list(s: Session): TreasureView[] {
     if (s.area !== this.g.main || !this.open.length) return [];
     const club = this.g.clubOf(s.player)?.id;
-    return this.open.filter((t) => this.can(t, s.player, club)).map((t) => ({ id: t.id, owner: t.name, mine: t.owner === s.player, shared: t.club !== null, step: t.step, x: t.rings[t.step][0], z: t.rings[t.step][1], r: RINGS[t.step], clue: t.clue }));
+    return this.open.filter((t) => this.can(t, s.player, club)).map((t) => ({ id: t.id, serial: this.g.db.serial('map:' + t.id), owner: t.name, mine: t.owner === s.player, shared: t.club !== null, step: t.step, x: t.rings[t.step][0], z: t.rings[t.step][1], r: RINGS[t.step], clue: t.clue }));
   }
   tell(s: Session, note?: MapNote, name?: string, coins?: number): void {
     const list = this.list(s);
