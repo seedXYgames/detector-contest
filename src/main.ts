@@ -28,7 +28,7 @@ import { PIT } from './client/camp';
 import { Tracks } from './client/tracks';
 import { Keeper, KEEPERS } from './client/keepers';
 import { drawMap } from './client/mapView';
-import { Lobby, logo } from './client/lobby';
+import { Lobby, logo, waiting } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
 import { Hud, type Goal, type Prompt } from './client/hud';
@@ -73,9 +73,9 @@ resize();
 let zooming = false, zoom = 0;
 // i materiali fotografici servono a tutto ciò che si disegna: si caricano prima della scena
 {
-  const bar = el('i', { class: 'fill' }), box = el('div', { class: 'gate' }, el('div', { class: 'gatebox' }, logo(), el('p', { class: 'note' }, t('loading')), el('div', { class: 'track loadbar' }, bar)));
-  bar.style.width = '0'; ui.append(box);
-  const assets = await RealAssets.load(engine, (f) => { bar.style.width = `${Math.round(f * 90)}%`; });
+  const box = el('div', { class: 'gate solid' }, el('div', { class: 'gatebox' }, logo(), waiting()));
+  ui.append(box);
+  const assets = await RealAssets.load(engine);
   setRealAssets(assets); await prepareTrees(assets); box.remove();
 }
 const film = new Film(camera), sharpness = new Sharpness();
@@ -257,12 +257,17 @@ const kit = () => (world.arena ? ARENA_KIT : profile?.equipped);
 
 /** Nome e aspetto scritti finora: cambiare lingua non li cancella. */
 const draft: { name: string; body: Body } = { name: '', body: { skin: 0, build: 1, hair: 0 } };
+let gateTurn = 0;
 /** Schermata iniziale: nome e aspetto la prima volta, poi solo «Entra». */
 function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string => '', fixed = ''): void {
   const note = say();
   gate.hidden = false; screenName();
+  // il villaggio fa da sfondo solo quando è pronto da vedere
+  const loading = kind === 'wait' && !note, turn = ++gateTurn;
+  gate.classList.toggle('solid', loading || !scene.isReady());
+  if (!loading) scene.executeWhenReady(() => { if (turn === gateTurn) gate.classList.remove('solid'); });
   const studio = el('a', { class: 'studio', href: 'https://seedxygames.github.io/', target: '_blank', rel: 'noopener' }, el('img', { src: './seedxy.svg', alt: 'SeedXY Games' }));
-  let form: Node = el('p', { class: 'note' }, note || t('loading'));
+  let form: Node = loading ? waiting() : el('p', { class: 'note' }, note);
   if (kind === 'name') {
     const { body } = draft;
     const input = el('input', { name: 'name', maxlength: 16, minlength: 2, required: true, autocomplete: 'nickname', 'aria-label': t('yourName'), placeholder: t('yourName') });

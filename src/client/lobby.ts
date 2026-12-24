@@ -10,6 +10,9 @@ import { rankChip } from './rank';
 /** Il logo compare solo qui e nel caricamento, mai dentro il gioco. */
 export const logo = (): HTMLElement => el('img', { class: 'logo', src: './logo.svg', alt: 'Detector Contest' });
 
+/** Rotella con la scritta di attesa: finché gira, dietro non si vede il mondo ancora a metà. */
+export const waiting = (): HTMLElement => el('div', { class: 'waiting', role: 'status' }, el('i', { class: 'spinner' }), el('p', { class: 'note' }, t('loading')));
+
 type Top = 'levels' | 'ranks' | 'clubs';
 const TOPS: [Top, Key][] = [['levels', 'topLevel'], ['ranks', 'topRank'], ['clubs', 'topClub']];
 

@@ -22,12 +22,12 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 /* ingresso */
 .gate { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto; padding: 20px; background: radial-gradient(circle at 50% 45%, #17383f88, #0d2228dd); }
 .gatebox { width: min(430px, 100%); display: grid; gap: 16px; justify-items: center; text-align: center; color: var(--cream); }
-.entry { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 430px) minmax(0, 320px); gap: 28px; align-items: center; justify-content: center; width: 100%; }
+.entry { display: grid; grid-template-columns: minmax(0, 430px) 430px minmax(0, 430px); gap: 28px; align-items: center; justify-content: center; width: 100%; }
 .entry .gatebox { grid-column: 2; } .entry .lobby + .gatebox + .lobby { grid-column: 3; }
 .lobby { background: #0f2a32e6; border: 2px solid #b8733a; border-radius: 16px; padding: 14px 16px; color: var(--cream); font-size: 14px; } .lobby h3 { font-size: 15px; color: #f0c25a; margin: 14px 0 6px; } .lobby > h3:first-child { margin-top: 0; } .lobby > p { color: #b9d6d2; }
 .lobby .rank small { color: #b9d6d2; } .lobby .on { font-size: 17px; color: var(--cream); } .lobby .on i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #58d68a; margin-right: 8px; } .lobby .on b { font-size: 22px; }
 .lobby ul, .lobby ol { list-style: none; margin: 0; padding: 0; } .lobby li { display: flex; align-items: center; gap: 9px; padding: 4px 0; border-bottom: 1px solid #ffffff1c; } .lobby li > span:not(.rank) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .lobby li > i { width: 11px; height: 11px; border-radius: 50%; flex: none; } .lobby li b { font-variant-numeric: tabular-nums; }
-.lobby ol li { min-height: 34px; } .lobby ol li > b:first-child { width: 22px; color: #f0c25a; } .lobby .wars b { color: #f0c25a; } .lobby time { color: #b9d6d2; white-space: nowrap; font-size: 12px; } .lobby .tabs { margin-bottom: 6px; } .lobby .tabs button { color: var(--ink); } .lobby .tabs [aria-pressed=true] { color: #fff8e4; }
+.lobby ol li { min-height: 34px; } .lobby ol li > b:first-child { width: 22px; color: #f0c25a; } .lobby .wars b { color: #f0c25a; } .lobby .wars li > span > * { display: inline-block; } .lobby time { color: #b9d6d2; white-space: nowrap; font-size: 12px; } .lobby .tabs { margin-bottom: 6px; } .lobby .tabs button { color: var(--ink); } .lobby .tabs [aria-pressed=true] { color: #fff8e4; }
 @media (max-width: 1080px) { .entry { grid-template-columns: minmax(0, 330px) minmax(0, 330px); align-items: start; gap: 16px; } .entry .gatebox { grid-column: 1 / -1; grid-row: 1; justify-self: center; } .entry .lobby, .entry .lobby + .gatebox + .lobby { grid-column: auto; } }
 @media (max-width: 620px) { .entry { grid-template-columns: minmax(0, 430px); } .entry .gatebox { grid-column: 1; } }
 .gatebox .form { width: 100%; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 18px; padding: 18px; display: grid; gap: 12px; }
@@ -156,7 +156,8 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .lots li { flex-wrap: wrap; } .lots .lot { flex: 0 1 auto; display: grid; justify-items: end; text-align: right; } .lots li > .line { flex: 0 0 auto; margin: 0; } .lots input { width: 92px; padding: 5px 8px; }
 .piece { display: inline-flex; align-items: center; gap: 6px; } .piece .pic svg { width: 28px; height: 28px; } .lotform { margin-top: 14px; max-width: 420px; } .lotform label, .side label { display: grid; grid-template-columns: 1fr 130px; gap: 10px; align-items: center; font-weight: 700; } .side .list { max-height: 34vh; overflow: auto; }
 .stepper { display: inline-flex; align-items: center; gap: 8px; } .stepper button { padding: 2px 10px; } .stepper b { min-width: 18px; text-align: center; } .offer.mine { border-color: var(--orange); background: #fff3dc; } .swapline { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
-.loadbar { width: min(260px, 70%); flex: none; }
+.gate.solid { background: radial-gradient(circle at 50% 45%, #17383f, #0d2228); }
+.waiting { display: grid; gap: 16px; justify-items: center; } .spinner { width: 46px; height: 46px; border-radius: 50%; border: 5px solid #ffffff24; border-top-color: var(--brass); animation: spin .9s linear infinite; will-change: transform; } @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 720px) { .overlay.side { align-items: end; justify-items: center; } .overlay.side .panel { max-height: 60vh; } }
 

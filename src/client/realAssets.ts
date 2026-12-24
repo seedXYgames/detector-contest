@@ -34,17 +34,15 @@ export class RealAssets {
   build!: RawTexture2DArray; buildN!: RawTexture2DArray;
   private constructor(readonly engine: Engine) { this.vault = new Scene(engine, { virtual: true }); }
 
-  static async load(engine: Engine, progress: (f: number) => void): Promise<RealAssets> {
+  static async load(engine: Engine): Promise<RealAssets> {
     const a = new RealAssets(engine);
     const singles = [...URLS.keys()].filter((k) => k.endsWith('.webp')).map((k) => k.slice(0, -5)).filter((k) => !/^[gb]\d+(_n)?$/.test(k));
-    let done = 0;
     const jobs: Promise<unknown>[] = [
       ...singles.map((k) => a.single(k)),
       a.layers('g', 6, 1024, '').then((t) => { a.ground = t; }), a.layers('g', 6, 1024, '_n').then((t) => { a.groundN = t; }),
       a.layers('b', 15, 512, '').then((t) => { a.build = t; }), a.layers('b', 15, 512, '_n').then((t) => { a.buildN = t; }),
       ...PACKS.map(([bin, pack]) => Tools.LoadFileAsync(url(bin), true).then((b) => a.unpack(pack, b))),
     ];
-    for (const j of jobs) void j.then(() => progress(++done / jobs.length));
     await Promise.all(jobs);
     return a;
   }
