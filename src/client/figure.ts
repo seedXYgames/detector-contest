@@ -1,5 +1,5 @@
 import {detectorParts} from './detectors';
-import { probeParts, spadeParts } from './tools';
+import { probeParts, spadeParts, torchParts } from './tools';
 // Cercatori buffi: due teste e mezzo di altezza, stivali enormi, cuffie vistose. Tutto procedurale.
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -80,6 +80,12 @@ export class Figure {
       }
     }
   }
+  /** Torcia accesa: la tiene la mano libera, puntata verso `gaze` (in coordinate mondo) o avanti. */
+  torch = false;
+  gaze: Vector3 | null = null;
+  private lamp!: Mesh; private raise = 0;
+  /** Vetro della torcia in mano, da cui parte la luce; null se non la si tiene. */
+  get lens(): Vector3 | null { return this.root.isEnabled() && this.lamp?.isEnabled() ? Vector3.TransformCoordinates(new Vector3(0, 0, 0.36), this.lamp.computeWorldMatrix(true)) : null; }
   private digT = 1;
   private waveT = 9;
   wave(): void { this.waveT=0; }
@@ -306,6 +312,13 @@ export class Figure {
     for (const list of Object.values(this.stars)) for (const star of list) star.dispose();
     this.stars = {};
     for (const m of [this.shaft, this.coil, this.spade, this.pin]) m?.dispose();
+    if (!this.lamp) {
+      this.lamp = torchParts().build('torch', this.scene, this.mat, this.root);
+      this.lamp.scaling.setAll(0.44); this.lamp.receiveShadows = true; this.lamp.setEnabled(false);
+      const glass = new StandardMaterial('glass', this.scene); glass.disableLighting = true; glass.emissiveColor.set(1, 0.94, 0.74);
+      const g = new Geo(1); g.jit = 0; g.cyl(0, 0, 0.358, 0.14, 0.14, 0.012, 0xffffff, 'z', 20);
+      this.meshes.push(this.lamp, g.build('lens', this.scene, glass, this.lamp)); this.onMesh(this.lamp);
+    }
     const make = (name: string, g: Geo) => { const m = g.build(name, this.scene, this.mat); this.meshes.push(m); this.onMesh(m); m.receiveShadows = true; m.setEnabled(false); return m; };
     const set=detectorParts(key);
     this.shaft=make('shaft',set.shaft);
@@ -379,8 +392,23 @@ export class Figure {
     p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.phase * 0.5) * 0.03;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
     const lift=cheer?1:wave;
-    this.arm(-1,bob,new Vector3(-this.hips-0.032-lift*(0.14+0.078*Math.sin(13*this.waveT)),
-      bob+(seated?0.615:0.396+lift*0.565+0.057*stride),seated?0.29:0.055+sw*0.244+0.085*lift));
+    this.raise += ((this.torch && !seated ? 1 : 0) - this.raise) * (1 - Math.exp(-dt * 12));
+    const up = this.raise * (1 - lift), blend = (a: number, b: number) => a + (b - a) * up;
+    // la mano libera: ferma lungo il fianco, oppure avanti con la torcia
+    const free = this.arm(-1,bob,new Vector3(blend(-this.hips-0.032-lift*(0.14+0.078*Math.sin(13*this.waveT)),-0.2),
+      bob+blend(seated?0.615:0.396+lift*0.565,0.6),blend(seated?0.29:0.055+0.085*lift,0.27)));
+    this.lamp.setEnabled(this.raise > 0.35);
+    if (this.lamp.isEnabled()) {
+      let turn = 0, dip = 0.2;
+      if (this.gaze) {
+        const gx = this.gaze.x - x, gz = this.gaze.z - z, a = Math.atan2(gx, gz) - yaw;
+        turn = Math.max(-1.2, Math.min(1.2, Math.atan2(Math.sin(a), Math.cos(a))));
+        dip = Math.max(-0.8, Math.min(1, Math.atan2(y + free.y - this.gaze.y, Math.hypot(gx, gz))));
+      }
+      this.lamp.rotation.set(dip, turn, 0);
+      // il manico sta nel pugno, la testa sporge
+      this.lamp.position.set(free.x + Math.sin(turn) * Math.cos(dip) * 0.07, free.y - Math.sin(dip) * 0.07, free.z + Math.cos(turn) * Math.cos(dip) * 0.07);
+    }
     if(sad){p.head!.rotation.x=0.55*sad;p.head!.rotation.y=Math.sin(this.sadT*7)*0.32*sad;p.body.position.y-=0.02*sad;p.head!.position.y-=0.03*sad;}
     else p.head!.rotation.y=0;
     const stop=!target||!!cheer||!!(sad&&tool!=='detector');

@@ -855,6 +855,7 @@ function frame(): void {
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
   figure.town = playing && inVillage(world, me.x, me.z);
   if (selfView) figure.slopeX=figure.slopeZ=0;
+  figure.torch = !!profile?.torch && !world.arena && !selfView && !riding; figure.gaze = figure.torch ? gaze() : null;
   if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
   else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
@@ -906,7 +907,7 @@ function frame(): void {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
     } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
-    else o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);
+    else o.f.torch = v.torch, o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);
     const s = Vector3.Project(new Vector3(o.x, oy + o.hop.y + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     const on = playing && !selfView && s.z > 0 && s.z < 1 && far < 60;
     o.label.style.display = on ? '' : 'none';
@@ -926,7 +927,7 @@ function frame(): void {
   lamp.level += ((lit ? weak : 0) - lamp.level) * (1 - Math.exp(-dt * 26));
   if (lamp.level < 0.005) lamp.level = 0;
   // la torcia sta in mano e punta dove si guarda, vicino o lontano
-  if (riding) env.torch.position.set(me.x + Math.sin(me.body) * 1.1, y + 0.75, me.z + Math.cos(me.body) * 1.1); else env.torch.position.set(me.x + Math.cos(me.yaw) * 0.22 + Math.sin(me.yaw) * 0.32, y + 1.05, me.z - Math.sin(me.yaw) * 0.22 + Math.cos(me.yaw) * 0.32);
+  if (riding) env.torch.position.set(me.x + Math.sin(me.body) * 1.1, y + 0.75, me.z + Math.cos(me.body) * 1.1); else if (figure.lens) env.torch.position.copyFrom(figure.lens); else env.torch.position.set(me.x + Math.cos(me.yaw) * 0.22 + Math.sin(me.yaw) * 0.32, y + 1.05, me.z - Math.sin(me.yaw) * 0.22 + Math.cos(me.yaw) * 0.32);
   const look = riding ? new Vector3(me.x + Math.sin(me.body) * 9, y + 0.1, me.z + Math.cos(me.body) * 9)  : gaze();
   lamp.to.copyFrom(look).subtractInPlace(env.torch.position).normalize();
   Vector3.LerpToRef(lamp.dir, lamp.to, lamp.level > 0.05 ? 1 - Math.exp(-dt * 16) : 1, lamp.dir); lamp.dir.normalize();
@@ -995,7 +996,8 @@ function otherTorches(): void {
     const o = near[i];
     if (!o) { b.p.w = 0; return; }
     const s = Math.sin(o.yaw), c = Math.cos(o.yaw), f = o.view.ride !== undefined ? 1.1 : 0.32;
-    b.p.set(o.x + s * f, floorAt(world, o.x, o.z) + 1, o.z + c * f, night); b.d.set(s * 0.97, -0.2, c * 0.97, 0);
+    const at = o.f.lens;
+    if (at) b.p.set(at.x, at.y, at.z, night); else b.p.set(o.x + s * f, floorAt(world, o.x, o.z) + 1, o.z + c * f, night); b.d.set(s * 0.97, -0.2, c * 0.97, 0);
   });
 }
 /** Personaggio seduto al volante. */

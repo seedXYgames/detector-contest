@@ -56,6 +56,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Aste e scambi: aste con prezzo minimo e «compra subito»; proposte di scambio con pezzi e monete a chi è collegato.
 - Personaggio legato all'account SeedXY, oppure ospite salvato nel browser.
 - Tasto sinistro tenuto premuto: con il detector la piastra scorre ad arco fino al punto sotto il cursore (al massimo 1 m, sempre davanti al personaggio) e il busto gira solo nelle passate larghe; con la vanga si continua a scavare.
+- La mano libera sta ferma lungo il fianco; con la torcia accesa la impugna, la punta dove si guarda e la luce parte da lì. Vale anche per gli altri giocatori.
 - Diario delle missioni: icona che rimbalza a destra, sopra Ottone e sulla mappa (sulla mappa apre le missioni; nella minimappa, durante il tutorial, resta sul bordo dalla parte giusta).
 - Miniature di reperti e attrezzi: tavole da 4096 × 4096 punti, un'immagine da 1024 per variante in `public/relics`, rifatte con `node scripts/portraits.cjs`.
 - Comandi per telefono e tablet; carta con dintorni e mappa intera.
