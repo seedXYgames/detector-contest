@@ -37,6 +37,7 @@ import { MatchHud } from './client/matchHud';
 import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
 import { rankName, rankSvg } from './client/rank';
+import { Flags } from './client/flags';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
@@ -163,7 +164,7 @@ function seenPos(h: HoleView, s: SeenItem, i: number): Vector3 {
   const a = Math.atan2(h.z - s.z, h.x - s.x);
   return new Vector3(s.x + Math.cos(a) * 0.05, heightAt(world, s.x, s.z) - s.depth, s.z + Math.sin(a) * 0.05);
 }
-/** Tre segni propri e, in gara, quelli dei compagni di squadra. */
+/** Solo in gara: tre segni propri e quelli dei compagni di squadra. */
 function plantMarker(x: number, z: number, mate = ''): void {
   const g = new Geo(1), c = mate ? 0x3fa2c9 : 0xe0642c;
   g.beam([0, -0.1, 0], [0, 0.42, 0], 0.014, 0xf0e2c4); g.tri([0, 0.42, 0], [0, 0.29, 0], [0.15, 0.355, 0], c, [0, 0, 1]); g.tri([0, 0.42, 0], [0, 0.29, 0], [0.15, 0.355, 0], c, [0, 0, -1]);
@@ -173,8 +174,16 @@ function plantMarker(x: number, z: number, mate = ''): void {
   if (same.length > (mate ? 12 : 3)) { same[0].m.dispose(); markers.splice(markers.indexOf(same[0]), 1); }
   hud.toast(mate ? t('mateMarked', { n: mate }) : t(matchHud.view && matchHud.view.mates.length > 2 ? 'markedTeam' : 'marked'));
 }
-/** Segno nel punto cercato; in gara lo vedono anche i compagni. */
-function mark(): void { const p = me.tool === 'detector' ? coil : aim; plantMarker(p.x, p.z); if (world.arena) void act('flag', { x: p.x, z: p.z }); }
+/** In gara un segno libero per la squadra; nella mappa del mese un marker comprato, che vedono tutti. */
+function mark(): void {
+  const p = me.tool === 'detector' ? coil : aim;
+  if (world.arena) { plantMarker(p.x, p.z); void act('flag', { x: p.x, z: p.z }); return; }
+  const near = myFlag();
+  if (near) void act('unplant', { id: near.id }).then((r) => { if (r.ok) { sound.click(); hud.toast(t('unplanted')); } });
+  else { const left = (profile?.markers ?? 1) - 1; void act('plant', { x: p.x, z: p.z }).then((r) => { if (r.ok) { sound.click(); hud.toast(t('planted', { n: left })); } }); }
+}
+/** Il proprio marker a un passo: Q lo toglie invece di piantarne un altro. */
+const myFlag = () => (profile && !world.arena ? flags.near(profile.id, me.x, me.z, 1.8) : null);
 function launchBeam(x: number, z: number, unique: boolean): void {
   const g = new Geo(1); g.jit = 0; g.segs = 16; g.cyl(0, 60, 0, 0.35, 1.6, 120, 0xffffff, 'y', 16, false); g.cyl(0, 60, 0, 1.1, 3.6, 120, 0xffffff, 'y', 16, false);
   const mat = new StandardMaterial('beam', scene);
@@ -191,7 +200,7 @@ hud.root.append(matchHud.root);
 const host: Host = {
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
-  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, now: () => Date.now() + clockSkew,
+  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, markers: () => ({ list: flags.list, me: profile?.id ?? 0 }), now: () => Date.now() + clockSkew,
   at: (p) => !world.arena && atPlace(p, me),
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
@@ -208,6 +217,7 @@ let lastMap = -Infinity;
 const panels = new Panels(host, () => { screenName(); lock(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
 const labels = el('div', { class: 'labels' });
+const flags = new Flags(scene, figureMat, labels);
 const nameKeepers = (): void => { for (const { k, label } of keepers) label.replaceChildren(el('div', {}, k.name), el('small', {}, t(k.id))); };
 nameKeepers(); for (const x of keepers) x.label.style.display = 'none'; labels.append(...keepers.map((x) => x.label));
 ui.append(god.root, labels, hud.root, panels.root, gate);
@@ -262,10 +272,19 @@ let gateTurn = 0;
 function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string => '', fixed = ''): void {
   const note = say();
   gate.hidden = false; screenName();
-  // il villaggio fa da sfondo solo quando è pronto da vedere
   const loading = kind === 'wait' && !note, turn = ++gateTurn;
-  gate.classList.toggle('solid', loading || !scene.isReady());
-  if (!loading) scene.executeWhenReady(() => { if (turn === gateTurn) gate.classList.remove('solid'); });
+  // il villaggio fa da sfondo solo dopo l'accesso, quando ha già disegnato qualche fotogramma completo
+  gate.classList.add('solid');
+  if (kind === 'ready') {
+    const from = performance.now();
+    let frames = 0;
+    const watch = scene.onAfterRenderObservable.add(() => {
+      const waited = performance.now() - from;
+      if (turn !== gateTurn) { scene.onAfterRenderObservable.remove(watch); return; }
+      frames = scene.isReady() ? frames + 1 : 0;
+      if ((frames >= 10 && waited > 1000) || waited > 10000) { scene.onAfterRenderObservable.remove(watch); gate.classList.remove('solid'); }
+    });
+  }
   const studio = el('a', { class: 'studio', href: 'https://seedxygames.github.io/', target: '_blank', rel: 'noopener' }, el('img', { src: './seedxy.svg', alt: 'SeedXY Games' }));
   let form: Node = loading ? waiting() : el('p', { class: 'note' }, note);
   if (kind === 'name') {
@@ -310,7 +329,7 @@ function receive(m: ServerMessage): void {
         for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
         for (const id of [...others.keys()]) forget(id);
         fleet.clear(); getOff(); tracks.clear();
-        stakes.clear(); maps = [];
+        stakes.clear(); flags.clear(); maps = [];
         ground.update(m.x, m.z, true);
         sound.quiet(); holding = false; keys.clear(); panels.close();
         // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
@@ -369,6 +388,8 @@ function receive(m: ServerMessage): void {
       break;
     }
     case 'flag': plantMarker(m.x, m.z, m.name); sound.click(); break;
+    case 'markers': flags.set(m.list, !!m.all); break;
+    case 'markerGone': flags.remove(m.id); break;
     case 'achievement': hud.achievement(m.key); sound.coins(); panels.refresh(); break;
     case 'quest': { const q = QUEST.get(m.key); if (q) { hud.note(PINS.quests, t('questDone'), name(q.text), t('coinsXp', { n: q.coins, x: q.xp })); sound.coins(); } panels.refresh('quests'); break; }
     case 'series': { const s = seriesInfo(m.key); if (s) { hud.note(PINS.museum, t('seriesDone'), s.name, t('plusCoins', { n: s.coins })); sound.celebrate('uncommon'); } panels.refresh('museum'); break; }
@@ -737,11 +758,13 @@ function frame(): void {
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
     else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn'), icon: ICONS.caddy, run: go });
+    if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     hud.setPrompts(panels.current ? [] : list);
   }
 
   // altri giocatori: moto continuo fra un aggiornamento e l'altro
+  if (!world.arena) flags.update(world, profile?.id ?? 0, me.x, me.z, playing && !selfView, project);
   god.update(world, me.x, me.z, selfView, project);
   const vp = scene.getTransformMatrix(), W = canvas.clientWidth, H = canvas.clientHeight, view = camera.viewport.toGlobal(W, H);
   for (const o of others.values()) {

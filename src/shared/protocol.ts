@@ -46,9 +46,11 @@ export interface Profile {
   id: number; name: string; /** personaggio legato all'account SeedXY */ account: boolean; ranks: Record<Ranked, Standing>; shown: Ranked; money: number; xp: number; points: number; club: { id: number; name: string; leader: boolean; vice: boolean } | null;
   storedTools: string[]; bagUsed: number; reserved: number;
   serials: Record<string, string>; batteryIds: string[];
-  equipped: Record<ToolSlot, string>; upgrades: Record<string, number>; tools: string[]; batteries: number; charge: number; torch: boolean;
+  equipped: Record<ToolSlot, string>; upgrades: Record<string, number>; tools: string[]; batteries: number; /** marker di scorta */ markers: number; charge: number; torch: boolean;
   wear: string[]; outfit: Outfit; body: Body;
 }
+/** Marker piantato nella mappa del mese: lo vedono tutti, con il nome di chi l'ha messo. */
+export interface MarkerView { id: number; player: number; name: string; x: number; z: number }
 export interface BagItem { serial: string; id: string; type: string; month: string; at: number }
 export type ItemPlace = 'warehouse' | 'bag' | 'museum' | 'sale' | 'sold' | 'traded';
 export interface FindEntry { serial: string; id: string; type: string; month: string; at: number; player: string; sold?: boolean; /** dove si trova adesso il pezzo */ place: ItemPlace }
@@ -130,6 +132,9 @@ export type ServerMessage =
   | { t: 'dungeon'; note?: 'warSent' | 'warRefused' | 'warAccepted' | 'warOff' | 'queueLeft'; club?: string }
   | { t: 'match'; match: MatchView | null }
   | { t: 'flag'; x: number; z: number; name: string }
+  /** `all` = elenco completo della mappa */
+  | { t: 'markers'; list: MarkerView[]; all?: boolean }
+  | { t: 'markerGone'; id: number }
   | { t: 'achievement'; key: string }
   | { t: 'quest'; key: string }
   | { t: 'series'; key: string }

@@ -39,6 +39,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.9 
 - Caddy, batterie e vestiario non mostrano l’ID. I ranghi 1v1 e 5v5 stanno accanto al nome nell’inventario.
 - Suoni del bosco secondo ora, meteo e distanza dall’acqua (`src/client/nature.ts`, ricette di The Dark Seed). Nessun fiatone.
 - Ogni quarto d’ora circa un UFO attraversa il cielo, muto e senza avvisi; `\ufo` in chat lo mostra subito a chi lo scrive.
+- Marker: si comprano all’emporio e si consumano piantandoli con Q (Q vicino al proprio lo toglie, senza restituirlo). Sulla mappa e sul terreno tutti leggono «Marker di Nome», anche gli avversari. Restano fino al cambio del mese; non si piantano nel villaggio. In gara resta il segno libero per la squadra.
 - Prove visive, solo per chi le scrive: `\neve` accende e spegne la neve, `\ora 16:55` cambia l'ora del giorno, `\ora` torna a quella vera.
 - Nella Hall of Fame si espongono volontariamente i pezzi dello zaino, si completano 9 serie con premio e si visitano le collezioni degli altri.
 - Missioni: tre al giorno e tre alla settimana, uguali per tutti; il server conta e paga da solo.
@@ -76,6 +77,7 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Punti | comune 5, non comune 12, raro 40, eccezionale 100, unico 250 |
 | Metal detector | Grillo (iniziale), Tasso 180, Gufo 650 |
 | Torcia | 25 minuti per batteria, 5 monete; finita la carica si passa da soli alla batteria di scorta |
+| Marker | 5 monete l’uno, tre in regalo a ogni giocatore, al massimo dieci piantati insieme |
 | Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra |
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |

@@ -1,12 +1,13 @@
 // Carta del mondo: terreno, boschi, acque, sentieri, luoghi, caddy e giocatori. I pezzi sepolti solo in modalità god.
 // Alberi e massi non si segnano uno per uno: i puntini si scambiavano per reperti.
 import { DUNGEON, HALLS, PLACES, mineralAt, pathAt, shoreAt, STATION, type Box, type World } from '../shared/world';
-import type { PlayerView, TreasureView } from '../shared/protocol';
+import type { MarkerView, PlayerView, TreasureView } from '../shared/protocol';
 import { el } from './dom';
+import { MINE, THEIRS } from './flags';
 import type { God } from './god';
 import { t } from './i18n';
 
-interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[] }
+interface Source { world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[]; markers(): { list: MarkerView[]; me: number } }
 /** `span` = metà del lato corto della carta, che può essere larga quanto si vuole. */
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
@@ -34,8 +35,14 @@ function sign(g: CanvasRenderingContext2D, kind: Sign, a: number, b: number): vo
   g.fill(); g.stroke();
   if (kind === 'caddy') { g.fillStyle = '#173f47'; for (const s of [-5, 5]) { g.beginPath(); g.arc(a + s, b + 6, 2.8, 0, 7); g.fill(); } }
 }
+function pennant(g: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#fbf1d8'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 18); g.stroke();
+  g.beginPath(); g.moveTo(x, y - 19); g.lineTo(x + 14, y - 13.5); g.lineTo(x, y - 8); g.closePath(); g.lineWidth = 4; g.stroke(); g.fillStyle = color; g.fill();
+  g.lineWidth = 2.5; g.strokeStyle = '#173f47'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 19); g.stroke();
+}
 export function mapLegend(): HTMLElement {
-  return el('p', { class: 'maplegend' }, ...(['caddy', 'cabin', 'camp', 'picnic'] as Sign[]).map((k) => { const c = el('canvas', { width: 22, height: 22 }); sign(c.getContext('2d')!, k, 11, 11); return el('span', {}, c, t(k)); }));
+  return el('p', { class: 'maplegend' }, ...(['caddy', 'cabin', 'camp', 'picnic'] as Sign[]).map((k) => { const c = el('canvas', { width: 22, height: 22 }); sign(c.getContext('2d')!, k, 11, 11); return el('span', {}, c, t(k)); }),
+    ...([[MINE, 'myMarker'], [THEIRS, 'otherMarkers']] as const).map(([color, k]) => { const c = el('canvas', { width: 22, height: 22 }); pennant(c.getContext('2d')!, 5, 21, color); return el('span', {}, c, t(k)); }));
 }
 
 function terrain(w: World, cx: number, cz: number, span: number, W: number, H: number): HTMLCanvasElement {
@@ -91,6 +98,19 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
     g.font = '800 17px system-ui'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#fbf1d8'; g.strokeText(text, x, y - r - 8); g.fillStyle = color; g.fillText(text, x, y - r - 8); g.textAlign = 'start';
   };
   if (!w.arena) { for (const m of h.maps()) zone(m, '#5d2c80', t('mapZone')); }
+  if (!w.arena) {
+    const { list, me: mine } = h.markers(), taken: [number, number, number][] = [];
+    g.font = '700 16px system-ui'; g.lineJoin = 'round';
+    // i propri per ultimi, così restano sopra; le scritte che si coprirebbero si saltano
+    const own = list.filter((m) => m.player === mine), others = list.filter((m) => m.player !== mine);
+    for (const m of [...others, ...own]) { const [x, y] = P(m.x, m.z); if (x > -20 && y > -5 && x < W + 5 && y < H + 24) pennant(g, x, y, m.player === mine ? MINE : THEIRS); }
+    if (!mini) for (const m of [...own, ...others]) {
+      const [x, y] = P(m.x, m.z), text = t('markerOf', { n: m.name }), wide = g.measureText(text).width;
+      if (x < 0 || y < 0 || x > W || y > H || taken.some(([a, b, l]) => Math.abs(b - y) < 17 && x < a + l + 8 && a < x + wide + 8)) continue;
+      taken.push([x, y, wide]);
+      g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(text, x + 18, y - 8); g.fillStyle = m.player === mine ? '#a83f12' : '#8c1f5b'; g.fillText(text, x + 18, y - 8);
+    }
+  }
   if (!mini) h.god.draw(g, P, span || w.arena ? 2.6 : 1);
   g.lineWidth = 4; g.font = '700 17px system-ui'; g.strokeStyle = '#fbf1d8';
   for (const p of h.players()) {

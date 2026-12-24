@@ -143,6 +143,8 @@ export const PINPOINTERS: PinpointerModel[] = [
   { key: 'spillo', name: { it: 'Spillo', en: 'Pin' }, price: 0, range: 0.24, focus: 1, color: '#d9812e' },
   { key: 'pungiglione', name: { it: 'Pungiglione', en: 'Stinger' }, price: 80, range: 0.3, focus: 1.9, color: '#c9a13a' },
 ];
+/** Marker: si consumano piantandoli e tutti li vedono sulla mappa. Ognuno parte con qualche pezzo di scorta. */
+export const MARKER_PRICE = 5, MARKERS_START = 3, MARKERS_MAX = 10;
 export const BATTERY_PRICE = 5;
 /** Minuti reali di luce con una batteria. */
 export const BATTERY_MINUTES = 25;

@@ -1,12 +1,12 @@
 // Schermate del menu e della stazione.
 import type { Quality } from './quality';
 import {
-  BAG_CAPACITY, boosted, toolRarity, upgradePrice, UPGRADE_CHANCES, BATTERY_MINUTES, BATTERY_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
+  BAG_CAPACITY, boosted, toolRarity, upgradePrice, UPGRADE_CHANCES, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
   type Outfit, type Rarity, type ToolSlot, type WearSlot,
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
 import { ACHIEVEMENT } from '../shared/achievements';
-import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage } from '../shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage, MarkerView } from '../shared/protocol';
 import { PLACEMENT, WAR_MAX, type Rank, type Ranked } from '../shared/rank';
 import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
@@ -34,6 +34,8 @@ export interface Host {
   caddies(): { x: number; z: number }[];
   /** pezzi ancora da trovare, per rarità */
   left(): number[];
+  /** marker piantati, propri e altrui */
+  markers(): { list: MarkerView[]; me: number };
   /** ora del server */
   now(): number;
   match(): MatchView | null;
@@ -260,7 +262,8 @@ export class Panels {
         bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${p.xp} / ${b} XP`)),
       el('h3', {}, t('worn')),
       el('div', { class: 'slots worn' }, worn('detector'), worn('digger'), worn('pinpointer'),
-        el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
+        el('div', { class: 'slot' }, icon(ICONS.torch), el('b', {}, t('torch'), ' ', el('small', {}, p.serials?.torch)), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' })),
+        el('div', { class: 'slot' }, icon(ICONS.flag), el('b', {}, t('markers')), el('span', {}, t('spareN', { n: p.markers })))),
       this.bagTitle(p),
       this.kinds(spare.length, bag.length),
       ...(shown.filter(Boolean) as Node[]),
@@ -339,6 +342,8 @@ export class Panels {
       el('div', { class: 'cards' }, ...pins.map((d) => item(d, ICONS.pinpointer, bar(t('range'), d.range / 0.35, `${Math.round(d.range * 100)} cm`, pin.range / 0.35), bar(t('focus'), d.focus / 2.2, '', pin.focus / 2.2)))),
       el('h3', {}, t('torch')),
       el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(ICONS.torch, 'pic tint'), el('div', {}, el('b', {}, t('battery')), el('p', {}, t('minutes', { n: BATTERY_MINUTES })), el('p', {}, `${t('batteries')}: ${p.batteries}`), this.buy(BATTERY_PRICE, () => this.act('buyBattery'))))),
+      el('h3', {}, t('markers')),
+      el('div', { class: 'cards' }, el('article', { class: 'card tool' }, icon(ICONS.flag, 'pic tint'), el('div', {}, el('b', {}, t('markerName')), el('p', {}, t('markerNote')), el('p', {}, t('spareN', { n: p.markers })), this.buy(MARKER_PRICE, () => this.act('buyMarker'))))),
     ];
   }
   private buy(price: number, fn: () => Promise<Reply>): HTMLElement {

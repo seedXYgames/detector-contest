@@ -1,4 +1,5 @@
 // Archivio persistente: SQLite, con ogni transazione scritta su disco prima della conferma.
+import { MARKERS_START } from '../src/shared/catalog';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -72,11 +73,15 @@ CREATE TABLE IF NOT EXISTS offers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL, give TEXT NOT NULL, want TEXT NOT NULL, pay INTEGER NOT NULL, ask INTEGER NOT NULL,
   at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','done','refused','off')));
 CREATE INDEX IF NOT EXISTS offers_state ON offers (state);
+CREATE TABLE IF NOT EXISTS markers (id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, player INTEGER NOT NULL, x REAL NOT NULL, z REAL NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS markers_month ON markers (month, player);
 CREATE TABLE IF NOT EXISTS achievements (player INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, key));
 `;
 /** Colonne aggiunte dopo la versione 0.1: gli archivi già esistenti si aggiornano da soli all'avvio. */
 const COLUMNS: [string, string, string][] = [
   ['players', 'uid', 'TEXT'], ['players', 'shown', "TEXT NOT NULL DEFAULT 'r1'"], ['players', 'earned', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'bot', 'INTEGER NOT NULL DEFAULT 0'],
+  // marker di scorta: anche chi giocava già parte con tre
+  ['players', 'markers', `INTEGER NOT NULL DEFAULT ${MARKERS_START}`],
   ['clubs', 'rating', 'REAL NOT NULL DEFAULT 1000'], ['clubs', 'wars', 'INTEGER NOT NULL DEFAULT 0'],
   ['members', 'vice', 'INTEGER NOT NULL DEFAULT 0'],
   // place: zaino, collezione o asta. src: sepolto da una mappa del tesoro («t5»)

@@ -2,7 +2,7 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { BATTERY_PRICE, findType, isCelebrated, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { BATTERY_PRICE, MARKER_PRICE, findType, isCelebrated, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
 import { wanted } from '../src/shared/collection';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
@@ -194,6 +194,8 @@ class Bot {
       if (now()?.state === 'clod') { this.ask('sift', { hole: now()!.hole }); yield range(500, 1000); }
       const it = now();
       if (it?.state === 'seen' || it?.state === 'wall') { got = this.ask('take', { item: id, month: this.g.month }).ok; yield range(400, 900); }
+      // ogni tanto un marker per ricordarsi il posto, al massimo due a testa per non riempire la carta
+      if (got && Math.random() < 0.2 && this.profile.markers > 0 && this.g.markers().filter((m) => m.player === this.profile.id).length < 2) { this.ask('plant', { x: v.x, z: v.z }); yield range(300, 700); }
       if (hole !== null && Math.random() < 0.93) { this.ask('cover', { hole }); yield range(400, 800); }
     }
     this.busy = false;
@@ -264,6 +266,7 @@ class Bot {
         if (next && this.ask('buyTool', { key: next.key }).ok) { this.ask('equip', { key: next.key }); yield 700; }
       }
       if (this.profile.batteries < 1 && this.profile.money > BATTERY_PRICE * 2) this.ask('buyBattery');
+      if (this.profile.markers < 1 && this.profile.money > MARKER_PRICE * 4) this.ask('buyMarker');
       this.busy = false; yield 100;
     }
     const wear = WEAR.filter((w) => !this.profile.wear.includes(w.key) && w.price <= this.profile.money * 0.4);
@@ -539,7 +542,7 @@ export class Bots {
       // le gare con almeno una persona restano nel suo storico
       db.run(`DELETE FROM matches WHERE id IN (SELECT match FROM match_players WHERE player IN ${ALL}) AND id NOT IN (SELECT match FROM match_players WHERE player NOT IN ${ALL})`);
       for (const table of ['match_players', 'match_finds']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL} AND match NOT IN (SELECT id FROM matches)`);
-      for (const table of ['finds', 'quests', 'series', 'stored_tools', 'owned', 'ratings', 'achievements', 'applications', 'members', 'requests', 'events']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL}`);
+      for (const table of ['finds', 'quests', 'series', 'stored_tools', 'owned', 'ratings', 'achievements', 'applications', 'members', 'requests', 'events', 'markers']) db.run(`DELETE FROM ${table} WHERE player IN ${ALL}`);
       db.run('DELETE FROM players WHERE bot = 1');
       db.run("DELETE FROM meta WHERE key = 'testaserver'");
       g.log('testOff', by.player, { players: ids.size, items: list.length });
@@ -548,6 +551,7 @@ export class Bots {
     for (const x of after) x();
     for (const r of back) f.addItem({ id: r.id, type: r.type, x: r.x, z: r.z, depth: r.depth0 ?? r.depth, angle: r.angle, salt: r.salt, state: 'buried', hole: null });
     g.refreshed();
+    g.say(g.main, { t: 'markers', list: g.markers(), all: true });
     this.watchers.add(by.player);
     for (const p of this.watchers) g.sessionOf(p)?.send({ t: 'test', test: null, erased: ids.size });
     this.watchers.clear();

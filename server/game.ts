@@ -2,11 +2,11 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
+  BAG_CAPACITY, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, MARKERS_MAX, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, HAIRS, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, SKINS, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, monthKey } from '../src/shared/clock';
-import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, PlayerView, Profile, Role, ServerMessage, SkyView, Tool, LedgerPage } from '../src/shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, Tool, LedgerPage } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
@@ -174,6 +174,7 @@ export class Game {
       this.db.run('UPDATE worlds SET month = ?, closed_at = ? WHERE month = ?', old, this.now(), month);
       this.db.run("DELETE FROM items WHERE month = ? AND state <> 'taken'", month);
       this.db.run('UPDATE holes SET gone = 1 WHERE month = ?', month);
+      this.db.run('DELETE FROM markers WHERE month = ?', month);
       this.db.run("UPDATE treasures SET state = 'lost' WHERE state = 'open'");
       this.db.run('UPDATE players SET x = ?, z = ?', SPAWN.x, SPAWN.z);
       this.prepare(month);
@@ -288,6 +289,7 @@ export class Game {
       // da qui in poi vale il nome utente scelto una volta per tutte
       const id = row.id, name = account.name;
       this.db.tx(() => { this.freeName(name, id); this.db.run('UPDATE players SET name = ? WHERE id = ?', name, id); this.log('renamed', id, { name }); });
+      this.say(this.main, { t: 'markers', list: this.markers(), all: true });
       row = this.row(id);
     }
     for (const s of this.sessions) if (s.player === row.id) { s.send({ t: 'bye', reason: 'elsewhere' }); this.leave(s); s.close(); }
@@ -332,7 +334,7 @@ export class Game {
       log: match ? this.recentLog().filter((e) => e.kind !== 'find') : this.recentLog(), sky: this.sky(), x: s.view.x, z: s.view.z,
     });
     s.send(this.left(s.area));
-    if (!match) s.send({ t: 'caddies', list: this.caddies.views(), all: true });
+    if (!match) { s.send({ t: 'caddies', list: this.caddies.views(), all: true }); s.send({ t: 'markers', list: this.markers(), all: true }); }
     s.send({ t: 'match', match: match ? this.dungeon.view(match, s.player) : null });
     this.treasures.tell(s);
     if (s.god) this.showGod(s);
@@ -575,6 +577,14 @@ export class Game {
     sell: (s, a, after) => this.sell(s, a.items, after),
     buyTool: (s, a) => this.buyTool(s, str(a.key, 40)),
     buyBattery: (s) => this.buyBattery(s),
+    buyMarker: (s) => {
+      this.at(s, 'tools');
+      this.pay(s, MARKER_PRICE);
+      this.db.run('UPDATE players SET markers = markers + 1 WHERE id = ?', s.player);
+      this.log('buy', s.player, { key: 'marker', price: MARKER_PRICE });
+    },
+    plant: (s, a, after) => this.placeMarker(s, num(a.x), num(a.z), after),
+    unplant: (s, a, after) => this.removeMarker(s, num(a.id), after),
     upgrade: (s, a) => {
       this.at(s, 'smith');
       const key = str(a.key, 40);
@@ -838,6 +848,34 @@ export class Game {
     this.pay(s, BATTERY_PRICE);
     this.db.run('UPDATE players SET batteries = batteries + 1 WHERE id = ?', s.player);
     this.log('buy', s.player, { key: 'battery', price: BATTERY_PRICE });
+  }
+  /** Marker piantati nella mappa del mese. */
+  markers(id?: number): MarkerView[] {
+    return this.db.all(`SELECT m.id, m.player, p.name, m.x, m.z FROM markers m JOIN players p ON p.id = m.player WHERE m.month = ? ${id === undefined ? '' : 'AND m.id = ?'} ORDER BY m.id`, this.month, ...(id === undefined ? [] : [id])) as unknown as MarkerView[];
+  }
+  private placeMarker(s: Session, x: number, z: number, after: (() => void)[]): void {
+    this.outside(s);
+    if (s.view.ride !== undefined) refuse('riding');
+    this.near(s, x, z, REACH.hand);
+    const { world, trees } = this.main.field;
+    if (inVillage(world, x, z)) refuse('markerTown');
+    if (solidGap(world, trees, x, z) < 0) refuse('markerHere');
+    if (this.db.get('SELECT count(*) AS n FROM markers WHERE month = ? AND player = ?', this.month, s.player)!.n >= MARKERS_MAX) refuse('manyMarkers');
+    if (!this.db.run('UPDATE players SET markers = markers - 1 WHERE id = ? AND markers > 0', s.player).changes) refuse('noMarker');
+    const { id } = this.db.run('INSERT INTO markers (month, player, x, z, at) VALUES (?,?,?,?,?)', this.month, s.player, +x.toFixed(2), +z.toFixed(2), this.now());
+    this.log('plant', s.player, { id, x: +x.toFixed(2), z: +z.toFixed(2) });
+    after.push(() => this.say(this.main, { t: 'markers', list: this.markers(id) }));
+  }
+  /** Solo chi l'ha piantato lo toglie; come una batteria usata, non torna nella scorta. */
+  private removeMarker(s: Session, id: number, after: (() => void)[]): void {
+    this.outside(s);
+    const [m] = this.markers(id);
+    if (!m) return refuse('bad');
+    if (m.player !== s.player) refuse('notYours');
+    this.near(s, m.x, m.z, REACH.hand);
+    this.db.run('DELETE FROM markers WHERE id = ?', id);
+    this.log('unplant', s.player, { id });
+    after.push(() => this.say(this.main, { t: 'markerGone', id }));
   }
   private setTorch(s: Session, on: boolean): void {
     // nelle arene è sempre giorno: le batterie restano per la mappa del mese
@@ -1122,7 +1160,7 @@ export class Game {
       ...this.capacity(player), storedTools: this.db.all('SELECT key FROM stored_tools WHERE player=?', player).map(o => o.key),
       serials, batteryIds, upgrades: this.upgrades(player), equipped: { detector: r.detector, digger: r.digger, pinpointer: r.pinpointer },
       tools: owned.filter((k) => !WEAR_BY_KEY.has(k)), wear: owned.filter((k) => WEAR_BY_KEY.has(k)),
-      batteries: r.batteries, charge: r.charge, torch: !!r.torch, outfit: JSON.parse(r.outfit), body: JSON.parse(r.body),
+      batteries: r.batteries, markers: r.markers, charge: r.charge, torch: !!r.torch, outfit: JSON.parse(r.outfit), body: JSON.parse(r.body),
     };
   }
 

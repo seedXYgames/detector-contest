@@ -182,9 +182,10 @@ body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(
 .stockTile strong { color: #155950; }
 .stockTile:enabled:hover { background: #fff0c9; } .stockTile[aria-pressed=true] { background: #fbe3a6; color: var(--ink); }
 .b-junk { --rim: #8b8f92; } .b-common { --rim: #b9a57c; } .b-uncommon { --rim: #45ad6b; } .b-rare { --rim: #4f94d4; } .b-exceptional { --rim: #a355d6; } .b-unique { --rim: #e0a81a; }
-.worn { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .worn .slot { padding: 7px; font-size: 12px; overflow-wrap: anywhere; } .worn .slot .bar { grid-template-columns: 1fr auto; } .worn .slot .bar > span:first-child { display: none; } .slot[class*=b-] { border: 3px solid var(--rim); } @media (max-width: 480px) { .worn { grid-template-columns: 1fr 1fr; } }
+.worn { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .worn .slot { padding: 7px; font-size: 12px; overflow-wrap: anywhere; } .worn .slot .bar { grid-template-columns: 1fr auto; } .worn .slot .bar > span:first-child { display: none; } .slot[class*=b-] { border: 3px solid var(--rim); } @media (max-width: 480px) { .worn { grid-template-columns: 1fr 1fr; } }
 .p-inventory .tabs button, .p-warehouse .tabs button { padding: 5px 9px; font-size: 13px; } .p-inventory .who { padding: 9px 12px; } .p-inventory .who dl { margin: 4px 0; } .p-inventory h3 { margin: 10px 0 6px; }
 .rim { border: 2.5px solid var(--rim); border-radius: 10px; } .pic.rim { background: #fffaf0; padding: 2px; flex: none; } .card[class*=b-] { border-color: var(--rim); }
+.tagname.flag { color: #ffb3dc; font-size: 13px; } .tagname.flag.mine { color: #ffc08a; }
 .tagname.keeper { color: #ffd66b; text-align: center; line-height: 1.15; } .tagname.keeper small { color: #d9f0e6; font-weight: 700; }
 .p-map { width: 100%; height: 100%; } .overlay:has(.p-map) { padding: 12px; } .p-map > header { padding: 6px 14px; } .p-map .panel-body { flex: 1; min-height: 0; overflow: hidden; display: flex; padding: 0 12px 12px; }
 .atlas { flex: 1; min-height: 0; display: grid; grid-template-columns: 5fr 1fr; gap: 14px; } .mapbox { min-width: 0; min-height: 0; position: relative; } .mapbox .map { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; max-width: none; aspect-ratio: auto; }
