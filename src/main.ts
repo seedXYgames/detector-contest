@@ -341,11 +341,11 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     o.view = v;
     o.f.dress(v.body, v.outfit, v.detector);
     // sopra il nome il rango del formato mostrato; durante una guerra quello del Club
-    const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([v.name, v.club, v.badge, v.clubRank, v.side]);
+    const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([v.name, v.level, v.club, v.badge, v.clubRank, v.side]);
     if (o.label.dataset.k === k) continue;
     o.label.dataset.k = k;
     o.label.className = `tagname${v.side === undefined ? '' : v.side === matchHud.view?.mine ? ' ally' : ' rival'}`;
-    o.label.replaceChildren(...(v.clubRank || v.badge ? [el('div', { class: 'over' }, icon(rankSvg(rank)), rankName(rank), el('small', {}, v.clubRank ? t('club') : t(v.badge!.mode === 'r1' ? 'm1' : 'm5')))] : []), el('div', {}, v.club ? `${v.name} · ${v.club}` : v.name));
+    o.label.replaceChildren(...(v.clubRank || v.badge ? [el('div', { class: 'over' }, icon(rankSvg(rank)), rankName(rank), el('small', {}, v.clubRank ? t('club') : t(v.badge!.mode === 'r1' ? 'm1' : 'm5')))] : []), el('div', {}, `Lv ${v.level} ${v.name}`, v.club && el('span', { class: 'club' }, ` [${v.club}]`)));
   }
   if (all) for (const id of [...others.keys()]) if (!seen.has(id)) forget(id);
 }

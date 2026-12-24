@@ -266,7 +266,7 @@ export class Game {
     const s: Session = {
       ...link, player: row.id, lastMove: t, lastDig: 0, lastChat: 0, logged: { x: row.x, z: row.z, at: t }, instrument: new Instrument(), seenCoil: 0, trusted: trusted || (!!row.uid && this.gods.has(row.name.toLowerCase())), god: false,
       view: {
-        id: row.id, name: row.name, club: this.clubOf(row.id)?.name ?? null, x: row.x, z: row.z, yaw: 0, tool: 'detector', coil: null,
+        id: row.id, name: row.name, level: levelOf(row.xp), club: this.clubOf(row.id)?.name ?? null, x: row.x, z: row.z, yaw: 0, tool: 'detector', coil: null,
         torch: false, outfit: JSON.parse(row.outfit), body: JSON.parse(row.body), detector: row.detector, badge: null,
       },
       area: this.main,
@@ -607,6 +607,7 @@ export class Game {
     this.log('find', s.player, { item: id, type: it.type, rarity: type.rarity, x: it.x, z: it.z, hole: h.id, ...gain });
     after.push(() => {
       this.main.field.remove(it, h);
+      s.view.level = levelOf(this.row(s.player).xp);
       if (type.rarity === 'junk') return;
       // chi è in gara vede solo i ritrovamenti della sua gara
       this.say(this.main, { t: 'log', entry: { kind: 'find', at: t, name: s.view.name, type: it.type, rarity: type.rarity } });

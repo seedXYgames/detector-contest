@@ -24,7 +24,7 @@ export type ClientMessage =
 // ---------------------------------------------------------------- dal server
 
 export interface PlayerView {
-  id: number; name: string; club: string | null; x: number; z: number; yaw: number; tool: Tool;
+  id: number; name: string; level: number; club: string | null; x: number; z: number; yaw: number; tool: Tool;
   coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string;
   badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
