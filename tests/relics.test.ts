@@ -23,16 +23,18 @@ it('mantiene la finitura per matricola e varia colore e conservazione',()=>{
     expect(f).toEqual(finish('jade-chain',serial));
     all.add(JSON.stringify(f));
   }
-  expect(all.size).toBe(16);
+  // un colore a testa, preso da tutta la gamma
+  expect(all.size).toBe(500);
+  for(const s of [16,8,0]){const v=[...all].map(x=>JSON.parse(x).rgb>>s&255);expect(Math.min(...v)).toBeLessThan(12);expect(Math.max(...v)).toBeGreaterThan(243);}
 });
 it('ogni reperto ha geometria distinta e una tavola di miniature WebP',()=>{
   const shapes=new Set<string>();
   for(const f of FINDS){
-    const g=model(f.key,0,2);
+    const g=model(f.key,null,2);
     expect(g.pos.every(Number.isFinite)).toBe(true);
     expect(g.idx.length).toBeGreaterThan(30);
     shapes.add(JSON.stringify(g.pos));
-    for(let i=0;i<16;i++)expect(readFileSync(`public/relics/${f.key}-${i}.webp`).toString('ascii',8,12)).toBe('WEBP');
+    for(const i of [0,1,2,3,'rest'])expect(readFileSync(`public/relics/${f.key}-${i}.webp`).toString('ascii',8,12)).toBe('WEBP');
   }
   expect(shapes.size).toBe(FINDS.length);
   const detectors=['grillo','tasso','gufo'].map(k=>detectorParts(k).coil.idx.length);

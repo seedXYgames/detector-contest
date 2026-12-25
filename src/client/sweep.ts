@@ -14,13 +14,18 @@ export interface SweepSetup {
   hidden?: boolean;
 }
 const MS = 2600;
-const images = new Map<string, HTMLImageElement>();
-function image(type: string): HTMLImageElement {
+const images = new Map<string, HTMLCanvasElement>();
+/** Il pezzo coi colori di catalogo; la tela resta vuota finché le immagini non arrivano, poi avvisa con `load`. */
+function image(type: string): HTMLCanvasElement {
   let i = images.get(type);
   if (!i) {
-    i = new Image();
-    i.src = portraitUrl(type);
+    const box = i = el('canvas', { width: 128, height: 128 }), { metal, rest, color } = portraitUrl(type), c = box.getContext('2d')!;
     images.set(type, i);
+    void Promise.all([metal, rest].map((src) => { const m = new Image(); m.src = src; return m.decode().then(() => m); })).then(([m, r]) => {
+      c.drawImage(m, 0, 0, 128, 128); c.globalCompositeOperation = 'overlay'; c.fillStyle = color; c.fillRect(0, 0, 128, 128);
+      c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0, 128, 128); c.globalCompositeOperation = 'source-over'; c.drawImage(r, 0, 0, 128, 128);
+      box.dispatchEvent(new Event('load'));
+    }, () => { /* senza immagine la passata si legge lo stesso */ });
   }
   return i;
 }
@@ -76,7 +81,7 @@ export class Sweep {
     const at = (a: number): [number, number] => [X0 + (dx * a - dz * s.off) * M, Y0 - (dz * a + dx * s.off) * M];
     c.save();
     c.beginPath(); c.arc(X0, Y0, R, 0, 7); c.fillStyle = s.mineral > 0.46 ? '#a9593a' : '#7a5638'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#173f47'; c.stroke(); c.clip();
-    if (!s.hidden) for (const o of s.targets) { const im = image(o.type); if (im.complete && im.naturalWidth) c.drawImage(im, X0 + o.x * M - 13, Y0 - o.z * M - 13, 26, 26); }
+    if (!s.hidden) for (const o of s.targets) { c.drawImage(image(o.type), X0 + o.x * M - 13, Y0 - o.z * M - 13, 26, 26); }
     const [ax, ay] = at(-s.half), [bx, by] = at(s.half), [px, py] = at(u);
     c.strokeStyle = '#fff4dd'; c.fillStyle = '#fff4dd'; c.lineWidth = 4; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
     // punta di freccia: da che parte va la piastra
@@ -103,8 +108,8 @@ export class Sweep {
         const u = o.x * Math.cos(s.dir) + o.z * Math.sin(s.dir), v = -o.x * Math.sin(s.dir) + o.z * Math.cos(s.dir) - s.off;
         // più il pezzo è lontano dal piano della passata, più è sbiadito
         c.globalAlpha = Math.max(0.3, 1 - Math.abs(v) * 4);
-        const im = image(o.type), z = 34;
-        if (im.complete && im.naturalWidth) c.drawImage(im, X(u) - z / 2, Y(o.depth) - z / 2 + 6, z, z);
+        const z = 34;
+        c.drawImage(image(o.type), X(u) - z / 2, Y(o.depth) - z / 2 + 6, z, z);
         c.globalAlpha = 1;
       }
     const u = -s.half + k * 2 * s.half;

@@ -6,6 +6,7 @@ import type { LogEntry, Profile, Tool, TestView } from '../shared/protocol';
 import { IRON_MAX, type Weather } from '../shared/signal';
 import { findArt, ICONS, MEDAL, weatherIcon } from './art';
 import { el, icon } from './dom';
+import { hue } from './bits';
 import { name, num, t } from './i18n';
 import { idColor } from './sweep';
 
@@ -124,7 +125,7 @@ export class Hud {
     if (!quiet && e.kind === 'find' && isNotable(e.rarity) && (arena || !isCelebrated(e.rarity))) this.find(e.name, e.type, e.rarity,e.serial);
   }
   /** Notifica di ritrovamento, dal non comune in su. */
-  find(who: string, type: string, r: Rarity,serial?:string): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type,serial), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)))), 5000); }
+  find(who: string, type: string, r: Rarity,serial?:string): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type,serial), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)), hue(type, serial))), 5000); }
   achievement(key: string): void {
     const a = ACHIEVEMENT.get(key);
     if (a) this.push(el('div', { class: 'toast find medal' }, icon(MEDAL, 'pic s'), el('div', {}, el('small', {}, t('achievement')), el('b', {}, name(a.name)), el('small', {}, t('plusCoins', { n: a.coins })))), 6500);
@@ -133,7 +134,7 @@ export class Hud {
   private push(e: HTMLElement, ms: number): void { this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild!.remove(); setTimeout(() => e.remove(), ms); }
   /** Annuncio in primo piano per i ritrovamenti da Raro in su, con il fascio di luce in piccolo. */
   celebrate(who: string, type: string, r: Rarity, soft: boolean,serial?:string): void {
-    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type,serial), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name))));
+    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type,serial), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name)), hue(type, serial)));
     this.banner.hidden = false;
     clearTimeout(this.bannerTimer); this.bannerTimer = window.setTimeout(() => { this.banner.hidden = true; }, 8000);
   }

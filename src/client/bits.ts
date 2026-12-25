@@ -2,11 +2,14 @@
 import { findType, type Rarity } from '../shared/catalog';
 import { findArt, ICONS } from './art';
 import { el, icon } from './dom';
+import { code, finish } from '../shared/finish';
 import { getLang, num, t } from './i18n';
 
 export const money = (n: number) => el('span', { class: 'money' }, icon(ICONS.coin), num(n));
 /** Disegno di un reperto, col bordo del colore della sua rarità. */
 export const pic = (type: string,serial?:string) => icon(findArt(type,serial), `pic s rim b-${findType(type).rarity}`);
+/** Colore RGB del pezzo: pallino e codice. */
+export function hue(type: string, serial?: string): HTMLElement | false { const { rgb } = finish(type, serial); return rgb !== null && el('span', { class: 'hue' }, el('i', { style: `background:${code(rgb)}` }), code(rgb)); }
 export const rarity = (r: Rarity) => el('span', { class: `rarity r-${r}` }, t(`r_${r}`));
 export const when = (ms: number) => new Date(ms).toLocaleString(getLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const bar = (label: string, k: number, text: string, old?: number) =>

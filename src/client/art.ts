@@ -1,5 +1,5 @@
 // Illustrazioni originali in SVG: reperti, spille del menu, meteo, comandi.
-import {finish} from '../shared/finish';
+import {aged,blend,code,finish,natural} from '../shared/finish';
 import { findType, RARITIES } from '../shared/catalog';
 import type { Weather } from '../shared/signal';
 
@@ -9,14 +9,23 @@ const svg = (box: number, body: string, cls = ''): string => `<svg viewBox="0 0 
 const photo = (file: string): string => svg(64, `<image href="./relics/${file}.webp" width="64" height="64"/>`);
 /** Attrezzi, torcia, batterie e bandierine: fotografati dallo stesso modello che si ha in mano. */
 export const gearIcon = (key: string): string => photo(key);
-/** Una tavola di 4096 punti per reperto, divisa nelle 16 varianti: si scarica solo quella che si guarda. */
-export const portraitUrl = (key: string, tone = 0, grade = 2): string => `./relics/${findType(key).key}-${grade * 4 + tone}.webp`;
+/** Metallo in grigio per grado di conservazione, e le parti che non cambiano colore. */
+const layer = (key: string, part: number | 'rest'): string => `./relics/${findType(key).key}-${part}.webp`;
+let filters = 0;
+/** Colora il metallo: ombre verso il nero, grigio medio = il colore del pezzo, riflessi verso il bianco. */
+function painted(key: string, rgb: number, grade: number): string {
+  const c = aged(rgb, grade), id = `rgb${++filters}`, stops = Array.from({ length: 9 }, (_, i) => (i < 4 ? blend(0x0a0810, c, (i / 4) ** 0.85) : blend(c, 0xfffaf0, ((i - 4) / 4) ** 1.5 * [0.45, 0.6, 0.78, 0.92][grade])));
+  return `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feComponentTransfer>${(['R', 'G', 'B'] as const).map((n, k) => `<feFunc${n} type="table" tableValues="${stops.map((s) => (((s >> (16 - k * 8)) & 255) / 255).toFixed(3)).join(' ')}"/>`).join('')}</feComponentTransfer></filter>` +
+    `<image href="${layer(key, grade)}" width="64" height="64" filter="url(#${id})"/><image href="${layer(key, 'rest')}" width="64" height="64"/>`;
+}
+/** Il disegno di catalogo come file a sé, per chi lo dipinge su una tela. */
+export const portraitUrl = (key: string): { metal: string; rest: string; color: string } => ({ metal: layer(key, 2), rest: layer(key, 'rest'), color: code(natural(key)) });
 export function findArt(key:string, serial?:string):string {
-  const {tone,grade}=finish(key,serial), rarity=findType(key).rarity;
-  const glow=['#8effd7','#ff94ab','#78cfff','#ffd258'][tone];
+  const {rgb,grade}=finish(key,serial), rarity=findType(key).rarity, color=rgb??natural(key);
+  const glow=code(blend(color,0xffffff,0.45));
   const count=Math.max(0,RARITIES.indexOf(rarity)+grade-4);
   const gleam=Array.from({length:count},(_,i)=>`<path style="animation-delay:-${i*0.49}s;transform-origin:${[48,14,55,25][i]}px ${[13,38,44,9][i]}px" transform="translate(${[48,14,55,25][i]} ${[13,38,44,9][i]})" d="M0 -8L1.7 -1.7L6 0L1.7 1.7L0 8L-1.7 1.7L-6 0L-1.7 -1.7Z" fill="white"/>`).join('');
-  return svg(64,`<image href="${portraitUrl(key,tone,grade)}" width="64" height="64"/><g class="glints" style="color:${glow}">${gleam}</g>`+
+  return svg(64,`${painted(key,color,grade)}<g class="glints" style="color:${glow}">${gleam}</g>`+
     (serial?`<rect x="14" y="56" width="36" height="7" rx="3" fill="#122d35"/>`+Array.from({length:4},(_,i)=>`<rect x="${17+i*8}" y="58" width="6" height="3" rx="1" fill="${i<=grade?glow:'#41575a'}"/>`).join(''):''),'portrait');
 }
 

@@ -12,12 +12,12 @@ import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
 import type { AccountLink } from './account';
 import { toolLevel, type Emote } from '../shared/career';
-import { finish, grades, tones } from '../shared/finish';
+import { finish, grades } from '../shared/finish';
 import { career, tutorial } from './community';
 import { Activities, type Frame } from './activities';
 import { findArt, gearIcon, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
-import { bar, money, pic, rarity, ticking, when } from './bits';
+import { hue, bar, money, pic, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { leftLegend, type God } from './god';
 import { Forge, traits, type Tool } from './forge';
@@ -363,7 +363,7 @@ export class Panels {
 
   private card(key: string, serial:string, ...extra: (Node | false)[]): HTMLElement {
     const f = findType(key);
-    return el('article', { class: `card b-${f.rarity}` }, icon(findArt(key,serial), 'pic xl'), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity), el('p',{},name(grades[finish(key,serial).grade])+' · '+name(tones[finish(key,serial).tone])), el('p', {}, name(f.story)), ...extra));
+    return el('article', { class: `card b-${f.rarity}` }, icon(findArt(key,serial), 'pic xl'), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity), el('p',{class:'line'},name(grades[finish(key,serial).grade]),hue(key,serial)), el('p', {}, name(f.story)), ...extra));
   }
 
   private filter = { tab: 'mine' as 'mine' | 'all' | 'goals', player: '', rarity: '' };
@@ -380,7 +380,7 @@ export class Panels {
     return [
       tabs,
       !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
-      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, pic(x.type,x.serial), el('div', {}, el('b', {}, name(findType(x.type).name)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
+      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, pic(x.type,x.serial), el('div', {}, el('b', {}, name(findType(x.type).name)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity), hue(x.type, x.serial)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
     ].filter(Boolean) as Node[];
   }
 
@@ -413,7 +413,7 @@ export class Panels {
         el('nav', { class: 'bookTypes', 'aria-label': t('ledger') }, entry('unique', findArt('three-swallows'), t('uniquePieces'), 'unique', solo.reduce((a, x) => a + x.left, 0), solo.reduce((a, x) => a + x.total, 0)), ...order.map((x) => { const n = d.types.find((q) => q.type === x.key); return entry(x.key, findArt(x.key), name(x.name), x.rarity, n?.left ?? 0, n?.total ?? 0); })),
         el('section', {},
           el('div', { class: 'line' }, el('h3', {}, f ? name(f.name) : t('uniquePieces')), rarity(rare), this.tabs([['all', t('ledgerAll')], ['found', t('ledgerFound')], ['left', t('ledgerLeft')]], k.show, (v) => { Object.assign(k, { show: v, page: 0, open: '' }); })),
-          row && el('article', { class: `bookFound b-${rare}` }, el('div', {}, el('b', {}, `${name(findType(row.type).name)} ${row.serial}`), el('p', {}, t('foundLine', { n: row.by || '?', d: row.at ? when(row.at) : '?' })), button(t('close'), go({ page: k.page }), { class: 'small' })), spot(90), spot(0)),
+          row && el('article', { class: `bookFound b-${rare}` }, el('div', {}, el('b', {}, `${name(findType(row.type).name)} ${row.serial}`), hue(row.type, row.serial), el('p', {}, t('foundLine', { n: row.by || '?', d: row.at ? when(row.at) : '?' })), button(t('close'), go({ page: k.page }), { class: 'small' })), spot(90), spot(0)),
           p.rows.length ? el('div', { class: 'bookGrid' }, ...p.rows.map((r) => (r.by !== undefined
             ? button(el('span', {}, icon(findArt(r.type, r.serial), 'pic s'), !f && el('b', {}, name(findType(r.type).name)), el('small', {}, r.serial), el('strong', {}, r.by || '?')), go({ page: k.page, open: r.serial === k.open ? '' : r.serial }), { class: `bookItem got b-${rare}`, title: t('foundLine', { n: r.by || '?', d: r.at ? when(r.at) : '?' }), 'aria-pressed': r.serial === k.open ? 'true' : 'false' })
             : el('div', { class: 'bookItem' }, icon(findArt(r.type, r.serial), 'pic s'), !f && el('b', {}, name(findType(r.type).name)), el('small', {}, r.serial), el('span', { class: 'dim' }, t('stillBuried')))))) : el('p', { class: 'empty' }, t(k.show === 'found' ? 'noneFound' : 'noneLeft')),

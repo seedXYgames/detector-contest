@@ -10,7 +10,7 @@ import type { BagItem } from '../shared/protocol';
 import type { Frame } from './activities';
 import { gearIcon, ICONS } from './art';
 import { aspect } from './aspect';
-import { bar, money, pic, rarity } from './bits';
+import { hue, bar, money, pic, rarity } from './bits';
 import { tutorial } from './community';
 import { button, el, icon } from './dom';
 import { name, num, t } from './i18n';
@@ -49,7 +49,7 @@ export class Store {
     const sorted = [...bag].sort((a, b) => rank(b) - rank(a) || findType(b.type).value - findType(a.type).value), low = bag.filter((i) => rank(i) <= RARITIES.indexOf('common'));
     return [el('ul', { class: 'counter' }, ...sorted.map((i) => {
       const k = findType(i.type);
-      return el('li', { class: `b-${k.rarity}` }, pic(i.type, i.serial), el('div', {}, el('b', {}, name(k.name)), el('span', {}, rarity(k.rarity), el('small', {}, name(grades[finish(i.type, i.serial).grade])))), money(k.value), button(t('sell'), () => void sell([i]), { class: 'small' }));
+      return el('li', { class: `b-${k.rarity}` }, pic(i.type, i.serial), el('div', {}, el('b', {}, name(k.name)), el('span', {}, rarity(k.rarity), el('small', {}, name(grades[finish(i.type, i.serial).grade])), hue(i.type, i.serial))), money(k.value), button(t('sell'), () => void sell([i]), { class: 'small' }));
     })), el('footer', { class: 'pay till' }, el('span', {}, t('bagWorth', { n: bag.length }), ' · ', money(worth(bag))),
       el('div', { class: 'row' }, low.length > 0 && low.length < bag.length && button(el('span', {}, t('sellLow'), ' · ', num(worth(low))), () => void sell(low)), button(el('span', {}, t('sellAll'), ' · ', num(worth(bag))), () => void sell(bag), { class: 'primary' })))];
   }

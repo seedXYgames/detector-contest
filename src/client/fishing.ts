@@ -12,6 +12,7 @@ import type { Sound } from './audio';
 import type { Figure } from './figure';
 import { Geo } from './geo';
 import type { Key } from './i18n';
+import { finish } from '../shared/finish';
 import { model } from './metalwork';
 import type { Reply } from './net';
 
@@ -126,7 +127,7 @@ export class Fishing {
     if (this.state !== 'lift') return;
     if (!r.ok) return this.end();
     const got = r.data as Haul;
-    if (got.type) { const g = model(got.type, 0, 2); const m = (this.prize = g.build('prize', this.scene, this.metal)); m.scaling.setAll(0.4); m.isPickable = false; h.caught(got); } else h.toast('magNothing');
+    if (got.type) { const f = finish(got.type, got.serial), g = model(got.type, f.rgb, f.grade); const m = (this.prize = g.build('prize', this.scene, this.metal)); m.scaling.setAll(0.4); m.isPickable = false; h.caught(got); } else h.toast('magNothing');
     this.state = 'show'; this.t = Math.min(this.t, 0.3);
   }
   private ripple(p: Vector3, n: number): void {

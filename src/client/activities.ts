@@ -4,7 +4,7 @@ import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
 import { QUEST } from '../shared/quests';
 import { ICONS } from './art';
-import { bar, countdown, money, pic, rarity, when } from './bits';
+import { hue, bar, countdown, money, pic, rarity, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { choice } from './guide';
 import { name, t } from './i18n';
@@ -36,7 +36,7 @@ export class Activities {
   constructor(private f: Frame) {this.community=new Community(f);}
   private get h(): Host { return this.f.h; }
   private async read<T>(op: string, args: Record<string, unknown> = {}): Promise<T | undefined> { const r = await this.h.net.request(op, args); return r.ok ? (r.data as T) : undefined; }
-  private row(type: string, serial:string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, pic(type,serial), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity)), ...right); }
+  private row(type: string, serial:string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, pic(type,serial), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity), hue(type, serial)), ...right); }
 
   // ------------------------------------------------------------ collezione
 

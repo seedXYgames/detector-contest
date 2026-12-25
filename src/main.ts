@@ -57,7 +57,7 @@ import { Flags } from './client/flags';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARMOURS, ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
+import { ARMOURS, ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, FINDS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
@@ -192,7 +192,7 @@ function showHole(h: HoleView): void {
     LUMPS.forEach(([x, up, z], i) => g.sphere(x * vol, up, z * vol, ...LUMP, i % 2 ? 0x6b4730 : 0x49301f, 5, 4));
     const m = g.build('clod', scene, figureMat); m.position.set(h.clod.x, y, h.clod.z); m.receiveShadows = true; env.cast(m); list.push(m);
     h.seen.forEach((s, i) => {
-      const key=s.type??'copper-coin', {tone,grade}=finish(key,s.serial), k=model(key,tone,grade);
+      const key=s.type??'copper-coin', {rgb,grade}=finish(key,s.serial), k=model(key,rgb,grade);
       const p = k.build('seen', scene, figureMat), q = seenPos(h, s, i); p.scaling.setAll(0.113); p.rotation.set(-1.06,i*2.4,0); p.position.copyFrom(q); list.push(p);
     });
     clods.set(h.id, list);
@@ -319,6 +319,17 @@ function applyQuality(): void { appliedQuality = settings.quality; env.setQualit
 function sharpen(): void { engine.setHardwareScalingLevel(1 / sharpness.ratio); }
 applyQuality();
 
+/** Prova dei colori: pezzi e matricole a caso posati a terra attorno, visibili solo a chi scrive il comando. */
+let show: Mesh[] = [];
+function rainbow(): boolean {
+  if (show.length) { for (const m of show) m.dispose(); show = []; return false; }
+  for (let i = 0; i < 30; i++) {
+    const f = FINDS[Math.floor(Math.random() * FINDS.length)], { rgb, grade } = finish(f.key, `#${Math.random()}`), r = 1.1 + Math.sqrt(i) * 0.42, a = i * 2.4;
+    const x = me.x + Math.cos(a) * r, z = me.z + Math.sin(a) * r, m = model(f.key, rgb, grade).build('show', scene, figureMat);
+    m.scaling.setAll(0.3); m.position.set(x, ground!.height(x, z) + 0.12, z); m.rotation.set(-0.7, Math.atan2(me.x - x, me.z - z), 0); m.isPickable = false; show.push(m);
+  }
+  return true;
+}
 async function sendChat(text: string): Promise<void> {
   // solo sullo schermo di chi lo scrive: serve a vedere il passaggio senza aspettare
   // prove visive: cambiano solo ciò che vede chi scrive
@@ -326,6 +337,7 @@ async function sendChat(text: string): Promise<void> {
   const at = /^\\ora(?:\s+(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text.trim());
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
   if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
+  if (text.trim() === '\\colori') { hud.toast(t(rainbow() ? 'rainbowOn' : 'rainbowOff')); return; }
   if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
   const beast = /^\\(?:(coniglio|rabbit)|(volpe|fox)|(cinghiale|boar)|(cervo|deer))$/.exec(text.trim());
   if (beast) { if (!wildlife.call(beast.findIndex((v, i) => i > 0 && !!v) - 1, world, trees, me.x, me.z, me.yaw)) hud.toast(t('noBeast')); return; }
@@ -349,7 +361,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['reset', 'Rigenera la mappa come a fine stagione, restando in questa stagione', 'Rebuild the map as at season end, staying in this season'],
       ['teleport', 'Torna in città', 'Return to town'],
-      ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
+      ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],

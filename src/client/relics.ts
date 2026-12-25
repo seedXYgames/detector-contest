@@ -20,7 +20,7 @@ export class Relics {
       const f = findType(key), big = i === n - 1, size = big ? 0.46 : 0.32, top = big ? 1.12 : 0.99, g = new Geo(31 + i); g.jit = 0.01;
       // perno sottile: il pezzo sembra sospeso e gira piano
       g.cyl(0, 0.03, 0, 0.09, 0.08, 0.03, DARK, 'y', 20); g.beam([0, 0.03, 0], [0, 0.1, 0], 0.012, 0xd8b04c);
-      g.push().tr(0, 0.09, 0).sc(size, size, size); sculpt(g,key,0,2); g.pop();
+      g.push().tr(0, 0.09, 0).sc(size, size, size); sculpt(g,key,null,2); g.pop();
       const m = g.build(`relic.${key}`, scene, metal); m.position.set(x, top, z); this.items.push(m);
       // targhetta di ottone sul lato da cui si guarda
       const side = big ? 0 : x < cx ? 1 : -1, s = big ? 0.92 : 0.8, y = big ? 0.82 : 0.72, w = big ? 0.19 : 0.17, h = 0.07, d = s / 2 - 0.002, o = pos.length / 3;

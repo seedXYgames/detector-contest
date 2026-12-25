@@ -1,5 +1,5 @@
 // Rigenera le miniature di public/relics. Le fotografie di Poly Haven (CC0) servono solo qui e si scaricano in bake/.
-// Uso: node scripts/portraits.cjs [--gear] [--only=chiave,chiave] [--part=1/3]
+// Uso: node scripts/portraits.cjs [--gear] [--finds] [--only=chiave,chiave] [--part=1/3]
 const { createServer } = require('vite'), fs = require('node:fs');
 const { chromium } = require('playwright');
 const SOURCES = { 'studio_small_09.hdr': 'HDRIs/hdr/1k/studio_small_09_1k.hdr', ...Object.fromEntries([['brown_leather', 'albedo', 'diff'], ['brown_leather', 'nor_gl'], ['rusty_metal_04', 'diff'], ['rusty_metal_04', 'nor_gl'], ['leather_white', 'nor_gl']].map(([a, m, as = m]) => [`${a}_${as}_4k.jpg`, `Textures/jpg/4k/${a}/${a}_${m}_4k.jpg`])) };
@@ -27,11 +27,11 @@ const flag = (n) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('='
     const pick = (l) => l.filter((k) => !only || only.includes(k));
     if (!process.argv.includes('--gear')) for (const [n, key] of pick(await page.evaluate(() => window.keys)).entries()) {
       if (n % parts !== part - 1) continue;
-      const list = flag('variant') ? [Number(flag('variant'))] : Array.from({ length: 16 }, (_, i) => i);
-      for (const i of list) save(`${key}-${i}`, await page.evaluate(([k, i]) => window.portrait(k, i), [key, i]));
+      const list = flag('variant') ? [Number(flag('variant'))] : [0, 1, 2, 3, 4];
+      for (const i of list) save(`${key}-${i < 4 ? i : 'rest'}`, await page.evaluate(([k, i]) => window.portrait(k, i), [key, i]));
       console.log(key);
     }
-    if (part === 1) for (const key of pick(await page.evaluate(() => window.gear))) { save(key, await page.evaluate((k) => window.tool(k), key)); console.log(key); }
+    if (part === 1 && !process.argv.includes('--finds')) for (const key of pick(await page.evaluate(() => window.gear))) { save(key, await page.evaluate((k) => window.tool(k), key)); console.log(key); }
     if (process.env.LINEUP) fs.writeFileSync(process.env.LINEUP, Buffer.from((await page.evaluate(() => window.lineup())).split(',')[1], 'base64'));
   } finally { await browser.close(); await server.close(); }
 })();

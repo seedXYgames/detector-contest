@@ -1,5 +1,6 @@
 // Studio fotografico delle miniature: ogni reperto e attrezzo in metallo fisico, con riflessi e materia fotografica in 4K.
-// Tavola di 4096 × 4096 punti per reperto (16 varianti da 1024), salvata un'immagine per variante così il gioco carica solo ciò che mostra.
+// Ogni reperto ha cinque immagini da 1024: il metallo in grigio per ciascun grado di conservazione, che il gioco colora con l'RGB della matricola,
+// e sopra le parti che non cambiano colore (gemme, perle, smalti).
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
@@ -18,7 +19,8 @@ import { Geo, mixHex, rgb, type V3 } from '../src/client/geo';
 import { sculpt } from '../src/client/metalwork';
 import { detectorParts } from '../src/client/detectors';
 import { batteryParts, markerParts, magnetParts, probeParts, questParts, spadeParts, torchParts } from '../src/client/tools';
-import { DEFAULT_OUTFIT, DETECTORS, DIGGERS, FINDS, findType, MAGNETS, PINPOINTERS } from '../src/shared/catalog';
+import { DEFAULT_OUTFIT, DETECTORS, DIGGERS, FINDS, MAGNETS, PINPOINTERS } from '../src/shared/catalog';
+import { aged } from '../src/shared/finish';
 import { hashString } from '../src/shared/rng';
 import { Figure } from '../src/client/figure';
 
@@ -27,14 +29,14 @@ type Kind = 'metal' | 'gem' | 'pearl' | 'matte' | 'leather';
 
 /** Stesse forme del gioco, ma tornite: anelli continui, spigoli smussati, molti più lati. */
 class FineGeo extends Geo {
-  kinds: Kind[] = [];
+  kinds: Kind[] = []; hexes: number[] = [];
   constructor(seed: number, private kindOf: (hex: number) => Kind) {
     super(seed);
     Object.defineProperty(this, 'jit', { get: () => 0, set: () => { /* la materia viene dalle fotografie */ } });
     const own = this as any, base = own.poly.bind(this), color = own.c3.bind(this);
-    let kind: Kind = 'metal';
-    own.c3 = (hex: number) => { kind = this.kindOf(hex); return color(hex); };
-    own.poly = (pts: V3[], c: V3, hint?: V3) => { const n = this.idx.length; base(pts, c, hint); for (let i = n; i < this.idx.length; i += 3) this.kinds.push(kind); };
+    let kind: Kind = 'metal', shade = 0;
+    own.c3 = (hex: number) => { kind = this.kindOf(hex); shade = hex; return color(hex); };
+    own.poly = (pts: V3[], c: V3, hint?: V3) => { const n = this.idx.length; base(pts, c, hint); for (let i = n; i < this.idx.length; i += 3) { this.kinds.push(kind); this.hexes.push(shade); } };
   }
   override cyl(cx: number, cy: number, cz: number, r0: number, r1: number, h: number, hex: number, axis: 'x' | 'y' | 'z' = 'y', segs = this.segs, caps = true): this {
     const from = this.mark, many = segs === 8 || segs >= 16 ? 72 : segs;
@@ -106,12 +108,12 @@ function look(kind: Kind, grade: number): PBRMaterial {
   })());
 }
 /** Una mesh per materia; le coordinate delle fotografie sono proiettate sulla faccia dominante. */
-function develop(g: FineGeo, grade: number): Mesh {
+function develop(g: FineGeo, grade: number, only?: (triangle: number) => boolean): Mesh {
   const root = new Mesh('piece', scene), lin = (v: number) => Math.pow(v, 2.2);
   for (const kind of new Set(g.kinds)) {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
     g.kinds.forEach((k, t) => {
-      if (k !== kind) return;
+      if (k !== kind || (only && !only(t))) return;
       const v = [0, 1, 2].map((q) => g.idx[t * 3 + q]), n = [0, 1, 2].map((a) => Math.abs(v.reduce((s, i) => s + g.nor[i * 3 + a], 0))), a = n.indexOf(Math.max(...n));
       for (const i of v) {
         const p = [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]];
@@ -119,6 +121,7 @@ function develop(g: FineGeo, grade: number): Mesh {
         col.push(lin(g.col[i * 4]), lin(g.col[i * 4 + 1]), lin(g.col[i * 4 + 2]), 1); uv.push(p[(a + 1) % 3] + 0.5, p[(a + 2) % 3] + 0.5);
       }
     });
+    if (!idx.length) continue;
     const m = new Mesh(kind, scene), d = new VertexData();
     d.positions = pos; d.normals = nor; d.colors = col; d.uvs = uv; d.indices = idx; d.applyToMesh(m);
     m.material = look(kind, grade); m.parent = root; m.hasVertexAlpha = false;
@@ -132,12 +135,22 @@ async function shoot(): Promise<string> {
   paper.clearRect(0, 0, SIZE, SIZE); paper.drawImage(canvas, 0, 0, SIZE, SIZE);
   return small.toDataURL('image/webp', 0.72);
 }
+/** Grigio puro con la luminosità mediana portata a `mid`: lì il gioco mette esattamente il colore del pezzo. */
+function greyed(mid: number): string {
+  const im = paper.getImageData(0, 0, SIZE, SIZE), d = im.data, count = new Uint32Array(256); let n = 0;
+  for (let i = 0; i < d.length; i += 4) { d[i] = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); if (d[i + 3] > 200) { count[d[i]]++; n++; } }
+  let at = 0; for (let sum = 0; at < 255 && (sum += count[at]) < n / 2;) at++;
+  const p = Math.log(mid) / Math.log(Math.min(0.95, Math.max(0.05, at / 255)));
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round(255 * (d[i] / 255) ** p);
+  paper.putImageData(im, 0, 0);
+  return small.toDataURL('image/webp', 0.78);
+}
 const sweep = (): void => { for (const m of [...scene.meshes]) m.dispose(false, false); };
 
 const GEMS = new Set([0xe32240, 0x0cc48b, 0x9155ef, 0x11d8ee, 0xff8c16, 0x039997, 0xdf274b, 0x296adf, 0x8c4de0, 0x0b9471, 0x234262]);
 /** Il colore dice la materia: il metallo del pezzo e le sue sfumature, le gemme, il resto. */
-function matter(k: string, tone: number, grade: number): (hex: number) => Kind {
-  const base = parseInt(findType(k).color.slice(1), 16), tint = [base, 0xed795e, 0x68bbd8, 0xffcf4b][tone], c = mixHex(mixHex(base, tint, 0.54), 0x433e32, [0.46, 0.24, 0.06, 0][grade]);
+function matter(tint: number, grade: number): (hex: number) => Kind {
+  const c = aged(tint, grade);
   const metal = [c, mixHex(c, 0xfff5cf, [0.15, 0.26, 0.42, 0.61][grade]), mixHex(c, 0x241d2c, 0.67), mixHex(c, 0xffffff, 0.3), 0xffc33e], facets = [...GEMS].map((g) => mixHex(g, 0xffffff, 0.26));
   return (hex) => metal.includes(hex) ? 'metal' : GEMS.has(hex) || facets.includes(hex) ? 'gem' : hex === 0xf4efe2 ? 'pearl' : 'matte';
 }
@@ -164,11 +177,21 @@ GEAR.quest = () => single(fine((G) => questParts(G)), 0.12, -0.36, -0.1, 0.44);
 
 Object.assign(window, {
   keys: FINDS.map((f) => f.key), gear: Object.keys(GEAR),
+  /** Grado 0-3 = metallo da colorare; 4 = parti dal colore fisso, con il metallo davanti già ritagliato. */
   portrait: async (k: string, i: number) => {
     sweep(); frame(0.5);
-    const tone = i % 4, grade = i >> 2, g = new FineGeo(hashString(k), matter(k, tone, grade));
-    sculpt(g, k, tone, grade); g.fit(0.48);
-    develop(g, grade).rotation.set(0.24, -0.285, 0.092);
+    const grade = i > 3 ? 2 : i, make = (tint: number) => { const g = new FineGeo(hashString(k), matter(tint, grade)); sculpt(g, k, tint, grade); return g; };
+    // due disegni con tinte diverse: ciò che cambia è il metallo da colorare
+    const g = make(0x9a9a9a), other = make(0x3a4a5a).hexes, tinted = (t: number) => g.hexes[t] !== other[t];
+    g.fit(0.48);
+    const metal = develop(g, grade, tinted), turn = (m: Mesh) => { m.rotation.set(0.24, -0.285, 0.092); };
+    turn(metal);
+    if (i < 4) { await shoot(); return greyed([0.4, 0.45, 0.5, 0.54][grade]); }
+    const rest = develop(g, grade, (t) => !tinted(t)); turn(rest);
+    const hide = new StandardMaterial('hide', scene); hide.disableColorWrite = true; hide.backFaceCulling = false;
+    scene.setRenderingAutoClearDepthStencil(1, false);
+    for (const m of metal.getChildMeshes()) m.material = hide;
+    for (const m of rest.getChildMeshes()) m.renderingGroupId = 1;
     return shoot();
   },
   tool: async (k: string) => { sweep(); GEAR[k](); return shoot(); },
