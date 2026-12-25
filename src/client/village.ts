@@ -489,8 +489,8 @@ export class Village {
     put('vintage_oil_lamp', -8.3, 1.38, 12.75, 0.4, 0.55); put('mantel_clock_01', -8.33, 1.38, 13.35, FLAT, 0.95); put('brass_vase_01', -8.3, 1.38, 14, 0, 0.5); put('fancy_picture_frame_02', -8.18, 1.75, 13.35, FLAT, 0.85); put('wicker_basket_01', -8.3, 0.06, 14.62, 0.3, 1.25);
     for (let i = 0; i < 4; i++) for (const x of [-7.2, -4.45, 4.45, 7.2]) put(i % 2 ? 'flower_gazania' : 'periwinkle_plant', x - 0.5 + i * 0.33, 0.95, 7.8, i * 2 + x, i % 2 ? 1.15 : 0.68);
     // salotto: tè e libri sul tavolino, lume e tazza sul comodino, cuscini, candelabri
-    const tea = 0.075 + 0.52; put('tea_set_01', -5.12, tea, 12.62, 0.4, 0.85); put('book_encyclopedia_set_01', -5.05, tea, 13.2, 1.9, 0.75); put('wicker_basket_01', -6.95, 0.06, 11.45, 0.6, 0.95);
-    put('vintage_oil_lamp', -3.72, 0.59, 11.6, 0.3, 0.55); put('round_spectacles', -3.9, 0.59, 11.72, 0.8, 1.2);
+    const tea = 0.075 + 0.52 * 0.8; put('tea_set_01', -5.12, tea, 12.62, 0.4, 0.85); put('book_encyclopedia_set_01', -5.05, tea, 13.2, 1.9, 0.75); put('wicker_basket_01', -6.95, 0.06, 11.45, 0.6, 0.95);
+    put('vintage_oil_lamp', -3.72, 0.6, 11.6, 0.3, 0.55); put('round_spectacles', -3.9, 0.6, 11.72, 0.8, 1.2);
     put('throw_pillows_01', -3.62, 0.5, 13.15, -FLAT, 0.62); put('brass_candleholders', -8.42, 1.38, 13.75, FLAT, 0.32);
     // magazzino: banco e scaffale
     const store = (STORE_DESK.z0 + STORE_DESK.z1) / 2;

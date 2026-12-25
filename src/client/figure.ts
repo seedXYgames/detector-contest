@@ -308,20 +308,27 @@ export class Figure {
     const at = this.parts[side < 0 ? 'armL' : 'armR']!.position;
     return at.set(this.shift + side * this.side * Math.cos(this.twist), HIP + bob + TORSO * Math.cos(this.lean), TORSO * Math.sin(this.lean) - side * this.side * Math.sin(this.twist));
   }
-  /** Braccio sciolto, al contrario delle gambe: oscilla dalla spalla e si piega solo al gomito, come una cerniera, così l'avambraccio non gira mai su se stesso.
-   *  `busy` = quanto conta invece la posa già data con `arm`. */
-  private loll(side: number, bob: number, swing: number, run: number, busy: number): Vector3 {
+  /** Braccio sciolto, al contrario delle gambe: oscilla dalla spalla e si piega solo al gomito, come una cerniera, così l'avambraccio non gira mai su se stesso. */
+  private loll(side: number, bob: number, swing: number, run: number): Vector3 {
     const upper = this.parts[side < 0 ? 'armL' : 'armR']!, lower = this.parts[side < 0 ? 'wristL' : 'wristR']!, shoulder = this.socket(side, bob), mix = (a: number, b: number) => a + (b - a) * run;
     const fore = swing * mix(0.42, 0.72) - mix(0, 0.22), bend = mix(0.2 + 0.12 * swing, 1.5 + 0.22 * swing);
-    const turn = (m: Mesh, down: number, out: number, inward: number) => {
-      const q = Quaternion.RotationAxis(Z, side * out).multiply(Quaternion.RotationAxis(Y, this.twist * 0.6 - side * inward)).multiply(Quaternion.RotationAxis(X, down));
-      if (busy > 0.001) Quaternion.SlerpToRef(q, m.rotationQuaternion!, busy, q);
-      (m.rotationQuaternion ??= new Quaternion()).copyFrom(q);
-    };
+    const turn = (m: Mesh, down: number, out: number, inward: number) => (m.rotationQuaternion ??= new Quaternion()).copyFrom(Quaternion.RotationAxis(Z, side * out).multiply(Quaternion.RotationAxis(Y, this.twist * 0.6 - side * inward)).multiply(Quaternion.RotationAxis(X, down)));
     turn(upper, Math.PI / 2 - fore, mix(0.13, 0.2), 0); turn(lower, Math.PI / 2 - fore - bend, mix(0.05, 0.08), mix(0.05, 0.3));
     const reach = (m: Mesh) => new Vector3(0, 0, RIG.arm).applyRotationQuaternion(m.rotationQuaternion!);
     lower.position.copyFrom(shoulder).addInPlace(reach(upper));
     return lower.position.add(reach(lower));
+  }
+  /** Dal braccio sciolto (`w` = 0) alla posa voluta (1): la mano sale passando davanti al corpo e il gomito la segue di lato, mai dietro la schiena. */
+  private raiseArm(side: number, bob: number, swing: number, run: number, w: number, goal: Vector3, pole?: Vector3): Vector3 {
+    const from = this.loll(side, bob, swing, run); if (w < 0.001) return from;
+    const upper = this.parts[side < 0 ? 'armL' : 'armR']!, lower = this.parts[side < 0 ? 'wristL' : 'wristR']!, qa = upper.rotationQuaternion!.clone(), qb = lower.rotationQuaternion!.clone(), shoulder = upper.position;
+    const elbow = lower.position.subtract(Vector3.Lerp(shoulder, from, 0.5)).normalize(), aim = (pole ?? new Vector3(side * 0.73, -1, -0.65)).normalizeToNew();
+    const rise = Math.max(0, Math.min(1, (goal.y - from.y) / 0.35)), mid = Vector3.Lerp(from, goal, 0.5).addInPlaceFromFloats(side * 0.07 * rise, 0, 0.24 * rise), k = 1 - w;
+    const at = from.scale(k * k).addInPlace(mid.scaleInPlace(2 * k * w)).addInPlace(goal.scale(w * w)), out = Vector3.Lerp(elbow, aim, w); out.x += side * 0.5 * k * w * rise;
+    const hand = this.arm(side, bob, at, out), t = Math.min(1, w / 0.15);
+    // vicino al riposo le due pose quasi coincidono: qui si fondono senza scatti
+    if (t < 1) { Quaternion.SlerpToRef(qa, upper.rotationQuaternion!, t, upper.rotationQuaternion!); Quaternion.SlerpToRef(qb, lower.rotationQuaternion!, t, lower.rotationQuaternion!); lower.position.copyFrom(shoulder).addInPlace(new Vector3(0, 0, RIG.arm).applyRotationQuaternion(upper.rotationQuaternion!)); }
+    return hand;
   }
   /** `pole`: da che parte sta il gomito. */
   private arm(side:number,bob:number,goal:Vector3,pole=new Vector3(side*0.73,-1,-0.65)):Vector3 {
@@ -373,10 +380,10 @@ export class Figure {
     const pair = (at: Vector3, pole: Vector3, fist = false) => { play.right = { at, pole, fist }; play.left = { at: v(-at.x, at.y, at.z), pole: v(-pole.x, pole.y, pole.z), fist }; };
     if (g.kind === 'straps') { pair(v(0.105, 0.815 + 0.012 * Math.sin(g.t * 5), 0.19), v(0.8, -1, -0.1), true); play.nod = -0.04; }
     else if (g.kind === 'hips') { pair(v(this.hips + 0.035, 0.665, 0.045), v(1, -0.15, -0.55)); play.nod = -0.05; }
-    else if (g.kind === 'stretch') { pair(v(0.2, 1.31, -0.03), v(1, 0.1, -0.5)); play.nod = -0.2; }
-    else if (g.kind === 'scan') { play.right = { at: v(0.125, 1.25, 0.2), pole: v(1, -0.25, 0), fist: false }; play.yaw = 0.5 * Math.sin(g.t * 1.9 - 1.6); }
+    else if (g.kind === 'stretch') { pair(v(0.2, 1.3, 0.03), v(1, 0.05, 0.3)); play.nod = -0.12; }
+    else if (g.kind === 'scan') { play.right = { at: v(0.125, 1.25, 0.2), pole: v(1, -0.4, 0.15), fist: false }; play.yaw = 0.5 * Math.sin(g.t * 1.9 - 1.6); }
     else if (g.kind === 'watch') { play.left = { at: v(0.02, 0.88, 0.27), pole: v(-1, -0.7, 0), fist: false }; play.nod = 0.36; play.yaw = -0.12; }
-    else { const k = g.kind === 'scratch' ? 1 : -1; play[k > 0 ? 'right' : 'left'] = { at: v(k * 0.19, 1.29 + 0.016 * Math.sin(g.t * 17), -0.05), pole: v(k, -0.1, -0.2), fist: false }; play.roll = -0.12 * k; play.nod = 0.08; }
+    else { const k = g.kind === 'scratch' ? 1 : -1; play[k > 0 ? 'right' : 'left'] = { at: v(k * 0.19, 1.29 + 0.016 * Math.sin(g.t * 17), 0.03), pole: v(k, -0.35, 0.3), fist: false }; play.roll = -0.12 * k; play.nod = 0.08; }
     return play;
   }
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
@@ -453,9 +460,8 @@ export class Figure {
     // la mano libera: lungo il fianco, oppure avanti con la torcia, oppure in alto
     const mixed = (a: number, b: number) => a + (b - a) * lift;
     const spare = play?.left && lift < 0.001 && up < 0.001 ? play.left : null, busy = spare ? play!.w : 1 - (1 - lift) * (1 - up);
-    if (spare) this.arm(-1, bob, spare.at.add(new Vector3(this.shift, bob, 0)), spare.pole);
-    else if (!seated && busy > 0.001) this.arm(-1, bob, new Vector3(mixed(this.eyes ? -0.34 : -0.17, -this.hips - 0.172 - 0.078 * Math.sin(13 * this.waveT)), bob + mixed(0.77, 1.17) + UP, mixed(this.eyes ? 0.14 : 0.31, 0.14)));
-    const free = seated ? this.arm(-1, bob, new Vector3(-this.hips - 0.032, bob + 0.79 + UP, 0.33)) : this.loll(-1, bob, -beat, run, busy);
+    const lifted = spare ? spare.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(mixed(this.eyes ? -0.34 : -0.17, -this.hips - 0.172 - 0.078 * Math.sin(13 * this.waveT)), bob + mixed(0.77, 1.17) + UP, mixed(this.eyes ? 0.14 : 0.31, 0.14));
+    const free = seated ? this.arm(-1, bob, new Vector3(-this.hips - 0.032, bob + 0.79 + UP, 0.33)) : this.raiseArm(-1, bob, -beat, run, busy, lifted, spare?.pole);
     this.lamp.setEnabled(this.raise > 0.35);
     this.hold(-1, seated ? new Vector3(0, 0.5, 1) : spare?.fist && busy > 0.6 ? new Vector3(0, 1, 0) : null);
     if (this.lamp.isEnabled()) {
@@ -475,8 +481,8 @@ export class Figure {
     const stop=!target||away||!!cheer||!!(sad&&tool!=='detector');
     if(stop){
       const [gx, gy, gz] = SHOULDER.hand, act = play?.right, stowing = away ? Math.min(1, (1 - this.carry) * 2) : 0, joy = seated ? 1 : cheer ? lift : Math.max(stowing, act ? play!.w : 0);
-      if (joy > 0.001) this.arm(1, bob, seated ? new Vector3(this.hips + 0.035, bob + 0.79 + UP, 0.33) : cheer ? new Vector3(this.hips + 0.22, bob + 1.19 + UP, 0.08) : act && !stowing ? act.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(gx, bob + gy, gz), act && !stowing && !cheer ? act.pole : undefined);
-      if (!seated) this.loll(1, bob, beat, run, joy);
+      if (seated) this.arm(1, bob, new Vector3(this.hips + 0.035, bob + 0.79 + UP, 0.33));
+      else this.raiseArm(1, bob, beat, run, joy, cheer ? new Vector3(this.hips + 0.22, bob + 1.19 + UP, 0.08) : act && !stowing ? act.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(gx, bob + gy, gz), act && !stowing && !cheer ? act.pole : undefined);
       this.hold(1, seated ? new Vector3(0, 0.5, 1) : act?.fist && joy > 0.6 ? new Vector3(0, 1, 0) : null);
     }
     this.shown.clear();
