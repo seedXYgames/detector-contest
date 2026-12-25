@@ -14,9 +14,9 @@ export const FIRE = { on: 17, off: 10 };
 const DAY = DAY_MINUTES * 60, SPEED = 1.15, ACT = 3.2;
 /** Chi sta in stazione e la strada fino al camino, girando attorno ai banconi. */
 const ROUTES: [KeeperId, Vec2[]][] = [
-  ['tools', [{ x: -2.25, z: 16.45 }, { x: -2.25, z: 14.4 }, { x: -7.35, z: 13.5 }]],
-  ['wear', [{ x: 2.25, z: 16.45 }, { x: 2.2, z: 14.3 }, { x: -7.35, z: 13.5 }]],
-  ['club', [{ x: 6.9, z: 12.8 }, { x: -7.35, z: 13.5 }]],
+  ['tools', [{ x: -2.25, z: 16.45 }, { x: -2.25, z: 14.45 }, { x: -6.9, z: 14.4 }, { x: -7.35, z: 13.6 }]],
+  ['wear', [{ x: 2.25, z: 16.45 }, { x: 2.2, z: 14.4 }, { x: -6.9, z: 14.4 }, { x: -7.35, z: 13.6 }]],
+  ['club', [{ x: 6.9, z: 12.8 }, { x: 1.6, z: 14.4 }, { x: -6.9, z: 14.4 }, { x: -7.35, z: 13.6 }]],
   ['smith', [{ x: -7.3, z: 12.1 }, { x: -7.35, z: 13.3 }]],
 ];
 export interface Errand { who: KeeperId; x: number; z: number; yaw: number; walking: boolean; /** 0..1 mentre armeggia col fuoco */ act: number }

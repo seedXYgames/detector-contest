@@ -84,6 +84,9 @@ export const PODIUM = [{x:11.25,z:-19.55,h:1.04},{x:10.15,z:-19.55,h:0.74},{x:12
 export const PEDESTALS: [number, number, string, number][] = [[8.9, -19.8, 'marble_bust_01', 1.25], [13.6, -19.8, 'bronze_whale_statue', 0.6]];
 /** Camino della stazione, contro il muro di sinistra. */
 export const HEARTH = { x: -8.2, z: 13.35, half: 0.95 };
+/** Salotto davanti al camino: tappeto ovale e lampada a stelo. */
+export const LOUNGE = { x: -5.2, z: 12.75, rx: 1.75, rz: 1.3, lamp: [-3.25, 11.45] as Pair };
+type Pair = [number, number];
 /** Arredi della piazza, condivisi da disegno e ostacoli. Panchine: [x, z, rotazione]. */
 export const LAMPS: [number, number][] = [[-5.4, 4.6], [5.4, 4.6], [-6.2, -4.4], [6.2, -4.4], [-12, -11.6], [2.6, -12.4], [-2.6, -12.4], [-11.6, 5.6], [11.6, 5.6]];
 export const BENCHES: [number, number, number][] = [[-5.75, 7.2, 0], [5.75, 7.2, 0], [11.25, -14.4, 0]];
@@ -104,11 +107,12 @@ export const FURNITURE: [string, number, number, number, number, number?, number
   // Hall of Fame
   ['potted_plant_02', 5.8, -20, 0, 0.35], ['potted_plant_02', 16.7, -20, 2, 0.35],
   // stazione
-  ['wooden_bookshelf_worn', 8.36, 13.45, -1.57, 0.32, 0.95, [-0.35, 0.35]], ['spinning_wheel_01', 8.35, 16.75, 0.5, 0.35, 0.9], ['Rockingchair_01', -6.35, 12.2, -0.75, 0.42], ['vintage_grandfather_clock_01', 2.45, 17.45, 3.14, 0.3],
+  ['wooden_bookshelf_worn', 8.36, 13.45, -1.57, 0.32, 0.95, [-0.35, 0.35]], ['spinning_wheel_01', 8.35, 16.75, 0.5, 0.35, 0.9], ['Rockingchair_01', -6.25, 11.85, -0.75, 0.42], ['Sofa_01', -3.6, 12.85, -1.57, 0.36, 1.1, [-0.5, 0, 0.5]], ['ArmChair_01', -4.85, 11.35, 0.12, 0.42, 0.92], ['CoffeeTable_01', -5.1, 12.85, 1.57, 0.36, 0.8, [-0.3, 0.3]],
+  ['side_table_01', -3.78, 11.62, 0.2, 0.24], ['Ottoman_01', -6.2, 13.45, 0.5, 0.3, 0.75], ['potted_plant_02', -2.75, 11.5, 1, 0.3, 0.85], ['vintage_grandfather_clock_01', 2.45, 17.45, 3.14, 0.3],
 ];
 const POSTS: { x: number; z: number; r: number }[] = [
   ...FURNITURE.flatMap(([, x, z, a, r, , row]) => (row ?? [0]).map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r }))),
-  ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })),
+  { x: LOUNGE.lamp[0], z: LOUNGE.lamp[1], r: 0.16 }, ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })),
   ...PODIUM.map(({x,z})=>({x,z,r:0.46})),
   ...CASES.map(([x, z]) => ({ x, z, r: 0.5 })), ...PEDESTALS.map(([x, z]) => ({ x, z, r: 0.38 })),
   ...BEDS.arcs.flatMap(([a, b]) => Array.from({ length: 7 }, (_, i) => { const t = ((a + ((b - a) * i) / 6) * Math.PI) / 180; return { x: Math.cos(t) * BEDS.r, z: Math.sin(t) * BEDS.r, r: BEDS.half }; })),

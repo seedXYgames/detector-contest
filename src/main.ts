@@ -143,7 +143,7 @@ function jump(): void { if (!playing || !steady() || panels.current || drive.id 
 const coil = { x: SPAWN.x, z: SPAWN.z + 1, dir: 0, phase: 0, sent: [] as [number, number, number][], lastX: 0, lastZ: 0, last: 0 };
 const aim = new Vector3();
 let onClod = false;
-let holding = false, selfView = false, tryOutfit: Outfit | null = null, pinValue = 0, orbit = 0, warned = false;
+let holding = false, tryOutfit: Outfit | null = null, pinValue = 0, warned = false;
 const keys = new Set<string>();
 /** pezzi ancora da trovare qui, per rarità */
 let left: number[] = [];
@@ -243,7 +243,6 @@ const host: Host = {
   at: (p) => !world.arena && atPlace(p, me),
   act,
   tryOn: (o) => { tryOutfit = o; dressMe(); },
-  showSelf: (on) => { selfView = on; orbit = 0; },
   turn: (dx) => { portrait.turn += dx * 0.01; },
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
@@ -598,7 +597,7 @@ const fishing: Fishing = new Fishing(scene, figureMat, {
 // ---------------------------------------------------------------- comandi
 
 const touch: Touch = new Touch(canvas, {
-  look: (dx, dy) => { if (selfView) orbit += dx * 0.01; else look(dx * 2.2, dy * 2.2); },
+  look: (dx, dy) => { look(dx * 2.2, dy * 2.2); },
   cast: () => { if (steady() && drive.id === null && !fishing.out) throwMagnet(); },
   coil: (dx, dy) => { if (me.tool === 'magnet' && fishing.out) fishing.pull(dx * 2.2, dy * 2.2); else if (me.tool === 'detector') guide(dx * 3.4, dy * 3.4); else look(dx * 1.1, dy * 1.1); },
   hold: (on) => { holding = on && drive.id === null && me.tool === 'detector' && playing; },
@@ -609,14 +608,14 @@ hud.root.append(touch.root);
 /** Il giocatore ha il controllo del personaggio: nessuna schermata aperta. */
 const steady = () => playing && !panels.current && hud.chat.hidden;
 /** Si sta passando la piastra a mano, col mouse: mai in paese né con il detector in spalla. */
-const searching = () => holding && !touch.on && !selfView && drive.id === null && me.tool === 'detector' && !figure.shouldered && !hop.up && steady();
+const searching = () => holding && !touch.on && drive.id === null && me.tool === 'detector' && !figure.shouldered && !hop.up && steady();
 
 /** Pinpointer in uso: in ginocchio. Muovendosi, o con il tasto destro, la vista torna alle spalle. */
-const probing = () => me.tool === 'pinpointer' && !touch.on && !selfView && !orbiting && drive.id === null && !hop.up && steady() && figure.kneeling > (peer ? 0.5 : 0.93);
+const probing = () => me.tool === 'pinpointer' && !touch.on && !orbiting && drive.id === null && !hop.up && steady() && figure.kneeling > (peer ? 0.5 : 0.93);
 /** Scavo in prima persona: comincia al primo clic e dura fino al tasto destro, o finché non si cambia strumento. */
-const spading = () => me.tool === 'digger' && !touch.on && !selfView && drive.id === null && !hop.up && steady() && delving;
+const spading = () => me.tool === 'digger' && !touch.on && drive.id === null && !hop.up && steady() && delving;
 /** Pesca in prima persona: dal primo lancio fino al tasto destro. */
-const angling = () => me.tool === 'magnet' && !touch.on && !selfView && drive.id === null && !hop.up && steady() && delving;
+const angling = () => me.tool === 'magnet' && !touch.on && drive.id === null && !hop.up && steady() && delving;
 /** Magnete equipaggiato, con i potenziamenti (nelle gare no). */
 const lure = () => { const key = kit()?.magnet; return boosted(MAGNETS.find((m) => m.key === key) ?? MAGNETS[0], world.arena ? 0 : profile?.upgrades[key ?? ''] ?? 0); };
 /** Uno strumento guidato a mano in prima persona: il mouse lo sposta, il puntatore non c'è. */
@@ -683,7 +682,6 @@ function guide(mx: number, my: number): void {
 }
 addEventListener('pointermove', (e) => {
   if(e.pointerType==='touch')return;
-  if(selfView && e.buttons){orbit+=e.movementX*0.01;return;}
   if(!steady()||touch.on)return;
   track(e);
   if(still && Math.hypot(e.clientX-still.x,e.clientY-still.y)>3)still=null;
@@ -897,22 +895,9 @@ function updateCamera(dt: number): void {
   document.body.classList.toggle('steering', near);
   if (!steady() || near) zooming = false;
   peer = clamp(peer + (near ? dt : -dt) / 0.32, 0, 1);
-  zoom += ((zooming && !selfView ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
+  zoom += ((zooming ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 9));
   const lean = peer * peer * (3 - 2 * peer);
   camera.fov = (wide + (Math.max(wide, 1.18) - wide) * lean) * (1 - 0.63 * zoom);
-  if (selfView) {
-    // camerino: il personaggio a figura intera nella metà sinistra dello schermo
-    const a = me.body + orbit - 0.3, narrow = innerWidth <= 720;
-    const free = narrow ? innerWidth : innerWidth - 538;
-    const focal = innerHeight / (2 * Math.tan(camera.fov / 2));
-    const distance = Math.max(2.7, 0.55 + 2.12 * focal / free, narrow ? 5.2 * focal / innerHeight : 0);
-    const shift = (free - innerWidth) * 0.5 + 0.49 * focal / distance;
-    want.set(me.x + Math.sin(a) * distance, y + 1.0, me.z + Math.cos(a) * distance);
-    camera.position.copyFrom(want);
-    const right = new Vector3(Math.cos(a), 0, -Math.sin(a));
-    camera.setTarget(new Vector3(me.x, y + 0.72 - (narrow ? 0.33 * innerHeight * distance / focal : 0), me.z).add(right.scale(shift * distance / focal)));
-    return;
-  }
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
   // sullo schermo in verticale il personaggio resta più al centro
   let side=0, goal=drive.id!==null?Math.max(4,range+1):range, high=drive.id!==null?1.55:0.84+zoom*0.44;
@@ -1022,27 +1007,25 @@ function frame(): void {
   keepSpade();
 
   ground.update(me.x, me.z);
-  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, dt || 0.001, { steer: wheels.wheel, locked: wheels.braking > 0.65 && wheels.skid > 0 }) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
+  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, dt || 0.001, { steer: wheels.wheel, locked: wheels.braking > 0.65 && wheels.skid > 0 }) : floorAt(world, me.x, me.z), target = !playing || (riding) ? null : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer], magnet: levels[held.magnet] } : {};
   figure.town = playing && inVillage(world, me.x, me.z);
-  if (selfView) figure.slopeX=figure.slopeZ=0;
   figure.eyes = peer > 0.45; figure.bare = figure.eyes && me.tool === 'pinpointer' && probing();
-  figure.torch = !!profile?.torch && !world.arena && !selfView && !riding; figure.gaze = figure.torch ? gaze() : null;
-  if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
-  else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
+  figure.torch = !!profile?.torch && !world.arena && !riding; figure.gaze = figure.torch ? gaze() : null;
+  if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
   if (fishing.out && (!steady() || riding || me.tool !== 'magnet') && !panels.current) fishing.drop();
   fishing.update(dt, me.yaw);
   { const feet = playing && hop.y < 0.1 ? [new Vector3(me.x, y, me.z)] : []; if (figure.probe.live) feet.push(figure.probe.tip); if (me.tool === 'digger' && tip.on) feet.push(aim); under.update(dt, me.x, me.z, crawl, feet); }
-  figure.setVisible(playing && (selfView || peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
+  figure.setVisible(playing && (peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
   // l'inventario ha un personaggio suo: quello nel mondo resta com'è
   const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null, gear = kit();
-  if (panels.current !== 'inventory') { portrait.hide(); portrait.turn = 0; } else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
+  if (panels.current !== 'inventory' && panels.current !== 'wear') { portrait.hide(); portrait.turn = 0; } else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: tryOutfit ?? profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
   const digger = kit()?.digger;
   const wetAim = me.tool === 'magnet' && !fishing.out && fishable(world, aim.x, aim.z);
-  ring.setEnabled(playing && !riding && (me.tool === 'digger' || wetAim) && !selfView);
+  ring.setEnabled(playing && !riding && (me.tool === 'digger' || wetAim));
   if (ring.isEnabled()) { ring.position.set(aim.x, surface(aim.x, aim.z) + (wetAim ? 0.05 : 0.025), aim.z); const r = (DIGGERS.find((d) => d.key === digger) ?? DIGGERS[0]).radius; const radius = wetAim ? 0.3 + 0.03 * Math.sin(now / 260) : r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
 
   if (playing) {
@@ -1079,11 +1062,11 @@ function frame(): void {
   }
 
   // altri giocatori: moto continuo fra un aggiornamento e l'altro
-  const lips = mouth.firstChild && playing && !selfView && peer < 0.5 && zoom < 0.5 ? project(me.x, y + hop.y + (riding ? 2.05 : 1.58), me.z) : null;
+  const lips = mouth.firstChild && playing && peer < 0.5 && zoom < 0.5 ? project(me.x, y + hop.y + (riding ? 2.05 : 1.58), me.z) : null;
   mouth.style.display = lips ? '' : 'none';
   if (lips) mouth.style.transform = `translate(${lips.x}px, ${lips.y}px) translate(-50%, -100%)`;
-  if (!world.arena) flags.update(world, profile?.id ?? 0, me.x, me.z, playing && !selfView, project);
-  god.update(world, me.x, me.z, selfView, project);
+  if (!world.arena) flags.update(world, profile?.id ?? 0, me.x, me.z, playing, project);
+  god.update(world, me.x, me.z, false, project);
   const vp = scene.getTransformMatrix(), W = canvas.clientWidth, H = canvas.clientHeight, view = camera.viewport.toGlobal(W, H);
   // i pezzi fini solo per i pochi più vicini
   const gap = (o: { x: number; z: number; f: Figure }) => Math.hypot(o.x - camera.position.x, o.z - camera.position.z) * (o.f.close ? 0.85 : 1), row = [...others.values()].map((o) => ({ f: o.f, d: gap(o) })).sort((a, b) => a.d - b.d);
@@ -1102,7 +1085,7 @@ function frame(): void {
     } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
     else o.f.torch = v.torch, o.f.cord = lineOf(o), o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);
     const s = Vector3.Project(new Vector3(o.x, oy + o.hop.y + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
-    const on = playing && !selfView && s.z > 0 && s.z < 1 && far < 60;
+    const on = playing && s.z > 0 && s.z < 1 && far < 60;
     o.label.style.display = on ? '' : 'none';
     if (on) { o.label.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`; o.label.style.opacity = String(clamp(1.3 - far / 50, 0.25, 1)); }
   }
@@ -1149,14 +1132,14 @@ function frame(): void {
   for(const {statue,tag,rank} of champions) {
     const {x,z,h}=PODIUM[rank-1],near=town && Math.hypot(me.x-x,me.z-z)<14;
     statue.setVisible(near); if (near) { statue.close = Math.hypot(me.x-x,me.z-z)<8; statue.settle(); }
-    const point=near && playing && !selfView && me.z<-10.5 ? project(x,h+1.85,z) : null;
+    const point=near && playing && me.z<-10.5 ? project(x,h+1.85,z) : null;
     tag.hidden=!point;
     if(point) tag.style.transform=`translate(${point.x}px,${point.y}px) translate(-50%,-100%)`;
   }
   for (const { k, label } of keepers) {
     const far = Math.hypot(me.x - k.x, me.z - k.z), here = !world.arena && far < 75, errand = k.id === 'dungeon' ? patrolAt(Date.now() + clockSkew) : hearth.errand?.who === k.id ? hearth.errand : null, floor = here ? floorAt(world, k.x, k.z) : 0;
     if (here) { k.update(dt, floor, far < 6 ? me : null, errand); k.near(far < 10); } else k.hide();
-    const p = here && far < 14 && playing && !selfView ? project(k.x, floor + k.top, k.z) : null;
+    const p = here && far < 14 && playing ? project(k.x, floor + k.top, k.z) : null;
     label.style.display = p ? '' : 'none';
     if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
   }

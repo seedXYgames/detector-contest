@@ -6,7 +6,7 @@ import {
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
 import { ACHIEVEMENT } from '../shared/achievements';
-import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage, MarkerView } from '../shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage, LifeStats, MarkerView } from '../shared/protocol';
 import { PLACEMENT, WAR_MAX, type Rank, type Ranked } from '../shared/rank';
 import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
@@ -20,7 +20,7 @@ import type { Sound } from './audio';
 import { bar, money, pic, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
 import { leftLegend, type God } from './god';
-import { Forge } from './forge';
+import { Forge, traits, type Tool } from './forge';
 import { choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, num, t, type Key } from './i18n';
 import { drawMap, drawSpot, mapLegend,questPin,questMark } from './mapView';
@@ -51,7 +51,6 @@ export interface Host {
   act(op: string, args?: Record<string, unknown>): Promise<Reply>;
   /** veste il personaggio in scena senza comprare nulla; null = torna com’era */
   tryOn(o: Outfit | null): void;
-  showSelf(on: boolean): void;
   /** gira il personaggio nell'inventario */
   turn(dx: number): void;
   toast(text: string): void;
@@ -81,8 +80,7 @@ export class Panels {
   private marketTimer = 0;
   private readonly forge: Forge; private readonly store: Store; private readonly tailor: Tailor;
   constructor(private h: Host, private onClose: () => void) {
-    // al camerino si trascina fuori dal riquadro per girare il personaggio: lì non chiude
-    this.root.addEventListener('mousedown', (e) => { if (e.target === this.root && !this.root.classList.contains('side')) this.close(); });
+    this.root.addEventListener('mousedown', (e) => { if (e.target === this.root) this.close(); });
     this.root.addEventListener('pointerdown', () => { this.down = true; });
     for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { this.down = false; });
     this.activities = new Activities(this.frame = { h, act: (op, args) => this.act(op, args), redraw: () => void this.render(), tabs: (items, now, pick) => this.tabs(items, now, pick), openMap: () => { this.zoom = false; this.open('map'); } });
@@ -101,11 +99,10 @@ export class Panels {
     this.forge.reset();
     this.current = id;
     this.root.hidden = false;
-    const side = id === 'wear', duo = id === 'inventory';
+    const duo = id === 'inventory' || id === 'wear';
     this.stage = null;
-    this.h.showSelf(side);
     this.sure = false;
-    this.root.className = `overlay ${side ? 'side' : duo ? 'duo' : ''}`;
+    this.root.className = `overlay ${duo ? 'duo' : ''}`;
     this.body = el('div', { class: 'panel-body' });
     const title = el('h2', {}, t(id as Key));
     this.root.replaceChildren(el('div', { class: `panel p-${id}`, role: 'dialog', 'aria-label': t(id as Key) },
@@ -117,7 +114,6 @@ export class Panels {
     stopSweeps();
     this.tailor.leave();
     this.current = null; this.root.hidden = true; this.root.replaceChildren();
-    this.h.showSelf(false);
     this.onClose();
   }
   /** Ricarica la schermata aperta quando cambiano i dati (denaro, Club…). */
@@ -135,10 +131,10 @@ export class Panels {
     const nodes = await this.content(id);
     if (this.down) await new Promise<void>((ok) => addEventListener('pointerup', () => setTimeout(ok), { once: true }));
     if (mine !== this.token || this.current !== id) return;
-    const y = this.body.scrollTop, inner = this.body.querySelector('.packing')?.scrollTop ?? 0, focus = (document.activeElement as HTMLInputElement | null)?.name, typed = focus ? (document.activeElement as HTMLInputElement).value : '';
+    const y = this.body.scrollTop, inner = this.body.querySelector('.view')?.scrollTop ?? 0, focus = (document.activeElement as HTMLInputElement | null)?.name, typed = focus ? (document.activeElement as HTMLInputElement).value : '';
     this.body.replaceChildren(...nodes);
     this.body.scrollTop = y;
-    const list = this.body.querySelector('.packing'); if (list) list.scrollTop = inner;
+    const list = this.body.querySelector('.view'); if (list) list.scrollTop = inner;
     // non perdere ciò che si sta scrivendo
     if (focus) { const i = this.body.querySelector<HTMLInputElement>(`[name="${focus}"]`); if (i) { i.value = typed; i.focus(); } }
   }
@@ -146,7 +142,7 @@ export class Panels {
     switch (id) {
       case 'menu': return this.menu();
       case 'inventory': return this.inventory();
-      case 'wear': return this.tailor.nodes();
+      case 'wear': return this.fitting();
       case 'tools': return this.store.nodes();
       case 'smith': return this.forge.nodes();
       case 'guide': return [guidePanel(this.h.sound)];
@@ -259,37 +255,97 @@ export class Panels {
         el('section', {}, el('h3', {}, `${t('warehouse')} · ${stock.data.length + p.storedTools.length}`), side(true)))];
   }
 
-  private async inventory(): Promise<Node[]> {
-    const p = this.h.profile(), lv = levelOf(p.xp), a = xpForLevel(lv), b = xpForLevel(lv + 1);
-    const bag = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
-    const worn = (slot: ToolSlot, at: string) => {
-      const x = TOOLS[slot].find((o) => o.key === p.equipped[slot])!;
-      return el('div', { class: `slot ${at} b-${toolRarity(x.key)}`, 'data-slot': slot }, el('b', { class: 'tag' }, t(slot)), icon(gearIcon(x.key)),
-        el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), `${name(x.name)} +${p.upgrades[x.key] ?? 0}`), el('small', { class: 'dim' }, p.serials?.[x.key]));
-    };
-    const shown = this.kind === 'gear' ? [this.grid(spare.map((x) => { const wear = () => this.act('equip', { key: x.key }); return this.draggable(this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), wear), gearIcon(x.key), x.slot, wear); }), 10), spare.length > 0 && el('p', { class: 'dim' }, t('dragEquip'))]
-      : this.kind === 'quest' ? [this.grid(this.mapTiles(), 10)]
-        : [sel && this.card(sel.type,sel.serial, el('div', { class: 'line' }, money(findType(sel.type).value), el('small', { class: 'dim' }, sel.serial))),
-          this.grid(bag.map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id })), 10)];
+  /** metà destra dell'inventario: oggetti o numeri del personaggio */
+  private side: 'items' | 'stats' = 'items';
+  private note: HTMLElement | null = null;
+  private toolOf(slot: ToolSlot, key: string): Tool { return TOOLS[slot].find((o) => o.key === key) as Tool; }
+  /** Scheda di uno strumento; se non è quello in uso, accanto a ogni valore c'è la differenza. */
+  private sheet(slot: ToolSlot, key: string): HTMLElement {
+    const p = this.h.profile(), x = this.toolOf(slot, key), used = p.equipped[slot], own = traits(x, p.upgrades[key] ?? 0), ref = key === used ? null : traits(this.toolOf(slot, used), p.upgrades[used] ?? 0);
+    return el('article', { class: `sheet b-${toolRarity(key)}` }, icon(gearIcon(key), 'pic'), el('div', {},
+      el('div', { class: 'line' }, el('b', {}, `${name(x.name)} +${p.upgrades[key] ?? 0}`), rarity(toolRarity(key)), !ref && el('small', { class: 'worn' }, t('inUse'))),
+      ...own.map((r, i) => {
+        const d = ref ? (r.raw - ref[i].raw) * (r.less ? -1 : 1) : 0, sign = Math.abs(d) < 1e-6 ? 0 : Math.sign(d);
+        return el('div', { class: 'spec' }, el('span', {}, r.label), el('i', { class: 'gauge' }, el('i', { style: `width:${r.fill * 100}%` }), ref && el('u', { style: `left:${ref[i].fill * 100}%` })), el('b', { class: sign > 0 ? 'good' : sign < 0 ? 'bad' : '' }, sign > 0 ? '▲ ' : sign < 0 ? '▼ ' : '', r.value));
+      })));
+  }
+  /** Passando sopra a un oggetto la sua scheda compare in fondo, sempre allo stesso posto. */
+  private hovers(b: HTMLElement, make: () => HTMLElement): HTMLElement {
+    const show = () => this.note?.replaceChildren(make());
+    b.addEventListener('pointerenter', show); b.addEventListener('focus', show); return b;
+  }
+
+  /** Riquadro col personaggio: si trascina per girarlo. */
+  private mirror(...inside: Node[]): HTMLElement {
     const stage = el('div', { class: 'mirror', on: {
       pointerdown: (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) stage.setPointerCapture(e.pointerId); },
       pointermove: (e: PointerEvent) => { if (stage.hasPointerCapture(e.pointerId)) this.h.turn(e.movementX); },
-    } },
+    } }, ...inside);
+    return (this.stage = stage);
+  }
+  /** Camerino: a sinistra il personaggio con ciò che prova, a destra gli abiti. */
+  private fitting(): Node[] {
+    const nodes = this.tailor.nodes();
+    return this.h.profile().serials ? [this.mirror(), el('div', { class: 'packing' }, ...nodes)] : nodes;
+  }
+
+  private async inventory(): Promise<Node[]> {
+    const p = this.h.profile(), lv = levelOf(p.xp), a = xpForLevel(lv), b = xpForLevel(lv + 1), stats = this.side === 'stats';
+    const worn = (slot: ToolSlot, at: string) => {
+      const x = this.toolOf(slot, p.equipped[slot]);
+      return this.hovers(el('div', { class: `slot ${at} b-${toolRarity(x.key)}`, 'data-slot': slot }, el('b', { class: 'tag' }, t(slot)), icon(gearIcon(x.key)),
+        el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), `${name(x.name)} +${p.upgrades[x.key] ?? 0}`), el('small', { class: 'dim' }, p.serials?.[x.key])), () => this.sheet(slot, x.key));
+    };
+    const stage = this.mirror(
       worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'), worn('magnet', 'ml'),
       el('div', { class: 'br' },
         el('div', { class: 'slot small' }, el('b', { class: 'tag' }, t('markers')), icon(gearIcon('marker')), el('span', {}, t('spareN', { n: p.markers }))),
-        el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), el('small', { class: 'dim' }, p.serials?.torch), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),
-      el('small', { class: 'turnHint' }, t('dragTurn')));
-    this.stage = stage;
+        el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), el('small', { class: 'dim' }, p.serials?.torch), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))));
+    const body = stats ? await this.numbers() : await this.belongings();
+    const gift = !!p.career && lv >= p.career.milestone + 5;
     return [stage, el('div', { class: 'packing' },
-      el('section', { class: 'who' }, el('div', {}, el('div', { class: 'line' }, el('h3', {}, p.name), this.ranks()), el('p', {}, p.club ? p.club.name : t('noClub'))),
-        el('dl', {}, el('dt', {}, t('money')), el('dd', {}, money(p.money)), el('dt', {}, t('points')), el('dd', {}, num(p.points))),
-        bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${p.xp} / ${b} XP`)),
-      ...(p.career ? [career(this.frame)] : []),
-      this.bagTitle(p),
-      this.kinds(spare.length, bag.length),
-      ...(shown.filter(Boolean) as Node[]),
+      el('section', { class: 'who' }, el('div', { class: 'line' }, el('h3', {}, p.name), p.club && el('b', { class: 'clubTag' }, `[${p.club.name}]`), el('div', { class: 'purse' }, money(p.money), el('span', {}, el('b', {}, num(p.points)), ` ${t('points').toLowerCase()}`))),
+        this.ranks(),
+        bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${num(p.xp)} / ${num(b)} XP`)),
+      el('div', { class: 'views' }, this.tabs([['items', t('objects')], ['stats', t('stats')]], this.side, (v) => { this.side = v; })),
+      gift && !stats && career(this.frame),
+      el('div', { class: 'view' }, ...body),
+      !stats && this.note,
     )];
+  }
+
+  /** Zaino: strumenti di riserva, reperti, mappe. */
+  private async belongings(): Promise<Node[]> {
+    const p = this.h.profile(), used = p.bagUsed ?? 0, bag = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
+    const relic = (i: BagItem) => this.card(i.type, i.serial, el('div', { class: 'line' }, money(findType(i.type).value), el('small', { class: 'dim' }, i.serial)));
+    this.note = el('div', { class: 'note' }, this.kind === 'finds' ? (sel ?? bag[0]) && relic(sel ?? bag[0]) : this.kind === 'gear' && this.sheet('detector', p.equipped.detector));
+    const tiles = this.kind === 'gear' ? spare.map((x) => {
+      const wear = () => this.act('equip', { key: x.key }), a = traits(this.toolOf(x.slot, x.key), p.upgrades[x.key] ?? 0), w = traits(this.toolOf(x.slot, p.equipped[x.slot]), p.upgrades[p.equipped[x.slot]] ?? 0);
+      const better = a.reduce((n, r, i) => n + Math.sign(Math.round((r.raw - w[i].raw) * (r.less ? -1 : 1) * 1e6)), 0), tile = this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), wear);
+      if (better) tile.append(el('i', { class: `trend ${better > 0 ? 'good' : 'bad'}` }, better > 0 ? '▲' : '▼'));
+      return this.hovers(this.draggable(tile, gearIcon(x.key), x.slot, wear), () => this.sheet(x.slot, x.key));
+    }) : this.kind === 'quest' ? this.mapTiles()
+      : bag.map((i) => this.hovers(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), () => relic(i)));
+    return [this.kinds(spare.length, bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.grid(tiles, 16)];
+  }
+
+  /** Statistiche: carriera, ritrovamenti per rarità, sfide e valori veri dell'equipaggiamento. */
+  private async numbers(): Promise<Node[]> {
+    const p = this.h.profile(), r = await this.h.net.request('stats');
+    if (!r.ok) return [el('p', { class: 'lead' }, t('restartServer'))];
+    const d = r.data as LifeStats, c = d.count, box = (label: string, value: Node | string) => el('div', { class: 'fact' }, el('b', {}, value), el('small', {}, label));
+    const share: Record<Rarity, number> = { junk: c.junk, common: c.good - c.uncommon - c.rare - c.exceptional - c.unique, uncommon: c.uncommon, rare: c.rare, exceptional: c.exceptional, unique: c.unique }, most = Math.max(1, ...Object.values(share));
+    return [
+      el('h3', {}, t('career'), el('small', { class: 'dim' }, t('st_since', { d: when(d.since) }))),
+      el('div', { class: 'facts' }, box(t('st_month'), d.rank ? `${d.rank}°` : '—'), box(t('st_holes'), num(d.holes)), box(t('st_types'), `${c.types}/${FINDS.filter((f) => f.rarity !== 'junk').length}`), box(t('st_value'), money(d.value)), box(t('st_earned'), money(c.earned)), box(t('st_deep'), num(c.deep)), box(t('st_night'), num(c.night)), box(t('st_quests'), num(c.quests)), box(t('st_treasures'), num(c.treasures))),
+      el('h3', {}, t('findsBy'), el('small', { class: 'dim' }, num(c.good + c.junk))),
+      el('div', { class: 'shares' }, ...RARITIES.map((k) => el('div', { class: `share b-${k}` }, el('span', {}, t(`r_${k}`)), el('i', { class: 'gauge' }, el('i', { style: `width:${share[k] ? Math.max(3, (share[k] / most) * 100) : 0}%` })), el('b', {}, num(share[k]))))),
+      ...(d.best ? [el('h3', {}, t('bestFind')), this.card(d.best.type, d.best.serial, el('small', { class: 'dim' }, `${d.best.serial} · ${when(d.best.at)}`))] : []),
+      el('h3', {}, t('challenges')),
+      el('div', { class: 'facts' }, ...(['r1', 'r5'] as Ranked[]).map((m) => { const s = p.ranks[m]; return el('div', { class: 'fact' }, el('b', {}, t(m === 'r1' ? 'm1' : 'm5'), ' ', rankChip(s.rank, s.rank ? '' : `${s.games}/${PLACEMENT}`)), el('small', {}, t('tally', { w: s.wins, l: s.losses, d: s.draws })), s.games > 0 && el('small', {}, t('st_wins', { n: Math.round((s.wins / s.games) * 100) }))); }), box(t('st_wars'), num(c.warWon))),
+      el('h3', {}, t('yourGear')), ...(Object.keys(TOOLS) as ToolSlot[]).map((s) => this.sheet(s, p.equipped[s])),
+      ...(p.career ? [career(this.frame)] : []),
+    ];
   }
 
   /** Ranghi 1v1 e 5v5 accanto al nome: un tocco sceglie quale mostrare sopra la testa. */

@@ -7,7 +7,7 @@ import { button, el, icon } from './dom';
 import { name, t } from './i18n';
 import { shopHead } from './shops';
 
-type Tool = DetectorModel | DiggerModel | PinpointerModel | MagnetModel;
+export type Tool = DetectorModel | DiggerModel | PinpointerModel | MagnetModel;
 interface Result { key: string; success: boolean; level: number; previous: number }
 const MAX = UPGRADE_CHANCES.length;
 /** ms: durata della forgiatura e istanti dei colpi di martello */
@@ -124,6 +124,16 @@ const tone = (n: number): string => (n >= 85 ? 'good' : n >= 55 ? 'fair' : n >= 
 const pips = (n: number): HTMLElement => el('i', { class: 'pips', 'aria-hidden': 'true' }, ...Array.from({ length: MAX }, (_, i) => el('i', { class: i < n ? (i >= 6 ? 'on hot' : 'on') : '' })));
 /** Quadrante delle probabilità: la lancetta si ferma sulla quota buona. */
 const dial = (n: number): HTMLElement => icon(`<svg viewBox="0 0 100 58" aria-hidden="true"><path d="M10 52a40 40 0 0 1 80 0" fill="none" stroke="#d9c39a" stroke-width="13"/><path d="M10 52a40 40 0 0 1 80 0" pathLength="100" stroke-dasharray="${n} 100" fill="none" stroke="currentColor" stroke-width="13"/><path d="M50 52 24 49.500 50 47z" fill="#173f47" transform="rotate(${n * 1.8} 50 52)"/><circle cx="50" cy="52" r="5.500" fill="#173f47"/></svg>`, `dial ${tone(n)}`);
+/** Valori veri di uno strumento col suo potenziamento; `fill` è la quota rispetto al migliore del gioco a +9. */
+export interface Trait { label: string; value: string; fill: number; raw: number; less: boolean }
+export function traits(x: Tool, level: number): Trait[] {
+  const all: readonly Tool[] = [DETECTORS, DIGGERS, PINPOINTERS, MAGNETS].find((l) => (l as readonly Tool[]).includes(x))!, lines = gains(x, level), a = boosted(x, level) as unknown as Record<string, number>;
+  const keys = 'depth' in a ? ['depth', 'stability', 'response'] : 'bite' in a ? ['radius', 'bite'] : 'force' in a ? ['rope', 'grip', 'force'] : ['range', 'focus'];
+  return keys.map((k, i) => {
+    const less = k === 'response', top = all.map((o) => (boosted(o, MAX) as unknown as Record<string, number>)[k]), best = less ? Math.min(...top) : Math.max(...top);
+    return { label: lines[i][0], value: lines[i][1], raw: a[k], less, fill: Math.max(0.04, Math.min(1, less ? best / a[k] : a[k] / best)) };
+  });
+}
 function gains(x: Tool, level: number): [string, string, string, string][] {
   const a = boosted(x, level), b = boosted(x, Math.min(MAX, level + 1)), cm = (v: number) => `${(v * 100).toFixed(1)} cm`, plus = (v: number, unit: string) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(unit === ' ms' ? 0 : unit ? 1 : 2)}${unit}`;
   if ('depth' in a && 'depth' in b) return [[t('depth'), cm(a.depth), cm(b.depth), plus((b.depth - a.depth) * 100, ' cm')], [t('stability'), `${(a.stability * 100).toFixed(1)}%`, `${(b.stability * 100).toFixed(1)}%`, plus((b.stability - a.stability) * 100, '%')], [t('response'), `${a.response} ms`, `${b.response} ms`, plus(b.response - a.response, ' ms')]];

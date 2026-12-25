@@ -67,7 +67,7 @@ export class Store {
     else if (shelf === 'digger') { const l = up(DIGGERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('width'), d.radius / 0.26, `${Math.round(d.radius * 200)} cm`, m.radius / 0.26), bar(t('bite'), d.bite / 0.2, `${Math.round(d.bite * 100)} cm`, m.bite / 0.2))); }
     else if (shelf === 'magnet') { const l = up(MAGNETS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('rope'), d.rope / 11.2, `${d.rope.toFixed(1)} m`, m.rope / 11.2), bar(t('grip'), d.grip / 0.89, `${Math.round(d.grip * 100)} cm`, m.grip / 0.89), bar(t('force'), d.force / 246, `${Math.round(d.force)} kg`, m.force / 246))); }
     else { const l = up(PINPOINTERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('range'), d.range / 0.45, `${Math.round(d.range * 100)} cm`, m.range / 0.45), bar(t('focus'), d.focus / 3.2, `×${d.focus.toFixed(1)}`, m.focus / 3.2))); }
-    return [el('div', { class: 'wares' }, ...cards), el('p', { class: 'hint' }, el('i'), t('compared'))];
+    return [el('div', { class: 'wares' }, ...cards)];
   }
 
   private supplies(): Node[] {
@@ -96,17 +96,16 @@ export class Tailor {
     if (!p.serials) return [el('p', { class: 'lead' }, t('restartServer'))];
     const rails: Rail[] = ['aspect', 'hat', 'top', 'legs', 'boots', 'patch'];
     return tidy([shopHead(f, 'wear'), f.tabs<Rail>(rails.map((r) => [r, r === 'aspect' ? t('aspectTab') : t(r)]), this.rail, (v) => { this.rail = v; }),
-      ...(this.rail === 'aspect' ? [el('p', { class: 'dim' }, t('aspectFree')), aspect(p.body, (body) => { f.h.sound.click(); void f.act('look', { body }); })] : this.rack(this.rail)), this.bill()]);
+      ...(this.rail === 'aspect' ? [el('div', { class: 'view' }, el('p', { class: 'dim' }, t('aspectFree')), aspect(p.body, (body) => { f.h.sound.click(); void f.act('look', { body }); }))] : this.rack(this.rail)), this.bill()]);
   }
 
   private rack(slot: WearSlot): Node[] {
     const { f } = this, p = f.h.profile(), now = structuredClone(this.trying ?? p.outfit), w = now[slot];
     const put = (v: { key: string; color: number } | undefined) => { const o = structuredClone(now); if (v) o[slot] = v; else delete o[slot]; this.trying = o; f.h.tryOn(o); f.h.sound.click(); f.redraw(); };
     const items = WEAR.filter((i) => i.slot === slot && (!i.exclusive || p.wear.includes(i.key))).sort((a, b) => a.price - b.price), color = w?.color ?? p.outfit[slot]?.color ?? 0;
-    return [el('p', { class: 'dim' }, t('tryHint')),
-      el('div', { class: 'colors big', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => button('', () => { if (w) put({ key: w.key, color: i }); }, { style: `background:${c}`, disabled: !w, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w && color === i ? 'true' : 'false' }))),
-      el('div', { class: 'rail' }, (slot === 'hat' || slot === 'patch') && button(el('span', {}, el('i', { class: 'nothing' }), el('b', {}, t('none'))), () => put(undefined), { class: 'garment', 'aria-pressed': w ? 'false' : 'true' }),
-        ...items.map((i) => { const mine = p.wear.includes(i.key); return button(el('span', {}, thumb(slot, p.body, { ...now, [slot]: { key: i.key, color } }), el('b', {}, name(i.name)), mine ? el('small', { class: 'mine' }, icon(ICONS.check), t('owned')) : money(i.price)), () => put({ key: i.key, color }), { class: `garment tier${i.tier}`, 'aria-pressed': w?.key === i.key ? 'true' : 'false' }); }))];
+    return [el('div', { class: 'colors big', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => button('', () => { if (w) put({ key: w.key, color: i }); }, { style: `background:${c}`, disabled: !w, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w && color === i ? 'true' : 'false' }))),
+      el('div', { class: 'view' }, el('div', { class: 'rail' }, (slot === 'hat' || slot === 'patch') && button(el('span', {}, el('i', { class: 'nothing' }), el('b', {}, t('none'))), () => put(undefined), { class: 'garment', 'aria-pressed': w ? 'false' : 'true' }),
+        ...items.map((i) => { const mine = p.wear.includes(i.key); return button(el('span', {}, thumb(slot, p.body, { ...now, [slot]: { key: i.key, color } }), el('b', {}, name(i.name)), mine ? el('small', { class: 'mine' }, icon(ICONS.check), t('owned')) : money(i.price)), () => put({ key: i.key, color }), { class: `garment tier${i.tier}`, 'aria-pressed': w?.key === i.key ? 'true' : 'false' }); })))];
   }
 
   private bill(): Node | false {

@@ -1,4 +1,5 @@
 // Messaggi tra browser e server (JSON su WebSocket).
+import type { Measure } from './achievements';
 import type { Body, Outfit, Rarity, ToolSlot } from './catalog';
 import type { Scoop } from './holes';
 import type { Mode, Rank, Ranked } from './rank';
@@ -167,4 +168,6 @@ export type ServerMessage =
 
 /** Una pagina del Catalogo del mese: chi, quando e dove solo per i pezzi già trovati. */
 export interface LedgerRow { serial: string; by?: string; at?: number; x?: number; z?: number }
+/** Numeri di sempre di un giocatore, per la visuale delle statistiche. */
+export interface LifeStats { since: number; count: Record<Measure, number>; holes: number; value: number; rank: number; best: { type: string; serial: string; at: number } | null }
 export interface LedgerPage { n: number; pages: number; rows: LedgerRow[] }

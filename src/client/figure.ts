@@ -1,4 +1,5 @@
 // Cercatori: proporzioni degli abitanti del villaggio, stivali robusti, cuffie vistose. I modelli stanno in people.ts.
+import { Bulk, Mast, type Spot } from './clash';
 import { Probe, type Soil } from './probe';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -52,7 +53,7 @@ function stride(a: number, reach: number, run: number, go: number): { thigh: num
 /** Filo fra l'anello dello zaino e l'occhiello del magnete. */
 const CORD = 0.115;
 /** Da dove escono dallo zaino e verso dove punta il metal detector riposto; `up`: quanto sporge la piastra. */
-const STOW = { metal: { at: [0.07, 0.795, -0.213], way: [0.3, 1, -0.05], up: 0.19, size: 0.84 } } as const;
+const STOW = { metal: { at: [0.07, 0.795, -0.213], way: [0.3, 1, -0.16], up: 0.19, size: 0.84 } } as const;
 const BACK = new Vector3(0, 0, -1);
 /** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
 const PACK_SEAT = [0.51, 0.005, 0.03] as const;
@@ -479,16 +480,18 @@ export class Figure {
       this.hold(1, seated ? new Vector3(0, 0.5, 1) : act?.fist && joy > 0.6 ? new Vector3(0, 1, 0) : null);
     }
     this.shown.clear();
+    this.ballast(dt, bob, seated);
     if (this.equipped && !seated) {
       const using = (k: Tool, m: Mesh) => { const on = !!target && tool === k && (k === 'magnet' || (!cheer && !sad)); if (on) this.take(m); return on; };
-      if (using('digger', this.spade)) this.loose[0].drop(); else this.dangle(dt, this.spade, 0, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
+      if (using('digger', this.spade)) { this.loose[0].drop(); this.blade = null; } else this.dangle(dt, this.spade, 0, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
       // la fondina resta al suo posto anche vuota
       this.dangle(dt, using('pinpointer', this.pin) ? null : this.pin, 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
-      if (using('magnet', this.mag)) this.loose[2].drop(); else this.dangle(dt, this.mag, 2, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
+      if (using('magnet', this.mag)) { this.loose[2].drop(); this.ball = null; } else this.dangle(dt, this.mag, 2, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
     } else for (const l of Object.values(this.loose)) l.drop();
     this.holster.setEnabled(this.equipped && !seated && !this.bare);
     if (target && tool === 'detector' && !stop) { this.take(this.shaft); this.take(this.coil); }
-    else if (!seated) { this.stow(this.stem, 'metal', -STOW.metal.up); this.stow(this.coil, 'metal', -STOW.metal.up); }
+    else if (!seated) this.stow(dt, x, y + cheer, z, yaw);
+    if (seated || (target && tool === 'detector' && !stop)) this.mast.drop();
     this.thread.setEnabled(this.shown.has(this.mag) && this.mag.parent === this.root);
     this.polish();
     if (this.rope && (tool !== 'magnet' || !target)) this.rope.setEnabled(false);
@@ -500,33 +503,90 @@ export class Figure {
   // ---- attrezzi appesi allo zaino
   private loose = { 0: new Dangle([0.4], 3.6, 0.42), 1: new Dangle([0.22], 7, 0.2), 2: new Dangle([CORD, 0.09], 2, 1.05) };
   private thread!: Mesh; private holster!: Mesh;
-  /** Infilato nello zaino: `slide` = quanto dell'attrezzo sta sotto il bordo. */
-  private stow(m: Mesh, where: keyof typeof STOW, slide: number): void {
-    const { at, way: w, size } = STOW[where], body = this.parts.body!, trunk = Quaternion.RotationYawPitchRoll(body.rotation.y, body.rotation.x, 0);
-    const way = new Vector3(w[0] + 0.02 * this.pace / 5.5 * Math.sin(this.phase * 2), w[1], w[2]).normalize(), right = Vector3.Cross(BACK, way).normalize();
-    m.parent = this.root; m.scaling.setAll(size);
-    m.position.copyFrom(body.position).addInPlace(new Vector3(at[0], at[1] + BUILD.rise, at[2]).subtract(way.scale(slide)).applyRotationQuaternion(trunk));
-    trunk.multiplyToRef(Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(way, right), way), (m.rotationQuaternion ??= new Quaternion()));
-    if (!this.bare) this.shown.add(m);
+  // ---- ingombri: ciò che si porta addosso urta il corpo e il resto, senza passarci attraverso
+  private solids: Bulk[] = []; private skull: Bulk | null = null; private mast = new Mast(); private sag = { y: 0, v: 0, tilt: 0 }; private ball: Vector3 | null = null; private blade: [Vector3, Vector3] | null = null;
+  /** Punto dello zaino in coordinate del personaggio. */
+  private onPack(v: Vector3): Vector3 { const m = this.parts.pack!; return v.applyRotationQuaternion(Quaternion.RotationYawPitchRoll(m.rotation.y, m.rotation.x, 0)).addInPlace(m.position); }
+  /** Lo zaino ha peso: a ogni passo resta un attimo indietro, e se la testa lo tocca si scosta. Poi si prendono le misure del corpo. */
+  private ballast(dt: number, bob: number, seated: boolean): void {
+    const p = this.parts, pack = p.pack!, g = this.sag, turn = (m: Mesh) => m.rotationQuaternion ?? Quaternion.RotationYawPitchRoll(m.rotation.y, m.rotation.x, m.rotation.z);
+    this.solids = []; this.skull = null; if (!this.fine || seated) { g.y = bob; g.v = g.tilt = 0; return; }
+    const h = Math.min(dt, 0.04); g.v += ((bob - g.y) * 620 - g.v * 24) * h; g.y += g.v * h; if (Math.abs(g.y - bob) > 0.016) { g.y = bob + Math.sign(g.y - bob) * 0.016; g.v *= 0.5; }
+    const box = p.head!.geometry?.extend, lo = box?.minimum ?? new Vector3(-0.15, -0.02, -0.16), hi = box?.maximum ?? new Vector3(0.15, 0.36, 0.18), hq = turn(p.head!);
+    // capelli, cuffie e cappello compresi
+    const mid = lo.add(hi).scaleInPlace(0.5); this.skull = Bulk.egg(mid.applyRotationQuaternion(hq).addInPlace(p.head!.position), hi.subtract(lo).scaleInPlace(0.5), hq);
+    // perno agli spallacci
+    const rest = pack.position.clone(), base = pack.rotation.x, pivot = new Vector3(0, 0.62 + BUILD.rise, -0.1), lift = g.y - bob, set = (tilt: number) => { pack.position.copyFrom(rest); pack.rotation.x = base; const at = this.onPack(pivot.clone()); pack.rotation.x = base + tilt; pack.position.setAll(0); const off = this.onPack(pivot.clone()); pack.position.copyFrom(at.subtractInPlace(off)); pack.position.y += lift; };
+    let want = -lift * 2.2; set(want);
+    for (let i = 0; i < 3; i++) { let deep = 0; for (const e of [-0.09, 0, 0.09]) deep = Math.max(deep, this.skull.push(this.onPack(new Vector3(e, 0.79 + BUILD.rise, -0.15)), 0.004)); if (deep < 0.001) break; want -= deep / 0.2; set(want); }
+    g.tilt += (want - g.tilt) * (want < g.tilt ? 1 : Math.min(1, dt * 9)); set(Math.max(-0.4, g.tilt));
+    const q = Quaternion.RotationYawPitchRoll(pack.rotation.y, pack.rotation.x, 0), S = this.solids;
+    S.push(Bulk.box(this.onPack(new Vector3(0, 0.6 + BUILD.rise, -0.206)), new Vector3(0.126, 0.175, 0.088), q), Bulk.box(this.onPack(new Vector3(0, 0.545 + BUILD.rise, -0.205)), new Vector3(0.168, 0.082, 0.056), q));
+    for (const [leg, shin] of [[p.legL!, p.shinL!], [p.legR!, p.shinR!]]) {
+      const a = turn(leg), knee = shin.position.applyRotationQuaternion(a).addInPlace(leg.position), foot = new Vector3(0, KNEE - RIG.hip + 0.06, 0).applyRotationQuaternion(a.multiply(turn(shin))).addInPlace(knee);
+      S.push(Bulk.rod(leg.position.clone(), knee, 0.078), Bulk.rod(knee, foot, 0.076));
+    }
+    for (const [up, low] of [[p.armL!, p.wristL!], [p.armR!, p.wristR!]]) { const hand = new Vector3(0, 0, RIG.arm + 0.035).applyRotationQuaternion(turn(low)).addInPlace(low.position); S.push(Bulk.rod(up.position.clone(), low.position.clone(), 0.045), Bulk.rod(low.position.clone(), hand, 0.04)); }
+  }
+  /** Sagoma di una piastra: centro e bordo. */
+  private rim(): readonly Spot[] { const r = 0.132 * STOW.metal.size, out: Spot[] = [[0, 0, 0.02]]; for (let i = 0; i < 8; i++) for (const k of [0.55, 1]) out.push([Math.cos(i * 0.7854) * r * k, Math.sin(i * 0.7854) * r * k, 0.018]); return out; }
+  private disc = this.rim();
+  /** Metal detector nello zaino: spunta la piastra, e se la testa o un braccio la toccano va indietro. */
+  private stow(dt: number, x: number, y: number, z: number, yaw: number): void {
+    const { at, way: w, size, up } = STOW.metal, pack = this.parts.pack!, trunk = Quaternion.RotationYawPitchRoll(pack.rotation.y, pack.rotation.x, 0), foot = this.onPack(new Vector3(at[0], at[1] + BUILD.rise, at[2]));
+    const lay = (m: Mast) => { const way = new Vector3(w[0] + m.x, w[1], w[2] + m.z).normalize(), right = Vector3.Cross(BACK, way).normalize(); return { way, right }; };
+    const c = Math.cos(yaw), s = Math.sin(yaw), arms = this.solids.slice(6), hard = this.skull ? [this.skull, ...arms] : [], back = Quaternion.Inverse(trunk);
+    this.mast.step(dt, new Vector3(x + foot.x * c + foot.z * s, y + foot.y, z - foot.x * s + foot.z * c), yaw + pack.rotation.y, (m) => {
+      for (let k = 0; k < 3 && hard.length; k++) {
+        const { way, right } = lay(m); let deep = 0; const shove = new Vector3();
+        for (const [a, b, r] of this.disc) { const p = way.scale(up + a).addInPlace(right.scale(b)).applyRotationQuaternionInPlace(trunk).addInPlace(foot), q = p.clone(); let d = 0; for (const o of hard) d = Math.max(d, o.push(q, r)); if (d > deep) { deep = d; q.subtractToRef(p, shove).scaleInPlace(1 / Math.max(0.12, up + a)); } }
+        if (deep < 0.0008) break;
+        shove.applyRotationQuaternionInPlace(back); m.x += shove.x * 0.8;
+        // la testa la manda sempre indietro, mai davanti al viso
+        m.z += Math.min(-Math.abs(deep) * 1.6, shove.z);
+      }
+      m.x = Math.max(-0.8, Math.min(0.8, m.x)); m.z = Math.max(-0.95, m.z);
+    });
+    const { way, right } = lay(this.mast), q = trunk.multiply(Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(way, right), way));
+    const spot = way.scale(up).applyRotationQuaternionInPlace(trunk).addInPlace(foot);
+    for (const m of [this.stem, this.coil]) { m.parent = this.root; m.scaling.setAll(size); m.position.copyFrom(spot); (m.rotationQuaternion ??= new Quaternion()).copyFrom(q); if (!this.bare) this.shown.add(m); }
   }
   /** In mano: coordinate del mondo. */
   private take(m: Mesh): void { if (m.parent || m.rotationQuaternion) { m.parent = null; m.rotationQuaternion = null; m.rotation.setAll(0); } m.scaling.setAll(1); }
   /** Un attrezzo appeso: il gancio segue il busto, il resto lo fa il peso. */
   private dangle(dt: number, m: Mesh | null, which: 0 | 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
-    const back = which === 2, shovel = !which, side = back ? 0 : shovel ? -1 : 1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
+    const back = which === 2, shovel = !which, side = back ? 0 : shovel ? -1 : 1, c = Math.cos(yaw), s = Math.sin(yaw), others = this.solids, along = new Vector3(Math.sin(tw), 0, Math.cos(tw)), root = new Vector3();
     // la pala sta nel passante sul fianco, scostata dalla tasca: l'impugnatura non tocca lo zaino
-    const X = side * (this.hips + (shovel ? 0.024 : 0)), h = (back ? HOOK[1] : shovel ? 0.63 : 0.532) + BUILD.rise, d = (back ? HOOK[2] : -0.249) * BUILD.depth, Z = h * ls + d * lc;
-    const hx = b.x + X * tc + Z * ts, hy = b.y + h * lc - d * ls, hz = b.z - X * ts + Z * tc, chain = this.loose[which];
+    const h = (back ? HOOK[1] : shovel ? 0.63 : 0.532) + BUILD.rise, hook0 = this.onPack(new Vector3(side * (this.hips + (shovel ? 0.024 : 0)), h, (back ? HOOK[2] : -0.249) * BUILD.depth)), { x: hx, y: hy, z: hz } = hook0, chain = this.loose[which];
     const world = (v: Vector3) => new Vector3(x + v.x * c + v.z * s, y + v.y, z - v.x * s + v.z * c), inner = (v: Vector3) => new Vector3((v.x - x) * c - (v.z - z) * s, v.y - y, (v.x - x) * s + (v.z - z) * c);
     const hook = world(new Vector3(hx, hy, hz));
     chain.step(dt, hook, (p) => {
       // non entra nelle gambe né sotto terra
       const q = inner(p); let hit = false;
+      if (others.length) {
+        if (back) {
+          // filo e magnete: lo zaino, le gambe e gli altri attrezzi li fermano
+          const r = p === chain.end(1) ? 0.07 : 0.01; if (r > 0.02) q.y -= 0.02;
+          for (const o of others) if (o.push(q, r)) hit = true;
+          if (r > 0.02) { q.y += 0.02; for (const e of this.blade ? [this.blade] : []) if (Bulk.rod(e[0], e[1], 0.02).push(q, r) || Bulk.rod(Vector3.Lerp(e[0], e[1], 0.8), e[1], PICKS.has(this.kit?.digger ?? '') ? 0.115 : 0.07).push(q, r)) hit = true; }
+        } else {
+          const long = shovel ? this.shovelLength * 0.81 : this.probeLength, spots: readonly Spot[] = shovel ? [[long * 0.3, 0, 0.018], [long * 0.55, 0, 0.018], [long * 0.72, 0.055, 0.014], [long * 0.72, -0.055, 0.014], [long * 0.95, 0.04, 0.012], [long * 0.95, -0.04, 0.012]] : [[long * 0.35, 0, 0.044], [long * 0.75, 0, 0.034], [long, 0, 0.016]];
+          for (let k = 0; k < 2; k++) for (const [a, b, r] of spots) {
+            const d = q.subtract(root.set(hx, hy, hz)), l = d.length() || 1e-4; d.scaleInPlace(1 / l);
+            const at = root.add(d.scale(a)).addInPlace(along.scale(b)), was = at.clone(); let deep = 0;
+            // il proprio passante sta sullo zaino: lì sopra contano solo gambe, braccia e magnete
+            for (const o of a < long * 0.4 ? others.slice(2) : others) deep = Math.max(deep, o.push(at, r));
+            if (this.ball) deep = Math.max(deep, Bulk.rod(this.ball, this.ball, 0.056).push(at, r));
+            if (deep) { q.addInPlace(at.subtract(was).scaleInPlace(Math.min(3, l / a))); hit = true; }
+          }
+        }
+      }
       if (back) { const most = hz + 0.035; if (q.z > most) { q.z = most; hit = true; } } else if (q.x * side < this.hips - 0.012) { q.x = side * (this.hips - 0.012); hit = true; }
       if (q.y < 0.05) { q.y = 0.05; hit = true; }
       if (hit) p.copyFrom(world(q));
     });
     const top = new Vector3(hx, hy, hz), low = inner(chain.end(0));
+    if (back) this.ball = m ? inner(chain.end(1)) : null; else if (shovel) { const e = low.subtract(top).normalize().scaleInPlace(this.shovelLength * 0.81).addInPlace(top); this.blade = m ? [top, e] : null; }
     if (which === 1) { this.holster.position.copyFrom(top); hung(top, low, tw, (this.holster.rotationQuaternion ??= new Quaternion())); }
     if (!m) return;
     m.parent = this.root; m.scaling.setAll(shovel ? 0.81 : 1);

@@ -6,7 +6,7 @@ import {
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
-import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, Tool, LedgerPage } from '../src/shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, Tool, LedgerPage, LifeStats } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
@@ -808,6 +808,11 @@ export class Game {
     boards: (s) => ({ clubFinds:this.careers.clubs(this.month), month: this.month, total: this.board(s.player, null), monthly: this.board(s.player, this.month), clubs: this.clubBoard(s.player), wars: this.dungeon.warRows() }),
     dungeon: (s) => this.dungeon.dungeonView(s.player),
     achievements: (s): AchievementView[] => this.achievements(s.player),
+    stats: (s): LifeStats => {
+      const mine = this.db.all("SELECT f.type, f.at, f.points, printf('#%06d', o.serial) AS serial FROM finds f LEFT JOIN object_ids o ON o.ref = 'item:' || f.item WHERE f.player = ? ORDER BY f.points DESC, f.at", s.player).filter((f) => FIND.has(f.type));
+      return { since: this.row(s.player).created_at, count: this.measure(s.player), holes: this.db.get('SELECT count(*) AS n FROM holes WHERE opened_by = ?', s.player)!.n,
+        value: mine.reduce((a, f) => a + findType(f.type).value, 0), rank: this.board(s.player, this.month).find((r) => r.me)?.rank ?? 0, best: mine[0]?.points > 0 ? { type: mine[0].type, serial: mine[0].serial ?? '', at: mine[0].at } : null };
+    },
     clubs: (s): ClubView[] => this.clubs(s.player),
     museum: (s, a) => this.museum.view(a.player == null ? s.player : num(a.player), s.player),
     museums: (s) => this.museum.list(s.player),

@@ -1,10 +1,11 @@
 // Il villaggio permanente: stazione con emporio, officina e Club, magazzino, Hall of Fame, Dungeon, monumento e piazza.
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, MUSEUM, PODIUM, PEDESTALS, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, type KeeperId } from '../shared/world';
+import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, LOUNGE, MUSEUM, PODIUM, PEDESTALS, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, type KeeperId } from '../shared/world';
 import { detectorParts } from './detectors';
 import { probeParts } from './tools';
 import { DETECTORS, PINPOINTERS } from '../shared/catalog';
@@ -20,6 +21,8 @@ import { SurfacePlugin } from './surface';
 import lettering from './assets/fonts/cinzel.woff2?url';
 
 const CREAM = 0xe9dcc0, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DARK = 0x4a3426, HONEY = 0xe0a93f, STONE = 0x9a948a, ROOF = 0x94604e, PLASTER = 0xe6d6b8;
+/** Ingrandimento della cornice del quadro grande in Hall of Fame. */
+const GRAIL = 2.35;
 const KEEP = 0x99917f, SLATE = 0x5f6b70, SLATE_PLUM = 0x5c5566, OAK = 0x5a4030, BRICK = 0xa8674c, SOIL = 0x3d2a1c, BEAM = 0x553522, PARQUET = 0xb98a5a, MARBLE = 0xe2dccb, PALE = 0xf0ebdd, BARN = 0x5d7a70, PLANK = 0xb98d5e, COUNTER_RED = 0x9a4a3a, PLUM = 0x5a3d6b, WHITE = 0xf2ecdc, GOLD = 0xd8b04c, VELVET = 0x6d1f2c, GREEN = 0x2f4a3c;
 
 export class Village {
@@ -125,20 +128,94 @@ export class Village {
     for (const s of [-1, 1]) { g.box(s * (x1 - T - 0.02), 0.47, 11.4 - 0.0, 0.04, 0.86, 6, BEAM); g.box(s * 5.8, 0.47, z0 + T + 0.02, 6, 0.86, 0.04, BEAM); g.box(s * 5.8, 0.93, z0 + T + 0.04, 6, 0.06, 0.08, BEAM); g.box(s * (x1 - T - 0.04), 0.93, 13, 0.08, 0.06, 9.3, BEAM); }
     this.hearth(g, lit);
     // banconi: bassi, così chi serve si vede dalla vita in su stando sul pavimento
-    const counter = (x: number, c: number) => { g.box(x, 0.39, 15.5, 5.2, 0.78, 0.8, c); g.box(x, 0.81, 15.5, 5.4, 0.08, 0.95, 0xd9b27a); g.box(x, 1.75, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 1.05, 17.45, 5.4, 0.08, 0.5, WOOD); g.box(x, 2.35, 17.45, 5.4, 0.08, 0.5, WOOD); };
-    counter(-5.4, TEAL); counter(5.4, COUNTER_RED);
+    for (const [x, c] of [[-5.4, TEAL], [5.4, COUNTER_RED]]) { this.desk(g, x, 15.5, 0, 5.2, 0.8, 0.85, c); this.dresser(g, x, 17.45, 5.4, c); }
 
-    g.box(-8.2, 0.42, 10.2, 0.86, 0.84, 2.4, WOOD);
-    g.box(-8.2, 0.86, 10.2, 0.98, 0.09, 2.46, DARK);
+    this.workbench(g, -8.2, 10.2);
     // angolo Club: bacheca, tavolo, sgabelli
     g.box(8.62, 1.75, 10.2, 0.08, 1, 2.4, 0xc79a62); for (let i = 0; i < 7; i++) g.box(8.56, 1.5 + (i % 3) * 0.26, 9.25 + i * 0.3, 0.02, 0.2, 0.2, [CREAM, HONEY, 0xc9584a][i % 3]);
-    g.box(8.25, 0.42, 10.2, 0.85, 0.84, 2.3, PLUM); g.box(8.25, 0.87, 10.2, 0.95, 0.07, 2.4, 0xd9b27a);
+    this.desk(g, 8.25, 10.2, Math.PI / 2, 2.3, 0.85, 0.905, PLUM);
     // leggio dell'inventario pubblico
     g.box(0, 0.5, 17.35, 0.7, 1, 0.5, WOOD); g.push().tr(0, 1.1, 17.3).rx(-0.45); g.box(0, 0, 0, 2.2, 0.08, 0.75, 0xd9b27a); g.box(-0.45, 0.06, 0, 0.8, 0.05, 0.6, CREAM); g.box(0.45, 0.06, 0, 0.8, 0.05, 0.6, CREAM); g.pop();
     // tappeto e lampade
     g.box(0, 0.07, 12, 3, 0.02, 5.4, VELVET); g.box(0, 0.078, 12, 2.6, 0.02, 5, HONEY); g.box(0, 0.086, 12, 2.4, 0.02, 4.8, VELVET);
-    g.box(-6.55, 0.07, 13.1, 1.9, 0.02, 2.4, GREEN); g.box(-6.55, 0.076, 13.1, 1.6, 0.02, 2.1, HONEY); g.box(-6.55, 0.082, 13.1, 1.5, 0.02, 2, GREEN);
+    this.lounge(g, lit);
     for (const x of [-5, 5]) this.lantern(g, lit, x, 2.55, 12.5);
+  }
+  /** Bancone da bottega: zoccolo, specchiature smussate, lesene con mensole, dentelli, piano dal bordo tondo e poggiapiedi d'ottone. Il davanti guarda -z; `h` = altezza del piano. */
+  private desk(g: Geo, x: number, z: number, turn: number, w: number, d: number, h: number, hex: number): void {
+    const f = -d / 2, LIGHT = 0xd9b27a, EDGE = 0xb98a55, BRASS = 0xd39a4a, n = Math.max(2, Math.round(w / 1.05)), bay = (w - 0.2) / n, y0 = 0.24, y1 = h - 0.17, ym = (y0 + y1) / 2, tall = y1 - y0;
+    g.push().tr(x, 0, z).ry(turn);
+    g.box(0, 0.09, 0.03, w - 0.14, 0.14, d - 0.16, DARK); g.box(0, h / 2 + 0.04, 0.02, w - 0.1, h - 0.16, d - 0.1, hex);
+    // zoccolo sagomato tutto attorno
+    g.box(0, 0.17, 0, w - 0.02, 0.09, d - 0.02, BEAM); g.cyl(0, 0.225, f + 0.035, 0.022, 0.022, w - 0.06, BEAM, 'x', 10); for (const s of [-1, 1]) g.cyl(s * (w / 2 - 0.035), 0.225, 0, 0.022, 0.022, d - 0.06, BEAM, 'z', 10);
+    const panel = (px: number, pw: number) => {
+      // cornice e pannello a punta di diamante
+      for (const s of [-1, 1]) { g.box(px + (s * (pw - 0.05)) / 2, ym, f + 0.035, 0.05, tall, 0.05, BEAM); g.box(px, ym + (s * (tall - 0.05)) / 2, f + 0.035, pw, 0.05, 0.05, BEAM); }
+      g.push().tr(px, ym, f + 0.052).rx(-Math.PI / 2); g.frustum(0, 0, 0, pw - 0.14, tall - 0.14, 0.032, pw - 0.26, tall - 0.26, hex); g.pop();
+    };
+    for (let i = 0; i < n; i++) panel(-w / 2 + 0.1 + bay * (i + 0.5), bay - 0.17);
+    for (let i = 0; i <= n; i++) {
+      const px = Math.max(-w / 2 + 0.085, Math.min(w / 2 - 0.085, -w / 2 + 0.1 + bay * i));
+      g.box(px, ym, f + 0.02, 0.13, tall + 0.04, 0.06, WOOD); for (const k of [-1, 0, 1]) g.cyl(px + k * 0.034, ym - 0.01, f - 0.01, 0.011, 0.011, tall - 0.12, LIGHT, 'y', 8);
+      g.box(px, y0 + 0.02, f + 0.005, 0.15, 0.06, 0.07, WOOD);
+      // mensola che regge lo sbalzo
+      g.box(px, h - 0.1, f - 0.03, 0.11, 0.09, 0.12, WOOD); g.cyl(px, h - 0.165, f - 0.01, 0.04, 0.04, 0.1, WOOD, 'x', 12); g.cyl(px, h - 0.13, f - 0.055, 0.026, 0.026, 0.112, LIGHT, 'x', 12);
+    }
+    for (const s of [-1, 1]) { g.push().tr(s * (w / 2 - 0.045), ym, 0).rz(-s * Math.PI / 2); g.frustum(0, 0, 0, tall - 0.1, d - 0.26, 0.035, tall - 0.22, d - 0.4, hex); g.pop(); }
+    // fregio con dentelli
+    g.box(0, h - 0.1, 0, w - 0.03, 0.07, d - 0.03, BEAM); for (let i = 0, m = Math.floor((w - 0.2) / 0.11); i < m; i++) g.box(-w / 2 + 0.12 + ((w - 0.24) * i) / (m - 1), h - 0.088, f + 0.005, 0.05, 0.036, 0.03, LIGHT);
+    // piano: listello, tavola, bordo tondo
+    g.box(0, h - 0.058, -0.02, w + 0.1, 0.02, d + 0.1, WOOD); g.box(0, h - 0.025, -0.02, w + 0.14, 0.05, d + 0.12, LIGHT);
+    const e = f - 0.08, b = d / 2 + 0.04; g.cyl(0, h - 0.025, e, 0.025, 0.025, w + 0.14, EDGE, 'x', 12); for (const s of [-1, 1]) { g.cyl(s * (w / 2 + 0.07), h - 0.025, (e + b) / 2, 0.025, 0.025, b - e, EDGE, 'z', 12); g.sphere(s * (w / 2 + 0.07), h - 0.025, e, 0.025, 0.025, 0.025, EDGE, 10, 8); }
+    // poggiapiedi
+    g.cyl(0, 0.17, f - 0.1, 0.018, 0.018, w - 0.3, BRASS, 'x', 12); for (const s of [-1, 1]) g.sphere(s * (w / 2 - 0.15), 0.17, f - 0.1, 0.03, 0.03, 0.03, BRASS, 12, 8);
+    for (let i = 0; i <= n; i++) { const px = -w / 2 + 0.22 + ((w - 0.44) * i) / n; g.beam([px, 0.17, f - 0.1], [px, 0.17, f + 0.02], 0.022, BRASS); g.cyl(px, 0.17, f - 0.1, 0.027, 0.027, 0.035, BRASS, 'x', 12); }
+    g.pop();
+  }
+  /** Mobile dietro al banco: ante sotto, tre ripiani con schienale, fianchi e cimasa. */
+  private dresser(g: Geo, x: number, z: number, w: number, hex: number): void {
+    const LIGHT = 0xd9b27a, f = z - 0.21, n = 6, bay = (w - 0.1) / n;
+    g.box(x, 0.06, z + 0.02, w - 0.1, 0.12, 0.38, DARK); g.box(x, 0.56, z + 0.02, w - 0.06, 0.92, 0.42, hex); g.box(x, 1.72, z + 0.235, w - 0.06, 1.34, 0.03, hex);
+    for (let i = 0; i < n; i++) {
+      const px = x - w / 2 + 0.05 + bay * (i + 0.5), pw = bay - 0.05;
+      for (const s of [-1, 1]) { g.box(px + (s * (pw - 0.06)) / 2, 0.55, f + 0.01, 0.06, 0.82, 0.03, WOOD); g.box(px, 0.55 + s * 0.38, f + 0.01, pw, 0.06, 0.03, WOOD); }
+      g.push().tr(px, 0.55, f + 0.018).rx(-Math.PI / 2); g.frustum(0, 0, 0, pw - 0.14, 0.68, 0.022, pw - 0.26, 0.56, hex); g.pop();
+      g.sphere(px + (i % 2 ? -1 : 1) * (pw / 2 - 0.03), 0.62, f - 0.022, 0.02, 0.02, 0.02, 0xd39a4a, 10, 8);
+    }
+    for (const y of [1.05, 1.75, 2.35]) { g.box(x, y, z, w, 0.06, 0.5, WOOD); g.cyl(x, y, z - 0.25, 0.03, 0.03, w, 0xb98a55, 'x', 10); }
+    for (const s of [-1, 1]) { g.box(x + s * (w / 2 - 0.03), 1.24, z + 0.02, 0.07, 2.3, 0.46, WOOD); g.box(x + s * (w / 2 - 0.03), 2.4, z, 0.13, 0.07, 0.54, LIGHT); }
+    // mensoline sagomate sotto i ripiani
+    for (const y of [1.72, 2.32]) for (let i = 1; i < n; i += 1) { const px = x - w / 2 + 0.05 + bay * i; g.box(px, y - 0.05, z + 0.12, 0.035, 0.05, 0.2, LIGHT); g.box(px, y - 0.1, z + 0.17, 0.035, 0.06, 0.1, LIGHT); }
+  }
+  /** Banco da lavoro dell'officina: gambe grosse, tavole spesse, cassetti e un ripiano con i ferri. */
+  private workbench(g: Geo, x: number, z: number): void {
+    const LIGHT = 0xc79a62, IRON = 0x3a3a3c, L = 2.4, D = 0.86;
+    for (const a of [-1, 1]) for (const b of [-1, 0, 1]) { g.box(x + a * (D / 2 - 0.09), 0.4, z + b * (L / 2 - 0.12), 0.13, 0.8, 0.14, WOOD); g.box(x + a * (D / 2 - 0.09), 0.05, z + b * (L / 2 - 0.12), 0.16, 0.1, 0.17, DARK); }
+    for (let i = 0; i < 5; i++) g.box(x - 0.4 + i * 0.2, 0.862, z, 0.192, 0.086, L + 0.08 - (i % 2) * 0.02, i % 2 ? WOOD : LIGHT);
+    g.box(x, 0.8, z, D - 0.08, 0.05, L - 0.02, DARK);
+    for (const b of [-1, 1]) { g.box(x, 0.68, z + b * (L / 2 - 0.12), D - 0.2, 0.18, 0.05, WOOD); g.beam([x - 0.3, 0.12, z + b * (L / 2 - 0.12)], [x + 0.3, 0.6, z + b * (L / 2 - 0.12)], 0.05, WOOD, 0.07); }
+    // tre cassetti
+    g.box(x + 0.1, 0.69, z, D - 0.34, 0.2, L - 0.3, DARK);
+    for (const k of [-1, 0, 1]) { const q = z + k * 0.72; g.box(x + D / 2 - 0.06, 0.69, q, 0.04, 0.17, 0.66, LIGHT); g.box(x + D / 2 - 0.045, 0.69, q, 0.03, 0.11, 0.58, WOOD); for (const s of [-1, 1]) g.box(x + D / 2 - 0.015, 0.69, q + s * 0.07, 0.03, 0.02, 0.02, IRON); g.cyl(x + D / 2, 0.69, q, 0.01, 0.01, 0.18, IRON, 'z', 8); }
+    // piastre d'angolo e bulloni
+    for (const b of [-1, 1]) { g.box(x + D / 2 + 0.068, 0.862, z + b * (L / 2 - 0.04), 0.012, 0.09, 0.16, IRON); for (const k of [-0.05, 0.05]) g.sphere(x + D / 2 + 0.076, 0.862, z + b * (L / 2 - 0.04) + k, 0.012, 0.012, 0.012, 0xaab4b8, 8, 6); }
+    // ripiano basso: incudinella, latte, barre
+    for (let i = 0; i < 4; i++) g.box(x - 0.27 + i * 0.18, 0.2, z, 0.17, 0.035, L - 0.3, i % 2 ? LIGHT : WOOD);
+    for (const [dz, r, h, c] of [[-0.85, 0.1, 0.22, 0x9a4a3a], [-0.6, 0.085, 0.18, TEAL], [0.2, 0.11, 0.16, 0xc79a3c]]) { g.cyl(x + 0.12, 0.22 + h / 2, z + dz, r, r, h, c, 'y', 18); g.cyl(x + 0.12, 0.225 + h, z + dz, r + 0.006, r + 0.006, 0.014, 0xaab4b8, 'y', 18); }
+    for (let i = 0; i < 5; i++) g.cyl(x - 0.2 + i * 0.05, 0.245 + (i % 2) * 0.04, z - 0.1, 0.022, 0.022, 1.7, i % 2 ? IRON : 0x8a4a2c, 'z', 10);
+    g.box(x + 0.1, 0.3, z + 0.75, 0.34, 0.16, 0.44, 0x9a4a3a); g.box(x + 0.1, 0.39, z + 0.75, 0.36, 0.03, 0.46, IRON);
+  }
+  /** Salotto davanti al camino: tappeto ovale a fasce con le frange, lampada a stelo, quadri e mensola. I mobili sono in FURNITURE. */
+  private lounge(g: Geo, lit: Geo): void {
+    const { x, z, rx, rz } = LOUNGE, n = 56;
+    [[1, GREEN], [0.93, HONEY], [0.87, GREEN], [0.62, VELVET], [0.57, HONEY], [0.52, VELVET], [0.2, HONEY]].forEach(([k, c], i) => {
+      const y = 0.055 + (i + 1) * 0.0035, p = (a: number): V3 => [x + Math.cos(a) * rx * k, y, z + Math.sin(a) * rz * k];
+      for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2, b = ((j + 1) / n) * Math.PI * 2; g.tri([x, y, z], p(a), p(b), c, [0, 1, 0]); if (!i) { const q = p(a), o: V3 = [x + Math.cos(a) * (rx + 0.07), 0.052, z + Math.sin(a) * (rz + 0.07)]; g.beam([q[0], 0.054, q[2]], o, 0.014, CREAM); } }
+    });
+    // lampada a stelo accanto al divano
+    const [lx, lz] = LOUNGE.lamp;
+    lathe(g, lx, lz, [[0.15, 0.05], [0.15, 0.08], [0.05, 0.11], [0.018, 0.16], [0.018, 0.7], [0.032, 0.74], [0.018, 0.78], [0.018, 1.4], [0.04, 1.43], [0, 1.46]], 0xd39a4a, 16);
+    lathe(g, lx, lz, [[0.225, 1.36], [0.13, 1.66], [0.122, 1.66], [0.215, 1.36]], CREAM, 24); lathe(g, lx, lz, [[0.23, 1.35], [0.23, 1.375]], VELVET, 24); lathe(g, lx, lz, [[0.134, 1.65], [0.134, 1.67]], VELVET, 24); lit.sphere(lx, 1.48, lz, 0.055, 0.07, 0.055, 0xffe2a0);
   }
   /** Lanterna appesa con catena. `y` = fondo. */
   private lantern(g: Geo, lit: Geo, x: number, y: number, z: number): void {
@@ -188,7 +265,7 @@ export class Village {
     for (const s of [-1, 1]) g.box(cx + s * 1.95, 3.24, z1 + 0.17, 0.06, 0.05, 0.36, OAK);
     // dentro: banco, travi
     const b = STORE_DESK, bx = (b.x0 + b.x1) / 2, bz = (b.z0 + b.z1) / 2, bw = b.x1 - b.x0;
-    g.box(bx, 0.42, bz, bw, 0.84, b.z1 - b.z0, BARN); g.box(bx, 0.87, bz, bw + 0.2, 0.08, b.z1 - b.z0 + 0.14, 0xd9b27a); for (let i = 0; i < 6; i++) g.box(b.x0 + 0.1 + ((bw - 0.2) * i) / 5, 0.42, b.z1 + 0.02, 0.1, 0.84, 0.05, BEAM);
+    this.desk(g, bx, bz, Math.PI, bw, b.z1 - b.z0, 0.91, BARN);
     for (const z of [z0 + 1.6, cz, z1 - 1.6]) { g.box(cx, H + 0.1, z, x1 - x0 - 0.3, 0.2, 0.2, BEAM); g.box(cx, (H + peak) / 2, z, 0.16, peak - H - 0.3, 0.16, BEAM); for (const s of [-1, 1]) g.beam([cx + s * 2.2, H + 0.2, z], [cx, peak - 0.7, z], 0.12, BEAM, 0.14); }
     this.lantern(g, lit, cx, 2.5, cz + 0.2);
   }
@@ -253,7 +330,7 @@ export class Village {
     }
     for (const [x, z, model, scale] of PEDESTALS) { g.box(x, 0.1, z, 0.66, 0.12, 0.66, PALE); g.box(x, 0.5, z, 0.52, 0.8, 0.52, MARBLE); g.box(x, 0.94, z, 0.62, 0.08, 0.62, PALE); props.push({ model, x, y: 0.98, z, yaw: 0, scale }); }
     const hang = (model: string, x: number, y: number, z: number, yaw: number, scale: number) => props.push({ model, x, y, z, yaw, scale });
-    const wz = z0 + T + 0.05; hang('fancy_picture_frame_02', 7.3, 1.35, wz, 0, 1.35); hang('hanging_picture_frame_01', cx, 1.25, wz, 0, 1.5); hang('fancy_picture_frame_02', 15.2, 1.35, wz, 0, 1.35);
+    const wz = z0 + T + 0.05; hang('fancy_picture_frame_02', 7.3, 1.35, wz, 0, 1.35); hang('fancy_picture_frame_02', cx, 1.42, wz, 0, GRAIL); hang('fancy_picture_frame_02', 15.2, 1.35, wz, 0, 1.35);
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) hang(i % 2 ? 'hanging_picture_frame_02' : 'hanging_picture_frame_03', s < 0 ? x0 + T + 0.05 : x1 - T - 0.05, i % 2 ? 1.78 : 1.72, -13.22 - i * 1.65, (-s * Math.PI) / 2, i % 2 ? 1.2 : 1.35);
     for (const z of [-13, -17.4]) { hang('lantern_chandelier_01', cx, 3.05, z, 0.3, 1.15); lit.sphere(cx, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
   }
@@ -310,7 +387,7 @@ export class Village {
       }
       for (const e of [a, b]) { const t = e * rad; g.push().tr(Math.cos(t) * r, 0.18, Math.sin(t) * r).ry(-t); g.box(0, 0, 0, half * 2 + 0.06, 0.38, 0.16, MARBLE); g.pop(); }
     }
-    for (const [model, x, z, yaw, , scale] of FURNITURE) props.push({ model, x, y: (Math.abs(x) < 9 && z > 8) || (z < -15.5) || (x > 5 && z < -10.5) ? 0.05 : 0, z, yaw, scale });
+    for (const [model, x, z, yaw, , scale] of FURNITURE) props.push({ model, x, y: Math.hypot((x - LOUNGE.x) / LOUNGE.rx, (z - LOUNGE.z) / LOUNGE.rz) < 1.15 ? 0.075 : (Math.abs(x) < 9 && z > 8) || (z < -15.5) || (x > 5 && z < -10.5) ? 0.05 : 0, z, yaw, scale });
     props.push({ model: 'water_manhole_cover', x: 4.9, y: -0.02, z: -8.4, scale: 1.1 });
   }
 
@@ -411,6 +488,10 @@ export class Village {
     // camino
     put('vintage_oil_lamp', -8.3, 1.38, 12.75, 0.4, 0.55); put('mantel_clock_01', -8.33, 1.38, 13.35, FLAT, 0.95); put('brass_vase_01', -8.3, 1.38, 14, 0, 0.5); put('fancy_picture_frame_02', -8.18, 1.75, 13.35, FLAT, 0.85); put('wicker_basket_01', -8.3, 0.06, 14.62, 0.3, 1.25);
     for (let i = 0; i < 4; i++) for (const x of [-7.2, -4.45, 4.45, 7.2]) put(i % 2 ? 'flower_gazania' : 'periwinkle_plant', x - 0.5 + i * 0.33, 0.95, 7.8, i * 2 + x, i % 2 ? 1.15 : 0.68);
+    // salotto: tè e libri sul tavolino, lume e tazza sul comodino, cuscini, candelabri
+    const tea = 0.075 + 0.52; put('tea_set_01', -5.12, tea, 12.62, 0.4, 0.85); put('book_encyclopedia_set_01', -5.05, tea, 13.2, 1.9, 0.75); put('wicker_basket_01', -6.95, 0.06, 11.45, 0.6, 0.95);
+    put('vintage_oil_lamp', -3.72, 0.59, 11.6, 0.3, 0.55); put('round_spectacles', -3.9, 0.59, 11.72, 0.8, 1.2);
+    put('throw_pillows_01', -3.62, 0.5, 13.15, -FLAT, 0.62); put('brass_candleholders', -8.42, 1.38, 13.75, FLAT, 0.32);
     // magazzino: banco e scaffale
     const store = (STORE_DESK.z0 + STORE_DESK.z1) / 2;
     for (const [m, x, y, a, k] of [['wooden_crate_01', -9.8, 0.91, 0.05, 1], ['wooden_crate_01', -9.75, 1.26, -0.08, 1], ['cardboard_box_01', -8.85, 0.91, 0.4, 1], ['CashRegister_01', -7.75, 0.91, Math.PI, 0.75], ['vintage_suitcase', -6.5, 0.91, 0, 0.62]] as [string, number, number, number, number][]) put(m, x, y, store, a, k);
@@ -435,7 +516,11 @@ export class Village {
     tex.update();
     const mat = new StandardMaterial('paintings', this.scene); mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor.set(0.25, 0.25, 0.25); mat.specularColor.set(0.04, 0.04, 0.04); mat.maxSimultaneousLights = 8; mat.backFaceCulling = false;
     const p: number[] = [], u: number[] = [], id: number[] = [], n: number[] = [], z = MUSEUM.z0 + 0.36;
-    [[7.3, 0], [15.2, 1]].forEach(([x, k], i) => { p.push(x + 0.33, 1.41, z, x - 0.33, 1.41, z, x - 0.33, 2.22, z, x + 0.33, 2.22, z); u.push(k * 0.5 + 0.1, 0, k * 0.5 + 0.4, 0, k * 0.5 + 0.4, 1, k * 0.5 + 0.1, 1); n.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1); id.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
+    // al centro della parete, il Ritrovamento del Santo Graal
+    const art = new StandardMaterial('grail', this.scene), pic = new Texture('./textures/grail.webp', this.scene), gv = new VertexData(), gm = new Mesh('grail', this.scene), a = 0.285 * GRAIL, y0 = 1.42 + 0.07 * GRAIL, y1 = 1.42 + 0.685 * GRAIL, X = (MUSEUM.x0 + MUSEUM.x1) / 2, Z = z + 0.028;
+    pic.anisotropicFilteringLevel = 8; art.diffuseTexture = pic; art.emissiveTexture = pic; art.emissiveColor.set(0.4, 0.4, 0.4); art.specularColor.set(0.05, 0.05, 0.05); art.maxSimultaneousLights = 8; art.backFaceCulling = false;
+    gv.positions = [X + a, y0, Z, X - a, y0, Z, X - a, y1, Z, X + a, y1, Z]; gv.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; gv.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]; gv.indices = [0, 1, 2, 0, 2, 3]; gv.applyToMesh(gm); gm.material = art; gm.isPickable = false; this.add(gm);
+    [[7.3, 0], [15.2, 1]].forEach(([x, k], i) => { p.push(x + 0.385, 1.44, z, x - 0.385, 1.44, z, x - 0.385, 2.28, z, x + 0.385, 2.28, z); u.push(k * 0.5 + 0.1, 0, k * 0.5 + 0.4, 0, k * 0.5 + 0.4, 1, k * 0.5 + 0.1, 1); n.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1); id.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
     const m = new Mesh('paintings', this.scene), vd = new VertexData(); vd.positions = p; vd.uvs = u; vd.normals = n; vd.indices = id; vd.applyToMesh(m); m.material = mat; m.isPickable = false; this.add(m);
   }
 
