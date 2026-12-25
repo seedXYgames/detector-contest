@@ -12,7 +12,7 @@ import type { DollJob } from './shapes';
 
 const Q = new Quaternion(), A = new Matrix(), B = new Matrix(), INV = new Matrix();
 const local = (n: TransformNode, out: Matrix): void => {
-  Quaternion.RotationYawPitchRollToRef(n.rotation.y, n.rotation.x, n.rotation.z, Q);
+  if (n.rotationQuaternion) Q.copyFrom(n.rotationQuaternion); else Quaternion.RotationYawPitchRollToRef(n.rotation.y, n.rotation.x, n.rotation.z, Q);
   Matrix.ComposeToRef(n.scaling, Q, n.position, out);
 };
 

@@ -33,7 +33,7 @@ function tool(part: ToolPart, key: string, low: boolean): Geo {
 /** Pezzi leggeri già scolpiti: molti personaggi ne hanno in comune. */
 const kept = new Map<string, Shape>();
 /** Quanto sono grandi le caselle con cui si alleggerisce un pezzo: crescono con la distanza da cui si guarda. */
-const cellOf = (p: PartJob): number => p.kind === 'keeper' ? 0.02 : p.part === 'head' ? 0.021 : p.kind === 'tool' || p.part.startsWith('wrist') ? 0.024 : 0.031;
+const cellOf = (p: PartJob): number => p.kind === 'keeper' ? 0.02 : p.part === 'head' ? 0.021 : p.kind === 'tool' || /^(wrist|hand|grip)/.test(p.part) ? 0.024 : 0.031;
 function light(p: PartJob, faint: boolean): Shape {
   const key = jobKey(p) + (faint ? '|faint' : '');
   let s = kept.get(key);

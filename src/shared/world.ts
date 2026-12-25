@@ -33,7 +33,7 @@ export const MUSEUM: Box = { x0: 5, x1: 17.5, z0: -20.5, z1: -10.5 };
 export const HALLS = [WAREHOUSE, MUSEUM];
 const PEDESTRIAN_BUILDINGS = [STATION, ...HALLS];
 /** Monumento al centro della piazza, pozzo e bancarella dell'antiquario ai suoi lati. */
-export const MONUMENT = { x: 0, z: 0, r: 2.4 };
+export const MONUMENT = { x: 0, z: 0, r: 1.62 };
 export const WELL = { x: -6.7, z: -0.7, r: 0.92 };
 export const STALL: Box = { x0: 6.1, x1: 7.4, z0: -2.1, z1: 0.9 };
 /** Posteggio dei caddy: contro il fianco sinistro della stazione, per chi ne esce. */
@@ -446,6 +446,22 @@ export function shoreAt(w: World, x: number, z: number): number {
 /** Distanza dal centro del sentiero (m), al massimo 12,75. */
 export const pathAt = (w: World, x: number, z: number): number => w.path[at(w, x, z)] / 20;
 export const inWater = (w: World, x: number, z: number): boolean => shoreAt(w, x, z) < 0;
+
+/** Quota della superficie dell'acqua in un punto; null = all'asciutto. */
+export function waterAt(w: World, x: number, z: number): number | null {
+  if (shoreAt(w, x, z) > 0.25) return null;
+  for (const p of w.ponds) if (Math.hypot(p.x - x, p.z - z) < p.r * 1.03) return p.level;
+  let best = 9, level: number | null = null;
+  for (const s of w.streams) for (let i = 1; i < s.pts.length; i++) {
+    const a = s.pts[i - 1], b = s.pts[i];
+    if (Math.abs(a.x - x) > 12 || Math.abs(a.z - z) > 12) continue;
+    const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+    if (d < best) { best = d; level = lerp(a.level, b.level, t); }
+  }
+  return level;
+}
+/** Il magnete può stare qui: in acqua, non sotto un ponte e dentro la mappa. */
+export const fishable = (w: World, x: number, z: number): boolean => shoreAt(w, x, z) < -0.05 && Math.max(Math.abs(x), Math.abs(z)) < w.half - 0.5 && !bridgeAt(w, x, z, 0.2);
 
 /** Ponte sotto i piedi, se c'è. */
 export function bridgeAt(w: World, x: number, z: number, margin = 0): Bridge | null {

@@ -56,7 +56,7 @@ export class Village {
     this.sign('ledger', 0, 2.6, 17.6, 3, 0.44, 0, wood);
     this.sign('smith', -8.62, 2.6, 10.2, 2.4, 0.44, -Math.PI / 2, wood); this.sign('club', 8.62, 2.62, 10.2, 2.4, 0.44, Math.PI / 2, wood);
     const engraved: SignLook = { board: '', edge: '', ink: '#e8c06a' };
-    this.sign('heroName', 0, PLAQUE.name, PLAQUE.z, 1.46, 0.24, 0, engraved); this.sign('heroDeed', 0, PLAQUE.deed, PLAQUE.z, 1.4, 0.13, 0, engraved);
+    (['graalTitle', 'graalOf', 'graalYear'] as const).forEach((k, i) => this.sign(k, 0, PLAQUE.lines[i], PLAQUE.z, PLAQUE.w, PLAQUE.h, 0, engraved));
     this.sign('caddyPark', STATION.x1 + 0.16, 2.72, 12.4, 2.3, 0.46, -Math.PI / 2, wood);
     this.paintings();
     this.relabel();

@@ -893,7 +893,7 @@ function updateCamera(dt: number): void {
     const eave = drive.id !== null && x > -10 && x < 10 && z > 6.4 && z < 19.6 && h > 2.8;
     // dentro il magazzino e la Hall of Fame la vista resta sotto il soffitto e non attraversa la facciata
     const hall = !world.arena && z < -8 && HALLS.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 && z < b.z1 + 0.1 && (h > (b === WAREHOUSE ? 3 : 3.9) || (z > b.z1 - 0.4 && (h > (b === WAREHOUSE ? 2.4 : 3) || Math.abs(x - (b.x0 + b.x1) / 2) > doorOf(b) - 0.1))));
-    const statue=!world.arena && Math.hypot(x,z)<1.3 && h<4.6;
+    const statue=!world.arena && Math.hypot(x,z)<0.9 && h<3.1;
     if (wall || hall || roof || eave || statue || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);

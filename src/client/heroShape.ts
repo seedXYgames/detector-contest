@@ -26,6 +26,7 @@ class Cast {
     const a = unit(up), b = unit(low), aim = (v: V3): [number, number] => [-Math.atan2(v[1], Math.hypot(v[0], v[2])), Math.atan2(v[0], v[2])], L = RIG.arm * long;
     const elbow: V3 = [at[0] + a[0] * L, at[1] + a[1] * L, at[2] + a[2] * L], hand = 0.217 * long;
     this.put(part(`arm${side}`), at, ...aim(a), 0, long); this.put(part(`wrist${side}`), elbow, ...aim(b), 0, long);
+    this.put(part(`grip${side}`), [elbow[0] + b[0] * L, elbow[1] + b[1] * L, elbow[2] + b[2] * L], ...aim(b));
     return [elbow[0] + b[0] * hand, elbow[1] + b[1] * hand, elbow[2] + b[2] * hand];
   }
   /** Drappo con un dritto e un rovescio. */

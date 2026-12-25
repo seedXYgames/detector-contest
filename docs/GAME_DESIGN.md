@@ -46,7 +46,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Catalogo del mese (il vecchio inventario): ogni pezzo sepolto ha la sua casella. Di quelli trovati si vede chi, quando e il punto sulla mappa; degli altri il server non rivela mai la posizione.
 - Con la neve restano le orme di giocatori, npc, animali e caddy; la neve nuova le ricopre in circa cinque minuti. Le orme sono solo grafica, calcolate da ciascun giocatore. Il Guardiano fa la ronda davanti alla League.
 - La statua gotica tolta dalla fontana è conservata in `reserve/gothic_statue` per usi futuri.
-- Al centro della piazza, al posto della fontana, c'è il monumento a Baldo Terranova, cercatore del passato che alza il Santo Graal (`heroShape.ts`, stessi pezzi dei personaggi). Ai lati un pozzo e la bancarella dell'antiquario, solo decorativi.
+- Al centro della piazza, al posto della fontana, c'è il monumento «Il Ritrovamento Del Santo Graal», 1498: un cercatore del passato che alza il calice (`heroShape.ts`, stessi pezzi dei personaggi). Ai lati un pozzo e la bancarella dell'antiquario, solo decorativi.
 - Il posteggio dei caddy è contro il fianco sinistro della stazione, per chi ne esce. All'avvio il server trasloca lì i caddy che avevano il vecchio posto in piazza.
 - Il personaggio si gira sempre verso dove va e cammina dritto; di lato solo guidando la piastra in prima persona. Falcata, cadenza e bacino sono calcolati insieme (`stride` in `figure.ts`), così i piedi non scivolano.
 - La statua è tutta di pietra: Graal, pala e metal detector sulla schiena.

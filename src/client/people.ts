@@ -178,7 +178,7 @@ export function drawHat(g: Soft, hat: string, hc: number): void {
 // ---------------------------------------------------------------- busto
 /** Solo la giacca o la maglietta, con le sue decorazioni; `badge` = c'è una toppa. */
 export function drawTop(g: Soft, kind: string, top: number, badge = false): void {
-  const tee = kind === 'tee', c = new Clay().ell(0, 0.6, 0, 0.214, 0.2, 0.18).ell(0, 0.5, 0, 0.213, 0.1, 0.178, 0.04).cap([-0.165, 0.695, 0], [0.165, 0.695, 0], 0.068, 0.068, 0.05);
+  const tee = kind === 'tee', c = new Clay().ell(0, 0.6, 0, 0.214, 0.2, 0.18).ell(0, 0.5, 0, 0.213, 0.1, 0.178, 0.04).cap([-0.16, 0.69, 0], [0.16, 0.69, 0], 0.07, 0.07, 0.05).ell(0, 0.725, -0.012, 0.13, 0.062, 0.095, 0.06);
   if (!tee) c.ell(0, 0.455, 0, 0.217, 0.03, 0.183, 0.02);
   c.above(0.43, 0.012); if (!['navy', 'rescue', 'knight'].includes(kind)) c.warp(folds(0.5, 0.11, 88, tee ? 0.0028 : 0.0042)).warp(folds(0.68, 0.06, 70, 0.0022));
   g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(c, top, 0.0125);
@@ -230,7 +230,7 @@ export function drawPatch(g: Soft, kind: string, color: number): void {
       } else if(style('patch')!=='coin') for(let i=0;i<5;i++) g.push().rz(i*Math.PI*0.4).box(0,0.012,0.025,0.012,0.034,0.006,0x184653).pop(); g.pop(); }
 }
 
-export interface Parts { body: Soft; pack: Soft; head: Soft; lids: Soft; legL: Soft; legR: Soft; shinL: Soft; shinR: Soft; armL: Soft; armR: Soft; wristL: Soft; wristR: Soft }
+export interface Parts { body: Soft; pack: Soft; head: Soft; lids: Soft; legL: Soft; legR: Soft; shinL: Soft; shinR: Soft; armL: Soft; armR: Soft; wristL: Soft; wristR: Soft; handL: Soft; handR: Soft; gripL: Soft; gripR: Soft }
 export type PartName = keyof Parts;
 /** Ginocchio sotto l'anca nel modello di partenza, dove la gamba si piega. */
 const JOINT = 0.17;
@@ -238,14 +238,14 @@ const JOINT = 0.17;
 export const BUILD = { head: 0.66, girth: 0.8, depth: 0.82, rise: 0.221, thigh: 1.95, shin: 1.28, arm: 1.22 } as const;
 export const KNEE = JOINT * BUILD.thigh;
 /** Dove si attaccano i pezzi: anche, spalle e collo, e la lunghezza di ognuno dei due segmenti del braccio. */
-export const RIG = { hip: 0.227 * BUILD.shin + KNEE, shoulder: 0.7 + BUILD.rise, neck: 0.77 + BUILD.rise, arm: 0.175 * BUILD.arm } as const;
+export const RIG = { hip: 0.227 * BUILD.shin + KNEE, shoulder: 0.7 + BUILD.rise, neck: 0.803 + BUILD.rise, arm: 0.175 * BUILD.arm } as const;
 export const hipX = (w: number): number => (0.112 + (w - 1) * 0.1) * BUILD.girth;
 export const shoulderX = (w: number): number => 0.25 * w * BUILD.girth;
 export function measure<G extends { pos: number[]; nor: number[] }>(name: PartName, g: G): G {
-  const k = name.slice(0, 3), B = BUILD, [x, y, z] = k === 'hea' || k === 'lid' ? [B.head, B.head, B.head] : k === 'leg' ? [B.girth, B.thigh, 0.84] : k === 'shi' ? [0.85, B.shin, 0.88] : k === 'arm' || k === 'wri' ? k === 'arm' ? [0.98, 0.98, B.arm] : [0.92, 0.92, B.arm] : [B.girth, 1, B.depth], up = k === 'bod' || k === 'pac' ? B.rise : 0;
+  const k = name.slice(0, 3), B = BUILD, [x, y, z] = k === 'hea' || k === 'lid' ? [B.head, B.head, B.head] : k === 'leg' ? [B.girth, B.thigh, 0.84] : k === 'shi' ? [0.85, B.shin, 0.88] : k === 'arm' || k === 'wri' ? [0.95, 0.95, B.arm] : k === 'han' || k === 'gri' ? [1, 1, 1] : [B.girth, 1, B.depth], up = k === 'bod' || k === 'pac' ? B.rise : 0;
   for (let i = 0; i < g.pos.length; i += 3) {
     // petto largo e vita stretta: gli spallacci e le cuciture seguono la stessa curva
-    if (k === 'bod') { const t = Math.max(0, Math.min(1, (g.pos[i + 1] - 0.48) / 0.2)), q = t * t * (3 - 2 * t); g.pos[i] *= 0.95 + 0.2 * q; g.pos[i + 2] *= 1 + 0.1 * q; }
+    if (k === 'bod') { const t = Math.max(0, Math.min(1, (g.pos[i + 1] - 0.48) / 0.2)), q = t * t * (3 - 2 * t); const h = Math.max(0, Math.min(1, (0.46 - g.pos[i + 1]) / 0.08)); g.pos[i] *= 0.92 + 0.2 * q + 0.07 * h; g.pos[i + 2] *= 0.98 + 0.1 * q; }
     g.pos[i] *= x; g.pos[i + 1] = g.pos[i + 1] * y + up; g.pos[i + 2] *= z;
     const a = g.nor[i] / x, b = g.nor[i + 1] / y, c = g.nor[i + 2] / z, l = Math.hypot(a, b, c) || 1; g.nor[i] = a / l; g.nor[i + 1] = b / l; g.nor[i + 2] = c / l;
   }
@@ -261,7 +261,7 @@ export const wide = (b: Body): number => 1 + (b.build - 1) * 0.13;
 export function partKey(name: PartName, b: Body, o: Outfit, equipped: boolean): string {
   const w = (s: keyof Outfit) => (o[s] ? `${o[s]!.key}.${o[s]!.color}` : '-'), k = name.slice(0, 3);
   const l = faceOf(b);
-  const by = k === 'bod' ? [b.build, w('top'), w('legs'), w('patch'), equipped] : k === 'pac' ? [styled(o, 'top') === 'swallows'] : k === 'hea' ? [b.sex, b.skin, b.hair, b.build, l.cut, l.beard, l.nose, l.specs, w('hat')] : k === 'lid' ? [b.sex, b.skin, b.build, l.nose] : k === 'leg' ? [w('legs')] : k === 'shi' ? [w('boots')] : [w('top'), b.skin];
+  const by = k === 'bod' ? [b.build, w('top'), w('legs'), w('patch'), equipped] : k === 'pac' ? [styled(o, 'top') === 'swallows'] : k === 'hea' ? [b.sex, b.skin, b.hair, b.build, l.cut, l.beard, l.nose, l.specs, w('hat')] : k === 'lid' ? [b.sex, b.skin, b.build, l.nose] : k === 'leg' ? [w('legs')] : k === 'shi' ? [w('boots'), w('legs')] : k === 'han' || k === 'gri' ? [b.skin] : [w('top'), b.skin];
   return `${name}/${by.join('/')}`;
 }
 
@@ -271,7 +271,7 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
   const top = tinted(o, 'top', 0xd9812e), legs = tinted(o, 'legs', 0x3d4a6b), boots = tinted(o, 'boots', 0x2f7f86), kind = styled(o, 'top');
   if (name === 'lids') return lids(looks(b), low);
   if (name === 'legL' || name === 'legR') {
-    const leg = styled(o, 'legs'), c = new Clay().ell(0, 0.005, 0, 0.098, 0.085, 0.108).cap([0, -0.02, 0], [0, -JOINT, 0.004], 0.098, 0.09, 0.03).ell(0, -JOINT + 0.026, 0.002, 0.108, 0.042, 0.108, 0.03).cap([0, -JOINT, 0.002], [0, -JOINT - 0.045, 0.002], 0.082, 0.07, 0.03).warp(folds(-0.12, 0.1, 100, 0.0045));
+    const leg = styled(o, 'legs'), c = new Clay().cap([0, -0.01, 0], [0, -JOINT + 0.012, 0.003], 0.103, 0.081).above(-JOINT, 0.004).below(-0.002, 0.004).ell(0, -0.004, 0, 0.102, 0.026, 0.108, 0.012).ell(0, -JOINT, 0.003, 0.081, 0.034, 0.083, 0.012).warp(folds(-0.03, 0.05, 120, 0.003)).warp(folds(-0.15, 0.04, 150, 0.0028));
     g.of(leg === 'armour' ? Stuff.Metal : leg === 'sideband' ? Stuff.Cloth : Stuff.Denim).clay(c, legs, 0.0125);
     g.of(Stuff.Cloth);
     if (leg === 'pockets') g.box(s * 0.098, -0.087, 0, 0.05, 0.085, 0.12, dark(legs, 0.15)).box(s * 0.108, -0.052, 0, 0.044, 0.03, 0.126, dark(legs, 0.3));
@@ -280,45 +280,55 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     if (leg === 'knees') { g.box(0, -0.105, 0.096, 0.112, 0.085, 0.018, s < 0 ? 0xb08151 : 0x75889e); for (const [x, y] of [[-0.05, -0.068], [0.05, -0.068], [-0.05, -0.142], [0.05, -0.142]]) g.tube([[x - 0.01, y, 0.105], [x + 0.01, y, 0.105]], 0.0035, 0xf6e6ca); }
     if (leg === 'armour') for (let i = 0; i < 3; i++) g.of(Stuff.Metal).lathe([[0.1, -0.05 - i * 0.045], [0.122, -0.045 - i * 0.045], [0.118, -0.012 - i * 0.045], [0.1, -0.004 - i * 0.045]], i === 1 ? GOLD : light(legs));
   } else if (name === 'shinL' || name === 'shinR') {
-    const shoe = styled(o, 'boots'), foot = () => new Clay().ell(0, -0.327, 0.055, 0.1, 0.075, 0.158, 0.05).ell(s * -0.004, -0.334, 0.128, 0.097, 0.064, 0.09, 0.05), c = foot().cap([0, -0.185, 0], [0, -0.3, -0.006], 0.1, 0.093, 0.06);
+    const shoe = styled(o, 'boots'), leg = styled(o, 'legs'), foot = () => new Clay().ell(0, -0.337, 0.045, 0.083, 0.062, 0.128, 0.05).ell(s * -0.004, -0.345, 0.108, 0.085, 0.052, 0.078, 0.05), c = foot().cap([0, -0.23, -0.003], [0, -0.325, -0.012], 0.083, 0.078, 0.05);
     g.push().tr(0, JOINT, 0);
     const rubber = shoe === 'plain' || shoe === 'mud' || !shoe;
-    c.above(-0.378).slice((_x, y) => -0.158 - y, 0.01); if (!rubber) c.warp(folds(-0.265, 0.06, 105, 0.0035));
+    // il calzone copre ginocchio e polpaccio, poi entra nello stivale
+    g.of(leg === 'armour' ? Stuff.Metal : leg === 'sideband' ? Stuff.Cloth : Stuff.Denim).clay(new Clay().ell(0, -JOINT, 0.003, 0.0765, 0.05, 0.0795).cap([0, -JOINT - 0.005, 0.002], [0, -0.215, -0.005], 0.0755, 0.074, 0.02).cap([0, -0.215, -0.005], [0, -0.25, -0.004], 0.074, 0.07, 0.02).warp(folds(-0.2, 0.05, 130, 0.0026)), legs, 0.0115);
+    c.above(-0.378).slice((_x, y) => -0.206 - y, 0.008); if (!rubber) c.warp(folds(-0.28, 0.05, 105, 0.003));
     g.of(rubber ? Stuff.Gloss : shoe === 'runner' ? Stuff.Cloth : Stuff.Leather).clay(c, boots, 0.012);
     // suola con tacco e tasselli
-    const sole = new Clay().ell(0, -0.36, 0.055, 0.109, 0.09, 0.17, 0.05).ell(s * -0.004, -0.36, 0.13, 0.105, 0.09, 0.098, 0.05).above(-0.397).below(-0.364).carve(0, -0.4, 0.02, 0.15, 0.014, 0.03, 0.006);
+    const sole = new Clay().ell(0, -0.36, 0.045, 0.09, 0.09, 0.138, 0.05).ell(s * -0.004, -0.36, 0.108, 0.092, 0.09, 0.086, 0.05).above(-0.397).below(-0.366).carve(0, -0.4, 0.02, 0.15, 0.014, 0.03, 0.006);
     g.of(Stuff.Leather).clay(sole, shoe === 'runner' ? 0xf3ead8 : rubber ? dark(boots, 0.5) : RUBBER, 0.0095);
-    g.of(rubber ? Stuff.Gloss : Stuff.Leather).lathe([[0.092, -0.168], [0.108, -0.172], [0.114, -0.158], [0.109, -0.144], [0.094, -0.146]], light(boots, 0.28));
-    if (rubber) g.lathe([[0.1, -0.21], [0.106, -0.206], [0.1, -0.2]], light(boots, 0.28)).tube([[-0.05, -0.31, 0.19], [0, -0.297, 0.203], [0.05, -0.31, 0.19]], 0.006, light(boots, 0.2));
-    if (shoe === 'polar') g.of(Stuff.Fur).clay(new Clay().ell(0, -0.155, 0, 0.128, 0.034, 0.128).warp((x, y, z) => 0.007 * Math.sin(x * 130) * Math.sin(y * 120) * Math.sin(z * 130)), 0xf6e6ca, 0.011);
-    if (shoe === 'steel') g.of(Stuff.Metal).clay(foot().warp(() => 0.006).slice((_x, _y, z) => z - 0.13, 0.006).above(-0.37), 0xb7c2cf, 0.011);
-    if (shoe === 'runner') for (let i = 0; i < 3; i++) g.of(Stuff.Cloth).tube([[s * 0.099, -0.285, i * 0.036], [s * 0.107, -0.34, i * 0.036 + 0.03]], 0.008, 0xf6e6ca);
-    if (shoe === 'mud') for (let i = 0; i < 14; i++) { const a = i * 2.4; g.of(Stuff.Leather).sphere(Math.cos(a) * 0.099, -0.33 + (i % 5) * 0.02, 0.05 + Math.sin(a) * (0.12 - (i % 5) * 0.012), 0.018, 0.013, 0.02, 0x5d4129, 5, 4); }
+    g.of(rubber ? Stuff.Gloss : Stuff.Leather).lathe([[0.078, -0.222], [0.088, -0.225], [0.093, -0.214], [0.089, -0.203], [0.077, -0.204]], light(boots, 0.28));
+    if (rubber) g.lathe([[0.083, -0.25], [0.088, -0.246], [0.083, -0.241]], light(boots, 0.28));
+    if (shoe === 'polar') g.of(Stuff.Fur).clay(new Clay().ell(0, -0.212, -0.004, 0.105, 0.03, 0.105).warp((x, y, z) => 0.007 * Math.sin(x * 130) * Math.sin(y * 120) * Math.sin(z * 130)), 0xf6e6ca, 0.011);
+    if (shoe === 'steel') g.of(Stuff.Metal).clay(foot().warp(() => 0.006).slice((_x, _y, z) => z - 0.105, 0.006).above(-0.37), 0xb7c2cf, 0.011);
+    if (shoe === 'runner') for (let i = 0; i < 3; i++) g.of(Stuff.Cloth).tube([[s * 0.08, -0.305, i * 0.03], [s * 0.088, -0.35, i * 0.03 + 0.025]], 0.007, 0xf6e6ca);
+    if (shoe === 'mud') for (let i = 0; i < 14; i++) { const a = i * 2.4; g.of(Stuff.Leather).sphere(Math.cos(a) * 0.081, -0.34 + (i % 5) * 0.017, 0.042 + Math.sin(a) * (0.1 - (i % 5) * 0.012), 0.018, 0.013, 0.02, 0x5d4129, 5, 4); }
     if (shoe === 'laced' || shoe === 'steel' || shoe === 'runner') {
       const at = (x: number, y: number): V3 => [x, y, c.front(x, y) + 0.004], w = shoe === 'laced' ? 0xe2453a : 0xf0e2c4;
-      for (const [y0, y1] of [[-0.2, -0.226], [-0.232, -0.258], [-0.264, -0.283]]) for (const d of [-1, 1]) g.of(Stuff.Cloth).tube([at(d * 0.04, y0), at(0, (y0 + y1) / 2), at(-d * 0.04, y1)], 0.0052, w).of(Stuff.Metal).sphere(...at(d * 0.043, y0), 0.007, 0.007, 0.005, GOLD, 5, 4);
-      for (const d of [-1, 1]) g.of(Stuff.Cloth).tube([at(0, -0.197), [d * 0.03, -0.186, 0.118], [d * 0.044, -0.205, 0.12], [d * 0.006, -0.2, 0.112]], 0.0048, w);
+      for (const [y0, y1] of [[-0.238, -0.257], [-0.262, -0.281], [-0.286, -0.302]]) for (const d of [-1, 1]) g.of(Stuff.Cloth).tube([at(d * 0.04, y0), at(0, (y0 + y1) / 2), at(-d * 0.04, y1)], 0.0052, w).of(Stuff.Metal).sphere(...at(d * 0.043, y0), 0.007, 0.007, 0.005, GOLD, 5, 4);
+      for (const d of [-1, 1]) g.of(Stuff.Cloth).tube([at(0, -0.234), [d * 0.028, -0.223, 0.098], [d * 0.04, -0.24, 0.1], [d * 0.006, -0.237, 0.092]], 0.0048, w);
     }
     g.pop();
   } else if (name === 'armL' || name === 'armR') {
     const tee = kind === 'tee' || !kind;
-    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.03], [0, 0, 0.18], 0.05, 0.05), skin, 0.011);
-    const c = new Clay().ell(0, 0, 0, 0.08, 0.08, 0.08).cap([0, 0, 0], [0, 0, tee ? 0.088 : 0.17], 0.075, tee ? 0.077 : 0.064, 0.03);
-    if (tee) c.slice((_x, _y, z) => 0.105 - z, 0.008); c.warp((x, y, z) => (z > 0.09 || tee ? 0.0035 : 0.002) * Math.sin(z * 100 + 1.6 * Math.sin(Math.atan2(x, y) * 2)));
+    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.03], [0, 0, 0.175], 0.055, 0.044).ell(0, 0.006, 0.1, 0.053, 0.054, 0.05, 0.02), skin, 0.0095);
+    const c = new Clay().ell(0, 0, 0, 0.082, 0.082, 0.07).cap([0, 0, 0], [0, 0, tee ? 0.09 : 0.175], tee ? 0.075 : 0.073, tee ? 0.068 : 0.058, 0.03);
+    if (tee) c.slice((_x, _y, z) => 0.105 - z, 0.008); c.warp((x, y, z) => (tee ? 0.0016 : 0.0024) * Math.sin(z * 100 + 1.6 * Math.sin(Math.atan2(x, y) * 2)));
     g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(c, top, 0.0115);
     if (kind === 'navy') for (const z of [0.045, 0.095]) g.push().rx(Math.PI / 2).lathe([[0.066, z - 0.012], [0.078, z - 0.008], [0.077, z + 0.008], [0.065, z + 0.012]], 0xf3ebce).pop();
   } else if (name === 'wristL' || name === 'wristR') {
     const tee = kind === 'tee' || !kind;
-    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0], [0, 0, 0.14], 0.051, 0.04), skin, 0.011);
+    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0], [0, 0, 0.138], 0.044, 0.031).ell(0, 0, 0.042, 0.049, 0.049, 0.052, 0.03), skin, 0.0095);
     else {
-      g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(new Clay().cap([0, 0, 0], [0, 0, 0.1], 0.065, 0.054).warp((x, y, z) => 0.003 * Math.sin(z * 95 + 1.6 * Math.sin(Math.atan2(x, y) * 2))), top, 0.0115);
-      g.push().rx(Math.PI / 2).of(kind === 'fur' ? Stuff.Fur : Stuff.Cloth).lathe([[0.044, 0.1], [0.061, 0.102], [0.065, 0.118], [0.062, 0.136], [0.046, 0.138]], kind === 'fur' ? 0xe9d6ad : light(top, 0.22)).pop();
+      g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(new Clay().cap([0, 0, 0], [0, 0, 0.09], 0.058, 0.046).warp((x, y, z) => 0.0022 * Math.sin(z * 95 + 1.6 * Math.sin(Math.atan2(x, y) * 2))), top, 0.0115);
+      g.push().rx(Math.PI / 2).of(kind === 'fur' ? Stuff.Fur : Stuff.Cloth).lathe([[0.036, 0.094], [0.051, 0.096], [0.055, 0.109], [0.052, 0.124], [0.034, 0.126]], kind === 'fur' ? 0xe9d6ad : light(top, 0.22)).pop();
+      g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.1], [0, 0, 0.138], 0.033, 0.031), skin, 0.0095);
     }
-    // mano chiusa attorno all'attrezzo: quattro dita e il pollice
-    const h = new Clay().ell(0, 0.004, 0.165, 0.044, 0.045, 0.036).cap([0, 0, 0.12], [0, 0, 0.15], 0.033, 0.037, 0.02);
-    for (let i = 0; i < 4; i++) { const z = 0.146 + i * 0.0205, r = 0.0135 - (i === 3 ? 0.002 : 0), R = 0.037 - (i === 3 ? 0.003 : 0); h.path([[s * R, 0.026, z], [s * (R + 0.008), -0.006, z], [s * R * 0.72, -0.034, z + 0.002], [-s * 0.004, -0.04, z + 0.003], [-s * 0.027, -0.026, z + 0.001]], r, r * 0.92, 0.005); }
-    h.path([[-s * 0.03, 0.018, 0.142], [-s * 0.047, 0.026, 0.17], [-s * 0.036, 0.034, 0.204]], 0.019, 0.0145, 0.012);
-    g.of(Stuff.Skin).clay(h, skin, 0.0072);
+  } else if (name === 'handL' || name === 'handR') {
+    // mano aperta e rilassata, lungo il braccio: pollice in alto (+y), palmo verso il corpo
+    const h = new Clay().cap([0, 0, -0.06], [0, 0, -0.03], 0.0305, 0.032, 0.01).ell(0, 0.001, -0.004, 0.0235, 0.041, 0.043, 0.03);
+    ([[0.0305, 0.062], [0.0105, 0.071], [-0.0095, 0.066], [-0.0285, 0.052]] as const).forEach(([y, l], i) => h.path([[0, y * 0.9, 0.016], [-s * 0.004, y, 0.022 + l * 0.42], [-s * 0.015, y, 0.022 + l * 0.76], [-s * 0.03, y * 0.97, 0.022 + l]], i === 3 ? 0.0118 : 0.0132, i === 3 ? 0.0098 : 0.011, 0.007));
+    h.path([[-s * 0.008, 0.022, -0.03], [-s * 0.017, 0.049, -0.006], [-s * 0.024, 0.052, 0.026]], 0.0175, 0.0122, 0.012);
+    g.of(Stuff.Skin).clay(h, skin, 0.0066);
+  } else if (name === 'gripL' || name === 'gripR') {
+    // mano chiusa attorno a un manico che corre lungo z
+    const h = new Clay().cap([0, 0, -0.06], [s * 0.012, 0.002, -0.028], 0.031, 0.034, 0.01).ell(s * 0.017, 0.004, 0, 0.0265, 0.036, 0.05, 0.03).ell(0, -0.004, 0.002, 0.024, 0.028, 0.044, 0.02);
+    for (let i = 0; i < 4; i++) { const z = -0.031 + i * 0.0235, k = [0.94, 1, 1, 0.92][i]; h.path([[s * 0.033, 0.004, z], [s * 0.031 * k, -0.026 * k, z], [s * 0.002, -0.0405 * k, z], [-s * 0.03 * k, -0.028 * k, z], [-s * 0.034 * k, -0.002, z]], 0.0138 * k, 0.0125 * k, 0.0055); }
+    h.path([[s * 0.016, 0.03, -0.03], [-s * 0.012, 0.0405, -0.004], [-s * 0.034, 0.026, 0.02]], 0.018, 0.0128, 0.012);
+    g.of(Stuff.Skin).clay(h, skin, 0.0066);
   } else if (name === 'pack') drawPack(g, kind);
   else if (name === 'head') {
     const hat = styled(o, 'hat');
@@ -332,8 +342,8 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     // filo che scende verso il detector
     g.of(Stuff.Gloss).tube([[0.292, 0.12, -0.01], [0.285, 0.05, 0.02], [0.25, -0.03, 0.05]], 0.0055, 0x1b1e20);
   } else {
-    const w = wide(b), hips = new Clay().ell(0, 0.468, 0, 0.198, 0.13, 0.17).below(0.47).warp(folds(0.4, 0.06, 90, 0.003));
-    for (const d of [-1, 1]) hips.ell(d * 0.1, 0.405, 0, 0.1, 0.075, 0.112, 0.04);
+    const w = wide(b), hips = new Clay().ell(0, 0.468, 0, 0.2, 0.105, 0.168).below(0.47);
+    for (const d of [-1, 1]) hips.ell(d * 0.1, 0.412, -0.004, 0.109, 0.066, 0.122, 0.035);
     g.push().sc(w, 1, 1 + (w - 1) * 0.8);
     g.of(styled(o, 'legs') === 'sideband' ? Stuff.Cloth : Stuff.Denim).clay(hips, legs, 0.0125);
     drawTop(g, kind || 'tee', top, !!o.patch);
@@ -353,7 +363,7 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
 }
 
 /** Collo: si infila nel colletto. */
-export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.03, -0.012, 0.118, 0.105, 0.2, skin); }
+export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.05, -0.012, 0.122, 0.108, 0.24, skin); }
 
 function drawPack(g: Soft, kind: string): void {
   const canvas = 0x8f7043, c = new Clay().box(0, 0.6, -0.248, 0.31, 0.36, 0.2, 0.075).ell(0, 0.55, -0.27, 0.165, 0.14, 0.13, 0.05).warp(folds(0.56, 0.16, 58, 0.0045));

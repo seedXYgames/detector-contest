@@ -1,7 +1,7 @@
 // Cercatori: proporzioni degli abitanti del villaggio, stivali robusti, cuffie vistose. I modelli stanno in people.ts.
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -47,9 +47,11 @@ function stride(a: number, reach: number, run: number, go: number): { thigh: num
 const PACK_SEAT = [0.51, 0.005, 0.03] as const;
 
 /** Occhi strizzati dalla gioia. */
-const PIECES: PartName[] = ['body', 'pack', 'head', 'legL', 'legR', 'shinL', 'shinR', 'armL', 'armR', 'wristL', 'wristR'];
+const PIECES: PartName[] = ['body', 'pack', 'head', 'legL', 'legR', 'shinL', 'shinR', 'armL', 'armR', 'wristL', 'wristR', 'handL', 'handR', 'gripL', 'gripR'];
 const long = new Map<string, number>();
 const lengthOf = (key: string, make: () => { long: number }): number => { let l = long.get(key); if (l === undefined) long.set(key, (l = make().long)); return l; };
+/** Ruota `m` da +z verso `v` per la via più breve. */
+const arc = (m: Mesh, v: Vector3): void => { const l = v.length() || 1; (m.rotationQuaternion ??= new Quaternion()).set(-v.y / l, v.x / l, 0, Math.max(1e-4, 1 + v.z / l)).normalize(); };
 const cheerful = (t: number): boolean => t > 0.15 && t < 1.5;
 
 export class Figure {
@@ -151,7 +153,7 @@ export class Figure {
   constructor(private scene: Scene, private mat: Material, private onMesh: (m: Mesh, caster: boolean) => void, /** gli altri giocatori: pezzi fini solo da vicino */ private other = false) {
     this.fine = !other;
     this.root = new TransformNode('figure', scene); this.group = new TransformNode('parts', scene); this.group.parent = this.root;
-    this.doll = new Doll(scene, mat, this.root, () => [...PIECES.map((k) => this.parts[k] ?? null), ...this.tools.map((m) => (m && this.shown.has(m) && !(this.apart && this.glows(m)) ? m : null))], PIECES.length + 4);
+    this.doll = new Doll(scene, mat, this.root, () => [...PIECES.map((k) => { const m = this.parts[k]; return m && (k.startsWith('hand') || k.startsWith('grip')) && !m.isEnabled(false) ? null : m ?? null; }), ...this.tools.map((m) => (m && this.shown.has(m) && !(this.apart && this.glows(m)) ? m : null))], PIECES.length + 4);
     onMesh(this.doll.mesh, true);
   }
   private get tools(): Mesh[] { return [this.shaft, this.coil, this.spade, this.pin]; }
@@ -187,12 +189,13 @@ export class Figure {
       body: [0, 0, 0], pack: [0, 0, 0], head: [0, RIG.neck, 0], lids: [0, 0, 0],
       legL: [-hip, RIG.hip, 0], legR: [hip, RIG.hip, 0], shinL: [0, -KNEE, 0], shinR: [0, -KNEE, 0],
       armL: [-side, RIG.shoulder, 0], armR: [side, RIG.shoulder, 0], wristL: [0, 0, 0], wristR: [0, 0, 0],
+      handL: [0, 0, RIG.arm], handR: [0, 0, RIG.arm], gripL: [0, 0, RIG.arm], gripR: [0, 0, RIG.arm],
     };
     for (const name of Object.keys(at) as PartName[]) {
       let m = this.parts[name];
       if (!m) {
         m = this.parts[name] = new Mesh(name, this.scene); m.material = this.mat; m.isPickable = false; m.receiveShadows = true;
-        m.parent = name === 'lids' ? this.parts.head! : name === 'shinL' ? this.parts.legL! : name === 'shinR' ? this.parts.legR! : this.group;
+        m.parent = name === 'lids' ? this.parts.head! : name === 'shinL' ? this.parts.legL! : name === 'shinR' ? this.parts.legR! : name === 'handL' || name === 'gripL' ? this.parts.wristL! : name === 'handR' || name === 'gripR' ? this.parts.wristR! : this.group;
         this.meshes.push(m); this.onMesh(m, false);
         if (name === 'lids') m.setEnabled(false);
       }
@@ -288,9 +291,20 @@ export class Figure {
     const bend=pole.subtract(axis.scale(Vector3.Dot(pole,axis))).normalize();
     const joint=shoulder.add(axis.scale(d/2)).add(bend.scale(Math.sqrt(RIG.arm**2-d*d/4)));
     const hand=shoulder.add(axis.scale(d));
-    const point=(m:Mesh,v:Vector3)=>m.rotation.set(-Math.atan2(v.y,Math.hypot(v.x,v.z)),Math.atan2(v.x,v.z),0);
+    // la via più breve da `avanti` alla direzione voluta: il polso non gira mai su se stesso
+    const point=(m:Mesh,v:Vector3)=>arc(m,v);
     point(upper,joint.subtract(shoulder));lower.position.copyFrom(joint);point(lower,hand.subtract(joint));
     return hand;
+  }
+  /** Mano aperta, oppure chiusa attorno a un manico rivolto verso `dir` (coordinate del personaggio). */
+  private hold(side: number, dir: Vector3 | null): void {
+    const l = side < 0, open = this.parts[l ? 'handL' : 'handR']!, shut = this.parts[l ? 'gripL' : 'gripR']!, lower = this.parts[l ? 'wristL' : 'wristR']!;
+    if (open.isEnabled(false) === !!dir) open.setEnabled(!dir);
+    if (shut.isEnabled(false) !== !!dir) shut.setEnabled(!!dir);
+    if (!dir) return;
+    const v = dir.normalizeToNew().applyRotationQuaternion(Quaternion.Inverse(lower.rotationQuaternion!));
+    // il polso si piega, ma non si spezza
+    v.z = Math.max(v.z, Math.hypot(v.x, v.y) * 0.25); arc(shut, v);
   }
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
   pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false, air = 0): void {
@@ -369,6 +383,7 @@ export class Figure {
     const free = this.arm(-1,bob,new Vector3(blend(mixed(rx,-this.hips-0.172-0.078*Math.sin(13*this.waveT)),this.eyes?-0.34:-0.17),
       bob+blend(mixed(ry,1.17+UP),0.77+UP),blend(mixed(rz,0.14),this.eyes?0.14:0.31)));
     this.lamp.setEnabled(this.raise > 0.35);
+    this.hold(-1, seated ? new Vector3(0, 0.5, 1) : null);
     if (this.lamp.isEnabled()) {
       let turn = 0, dip = 0.2;
       if (this.gaze) {
@@ -378,6 +393,7 @@ export class Figure {
       }
       this.lamp.rotation.set(dip, turn, 0);
       // il manico sta nel pugno, la testa sporge
+      this.hold(-1, new Vector3(Math.sin(turn) * Math.cos(dip), -Math.sin(dip), Math.cos(turn) * Math.cos(dip)));
       this.lamp.position.set(free.x + Math.sin(turn) * Math.cos(dip) * 0.07, free.y - Math.sin(dip) * 0.07, free.z + Math.cos(turn) * Math.cos(dip) * 0.07);
     }
     if(sad){p.head!.rotation.x=0.55*sad;p.head!.rotation.y=Math.sin(this.sadT*7)*0.32*sad;p.body.position.y-=0.02*sad;p.head!.position.y-=0.03*sad;}
@@ -385,7 +401,7 @@ export class Figure {
     const stop=!target||!!cheer||!!(sad&&tool!=='detector');
     if(stop){
       const [hx,hy,hz]=seated?[this.hips+0.035,0.79+UP,0.33]:cheer?[this.hips+0.22,1.19+UP,0.08]:hang(1,beat);
-      this.arm(1,bob,new Vector3(hx,bob+hy,hz));
+      this.arm(1,bob,new Vector3(hx,bob+hy,hz)); this.hold(1, seated ? new Vector3(0, 0.5, 1) : null);
     }
     this.shown.clear();
     if (this.equipped && !seated) {
@@ -428,6 +444,7 @@ export class Figure {
       Vector3.LerpToRef(goal,at.add(from.subtract(at).normalize().scale(this.probeLength)),this.low,goal);
     }
     const grip=this.arm(1,bob,goal),hand=world(grip.x,grip.y,grip.z);
+    const inner=(v:Vector3)=>new Vector3(v.x*c-v.z*s,v.y,v.x*s+v.z*c);
     if (tool === 'detector') {
       this.shown.add(this.shaft).add(this.coil);
       let tip=target.add(new Vector3(0,0.035,0));
@@ -436,6 +453,7 @@ export class Figure {
         const turn=mix(Math.atan2(ay,az),Math.atan2(uy-gy,uz-gz)),len=mix(Math.hypot(ay,az),Math.hypot(uy-gy,uz-gz));
         tip=world(mix(lx,ux),grip.y+Math.sin(turn)*len,grip.z+Math.cos(turn)*len);
       }
+      this.hold(1, inner(tip.subtract(hand)));
       this.shaft.position.copyFrom(hand); this.shaft.lookAt(tip); this.shaft.scaling.z = Vector3.Distance(hand, tip);
       // la piastra è piatta sul terreno; in spalla segue l'asta
       const along = tip.subtract(hand).normalize();
@@ -455,7 +473,9 @@ export class Figure {
       if (help > 0.01) {
         const d = tip.subtract(hand).normalize().scale(0.1), rest = new Vector3(-this.hips - 0.032, bob + 0.49 + UP, 0.055);
         this.arm(-1, bob, Vector3.Lerp(rest, grip.add(new Vector3(d.x * c - d.z * s, d.y, d.x * s + d.z * c)), help));
+        if (help > 0.5) this.hold(-1, inner(d));
       }
+      this.hold(1, inner(tip.subtract(hand)));
       m.position.copyFrom(hand); m.scaling.z=Vector3.Distance(hand,tip)/len; m.lookAt(tip);
     }
   }

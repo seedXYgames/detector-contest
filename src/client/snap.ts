@@ -40,7 +40,7 @@ function pose(j: SnapJob): Stage {
   if (view === 'top' || view === 'patch' || view === 'full') st.add(part('body'), [0, 0, 0]);
   if (view === 'top' || view === 'full') for (const d of [-1, 1]) {
     const x = d * shoulderX(w), a = 1.32, e = 1.02;
-    st.add(part(d < 0 ? 'armL' : 'armR'), [x, RIG.shoulder, 0], a).add(part(d < 0 ? 'wristL' : 'wristR'), [x, RIG.shoulder - Math.sin(a) * RIG.arm, Math.cos(a) * RIG.arm], e);
+    st.add(part(d < 0 ? 'armL' : 'armR'), [x, RIG.shoulder, 0], a).add(part(d < 0 ? 'wristL' : 'wristR'), [x, RIG.shoulder - Math.sin(a) * RIG.arm, Math.cos(a) * RIG.arm], e).add(part(d < 0 ? 'handL' : 'handR'), [x, RIG.shoulder - (Math.sin(a) + Math.sin(e)) * RIG.arm, (Math.cos(a) + Math.cos(e)) * RIG.arm], e);
   }
   if (view === 'legs' || view === 'full') for (const d of [-1, 1]) st.add(part(d < 0 ? 'legL' : 'legR'), [d * hip, RIG.hip, 0]);
   if (view === 'legs' || view === 'boots' || view === 'full') for (const d of [-1, 1]) st.add(part(d < 0 ? 'shinL' : 'shinR'), [d * hip, RIG.hip - KNEE, 0]);
