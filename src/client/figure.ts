@@ -47,6 +47,9 @@ function stride(a: number, reach: number, run: number, go: number): { thigh: num
 }
 /** Filo fra l'anello dello zaino e l'occhiello del magnete. */
 const CORD = 0.115;
+/** Dove entra nello zaino il metal detector riposto, verso dove punta e quanto resta lunga l'asta. */
+const STOW = { at: [-0.01, 0.5, -0.17], way: [0.5, 1, -0.16], long: 0.57, size: 0.84 } as const;
+const BACK = new Vector3(0, 0, -1), SIDE = new Vector3(-1, 0, 0);
 /** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
 const PACK_SEAT = [0.51, 0.005, 0.03] as const;
 
@@ -439,6 +442,7 @@ export class Figure {
         } else this.dangle(dt, m, shovel ? 0 : back ? 2 : 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
       }
     } else for (const l of this.loose) l.drop();
+    this.stow(!seated && (!target || tool !== 'detector' || stop));
     this.thread.setEnabled(this.shown.has(this.mag) && this.mag.parent === this.root);
     this.polish();
     if (this.rope && (tool !== 'magnet' || !target)) this.rope.setEnabled(false);
@@ -449,6 +453,21 @@ export class Figure {
   // ---- attrezzi appesi allo zaino
   private loose = [new Dangle([0.4], 3.2, 0.65), new Dangle([0.22], 4.5, 0.7), new Dangle([CORD, 0.09], 2, 1.05)] as const;
   private thread!: Mesh;
+  /** Metal detector riposto: impugnatura dentro lo zaino, asta accorciata e piastra che spunta di lato alla testa. */
+  private stow(on: boolean): void {
+    for (const m of [this.shaft, this.coil]) {
+      if (!on) { if (m.parent) { m.parent = null; m.rotationQuaternion = null; m.rotation.setAll(0); m.scaling.setAll(1); } continue; }
+      const body = this.parts.body!, shaft = m === this.shaft, k = STOW.size;
+      const trunk = Quaternion.RotationYawPitchRoll(body.rotation.y, body.rotation.x, 0), sway = 0.022 * this.pace / 5.5 * Math.sin(this.phase * 2);
+      const way = new Vector3(STOW.way[0] + sway, STOW.way[1], STOW.way[2]).normalize(), at = new Vector3(STOW.at[0], STOW.at[1] + BUILD.rise, STOW.at[2]);
+      if (!shaft) at.addInPlace(way.scale(STOW.long));
+      m.parent = this.root; m.scaling.set(k, k, shaft ? STOW.long : k);
+      m.position.copyFrom(body.position).addInPlace(at.applyRotationQuaternion(trunk));
+      const right = Vector3.Cross(shaft ? SIDE : BACK, way).normalize();
+      trunk.multiplyToRef(Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(way, right), way), (m.rotationQuaternion ??= new Quaternion()));
+      if (!this.bare) this.shown.add(m);
+    }
+  }
   /** Un attrezzo appeso: il gancio segue il busto, il resto lo fa il peso. */
   private dangle(dt: number, m: Mesh, which: 0 | 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
     const back = which === 2, side = back ? 0 : which ? 1 : -1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
