@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
+  BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
@@ -272,6 +272,7 @@ export class Game {
     for (const m of this.dungeon.matches.values()) for (const h of m.area.field.expired(t)) m.area.field.forget(h.id);
     this.dungeon.tick(t);
     this.treasures.tick();
+    this.expireMarkers(t);
     this.market.tick(t);
     const back = this.caddies.tidy(t, [...this.sessions].filter((s) => s.area === this.main).map((s) => s.view));
     if (back.length) this.say(this.main, { t: 'caddies', list: back });
@@ -997,7 +998,13 @@ export class Game {
   }
   /** Marker piantati nella mappa del mese. */
   markers(id?: number): MarkerView[] {
-    return this.db.all(`SELECT m.id, m.player, p.name, m.x, m.z FROM markers m JOIN players p ON p.id = m.player WHERE m.month = ? ${id === undefined ? '' : 'AND m.id = ?'} ORDER BY m.id`, this.month, ...(id === undefined ? [] : [id])) as unknown as MarkerView[];
+    return this.db.all(`SELECT m.id, m.player, p.name, m.x, m.z, m.at + ${MARKER_LIFE} AS until FROM markers m JOIN players p ON p.id = m.player WHERE m.month = ? AND m.at > ? ${id === undefined ? '' : 'AND m.id = ?'} ORDER BY m.id`, this.month, this.now() - MARKER_LIFE, ...(id === undefined ? [] : [id])) as unknown as MarkerView[];
+  }
+  /** Toglie dal mondo e dalle carte i marker scaduti. */
+  private expireMarkers(t: number): void {
+    const old = this.db.all('SELECT id FROM markers WHERE at <= ?', t - MARKER_LIFE); if (!old.length) return;
+    this.db.run('DELETE FROM markers WHERE at <= ?', t - MARKER_LIFE);
+    for (const { id } of old) this.say(this.main, { t: 'markerGone', id });
   }
   private placeMarker(s: Session, x: number, z: number, after: (() => void)[]): void {
     this.outside(s);
@@ -1006,7 +1013,7 @@ export class Game {
     const { world, trees } = this.main.field;
     if (inVillage(world, x, z)) refuse('markerTown');
     if (solidGap(world, trees, x, z) < 0) refuse('markerHere');
-    if (this.db.get('SELECT count(*) AS n FROM markers WHERE month = ? AND player = ?', this.month, s.player)!.n >= MARKERS_MAX) refuse('manyMarkers');
+    if (this.db.get('SELECT count(*) AS n FROM markers WHERE month = ? AND player = ? AND at > ?', this.month, s.player, this.now() - MARKER_LIFE)!.n >= MARKERS_MAX) refuse('manyMarkers');
     if (!this.db.run('UPDATE players SET markers = markers - 1 WHERE id = ? AND markers > 0', s.player).changes) refuse('noMarker');
     const { id } = this.db.run('INSERT INTO markers (month, player, x, z, at) VALUES (?,?,?,?,?)', this.month, s.player, +x.toFixed(2), +z.toFixed(2), this.now());
     this.log('plant', s.player, { id, x: +x.toFixed(2), z: +z.toFixed(2) });
@@ -1128,6 +1135,11 @@ export class Game {
       const level = all[1] ? Number(all[1]) : now >= 7 && now < 9 ? now + 1 : 7; if (level > 9) return refuse('level');
       this.gift(s, keys, level); this.refreshBoosts(s);
       return { level };
+    }
+    // \scade porta i propri marker agli ultimi 15 secondi
+    if (text === '\\scade') {
+      this.db.run('UPDATE markers SET at = ? WHERE player = ? AND month = ?', this.now() - MARKER_LIFE + 15_000, s.player, this.month);
+      after.push(() => this.say(this.main, { t: 'markers', list: this.markers(), all: true })); return;
     }
     // \testaserver riempie il server di giocatori simulati, \testaservere li toglie
     if (text === '\\testaserver') { after.push(() => this.bots.start(s)); return; }

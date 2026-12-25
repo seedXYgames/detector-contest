@@ -4,11 +4,11 @@ import { KEEPER_AT, DUNGEON, HALLS, PLACES, mineralAt, pathAt, shoreAt, STATION,
 import type { MarkerView, PlayerView, TreasureView } from '../shared/protocol';
 import { el,icon } from './dom';
 import { PINS } from './art';
-import { MINE, THEIRS } from './flags';
+import { MINE, remains, THEIRS } from './flags';
 import type { God } from './god';
 import { t } from './i18n';
 
-interface Source { profile():{career?:{tutorial:number}}; party?():number[]; world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[]; markers(): { list: MarkerView[]; me: number } }
+interface Source { profile():{career?:{tutorial:number}}; party?():number[]; world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[]; markers(): { list: MarkerView[]; me: number }; /** ora del server */ now(): number }
 /** `span` = metà del lato corto della carta, che può essere larga quanto si vuole. */
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
@@ -113,7 +113,7 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
     const own = list.filter((m) => m.player === mine), others = list.filter((m) => m.player !== mine);
     for (const m of [...others, ...own]) { const [x, y] = P(m.x, m.z); if (x > -20 && y > -5 && x < W + 5 && y < H + 24) pennant(g, x, y, m.player === mine ? MINE : THEIRS); }
     if (!mini) for (const m of [...own, ...others]) {
-      const [x, y] = P(m.x, m.z), text = t('markerOf', { n: m.name }), wide = g.measureText(text).width;
+      const [x, y] = P(m.x, m.z), text = t('markerOf', { n: m.name }) + (m.player === mine ? ` · ${remains(m.until - h.now())}` : ''), wide = g.measureText(text).width;
       if (x < 0 || y < 0 || x > W || y > H || taken.some(([a, b, l]) => Math.abs(b - y) < 17 && x < a + l + 8 && a < x + wide + 8)) continue;
       taken.push([x, y, wide]);
       g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(text, x + 18, y - 8); g.fillStyle = m.player === mine ? '#a83f12' : '#8c1f5b'; g.fillText(text, x + 18, y - 8);

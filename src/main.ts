@@ -339,7 +339,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaserver', 'Avvia i bot', 'Start bots'],
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['teleport', 'Torna in città', 'Return to town'],
-      ['ufo', 'Guarda in alto', 'Look up'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
+      ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
@@ -1065,7 +1065,7 @@ function frame(): void {
   const lips = mouth.firstChild && playing && peer < 0.5 && zoom < 0.5 ? project(me.x, y + hop.y + (riding ? 2.05 : 1.58), me.z) : null;
   mouth.style.display = lips ? '' : 'none';
   if (lips) mouth.style.transform = `translate(${lips.x}px, ${lips.y}px) translate(-50%, -100%)`;
-  if (!world.arena) flags.update(world, profile?.id ?? 0, me.x, me.z, playing, project);
+  if (!world.arena) flags.update(world, Date.now() + clockSkew, profile?.id ?? 0, me.x, me.z, playing, project);
   god.update(world, me.x, me.z, false, project);
   const vp = scene.getTransformMatrix(), W = canvas.clientWidth, H = canvas.clientHeight, view = camera.viewport.toGlobal(W, H);
   // i pezzi fini solo per i pochi più vicini
@@ -1144,7 +1144,7 @@ function frame(): void {
     if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
   }
   hud.setClock(hour, sky, env.day > 0.4);
-  ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena);
+  if (ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena)) sound.switchOff();
   const { wind, precip, precipType } = env.weather;
   sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
   scene.render();

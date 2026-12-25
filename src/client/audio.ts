@@ -129,6 +129,18 @@ export class Sound {
     for (const [hz, kind] of [[415, 'sawtooth'], [523, 'square']] as const) { const o = c.createOscillator(); o.type = kind; o.frequency.setValueAtTime(hz * 0.97, t); o.frequency.linearRampToValueAtTime(hz, t + 0.03); o.connect(f); o.start(t); o.stop(t + 0.75); }
     f.connect(g).connect(this.master);
   }
+  /** Vecchio televisore che si spegne: scatto, tonfo del tubo, fischio che precipita e statica che svanisce. */
+  switchOff(): void {
+    const c = this.ctx; if (!c) return;
+    const t = c.currentTime;
+    this.burst(9000, 0.03, 0.8); this.burst(7000, 0.5, 0.3, 0.02); this.burst(200, 0.32, 0.9, 0.03);
+    const fall = (type: OscillatorType, from: number, to: number, at: number, dur: number, vol: number) => {
+      const o = c.createOscillator(), g = c.createGain(), s = t + at; o.type = type; o.frequency.setValueAtTime(from, s); o.frequency.exponentialRampToValueAtTime(to, s + dur);
+      g.gain.setValueAtTime(0.0001, s); g.gain.linearRampToValueAtTime(vol, s + 0.012); g.gain.exponentialRampToValueAtTime(0.0005, s + dur); o.connect(g).connect(this.world); o.start(s); o.stop(s + dur + 0.02);
+    };
+    fall('sine', 130, 34, 0.02, 0.42, 0.5); fall('sawtooth', 5200, 90, 0.02, 0.36, 0.07); fall('sine', 9800, 700, 0.04, 0.75, 0.05);
+    for (let i = 0; i < 7; i++) this.burst(8200, 0.012 + Math.random() * 0.02, 0.22 * (1 - i / 8), 0.45 + i * 0.07 + Math.random() * 0.05);
+  }
   /** Interruttore della torcia: due scatti metallici. */
   torch(): void { this.burst(6500, 0.018, 0.5); this.blip(3400, 0.014, 0.05, 'square'); this.burst(5200, 0.014, 0.25, 0.032); this.blip(2700, 0.012, 0.025, 'square', 0.032); }
   click(): void { this.blip(900, 0.05, 0.06, 'triangle'); }

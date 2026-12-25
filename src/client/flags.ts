@@ -4,6 +4,7 @@ import type { StandardMaterial } from '@babylonjs/core/Materials/standardMateria
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { MarkerView } from '../shared/protocol';
+import { MARKER_LIFE } from '../shared/catalog';
 import { heightAt, type World } from '../shared/world';
 import { el } from './dom';
 import { Geo } from './geo';
@@ -12,6 +13,8 @@ import { t } from './i18n';
 export const MINE = '#e0642c', THEIRS = '#b8327a';
 const TALL = 0.75, FAR = 90, LABEL = 28;
 
+/** Tempo che resta a un marker: «1 h 58 min», poi i minuti, infine i secondi. */
+export const remains = (ms: number): string => { const s = Math.max(0, Math.ceil(Math.min(ms, MARKER_LIFE) / 1000)), m = Math.ceil(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : s > 60 ? `${m} min` : `${s} s`; };
 const KEY = 'detector-contest-flags';
 function recall(): number[] { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { return []; } }
 
@@ -38,7 +41,7 @@ export class Flags {
     return best;
   }
   /** Si costruiscono solo le bandierine dei dintorni. */
-  update(w: World, me: number, x: number, z: number, talk: boolean, project: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
+  update(w: World, now: number, me: number, x: number, z: number, talk: boolean, project: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
     for (const p of this.all.values()) {
       const v = p.view, d = Math.hypot(v.x - x, v.z - z);
       if (d > FAR) { this.hide(p); continue; }
@@ -53,7 +56,7 @@ export class Flags {
       if (s && v.player !== me && !this.seen.has(v.id) && s.x > 0 && s.y > 0 && s.x < innerWidth && s.y < innerHeight) { this.seen.add(v.id); this.keep(); }
       if (!s) { if (p.label) p.label.style.display = 'none'; continue; }
       if (!p.label) this.labels.append((p.label = el('div', { class: `tagname flag${v.player === me ? ' mine' : ''}` })));
-      const text = t('markerOf', { n: v.name });
+      const text = t('markerOf', { n: v.name }) + (v.player === me ? ` · ${remains(v.until - now)}` : '');
       if (p.label.textContent !== text) p.label.textContent = text;
       p.label.style.display = ''; p.label.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`; p.label.style.opacity = String(Math.min(1, 1.4 - d / LABEL));
     }

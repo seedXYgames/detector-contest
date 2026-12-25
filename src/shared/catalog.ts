@@ -220,6 +220,8 @@ export const DRAG_SPEED = 2.1;
 export const haulSpeed = (weight: number, force: number): number => 1.5 * (1 - 0.7 * Math.min(1, weight / force));
 /** Marker: si consumano piantandoli e tutti li vedono sulla mappa. Ognuno parte con qualche pezzo di scorta. */
 export const MARKER_PRICE = 5, MARKERS_START = 3, MARKERS_MAX = 10;
+/** Durata di un marker piantato: due ore vere, anche a gioco chiuso. */
+export const MARKER_LIFE = 2 * 3600_000;
 /** Attesa fra una scavata e l'altra, in ms. */
 export const DIG_COOLDOWN = 1000;
 export const BATTERY_PRICE = 5;

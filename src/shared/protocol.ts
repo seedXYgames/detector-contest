@@ -58,7 +58,7 @@ export interface Profile {
   wear: string[]; outfit: Outfit; body: Body;
 }
 /** Marker piantato nella mappa del mese: lo vedono tutti, con il nome di chi l'ha messo. */
-export interface MarkerView { id: number; player: number; name: string; x: number; z: number }
+export interface MarkerView { id: number; player: number; name: string; x: number; z: number; /** ora del server in cui sparisce */ until: number }
 export interface BagItem { serial: string; id: string; type: string; month: string; at: number }
 export type ItemPlace = 'warehouse' | 'bag' | 'museum' | 'sale' | 'sold' | 'traded';
 export interface FindEntry { serial: string; id: string; type: string; month: string; at: number; player: string; sold?: boolean; /** dove si trova adesso il pezzo */ place: ItemPlace }
