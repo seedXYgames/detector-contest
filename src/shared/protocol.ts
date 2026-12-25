@@ -179,7 +179,7 @@ export type ServerMessage =
   | { t: 'res'; id: string; ok: boolean; err?: string; data?: unknown };
 
 /** Una pagina del Catalogo del mese: chi, quando e dove solo per i pezzi già trovati. */
-export interface LedgerRow { serial: string; by?: string; at?: number; x?: number; z?: number }
+export interface LedgerRow { serial: string; type: string; by?: string; at?: number; x?: number; z?: number }
 /** Numeri di sempre di un giocatore, per la visuale delle statistiche. */
 export interface LifeStats { since: number; count: Record<Measure, number>; holes: number; value: number; rank: number; best: { type: string; serial: string; at: number } | null }
 export interface LedgerPage { n: number; pages: number; rows: LedgerRow[] }

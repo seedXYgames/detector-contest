@@ -1,13 +1,17 @@
 // L'incudine dell'Aggiustatutto: si sceglie lo strumento, si batte, e si vede e si sente com'è andata.
-import { boosted, DETECTORS, DIGGERS, MAGNETS, PINPOINTERS, toolRarity, upgradePrice, UPGRADE_CHANCES, type DetectorModel, type DiggerModel, type MagnetModel, type PinpointerModel } from '../shared/catalog';
+import { boosted, glowOf, isArmour, WEAR_BY_KEY, type WearItem, DETECTORS, DIGGERS, MAGNETS, PINPOINTERS, toolRarity, upgradePrice, UPGRADE_CHANCES, type DetectorModel, type DiggerModel, type MagnetModel, type PinpointerModel } from '../shared/catalog';
 import type { Frame } from './activities';
 import { gearIcon, ICONS } from './art';
 import { money } from './bits';
 import { button, el, icon } from './dom';
 import { name, t } from './i18n';
 import { shopHead } from './shops';
+import { thumb } from './thumbs';
 
 export type Tool = DetectorModel | DiggerModel | PinpointerModel | MagnetModel;
+/** Ciò che va sull'incudine: uno strumento o un pezzo d'armatura. */
+type Piece = Tool | WearItem;
+const rim = (x: Piece): string => ('slot' in x ? ['', 'uncommon', 'rare', 'exceptional'][x.tier] : toolRarity(x.key));
 interface Result { key: string; success: boolean; level: number; previous: number }
 const MAX = UPGRADE_CHANCES.length;
 /** ms: durata della forgiatura e istanti dei colpi di martello */
@@ -64,23 +68,31 @@ export class Forge {
   nodes(): Node[] {
     const p = this.f.h.profile();
     if (!p.serials) return [el('p', { class: 'lead' }, t('restartServer'))];
-    const mine = [...DETECTORS, ...DIGGERS, ...PINPOINTERS, ...MAGNETS].filter((x) => p.tools.includes(x.key) && !p.storedTools?.includes(x.key));
+    const on = new Set(Object.values(p.outfit).map((w) => w!.key)), plates = p.wear.filter(isArmour).map((k) => WEAR_BY_KEY.get(k)!).sort((a, b) => Number(on.has(b.key)) - Number(on.has(a.key)) || (b.level ?? 1) - (a.level ?? 1));
+    const mine: Piece[] = [...[...DETECTORS, ...DIGGERS, ...PINPOINTERS, ...MAGNETS].filter((x) => p.tools.includes(x.key) && !p.storedTools?.includes(x.key)), ...plates];
     const x = mine.find((o) => o.key === this.chosen) ?? mine[0], r = this.result?.key === x.key ? this.result : null;
     const levelOfTool = (key: string): number => (this.result?.fresh && this.result.key === key ? this.result.level : p.upgrades[key] ?? 0);
     return [shopHead(this.f, 'smith'), el('div', { class: 'smithy' },
       el('nav', { class: 'rack', 'aria-label': t('equipment') }, ...mine.map((o) => {
         const n = levelOfTool(o.key);
-        return button(el('span', {}, icon(gearIcon(o.key), 'pic s'), el('b', {}, name(o.name)), el('em', {}, `+${n}`), pips(n)), () => { if (this.busy) return; this.chosen = o.key; this.result = null; this.f.h.sound.click(); this.f.redraw(); },
-          { class: `rackTool b-${toolRarity(o.key)}`, 'aria-pressed': o === x ? 'true' : 'false' });
+        return button(el('span', {}, this.picture(o, 50, 'pic s'), el('b', {}, name(o.name)), el('em', {}, `+${n}`), pips(n)), () => { if (this.busy) return; this.chosen = o.key; this.result = null; this.f.h.sound.click(); this.f.redraw(); },
+          { class: `rackTool b-${rim(o)}`, 'aria-pressed': o === x ? 'true' : 'false' });
       })), this.bench(x, levelOfTool(x.key), r))];
   }
 
-  private bench(x: Tool, level: number, r: (Result & { fresh: boolean }) | null): HTMLElement {
+  /** Disegno dello strumento, o il pezzo d'armatura com'è addosso. */
+  private picture(x: Piece, size: number, cls: string): HTMLElement {
+    if (!('slot' in x)) return icon(gearIcon(x.key), cls);
+    const p = this.f.h.profile(), slot = x.slot as 'hat' | 'top' | 'legs' | 'boots', w = p.outfit[slot];
+    return el('span', { class: `${cls} plate` }, thumb(slot, p.body, { [slot]: { key: x.key, color: w?.color ?? p.outfit.top?.color ?? 0 } }, size));
+  }
+
+  private bench(x: Piece, level: number, r: (Result & { fresh: boolean }) | null): HTMLElement {
     const p = this.f.h.profile(), top = level >= MAX, cost = upgradePrice(level), chance = UPGRADE_CHANCES[level] ?? 0, short = p.money < cost;
     const mood = r ? (r.success ? 'won' : 'lost') : '', fresh = r?.fresh;
     if (r) r.fresh = false;
     const stage = el('div', { class: `anvil ${mood} ${fresh ? 'fresh' : ''} ${this.f.h.settings.softFlash ? 'soft' : ''} ${level >= 7 ? 'bright' : ''}` },
-      el('div', { class: 'halo' }), icon(ANVIL, 'block'), icon(gearIcon(x.key), 'piece3d'), icon(HAMMER, 'hammer'), this.fumes.canvas,
+      el('div', { class: 'halo' }), icon(ANVIL, 'block'), this.picture(x, 150, 'piece3d'), icon(HAMMER, 'hammer'), this.fumes.canvas,
       el('div', { class: 'plus' }, `+${level}`),
       r && el('div', { class: 'verdict', role: 'status' }, el('b', {}, t(r.success ? 'wonTitle' : 'lostTitle')), el('span', {}, t(r.success ? 'wonText' : 'lostText', { p: name(x.name), n: r.level }))),
       el('div', { class: 'heat', role: 'progressbar', 'aria-label': t('forging') }, el('i')));
@@ -96,7 +108,7 @@ export class Forge {
   }
 
   /** Il server decide subito; martello, calore e barra raccontano l'attesa e poi l'esito. */
-  private async strike(x: Tool, level: number, stage: HTMLElement, go: HTMLButtonElement): Promise<void> {
+  private async strike(x: Piece, level: number, stage: HTMLElement, go: HTMLButtonElement): Promise<void> {
     if (this.busy) return;
     const { h } = this.f, sound = h.sound, total = calm() ? 700 : WORK;
     this.working = true; this.result = null; go.disabled = true;
@@ -134,7 +146,11 @@ export function traits(x: Tool, level: number): Trait[] {
     return { label: lines[i][0], value: lines[i][1], raw: a[k], less, fill: Math.max(0.04, Math.min(1, less ? best / a[k] : a[k] / best)) };
   });
 }
-function gains(x: Tool, level: number): [string, string, string, string][] {
+function gains(x: Piece, level: number): [string, string, string, string][] {
+  if ('slot' in x) {
+    const next = Math.min(MAX, level + 1), sparks = (n: number) => String(n < 7 ? 0 : [2, 4, 6][n - 7]), tone = (n: number) => t((['glow0', 'glow1', 'glow2', 'glow3', 'glow4'] as const)[glowOf(n)]);
+    return [[t('glowRow'), tone(level), tone(next), ''], [t('sparksRow'), sparks(level), sparks(next), '']];
+  }
   const a = boosted(x, level), b = boosted(x, Math.min(MAX, level + 1)), cm = (v: number) => `${(v * 100).toFixed(1)} cm`, plus = (v: number, unit: string) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(unit === ' ms' ? 0 : unit ? 1 : 2)}${unit}`;
   if ('depth' in a && 'depth' in b) return [[t('depth'), cm(a.depth), cm(b.depth), plus((b.depth - a.depth) * 100, ' cm')], [t('stability'), `${(a.stability * 100).toFixed(1)}%`, `${(b.stability * 100).toFixed(1)}%`, plus((b.stability - a.stability) * 100, '%')], [t('response'), `${a.response} ms`, `${b.response} ms`, plus(b.response - a.response, ' ms')]];
   if ('bite' in a && 'bite' in b) return [[t('width'), cm(2 * a.radius), cm(2 * b.radius), plus((b.radius - a.radius) * 200, ' cm')], [t('bite'), cm(a.bite), cm(b.bite), plus((b.bite - a.bite) * 100, ' cm')]];

@@ -1,4 +1,5 @@
 import type { Contact, Inspection, SocialView } from '../src/shared/career';
+import { worn } from '../src/shared/catalog';
 import { levelOf } from '../src/shared/clock';
 import { refuse } from './field';
 import type { Game, Session } from './game';
@@ -42,7 +43,7 @@ export class Social {
     if (!this.g.sessionOf(id) && !this.db.get('SELECT 1 FROM friendships WHERE accepted=1 AND ((sender=? AND recipient=?) OR (recipient=? AND sender=?))',id,s.player,id,s.player)) return refuse('away');
     const p=this.db.get('SELECT name,xp,outfit,detector,digger,pinpointer,magnet FROM players WHERE id=?',id) ?? refuse('away');
     const tools=[p.detector,p.digger,p.pinpointer,p.magnet].map(key=>({key,level:this.db.get('SELECT level FROM upgrades WHERE player=? AND key=?',id,key)?.level??0}));
-    return {name:p.name,level:levelOf(p.xp),outfit:JSON.parse(p.outfit),tools};
+    return {name:p.name,level:levelOf(p.xp),outfit:worn(JSON.parse(p.outfit),Object.fromEntries(this.db.all('SELECT key,level FROM upgrades WHERE player=?',id).map(u=>[u.key,u.level]))),tools};
   }
   action(s:Session,action:unknown,target:unknown,after:Later) {
     const id=s.player;

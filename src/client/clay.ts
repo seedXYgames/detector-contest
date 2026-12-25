@@ -92,14 +92,16 @@ export class Clay {
 }
 
 /** Finiture dei personaggi, lette da `Coat`. */
-export const enum Stuff { Plain = -1, Skin, Cloth, Knit, Denim, Leather, Hair, Gloss, Metal, Fur }
+export const enum Stuff { Plain = -1, Skin, Cloth, Knit, Denim, Leather, Hair, Gloss, Metal, Fur, /** metallo che brilla, un valore per grado */ Shine, Shine7, Shine8, Shine9, /** cristallo acceso */ Gem }
 
 /** Come `Geo`, ma ogni primitiva nasce smussata e con le normali morbide. */
 export class Soft extends Geo {
   stuff: Stuff = Stuff.Plain;
   private clays: { c: Clay; inv: number[] }[] = [];
   constructor(seed = 1, readonly low = false) { super(seed); this.jit = 0; this.segs = low ? 12 : 26; }
-  of(s: Stuff): this { this.stuff = s; return this; }
+  /** Grado del luccichio: metalli e cuoi diventano lucenti. */
+  glow = 0;
+  of(s: Stuff): this { this.stuff = this.glow && (s === Stuff.Metal || s === Stuff.Leather) ? Stuff.Shine + this.glow - 1 : s; return this; }
   protected override c3(hex: number): V3 { const c = super.c3(hex); this.skin = this.stuff < 0 ? 1 : (this.stuff + 1) / 16; return c; }
 
   private emit(s: Surface, hex: number, tint?: (i: number) => number): void {

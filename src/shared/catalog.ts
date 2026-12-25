@@ -251,7 +251,7 @@ export type WearSlot = 'hat' | 'top' | 'legs' | 'boots' | 'patch' | StickerSpot;
 export type WearKind = Exclude<WearSlot, StickerSpot> | 'sticker';
 export const isSpot = (s: string): s is StickerSpot => (STICKER_SPOTS as readonly string[]).includes(s);
 export const wearKind = (s: WearSlot): WearKind => (isSpot(s) ? 'sticker' : s);
-export interface WearItem { key: string; slot: WearKind; name: Text; price: number; exclusive?: boolean; tier: 1 | 2 | 3; style: string; /** colore di partenza degli adesivi */ color?: number }
+export interface WearItem { key: string; slot: WearKind; name: Text; price: number; exclusive?: boolean; tier: 1 | 2 | 3; style: string; /** livello richiesto per comprarlo */ level?: number; /** colore di partenza degli adesivi */ color?: number }
 export const WEAR: WearItem[] = [
   {"key": "wear-miner", "slot": "hat", "style": "miner", "tier": 1, "price": 30, "name": {"it": "Casco da minatore", "en": "Miner helmet"}},
   {"key": "wear-sailor", "slot": "hat", "style": "sailor", "tier": 2, "price": 70, "name": {"it": "Berretto di marina", "en": "Sailor cap"}},
@@ -313,11 +313,39 @@ export const WEAR: WearItem[] = [
   { key: 'sticker-rainbow', slot: 'sticker', style: 'rainbow', tier: 3, price: 200, color: 11, name: { it: 'Arcobaleno', en: 'Rainbow' } },
   { key: 'sticker-grail', slot: 'sticker', style: 'grail', tier: 3, price: 320, color: 3, name: { it: 'Santo Graal', en: 'Holy Grail' } },
 ];
+export type ArmourStyle = 'hide' | 'iron' | 'bronze' | 'tiger' | 'dragon' | 'night' | 'lion' | 'aurora' | 'grail';
+export const ARMOUR_SLOTS = ['hat', 'top', 'legs', 'boots'] as const;
+export type ArmourSlot = (typeof ARMOUR_SLOTS)[number];
+type Pair = readonly [it: string, en: string];
+/** Completi a fasce di livello: più si sale, più sono ricchi. `price` = tutto il completo. */
+const SUITS: ({ style: ArmourStyle; level: number; price: number; tier: 1 | 2 | 3; name: Pair } & Record<ArmourSlot, Pair>)[] = [
+  { style: 'hide', level: 1, price: 120, tier: 1, name: ['Battitore di cuoio', 'Hide ranger'], top: ['Corpetto di cuoio', 'Hide cuirass'], hat: ['Calotta di cuoio', 'Hide cap'], legs: ['Falde di cuoio', 'Hide tassets'], boots: ['Stivali di cuoio', 'Hide boots'] },
+  { style: 'iron', level: 3, price: 280, tier: 1, name: ['Fante di ferro', 'Iron footman'], top: ['Corazza di ferro', 'Iron cuirass'], hat: ['Cappello di ferro', 'Kettle helm'], legs: ['Cosciali di ferro', 'Iron tassets'], boots: ['Schinieri di ferro', 'Iron greaves'] },
+  { style: 'bronze', level: 5, price: 560, tier: 2, name: ['Legione di bronzo', 'Bronze legion'], top: ['Corazza della legione', 'Legion cuirass'], hat: ['Elmo crestato', 'Crested helm'], legs: ['Gonnellino della legione', 'Legion skirt'], boots: ['Schinieri di bronzo', 'Bronze greaves'] },
+  { style: 'tiger', level: 8, price: 1100, tier: 2, name: ['Zanna di tigre', 'Tiger fang'], top: ['Corazza della tigre', 'Tiger armour'], hat: ['Elmo della tigre', 'Tiger helm'], legs: ['Falde della tigre', 'Tiger tassets'], boots: ['Artigli della tigre', 'Tiger claws'] },
+  { style: 'dragon', level: 12, price: 2200, tier: 2, name: ['Scaglie di drago', 'Dragon scale'], top: ['Scaglie del drago', 'Dragon scales'], hat: ['Cresta del drago', 'Dragon crest'], legs: ['Falde del drago', 'Dragon tassets'], boots: ['Speroni del drago', 'Dragon spurs'] },
+  { style: 'night', level: 16, price: 4200, tier: 3, name: ['Acciaio della notte', 'Night steel'], top: ['Acciaio della notte', 'Night steel'], hat: ['Corna della notte', 'Night horns'], legs: ['Falde della notte', 'Night tassets'], boots: ['Passi della notte', 'Night steps'] },
+  { style: 'lion', level: 21, price: 8000, tier: 3, name: ['Leone d’oro', 'Golden lion'], top: ['Corazza del leone d’oro', 'Golden lion armour'], hat: ['Elmo alato del leone', 'Winged lion helm'], legs: ['Falde del leone', 'Lion tassets'], boots: ['Calzari del leone', 'Lion greaves'] },
+  { style: 'aurora', level: 27, price: 15000, tier: 3, name: ['Cristallo d’aurora', 'Aurora crystal'], top: ['Cristalli dell’aurora', 'Aurora crystals'], hat: ['Corona dell’aurora', 'Aurora crown'], legs: ['Falde dell’aurora', 'Aurora tassets'], boots: ['Calzari dell’aurora', 'Aurora greaves'] },
+  { style: 'grail', level: 34, price: 28000, tier: 3, name: ['Custode del Graal', 'Grail keeper'], top: ['Corazza del Graal', 'Grail armour'], hat: ['Elmo del Graal', 'Grail helm'], legs: ['Falde del Graal', 'Grail tassets'], boots: ['Calzari del Graal', 'Grail greaves'] },
+];
+const SHARE: Record<ArmourSlot, number> = { top: 0.4, hat: 0.25, legs: 0.2, boots: 0.15 };
+export interface Suit { style: ArmourStyle; level: number; tier: 1 | 2 | 3; name: Text; keys: Record<ArmourSlot, string> }
+export const ARMOURS: Suit[] = SUITS.map((s) => ({ style: s.style, level: s.level, tier: s.tier, name: { it: s.name[0], en: s.name[1] }, keys: Object.fromEntries(ARMOUR_SLOTS.map((k) => [k, `armour-${s.style}-${k}`])) as Record<ArmourSlot, string> }));
+WEAR.push(...SUITS.flatMap((s) => ARMOUR_SLOTS.map((k): WearItem => ({ key: `armour-${s.style}-${k}`, slot: k, tier: s.tier, price: Math.round((s.price * SHARE[k]) / 5) * 5, style: s.style, level: s.level, name: { it: s[k][0], en: s[k][1] } }))));
+/** Solo i pezzi d'armatura si potenziano dal fabbro e brillano. */
+export const isArmour = (key: string): boolean => key.startsWith('armour-') && WEAR_BY_KEY.has(key);
+/** Colore del luccichio: 0 niente, 1 appena accennato, poi azzurro a +7, viola a +8, oro a +9. */
+export const glowOf = (plus = 0): number => (plus >= 7 ? plus - 5 : plus >= 5 ? 1 : 0);
+/** Il completo indossato con i suoi potenziamenti, com'è mandato a tutti. */
+export function worn(o: Outfit, upgrades: Record<string, number>): Outfit {
+  return Object.fromEntries(Object.entries(o).map(([slot, w]) => { const n = w && isArmour(w.key) ? upgrades[w.key] ?? 0 : 0; return [slot, w && { key: w.key, color: w.color, ...(n ? { plus: n } : {}) }]; }));
+}
 export const WEAR_BY_KEY = new Map(WEAR.map((w) => [w.key, w]));
 export const FREE_WEAR = WEAR.filter((w) => !w.exclusive && w.price === 0).map((w) => w.key);
 export const WEAR_COLORS = ['#d9812e', '#2f7f86', '#c9a13a', '#8c3b3b', '#4c6b3c', '#3d4a6b', '#e9dcc0', '#5a4334','#212330','#bb6da5','#5bc6d1','#f5eede','#6c42ac','#bf252b','#29492f','#ffb332'] as const;
 
-export type Outfit = Partial<Record<WearSlot, { key: string; color: number }>>;
+export type Outfit = Partial<Record<WearSlot, { key: string; color: number; /** potenziamento, aggiunto dal server */ plus?: number }>>;
 /** Tratti del viso: numeri dentro `FACE`; se mancano si ricavano dal resto, così ognuno ha già una faccia sua. */
 export interface Face { cut?: number; beard?: number; nose?: number; specs?: number }
 export interface Body extends Face { sex?: 'male' | 'female'; skin: number; build: number; hair: number }

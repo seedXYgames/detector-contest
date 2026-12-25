@@ -1,4 +1,5 @@
 // Cercatori: proporzioni degli abitanti del villaggio, stivali robusti, cuffie vistose. I modelli stanno in people.ts.
+import { Aura } from './aura';
 import { Bulk, Mast, type Spot } from './clash';
 import { Probe, type Soil } from './probe';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -95,7 +96,9 @@ export class Figure {
   /** tempo degli scintillii: scorre sempre uguale, da fermi e di corsa */
   private glint = 0;
 
+  private aura: Aura;
   private polish(): void {
+    if (this.worn) this.aura.update(this.worn.o, this.glint / 4, this.sparkle && !this.bare && !this.apart, this.other, this.eyes);
     for (const [tool, mesh, long, wide] of [['detector', this.shaft, 1, 0.055], ['digger', this.spade, this.shovelLength, 0.085], ['pinpointer', this.pin, this.probeLength, 0.05], ['magnet', this.mag, 0.12, 0.06]] as const) {
       const n = this.levels[tool] ?? 0, stars = (this.stars[tool] ??= []);
       if(stars.length && stars[0].metadata!==n) {
@@ -174,7 +177,7 @@ export class Figure {
 
   /** `onMesh(m, true)`: è il modello che fa ombra. */
   constructor(private scene: Scene, private mat: Material, private onMesh: (m: Mesh, caster: boolean) => void, /** gli altri giocatori: pezzi fini solo da vicino */ private other = false) {
-    this.fine = !other;
+    this.fine = !other; this.aura = new Aura(scene, (n) => this.parts[n]);
     this.root = new TransformNode('figure', scene); this.group = new TransformNode('parts', scene); this.group.parent = this.root;
     this.doll = new Doll(scene, mat, this.root, () => [...PIECES.map((k) => { const m = this.parts[k]; return m && (k.startsWith('hand') || k.startsWith('grip')) && !m.isEnabled(false) ? null : m ?? null; }), ...this.tools.map((m) => (m && this.shown.has(m) && !(this.apart && this.glows(m)) ? m : null))], PIECES.length + 6);
     onMesh(this.doll.mesh, true);
@@ -786,5 +789,5 @@ export class Figure {
   /** Tutto ciò che si vede da vicino, attrezzi e scintillii compresi. */
   meshList(): Mesh[] { return [...this.root.getChildMeshes(), ...this.tools.flatMap((m) => (m && m.parent === null ? [m, ...m.getChildMeshes()] : [])), ...(this.rope ? [this.rope] : [])].filter((m) => m !== this.doll.mesh) as Mesh[]; }
   setVisible(v: boolean): void { this.root.setEnabled(v); if (!v) { for (const m of this.tools) m?.setEnabled(false); this.rope?.setEnabled(false); } }
-  dispose(): void { for (const h of this.hands ?? []) h.dispose(); this.rope?.dispose(); this.ropeMat?.dispose(); this.doll.dispose(); for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
+  dispose(): void { this.aura.clear(); for (const h of this.hands ?? []) h.dispose(); this.rope?.dispose(); this.ropeMat?.dispose(); this.doll.dispose(); for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
 }

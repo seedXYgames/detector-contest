@@ -24,7 +24,7 @@ import { prepareTrees } from './client/impostors';
 import { LOOKS } from './client/quality';
 import { RealAssets, setRealAssets } from './client/realAssets';
 import { Sharpness } from './client/sharpness';
-import { Coat } from './client/coat';
+import { Coat, gleam } from './client/coat';
 import { Figure, LEAP, type Hop } from './client/figure';
 import { Dirt } from './client/dirt';
 import { Portrait } from './client/portrait';
@@ -57,7 +57,7 @@ import { Flags } from './client/flags';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
+import { ARMOURS, ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
@@ -332,10 +332,11 @@ async function sendChat(text: string): Promise<void> {
   const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
   if (!reply.ok) return;
   if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: num(1_000_000_000) }));
-  const gift = reply.data as { list?: true; key?: string; level?: number } | null;
+  const gift = reply.data as { list?: true; suit?: string; key?: string; level?: number } | null;
   if (gift && typeof gift === 'object') {
     const every = Object.values(TOOLS).flat(), called = (k: string) => every.find((o) => o.key === k)!.name[getLang()];
-    if (gift.list) hud.toast(every.map((o) => o.name[getLang()].toLowerCase()).join(' · '));
+    if (gift.suit) hud.toast(`${ARMOURS.find((a) => a.style === gift.suit)!.name[getLang()]} +${gift.level}`);
+    else if (gift.list) hud.toast(every.map((o) => o.name[getLang()].toLowerCase()).join(' · '));
     else if (gift.level !== undefined) hud.toast(gift.key ? `${called(gift.key)} +${gift.level}` : t('allTools', { n: gift.level }));
   }
   if (reply.data === 'help') {
@@ -353,6 +354,7 @@ async function sendChat(text: string): Promise<void> {
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
+      ['corazza leone 7', 'Indossa un completo a quel potenziamento; \\corazza da solo passa al successivo a +9; \\corazze te li dà tutti', 'Wear a full suit at that upgrade; \\corazza alone goes to the next one at +9; \\corazze gives them all'],
       ['soldi', '+1.000.000.000 monete', '+1,000,000,000 coins'],
     ]) hud.add({ kind: 'chat', name: '\\' + command, text: getLang() === 'it' ? it : en, at: Date.now() });
   }
@@ -1053,6 +1055,7 @@ function frame(): void {
   const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, dt || 0.001, { steer: wheels.wheel, locked: wheels.braking > 0.65 && wheels.skid > 0 }) : floorAt(world, me.x, me.z), target = !playing || (riding) ? null : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
+  gleam.t = (gleam.t + dt) % 6283;
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer], magnet: levels[held.magnet] } : {};
   figure.town = playing && inVillage(world, me.x, me.z);
   figure.eyes = peer > 0.45; figure.bare = figure.eyes && me.tool === 'pinpointer' && probing();
@@ -1202,8 +1205,13 @@ function bankAt(x: number, z: number): number {
 }
 /** Punto a terra davanti a un altro giocatore, dove tiene lo strumento. */
 function ahead(o: Other, d: number): Vector3 { const x = o.x + Math.sin(o.yaw) * d, z = o.z + Math.cos(o.yaw) * d; return new Vector3(x, heightAt(world, x, z), z); }
-/** Punto guardato, anche lontano: lì arriva il fascio della torcia. */
+/** Punto guardato, anche lontano: lì arriva il fascio della torcia. Se la visuale gira attorno al personaggio, il fascio resta davanti a lui. */
 function gaze(): Vector3 {
+  const off = Math.atan2(Math.sin(me.yaw - me.body), Math.cos(me.yaw - me.body)), wide = Math.abs(off);
+  if (wide > 0.7) {
+    const a = me.body + Math.sign(off) * Math.max(0, 1.4 - wide), x = me.x + Math.sin(a) * 6, z = me.z + Math.cos(a) * 6;
+    return new Vector3(x, heightAt(world, x, z), z);
+  }
   const cp = Math.cos(camera.rotation.x), dx = Math.sin(me.yaw) * cp, dy = -Math.sin(camera.rotation.x), dz = Math.cos(me.yaw) * cp, p = camera.position;
   let k = dist * (1 - peer) + 0.6;
   for (; k < 90; k += 0.08 + k * 0.02) if (p.y + dy * k <= heightAt(world, p.x + dx * k, p.z + dz * k)) break;

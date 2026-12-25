@@ -2,7 +2,7 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, STICKER_SPOTS, toolLevel, TOOLS, WEAR, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { ARMOURS, ARMOUR_SLOTS, isArmour, upgradePrice, WEAR_BY_KEY, BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, STICKER_SPOTS, toolLevel, TOOLS, WEAR, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST } from '../src/shared/quests';
@@ -268,7 +268,19 @@ class Bot {
       if (this.profile.markers < 1 && this.profile.money > MARKER_PRICE * 4) this.ask('buyMarker');
       this.busy = false; yield 100;
     }
-    const wear = WEAR.filter((w) => !this.profile.wear.includes(w.key) && w.price <= this.profile.money * 0.4);
+    const wear = WEAR.filter((w) => !this.profile.wear.includes(w.key) && (w.level ?? 1) <= levelOf(this.profile.xp) && !isArmour(w.key) && w.price <= this.profile.money * 0.4);
+    // il completo migliore che livello e monete permettono, comprato tutto insieme
+    const suit = [...ARMOURS].reverse().find((a) => a.level <= levelOf(this.profile.xp) && Object.values(a.keys).reduce((n, k) => n + WEAR_BY_KEY.get(k)!.price, 0) <= this.profile.money * 0.6);
+    if (suit && !this.profile.wear.includes(suit.keys.top) && !(ARMOURS.findIndex((a) => a.keys.top === this.profile.outfit.top?.key) > ARMOURS.indexOf(suit)) && (yield* this.visit('wear'))) {
+      const dye = Math.floor(range(0, WEAR_COLORS.length)), o: Outfit = { ...this.profile.outfit }; for (const k of ARMOUR_SLOTS) o[k] = { key: suit.keys[k], color: dye };
+      this.ask('buyWear', { keys: Object.values(suit.keys).filter((k) => !this.profile.wear.includes(k)), outfit: o });
+      this.busy = false; yield 100;
+    }
+    // e ogni tanto lo si porta dal fabbro
+    const piece = pick(ARMOUR_SLOTS.map((k) => this.profile.outfit[k]).filter((w) => w && isArmour(w.key))), plus = piece?.plus ?? 0;
+    if (piece && plus < 9 && upgradePrice(plus) <= this.profile.money * 0.3 && (yield* this.visit('smith'))) {
+      this.ask('upgrade', { key: piece.key, level: plus }); this.busy = false; yield 700;
+    }
     if (wear.length && Math.random() < 0.35 && (yield* this.visit('wear'))) {
       const w = pick(wear), slot = w.slot === 'sticker' ? pick([...STICKER_SPOTS]) : w.slot;
       this.ask('buyWear', { keys: [w.key], outfit: { ...this.profile.outfit, [slot]: { key: w.key, color: w.color ?? Math.floor(range(0, WEAR_COLORS.length)) } } });

@@ -397,25 +397,26 @@ export class Panels {
       }))];
   }
 
-  private book = { type: 'three-swallows', show: 'all' as 'all' | 'found' | 'left', page: 0, open: '' };
-  /** Catalogo del mese: a sinistra i tipi, a destra ogni pezzo per conto suo. */
+  private book = { type: 'unique', show: 'all' as 'all' | 'found' | 'left', page: 0, open: '' };
+  /** Catalogo del mese: a sinistra i tipi, con i pezzi unici sotto una voce sola, a destra ogni pezzo per conto suo. */
   private async ledger(): Promise<Node[]> {
     const k = this.book, [sum, items] = await Promise.all([this.h.net.request('ledger'), this.h.net.request('ledgerItems', { type: k.type, page: k.page, show: k.show })]);
     const d = sum.data as { month: string; types: { type: string; total: number; left: number }[] }, p = items.data as LedgerPage | undefined;
     if (!p) return [el('p', { class: 'lead' }, t('restartServer'))];
-    const total = d.types.reduce((a, x) => a + x.total, 0), left = d.types.reduce((a, x) => a + x.left, 0), order = [...FINDS].sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)), f = findType(k.type);
+    const total = d.types.reduce((a, x) => a + x.total, 0), left = d.types.reduce((a, x) => a + x.left, 0), order = FINDS.filter((x) => x.rarity !== 'unique').sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)), f = k.type === 'unique' ? null : findType(k.type), rare = f?.rarity ?? 'unique', solo = d.types.filter((x) => findType(x.type).rarity === 'unique');
+    const entry = (key: string, art: string, label: string, r: Rarity, n: number, m: number) => button(el('span', {}, icon(art, 'pic s'), el('b', {}, label), el('small', {}, t('leftOf', { n: num(n), m: num(m) }))), go({ type: key }), { class: `bookType b-${r}`, 'aria-pressed': key === k.type ? 'true' : 'false' });
     const go = (o: Partial<Panels['book']>) => () => { Object.assign(k, { page: 0, open: '' }, o); void this.render(); };
     const row = p.rows.find((r) => r.serial === k.open && r.by !== undefined);
     const spot = (span: number) => { const c = el('canvas', { width: 420, height: 420, class: 'spot', role: 'img', 'aria-label': t(span ? 'mapNear' : 'mapAll') }); drawSpot(c, this.h.world(), row!.x!, row!.z!, span); return c; };
     return [el('p', { class: 'lead' }, t('ledgerIntro', { n: num(total), k: num(left), m: monthName(d.month) })),
       el('div', { class: 'book' },
-        el('nav', { class: 'bookTypes', 'aria-label': t('ledger') }, ...order.map((x) => { const n = d.types.find((q) => q.type === x.key); return button(el('span', {}, icon(findArt(x.key), 'pic s'), el('b', {}, name(x.name)), el('small', {}, t('leftOf', { n: num(n?.left ?? 0), m: num(n?.total ?? 0) }))), go({ type: x.key }), { class: `bookType b-${x.rarity}`, 'aria-pressed': x.key === k.type ? 'true' : 'false' }); })),
+        el('nav', { class: 'bookTypes', 'aria-label': t('ledger') }, entry('unique', findArt('three-swallows'), t('uniquePieces'), 'unique', solo.reduce((a, x) => a + x.left, 0), solo.reduce((a, x) => a + x.total, 0)), ...order.map((x) => { const n = d.types.find((q) => q.type === x.key); return entry(x.key, findArt(x.key), name(x.name), x.rarity, n?.left ?? 0, n?.total ?? 0); })),
         el('section', {},
-          el('div', { class: 'line' }, el('h3', {}, name(f.name)), rarity(f.rarity), this.tabs([['all', t('ledgerAll')], ['found', t('ledgerFound')], ['left', t('ledgerLeft')]], k.show, (v) => { Object.assign(k, { show: v, page: 0, open: '' }); })),
-          row && el('article', { class: `bookFound b-${f.rarity}` }, el('div', {}, el('b', {}, `${name(f.name)} ${row.serial}`), el('p', {}, t('foundLine', { n: row.by || '?', d: row.at ? when(row.at) : '?' })), button(t('close'), go({ page: k.page }), { class: 'small' })), spot(90), spot(0)),
+          el('div', { class: 'line' }, el('h3', {}, f ? name(f.name) : t('uniquePieces')), rarity(rare), this.tabs([['all', t('ledgerAll')], ['found', t('ledgerFound')], ['left', t('ledgerLeft')]], k.show, (v) => { Object.assign(k, { show: v, page: 0, open: '' }); })),
+          row && el('article', { class: `bookFound b-${rare}` }, el('div', {}, el('b', {}, `${name(findType(row.type).name)} ${row.serial}`), el('p', {}, t('foundLine', { n: row.by || '?', d: row.at ? when(row.at) : '?' })), button(t('close'), go({ page: k.page }), { class: 'small' })), spot(90), spot(0)),
           p.rows.length ? el('div', { class: 'bookGrid' }, ...p.rows.map((r) => (r.by !== undefined
-            ? button(el('span', {}, icon(findArt(f.key,r.serial), 'pic s'), el('small', {}, r.serial), el('strong', {}, r.by || '?')), go({ page: k.page, open: r.serial === k.open ? '' : r.serial }), { class: `bookItem got b-${f.rarity}`, title: t('foundLine', { n: r.by || '?', d: r.at ? when(r.at) : '?' }), 'aria-pressed': r.serial === k.open ? 'true' : 'false' })
-            : el('div', { class: 'bookItem' }, icon(findArt(f.key,r.serial), 'pic s'), el('small', {}, r.serial), el('span', { class: 'dim' }, t('stillBuried')))))) : el('p', { class: 'empty' }, t(k.show === 'found' ? 'noneFound' : 'noneLeft')),
+            ? button(el('span', {}, icon(findArt(r.type, r.serial), 'pic s'), !f && el('b', {}, name(findType(r.type).name)), el('small', {}, r.serial), el('strong', {}, r.by || '?')), go({ page: k.page, open: r.serial === k.open ? '' : r.serial }), { class: `bookItem got b-${rare}`, title: t('foundLine', { n: r.by || '?', d: r.at ? when(r.at) : '?' }), 'aria-pressed': r.serial === k.open ? 'true' : 'false' })
+            : el('div', { class: 'bookItem' }, icon(findArt(r.type, r.serial), 'pic s'), !f && el('b', {}, name(findType(r.type).name)), el('small', {}, r.serial), el('span', { class: 'dim' }, t('stillBuried')))))) : el('p', { class: 'empty' }, t(k.show === 'found' ? 'noneFound' : 'noneLeft')),
           p.pages > 1 && el('div', { class: 'row pager' }, button('‹', go({ page: k.page - 1 }), { class: 'small', disabled: k.page === 0, 'aria-label': t('prevPage') }), el('span', {}, `${num(k.page + 1)} / ${num(p.pages)}`), button('›', go({ page: k.page + 1 }), { class: 'small', disabled: k.page >= p.pages - 1, 'aria-label': t('nextPage') })))),
     ];
   }

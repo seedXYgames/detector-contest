@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
   BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
-  WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
+  ARMOURS, ARMOUR_SLOTS, isArmour, worn, WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
 import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, SlotView, Tool, LedgerPage, LifeStats } from '../src/shared/protocol';
@@ -54,7 +54,7 @@ export interface Session {
 }
 
 /** Risposta ai comandi \item e \tutti. */
-type Gift = { list: true } | { key?: string; level: number };
+type Gift = { list: true } | { suit: string; level: number } | { key?: string; level: number };
 export interface GameOptions { now?: () => number; timeZone?: string; /** durata della chiazza, ms (per le prove) */ fadeMs?: () => number; random?: () => number; /** durata delle gare */ rankedMinutes?: number; warMinutes?: number; /** nomi utente SeedXY ammessi alla modalità god */ gods?: string[] }
 
 const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 3], ['snow', 1]];
@@ -368,7 +368,7 @@ export class Game {
       ...link, tutorial: this.careers.view(row.id,row.xp).tutorial, player: row.id, lastMove: t, lastDig: 0, lastChat: 0, honked: 0, logged: { x: row.x, z: row.z, at: t }, instrument: new Instrument(), seenCoil: 0, trusted: trusted || (!!row.uid && this.gods.has(row.name.toLowerCase())), god: false,
       view: {
         id: row.id, name: row.name, level: levelOf(row.xp), club: this.clubOf(row.id)?.name ?? null, x: row.x, z: row.z, yaw: 0, tool: 'detector', coil: null,
-        torch: false, outfit: JSON.parse(row.outfit), body: JSON.parse(row.body), detector: row.detector, digger: row.digger, pinpointer: row.pinpointer, magnet: row.magnet, badge: null,
+        torch: false, outfit: this.wearing(row.id), body: JSON.parse(row.body), detector: row.detector, digger: row.digger, pinpointer: row.pinpointer, magnet: row.magnet, badge: null,
       },
       area: this.main,
     };
@@ -400,7 +400,7 @@ export class Game {
     if (!account && rows[0]?.uid) return { t: 'needName', reason: 'signIn' };
     const list = Array.from({ length: SLOTS }, (_, i): SlotView | null => {
       const r = rows.find((q) => q.slot === i);
-      return r ? { name: r.name, level: levelOf(r.xp), club: this.clubOf(r.id)?.name ?? null, body: JSON.parse(r.body), outfit: JSON.parse(r.outfit) } : null;
+      return r ? { name: r.name, level: levelOf(r.xp), club: this.clubOf(r.id)?.name ?? null, body: JSON.parse(r.body), outfit: this.wearing(r.id) } : null;
     });
     return { t: 'slots', list, account: !!account, fixed: account?.name ?? undefined, reason, month: this.month, area: this.main.key, seed: this.main.field.world.seed, sky: this.sky() };
   }
@@ -781,7 +781,7 @@ export class Game {
     upgrade: (s, a) => {
       this.at(s, 'smith');
       const key = str(a.key, 40);
-      this.slotOf(key);
+      if (!isArmour(key)) this.slotOf(key);
       if (!this.owns(s.player, key)) refuse('notYours');
       if (this.stored(s.player, key)) refuse('stored');
       const level = this.upgrades(s.player)[key] ?? 0;
@@ -791,7 +791,7 @@ export class Game {
       const success = chance === 100 || this.random() * 100 < chance;
       const result = { key, previous: level, level: level + (success ? 1 : -1), success, chance };
       this.db.run('INSERT OR REPLACE INTO upgrades VALUES (?,?,?)', s.player, key, result.level);
-      this.refreshBoosts(s);
+      if (isArmour(key)) s.view.outfit = this.wearing(s.player); else this.refreshBoosts(s);
       this.log('upgrade', s.player, {...result,price:upgradePrice(level)});
       return result;
     },
@@ -877,11 +877,11 @@ export class Game {
     }),
     /** pezzi uno per uno di un tipo, prima i trovati; dove sta un pezzo si dice solo se è già stato trovato */
     ledgerItems: (_s, a): LedgerPage => {
-      const type = findType(str(a.type, 40)).key, page = Math.max(0, Math.floor(num(a.page))), show = a.show === 'found' ? "AND i.state = 'taken'" : a.show === 'left' ? "AND i.state <> 'taken'" : '';
-      const rows = this.db.all(`SELECT printf('#%06d', s.serial) AS serial, i.state = 'taken' AS found, i.x, i.z, f.at, p.name AS player FROM items i JOIN object_ids s ON s.ref = 'item:' || i.id
-        LEFT JOIN finds f ON f.item = i.id LEFT JOIN players p ON p.id = f.player WHERE i.month = ? AND i.type = ? ${show} ORDER BY found DESC, f.at DESC, s.serial LIMIT ? OFFSET ?`, this.month, type, LEDGER_PAGE, page * LEDGER_PAGE) as { serial: string; found: number; x: number; z: number; at: number | null; player: string | null }[];
-      const n = this.db.get(`SELECT count(*) AS n FROM items i WHERE i.month = ? AND i.type = ? ${show}`, this.month, type)!.n as number;
-      return { n, pages: Math.max(1, Math.ceil(n / LEDGER_PAGE)), rows: rows.map((r) => (r.found ? { serial: r.serial, by: r.player ?? '', at: r.at ?? 0, x: +r.x.toFixed(1), z: +r.z.toFixed(1) } : { serial: r.serial })) };
+      const kinds = a.type === 'unique' ? FINDS.filter((f) => f.rarity === 'unique').map((f) => f.key) : [findType(str(a.type, 40)).key], any = kinds.map(() => '?').join(','), page = Math.max(0, Math.floor(num(a.page))), show = a.show === 'found' ? "AND i.state = 'taken'" : a.show === 'left' ? "AND i.state <> 'taken'" : '';
+      const rows = this.db.all(`SELECT printf('#%06d', s.serial) AS serial, i.type, i.state = 'taken' AS found, i.x, i.z, f.at, p.name AS player FROM items i JOIN object_ids s ON s.ref = 'item:' || i.id
+        LEFT JOIN finds f ON f.item = i.id LEFT JOIN players p ON p.id = f.player WHERE i.month = ? AND i.type IN (${any}) ${show} ORDER BY found DESC, f.at DESC, s.serial LIMIT ? OFFSET ?`, this.month, ...kinds, LEDGER_PAGE, page * LEDGER_PAGE) as { serial: string; type: string; found: number; x: number; z: number; at: number | null; player: string | null }[];
+      const n = this.db.get(`SELECT count(*) AS n FROM items i WHERE i.month = ? AND i.type IN (${any}) ${show}`, this.month, ...kinds)!.n as number;
+      return { n, pages: Math.max(1, Math.ceil(n / LEDGER_PAGE)), rows: rows.map((r) => (r.found ? { serial: r.serial, type: r.type, by: r.player ?? '', at: r.at ?? 0, x: +r.x.toFixed(1), z: +r.z.toFixed(1) } : { serial: r.serial, type: r.type })) };
     },
     contacts: s => this.social.view(s),
     inspect: (s,a) => this.social.inspect(s,num(a.target)),
@@ -1147,6 +1147,7 @@ export class Game {
       const item = WEAR_BY_KEY.get(str(k, 40));
       if (!item || item.exclusive) return refuse('bad');
       if (this.owns(s.player, item.key)) refuse('owned');
+      if ((item.level ?? 1) > levelOf(this.row(s.player).xp)) refuse('wearLevel');
       total += item.price;
     }
     this.pay(s, total);
@@ -1155,11 +1156,30 @@ export class Game {
     this.dress(s, outfit);
     return { total };
   }
+  /** Abito indossato, con i potenziamenti dei pezzi d'armatura. */
+  private wearing(player: number): Outfit { return worn(JSON.parse(this.row(player).outfit), this.upgrades(player)); }
+  /** Prove: un completo intero addosso, anche senza livello e monete. Senza nome si passa al successivo. */
+  private armour(s: Session, said: string, plus: number | null, all: boolean): Gift {
+    const now = this.wearing(s.player), at = ARMOURS.findIndex((a) => a.keys.top === now.top?.key), words = (a: (typeof ARMOURS)[number]) => [a.style, ...`${a.name.it} ${a.name.en}`.toLowerCase().split(/[^a-zà-ù]+/)].filter((w) => w.length > 2);
+    const suit = all ? ARMOURS[ARMOURS.length - 1] : said ? ARMOURS.find((a) => words(a).includes(said)) ?? ARMOURS.find((a) => words(a).some((w) => w.startsWith(said))) : ARMOURS[(at + 1) % ARMOURS.length];
+    if (!suit) return refuse('noItem');
+    const level = plus ?? 9; if (level > 9) return refuse('level');
+    for (const a of all ? ARMOURS : [suit]) for (const key of Object.values(a.keys)) {
+      if (!this.owns(s.player, key)) this.db.run('INSERT INTO owned VALUES (?, ?)', s.player, key);
+      if (level) this.db.run('INSERT OR REPLACE INTO upgrades VALUES (?,?,?)', s.player, key, level); else this.db.run('DELETE FROM upgrades WHERE player=? AND key=?', s.player, key);
+    }
+    const o: Outfit = JSON.parse(this.row(s.player).outfit), base = o.top?.color ?? 0;
+    for (const k of ARMOUR_SLOTS) o[k] = { key: suit.keys[k], color: o[k]?.color ?? base };
+    this.db.run('UPDATE players SET outfit = ? WHERE id = ?', JSON.stringify(o), s.player);
+    s.view.outfit = this.wearing(s.player);
+    this.log('debugArmour', s.player, { suit: suit.style, level, all });
+    return { suit: suit.style, level };
+  }
   private dress(s: Session, outfit: unknown): void {
     this.at(s, 'wear');
     const o = this.outfit(s, outfit);
     this.db.run('UPDATE players SET outfit = ? WHERE id = ?', JSON.stringify(o), s.player);
-    s.view.outfit = o;
+    s.view.outfit = this.wearing(s.player);
     this.log('dress', s.player, { outfit: o });
   }
 
@@ -1217,6 +1237,9 @@ export class Game {
       this.gift(s, keys, level); this.refreshBoosts(s);
       return { level };
     }
+    // \corazza leone 7 veste un completo intero; da solo passa al successivo; \corazze li dà tutti
+    const suit = /^\\corazz(a|e)(?:\s+([a-zà-ù]+))?(?:\s*\+?\s*(\d+))?$/.exec(text);
+    if (suit) return this.armour(s, suit[2] ?? '', suit[3] ? Number(suit[3]) : null, suit[1] === 'e');
     // \scade porta i propri marker agli ultimi 15 secondi
     if (text === '\\scade') {
       this.db.run('UPDATE markers SET at = ? WHERE player = ? AND month = ?', this.now() - MARKER_LIFE + 15_000, s.player, this.month);
@@ -1426,7 +1449,7 @@ export class Game {
       career, ...this.capacity(player), storedTools: this.db.all('SELECT key FROM stored_tools WHERE player=?', player).map(o => o.key),
       serials, batteryIds, upgrades: this.upgrades(player), equipped: { detector: r.detector, digger: r.digger, pinpointer: r.pinpointer, magnet: r.magnet },
       tools: owned.filter((k) => !WEAR_BY_KEY.has(k)), wear: owned.filter((k) => WEAR_BY_KEY.has(k)),
-      batteries: r.batteries, markers: r.markers, charge: r.charge, torch: !!r.torch, outfit: JSON.parse(r.outfit), body: JSON.parse(r.body),
+      batteries: r.batteries, markers: r.markers, charge: r.charge, torch: !!r.torch, outfit: this.wearing(player), body: JSON.parse(r.body),
     };
   }
 

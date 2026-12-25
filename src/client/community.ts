@@ -65,7 +65,7 @@ export class Community {
       const back=button(t('back'),()=>{this.selected=0;this.f.redraw();});
       if(!d) return [back,el('p',{},t('offlineNow'))];
       return [back,el('h3',{},d.name+' · '+t('lv',{n:d.level})),el('div',{class:'cards'},...d.tools.map(x=>el('article',{class:'card'},tool(x.key)+' +'+x.level))),
-        el('ul',{class:'list'},...Object.values(d.outfit).map(x=>el('li',{},wear(x!.key))))];
+        el('ul',{class:'list'},...Object.values(d.outfit).map(x=>el('li',{},wear(x!.key)+(x!.plus?' +'+x!.plus:''))))];
     }
     const d=(await h.net.request('contacts')).data as SocialView;
     if(!d) return [];

@@ -1,6 +1,7 @@
 // Modelli dei cercatori: corpi, visi, capelli e vestiti scolpiti dal codice. `Figure` li anima.
 import { applyStickers } from './stickers';
-import { faceOf, HAIRS, SKINS, STICKER_SPOTS, WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit } from '../shared/catalog';
+import { bracer, cuirass, greave, helm, kneecop, pauldron, suitOf, tassets } from './armour';
+import { faceOf, glowOf, HAIRS, SKINS, STICKER_SPOTS, WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit } from '../shared/catalog';
 import { Clay, Soft, Stuff } from './clay';
 import { mixHex, type V3 } from './geo';
 
@@ -188,7 +189,8 @@ export function drawTop(g: Soft, kind: string, top: number, badge = false): void
     g.lathe([[0.098, 0.766], [0.112, 0.756], [0.116, 0.772], [0.102, 0.782]], light(top, 0.5));
     // disegno sulla maglietta
     const z = c.front(0, 0.6); g.of(Stuff.Plain).push().tr(0, 0.605, z - 0.004).rx(-0.08).cyl(0, 0, 0, 0.066, 0.066, 0.01, light(top, 0.72), 'z').ring(0, 0, 0.006, 0.043, 0.012, dark(top, 0.35), 14).cyl(0, 0, 0.004, 0.014, 0.014, 0.01, dark(top, 0.35), 'z').pop();
-  } else {
+  } else if (suitOf(kind)) cuirass(g, suitOf(kind)!, top);
+  else {
     // colletto, cerniera, tasche con patta
     const col = new Clay(); for (const s of [-1, 1]) col.path([[s * 0.02, 0.724, 0.15], [s * 0.085, 0.762, 0.098], [s * 0.122, 0.782, 0], [s * 0.07, 0.79, -0.095], [0, 0.79, -0.112]], 0.026, 0.026, 0.02); g.clay(col, light(top, 0.2), 0.0105);
     const zip = [0.47, 0.52, 0.57, 0.62, 0.67, 0.715].map((y): V3 => [0, y, c.front(0, y) + 0.001]); g.of(Stuff.Metal).tube(zip, 0.009, light(top, 0.55), 6, 0.6); g.box(0, 0.7, zip[5][2] + 0.012, 0.016, 0.034, 0.008, GOLD);
@@ -264,7 +266,7 @@ export const wide = (b: Body): number => 1 + (b.build - 1) * 0.13;
 
 /** Da che cosa dipende l'aspetto di ogni pezzo: chi è vestito uguale usa lo stesso modello. */
 export function partKey(name: PartName, b: Body, o: Outfit, equipped: boolean): string {
-  const w = (s: keyof Outfit) => (o[s] ? `${o[s]!.key}.${o[s]!.color}` : '-'), k = name.slice(0, 3);
+  const w = (s: keyof Outfit) => (o[s] ? `${o[s]!.key}.${o[s]!.color}.${glowOf(o[s]!.plus)}` : '-'), k = name.slice(0, 3);
   const l = faceOf(b);
   const by = k === 'bod' ? [b.build, w('top'), w('legs'), w('patch'), equipped] : k === 'pac' ? [styled(o, 'top') === 'swallows', ...STICKER_SPOTS.map(w)] : k === 'hea' ? [b.sex, b.skin, b.hair, b.build, l.cut, l.beard, l.nose, l.specs, w('hat')] : k === 'lid' ? [b.sex, b.skin, b.build, l.nose] : k === 'leg' ? [w('legs')] : k === 'shi' ? [w('boots'), w('legs')] : ['han', 'gri', 'pal', 'bon', 'pol'].includes(k) ? [b.skin] : [w('top'), b.skin];
   return `${name}/${by.join('/')}`;
@@ -274,24 +276,28 @@ export const sculpt = (name: PartName, b: Body, o: Outfit, equipped: boolean, lo
 function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boolean): Soft {
   const skin = hex(SKINS[b.skin] ?? SKINS[0]), s = name.endsWith('L') ? -1 : 1, g = new Soft(5 + s, low);
   const top = tinted(o, 'top', 0xd9812e), legs = tinted(o, 'legs', 0x3d4a6b), boots = tinted(o, 'boots', 0x2f7f86), kind = styled(o, 'top');
+  const suit = (k: keyof Outfit) => suitOf(styled(o, k)), lit = (k: keyof Outfit, draw: () => void) => { g.glow = glowOf(o[k]?.plus); draw(); g.glow = 0; };
   if (name === 'lids') return lids(looks(b), low);
   if (name === 'legL' || name === 'legR') {
     const leg = styled(o, 'legs'), c = new Clay().cap([0, -0.01, 0], [0, -JOINT + 0.012, 0.003], 0.103, 0.081).above(-JOINT, 0.004).below(-0.002, 0.004).ell(0, -0.004, 0, 0.102, 0.026, 0.108, 0.012).ell(0, -JOINT, 0.003, 0.081, 0.034, 0.083, 0.012).warp(folds(-0.03, 0.05, 120, 0.003)).warp(folds(-0.15, 0.04, 150, 0.0028));
-    g.of(leg === 'armour' ? Stuff.Metal : leg === 'sideband' ? Stuff.Cloth : Stuff.Denim).clay(c, legs, 0.0125);
+    g.of(leg === 'armour' ? Stuff.Metal : leg === 'sideband' || suitOf(leg) ? Stuff.Cloth : Stuff.Denim).clay(c, suitOf(leg) ? dark(legs, 0.55) : legs, 0.0125);
     g.of(Stuff.Cloth);
     if (leg === 'pockets') g.box(s * 0.098, -0.087, 0, 0.05, 0.085, 0.12, dark(legs, 0.15)).box(s * 0.108, -0.052, 0, 0.044, 0.03, 0.126, dark(legs, 0.3));
     if (leg === 'sideband') for (const z of [-0.018, 0.018]) g.tube([[s * 0.1, 0.04, z], [s * 0.103, -0.04, z], [s * 0.102, -0.11, z], [s * 0.109, -0.16, z]], 0.0085, 0xffefd7);
     if (leg === 'hunter') for (let i = 0; i < 9; i++) { const a = i * 2.4, y = -0.01 - i * 0.017; g.push().ry(a).sphere(0, y, 0.092, 0.036, 0.024, 0.012, [dark(legs, 0.48), light(legs, 0.22), 0x4a5a34][i % 3], 8, 5).pop(); }
     if (leg === 'knees') { g.box(0, -0.105, 0.096, 0.112, 0.085, 0.018, s < 0 ? 0xb08151 : 0x75889e); for (const [x, y] of [[-0.05, -0.068], [0.05, -0.068], [-0.05, -0.142], [0.05, -0.142]]) g.tube([[x - 0.01, y, 0.105], [x + 0.01, y, 0.105]], 0.0035, 0xf6e6ca); }
+    const plates = suit('legs'); if (plates) lit('legs', () => tassets(g, plates, s, legs));
     if (leg === 'armour') for (let i = 0; i < 3; i++) g.of(Stuff.Metal).lathe([[0.1, -0.05 - i * 0.045], [0.122, -0.045 - i * 0.045], [0.118, -0.012 - i * 0.045], [0.1, -0.004 - i * 0.045]], i === 1 ? GOLD : light(legs));
   } else if (name === 'shinL' || name === 'shinR') {
     const shoe = styled(o, 'boots'), leg = styled(o, 'legs'), foot = () => new Clay().ell(0, -0.337, 0.045, 0.083, 0.062, 0.128, 0.05).ell(s * -0.004, -0.345, 0.108, 0.085, 0.052, 0.078, 0.05), c = foot().cap([0, -0.23, -0.003], [0, -0.325, -0.012], 0.083, 0.078, 0.05);
     g.push().tr(0, JOINT, 0);
     const rubber = shoe === 'plain' || shoe === 'mud' || !shoe;
     // il calzone copre ginocchio e polpaccio, poi entra nello stivale
-    g.of(leg === 'armour' ? Stuff.Metal : leg === 'sideband' ? Stuff.Cloth : Stuff.Denim).clay(new Clay().ell(0, -JOINT, 0.003, 0.0765, 0.05, 0.0795).cap([0, -JOINT - 0.005, 0.002], [0, -0.215, -0.005], 0.0755, 0.074, 0.02).cap([0, -0.215, -0.005], [0, -0.25, -0.004], 0.074, 0.07, 0.02).warp(folds(-0.2, 0.05, 130, 0.0026)), legs, 0.0115);
+    g.of(leg === 'armour' ? Stuff.Metal : leg === 'sideband' || suitOf(leg) ? Stuff.Cloth : Stuff.Denim).clay(new Clay().ell(0, -JOINT, 0.003, 0.0765, 0.05, 0.0795).cap([0, -JOINT - 0.005, 0.002], [0, -0.215, -0.005], 0.0755, 0.074, 0.02).cap([0, -0.215, -0.005], [0, -0.25, -0.004], 0.074, 0.07, 0.02).warp(folds(-0.2, 0.05, 130, 0.0026)), suitOf(leg) ? dark(legs, 0.55) : legs, 0.0115);
+    const cop = suitOf(leg), iron = suitOf(shoe); if (cop) lit('legs', () => kneecop(g, cop));
     c.above(-0.378).slice((_x, y) => -0.206 - y, 0.008); if (!rubber) c.warp(folds(-0.28, 0.05, 105, 0.003));
-    g.of(rubber ? Stuff.Gloss : shoe === 'runner' ? Stuff.Cloth : Stuff.Leather).clay(c, boots, 0.012);
+    g.of(rubber ? Stuff.Gloss : shoe === 'runner' ? Stuff.Cloth : Stuff.Leather).clay(c, iron ? dark(boots, 0.5) : boots, 0.012);
+    if (iron) lit('boots', () => greave(g, iron, s, foot));
     // suola con tacco e tasselli
     const sole = new Clay().ell(0, -0.36, 0.045, 0.09, 0.09, 0.138, 0.05).ell(s * -0.004, -0.36, 0.108, 0.092, 0.09, 0.086, 0.05).above(-0.397).below(-0.366).carve(0, -0.4, 0.02, 0.15, 0.014, 0.03, 0.006);
     g.of(Stuff.Leather).clay(sole, shoe === 'runner' ? 0xf3ead8 : rubber ? dark(boots, 0.5) : RUBBER, 0.0095);
@@ -314,6 +320,7 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     const c = new Clay().ell(0, -0.004, 0.004, 0.058, 0.057, 0.052).cap([0, 0, 0.01], [0, 0, tee ? 0.092 : 0.175], tee ? 0.057 : 0.056, tee ? 0.056 : 0.049, 0.02);
     if (tee) c.slice((_x, _y, z) => 0.107 - z, 0.007); c.warp((x, y, z) => (tee ? 0.0014 : 0.0022) * Math.sin(z * 100 + 1.6 * Math.sin(Math.atan2(x, y) * 2)));
     g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(c, top, 0.0105);
+    const plates = suit('top'); if (plates) lit('top', () => pauldron(g, plates, s, top));
     if (kind === 'navy') for (const z of [0.045, 0.095]) g.push().rx(Math.PI / 2).lathe([[0.05, z - 0.012], [0.062, z - 0.008], [0.061, z + 0.008], [0.049, z + 0.012]], 0xf3ebce).pop();
   } else if (name === 'wristL' || name === 'wristR') {
     const tee = kind === 'tee' || !kind;
@@ -321,6 +328,7 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     else {
       g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(new Clay().cap([0, 0, 0], [0, 0, 0.09], 0.049, 0.042).warp((x, y, z) => 0.002 * Math.sin(z * 95 + 1.6 * Math.sin(Math.atan2(x, y) * 2))), top, 0.0105);
       g.push().rx(Math.PI / 2).of(kind === 'fur' ? Stuff.Fur : Stuff.Cloth).lathe([[0.034, 0.094], [0.046, 0.096], [0.049, 0.109], [0.047, 0.124], [0.032, 0.126]], kind === 'fur' ? 0xe9d6ad : light(top, 0.22)).pop();
+      const plates = suit('top'); if (plates) lit('top', () => bracer(g, plates, s));
       g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.1], [0, 0, 0.138], 0.031, 0.029), skin, 0.0095);
     }
   } else if (name === 'handL' || name === 'handR') {
@@ -349,7 +357,8 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     const hat = styled(o, 'hat');
     const l: FaceLook = { ...looks(b), hat: !!hat, line: hat === 'pilot' || hat === 'miner' ? 0.33 : 0.335 };
     drawFace(g, l); neck(g, l.skin);
-    if (hat) drawHat(g, hat, tinted(o, 'hat', 0xd9812e));
+    const helmet = suit('hat'), dye = tinted(o, 'hat', 0xd9812e);
+    if (helmet) lit('hat', () => helm(g, helmet, dye)); else if (hat) drawHat(g, hat, dye);
     // cuffie con cuscinetti; l'archetto sparisce sotto il cappello
     for (const d of [-1, 1]) { g.of(Stuff.Leather).push().tr(d * 0.252, 0.195, -0.005).rz(-Math.PI / 2 * d).lathe([[0.05, -0.02], [0.092, -0.016], [0.104, 0.004], [0.094, 0.022], [0.06, 0.026]], 0x2c3336).of(Stuff.Gloss).lathe([[0.088, 0.018], [0.09, 0.05], [0.078, 0.068], [0.05, 0.073], [0, 0.073]], 0xd9812e).of(Stuff.Metal).lathe([[0.046, 0.07], [0.044, 0.08], [0.03, 0.084], [0, 0.084]], 0xf2ddb0).pop(); }
     if (!hat) { const band = (r: number, y: number) => Array.from({ length: 23 }, (_, i): V3 => { const a = 0.1 + (i / 22) * (Math.PI - 0.2); return [Math.cos(a) * r, 0.225 + Math.sin(a) * y, -0.008]; }); g.of(Stuff.Gloss).tube(band(0.302, 0.315), 0.0165, INK, 8, 0.65).of(Stuff.Leather).tube(band(0.288, 0.3).slice(6, 17), 0.021, 0x2c3336, 8, 0.6); }
@@ -360,8 +369,8 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     const w = wide(b), hips = new Clay().ell(0, 0.468, 0, 0.2, 0.105, 0.168).below(0.47);
     for (const d of [-1, 1]) hips.ell(d * 0.1, 0.412, -0.004, 0.109, 0.066, 0.122, 0.035);
     g.push().sc(w, 1, 1 + (w - 1) * 0.8);
-    g.of(styled(o, 'legs') === 'sideband' ? Stuff.Cloth : Stuff.Denim).clay(hips, legs, 0.0125);
-    drawTop(g, kind || 'tee', top, !!o.patch);
+    g.of(styled(o, 'legs') === 'sideband' || suit('legs') ? Stuff.Cloth : Stuff.Denim).clay(hips, suit('legs') ? dark(legs, 0.55) : legs, 0.0125);
+    lit('top', () => drawTop(g, kind || 'tee', top, !!o.patch));
     if (o.patch) drawPatch(g, styled(o, 'patch'), tinted(o, 'patch', GOLD));
     g.of(Stuff.Leather).push().sc(1, 1, 0.84).lathe([[0.2, 0.418], [0.22, 0.42], [0.224, 0.447], [0.22, 0.474], [0.2, 0.476]], 0x513624).pop();
     g.of(Stuff.Metal).ring(0, 0.447, 0.19, 0.024, 0.012, GOLD, 12).box(0, 0.447, 0.189, 0.008, 0.044, 0.008, GOLD);

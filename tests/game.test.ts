@@ -361,6 +361,18 @@ describe('emporio e comunità', () => {
     expect(p.visit('wear').req('dress', { outfit }).ok).toBe(true);
   });
 
+  it('una corazza chiede il livello, si potenzia dal fabbro e il suo grado lo vedono tutti', () => {
+    const p = new Player('Brando').visit('wear'), key = 'armour-iron-top', outfit = { ...p.profile.outfit, top: { key, color: 3 } };
+    game.db.run('UPDATE players SET money = 1000');
+    expect(p.req('buyWear', { keys: [key], outfit }).err).toBe('wearLevel');
+    game.db.run('UPDATE players SET xp = 160');
+    expect(p.req('buyWear', { keys: [key], outfit }).ok).toBe(true);
+    expect(p.visit('smith').req('upgrade', { key, level: 0 }).ok).toBe(true);
+    expect((game.playersMessage() as any).list[0].outfit.top).toEqual({ key, color: 3, plus: 1 });
+    expect(p.profile.outfit.top).toEqual({ key, color: 3, plus: 1 });
+    expect(p.req('upgrade', { key: 'tee', level: 0 }).err).toBe('bad');
+  });
+
   it('un adesivo si paga una volta e si attacca solo nei punti dello zaino', () => {
     const p = new Player('Marta').visit('wear');
     game.db.run('UPDATE players SET money = 100');

@@ -1,6 +1,6 @@
 // Negozi del villaggio: l'emporio di Ottone e la sartoria. Ognuno ha il suo bottegaio, le sue schede e il conto sempre in vista.
 import {
-  BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, MARKER_PRICE, MAGNETS, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS, isSpot, STICKER_SPOTS, wearKind,
+  ARMOURS, ARMOUR_SLOTS, isArmour, BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, MARKER_PRICE, MAGNETS, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS, isSpot, STICKER_SPOTS, wearKind,
   type DetectorModel, type DiggerModel, type Outfit, type ToolSlot, type MagnetModel, type PinpointerModel, type WearKind, type WearSlot, type StickerSpot,
 } from '../shared/catalog';
 import { toolLevel } from '../shared/career';
@@ -83,10 +83,10 @@ export class Store {
   }
 }
 
-type Rail = 'aspect' | WearKind;
+type Rail = 'aspect' | 'armour' | WearKind;
 /** Camerino: la prova si vede sul personaggio, il pagamento è una conferma sola. */
 export class Tailor {
-  private rail: Rail = 'hat'; private spot: StickerSpot = 'backC';
+  private rail: Rail = 'armour'; private spot: StickerSpot = 'backC';
   trying: Outfit | null = null;
   constructor(private f: Frame) {}
   leave(): void { if (this.trying) { this.trying = null; this.f.h.tryOn(null); } }
@@ -95,9 +95,23 @@ export class Tailor {
     newPage();
     const { f } = this, p = f.h.profile();
     if (!p.serials) return [el('p', { class: 'lead' }, t('restartServer'))];
-    const rails: Rail[] = ['aspect', 'hat', 'top', 'legs', 'boots', 'patch', 'sticker'];
-    return tidy([shopHead(f, 'wear'), f.tabs<Rail>(rails.map((r) => [r, r === 'aspect' ? t('aspectTab') : r === 'sticker' ? t('stickers') : t(r)]), this.rail, (v) => { if ((v === 'sticker') !== (this.rail === 'sticker')) f.h.face(v === 'sticker'); this.rail = v; }),
-      ...(this.rail === 'aspect' ? [el('div', { class: 'view' }, el('p', { class: 'dim' }, t('aspectFree')), aspect(p.body, (body) => { f.h.sound.click(); void f.act('look', { body }); }))] : this.rail === 'sticker' ? [this.spots(), ...this.rack(this.spot)] : this.rack(this.rail)), this.bill()]);
+    const rails: Rail[] = ['armour', 'aspect', 'hat', 'top', 'legs', 'boots', 'patch', 'sticker'];
+    return tidy([shopHead(f, 'wear'), f.tabs<Rail>(rails.map((r) => [r, r === 'armour' ? t('armourTab') : r === 'aspect' ? t('aspectTab') : r === 'sticker' ? t('stickers') : t(r)]), this.rail, (v) => { if ((v === 'sticker') !== (this.rail === 'sticker')) f.h.face(v === 'sticker'); this.rail = v; }),
+      ...(this.rail === 'armour' ? this.suits() : this.rail === 'aspect' ? [el('div', { class: 'view' }, el('p', { class: 'dim' }, t('aspectFree')), aspect(p.body, (body) => { f.h.sound.click(); void f.act('look', { body }); }))] : this.rail === 'sticker' ? [this.spots(), ...this.rack(this.spot)] : this.rack(this.rail)), this.bill()]);
+  }
+
+  /** Completi interi, dal primo livello in su: un clic li prova, il conto comprende solo i pezzi che mancano. */
+  private suits(): Node[] {
+    const { f } = this, p = f.h.profile(), now = structuredClone(this.trying ?? p.outfit), lv = levelOf(p.xp), dye = now.top?.color ?? 0;
+    const put = (o: Outfit) => { this.trying = o; f.h.tryOn(o); f.h.sound.click(); f.redraw(); };
+    const dressed = (a: (typeof ARMOURS)[number], color: number): Outfit => { const o = structuredClone(now); for (const k of ARMOUR_SLOTS) { const plus = p.upgrades[a.keys[k]]; o[k] = { key: a.keys[k], color, ...(plus ? { plus } : {}) }; } return o; };
+    const on = ARMOURS.find((a) => ARMOUR_SLOTS.every((k) => now[k]?.key === a.keys[k]));
+    return [el('div', { class: 'colors big', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => button('', () => { if (on) put(dressed(on, i)); }, { style: `background:${c}`, disabled: !on, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': on && dye === i ? 'true' : 'false' }))),
+      el('div', { class: 'view' }, el('div', { class: 'rail suits' }, ...ARMOURS.map((a) => {
+        const left = ARMOUR_SLOTS.map((k) => a.keys[k]).filter((k) => !p.wear.includes(k)), low = lv < a.level;
+        return button(el('span', {}, thumb('full', p.body, Object.fromEntries(ARMOUR_SLOTS.map((k) => [k, { key: a.keys[k], color: dye }])), 112, 168), el('b', {}, name(a.name)), left.length ? el('small', { class: low ? 'locked' : '' }, low && icon(ICONS.lock), t('lv', { n: a.level })) : el('small', { class: 'mine' }, icon(ICONS.check), t('owned')), left.length > 0 && money(left.reduce((n, k) => n + WEAR_BY_KEY.get(k)!.price, 0))),
+          () => put(dressed(a, dye)), { class: `garment tier${a.tier}`, 'aria-pressed': a === on ? 'true' : 'false' });
+      })))];
   }
 
   /** Lo zaino ha sei punti: si sceglie dove, poi che cosa. */
@@ -110,17 +124,18 @@ export class Tailor {
     const { f } = this, p = f.h.profile(), now = structuredClone(this.trying ?? p.outfit), w = now[slot];
     const put = (v: { key: string; color: number } | undefined) => { const o = structuredClone(now); if (v) o[slot] = v; else delete o[slot]; this.trying = o; f.h.tryOn(o); f.h.sound.click(); f.redraw(); };
     const items = WEAR.filter((i) => i.slot === wearKind(slot) && (!i.exclusive || p.wear.includes(i.key))).sort((a, b) => a.price - b.price), color = w?.color ?? p.outfit[slot]?.color ?? 0;
-    return [el('div', { class: 'colors big', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => button('', () => { if (w) put({ key: w.key, color: i }); }, { style: `background:${c}`, disabled: !w, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w && color === i ? 'true' : 'false' }))),
+    return [el('div', { class: 'colors big', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => button('', () => { if (w) put({ ...w, color: i }); }, { style: `background:${c}`, disabled: !w, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w && color === i ? 'true' : 'false' }))),
       el('div', { class: 'view' }, el('div', { class: 'rail' }, (slot === 'hat' || slot === 'patch' || isSpot(slot)) && button(el('span', {}, el('i', { class: 'nothing' }), el('b', {}, t('none'))), () => put(undefined), { class: 'garment', 'aria-pressed': w ? 'false' : 'true' }),
-        ...items.map((i) => { const mine = p.wear.includes(i.key), c = i.color === undefined || w?.key === i.key ? color : i.color; return button(el('span', {}, isSpot(slot) ? stickerPicture(i.style, c) : thumb(slot, p.body, { ...now, [slot]: { key: i.key, color: c } }), el('b', {}, name(i.name)), mine ? el('small', { class: 'mine' }, icon(ICONS.check), t('owned')) : money(i.price)), () => put({ key: i.key, color: c }), { class: `garment tier${i.tier}`, 'aria-pressed': w?.key === i.key ? 'true' : 'false' }); })))];
+        ...items.map((i) => { const mine = p.wear.includes(i.key), c = i.color === undefined || w?.key === i.key ? color : i.color; return button(el('span', {}, isSpot(slot) ? stickerPicture(i.style, c) : thumb(slot, p.body, { ...now, [slot]: { key: i.key, color: c } }), el('b', {}, name(i.name)), mine ? el('small', { class: 'mine' }, icon(ICONS.check), t('owned'), p.upgrades[i.key] ? ` +${p.upgrades[i.key]}` : '') : money(i.price), !mine && (i.level ?? 1) > levelOf(p.xp) && el('small', { class: 'locked' }, icon(ICONS.lock), t('lv', { n: i.level! }))), () => put({ key: i.key, color: c, ...(p.upgrades[i.key] && isArmour(i.key) ? { plus: p.upgrades[i.key] } : {}) }), { class: `garment tier${i.tier}`, 'aria-pressed': w?.key === i.key ? 'true' : 'false' }); })))];
   }
 
   private bill(): Node | false {
     const { f } = this, p = f.h.profile(), now = this.trying;
     if (!now || JSON.stringify(now) === JSON.stringify(p.outfit)) return false;
     const fresh = [...new Set(Object.values(now).map((w) => w!.key))].filter((k) => !p.wear.includes(k)), total = fresh.reduce((a, k) => a + WEAR_BY_KEY.get(k)!.price, 0);
+    const need = Math.max(1, ...fresh.map((k) => WEAR_BY_KEY.get(k)!.level ?? 1)), low = need > levelOf(p.xp);
     const done = async () => { const r = await f.h.act(fresh.length ? 'buyWear' : 'dress', fresh.length ? { keys: fresh, outfit: now } : { outfit: now }); if (r.ok) { if (fresh.length) f.h.sound.coins(); this.leave(); } f.redraw(); };
     return el('footer', { class: 'pay' }, fresh.length > 0 && el('div', {}, fresh.map((k) => name(WEAR_BY_KEY.get(k)!.name)).join(' · ')), total > 0 && el('div', {}, t('total'), ' ', money(total), ' · ', t('left'), ' ', money(Math.max(0, p.money - total))),
-      el('div', { class: 'row' }, button(total > p.money ? t('e_money') : t(total ? 'confirm' : 'wearIt'), () => void done(), { class: 'primary', disabled: total > p.money }), button(t('cancel'), () => { this.leave(); f.redraw(); })));
+      el('div', { class: 'row' }, button(low ? t('needLevel', { n: need }) : total > p.money ? t('e_money') : t(total ? 'confirm' : 'wearIt'), () => void done(), { class: 'primary', disabled: low || total > p.money }), button(t('cancel'), () => { this.leave(); f.redraw(); })));
   }
 }
