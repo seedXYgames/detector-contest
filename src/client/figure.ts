@@ -263,6 +263,8 @@ export class Figure {
   hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of this.tools) m?.setEnabled(false); } }
   /** Vista dai suoi occhi: la testa non si disegna, corpo, piedi e strumento sì. */
   eyes = false;
+  /** Visto dai propri occhi in ginocchio: restano solo le mani e lo strumento, niente gambe o petto davanti. */
+  bare = false;
   /** Il metal detector è in spalla, o ci sta andando: la piastra non cerca. */
   get shouldered(): boolean { return this.running || this.carry > 0.4; }
   /** Di corsa il detector va in spalla; rallentando torna in mano. Un attimo di attesa evita che vada e venga urtando qualcosa. */
@@ -348,7 +350,9 @@ export class Figure {
     const tw = this.twist = -beat * (0.15 + 0.17 * run) * (target && !this.carry ? 0.45 : 1), tc = Math.cos(tw), ts = Math.sin(tw);
     p.body.rotation.y = tw; p.pack!.rotation.y = seated ? 0 : tw;
     for (const m of seated ? [p.body] : [p.body, p.pack!]) { m.position.x = m.position.z * ts; m.position.z *= tc; }
-    if (p.head!.isEnabled(false) === this.eyes) p.head!.setEnabled(!this.eyes);
+    const see = (m: Mesh, on: boolean) => { if (m.isEnabled(false) !== on) m.setEnabled(on); };
+    see(p.head!, !this.eyes); for (const m of [p.body, p.pack!, p.legL!, p.legR!]) see(m, !this.bare);
+    for (const m of [p.armL!, p.wristL!]) see(m, !this.bare || this.torch);
     p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += (lean - gait) * 0.45; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.calm * 0.35) * 0.025;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
     const lift=cheer?1:wave;
