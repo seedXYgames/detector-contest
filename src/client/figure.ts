@@ -1,4 +1,5 @@
 // Cercatori: proporzioni degli abitanti del villaggio, stivali robusti, cuffie vistose. I modelli stanno in people.ts.
+import { Probe, type Soil } from './probe';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -266,6 +267,8 @@ export class Figure {
   private stroke(k: keyof typeof DIG): number { return this.digT < 1 ? along(DIG[k], this.digT) : 0; }
   private get digs(): boolean { return this.digT < 1; }
   /** La terra salta: `toss` quando la pala la rovescia, altrimenti quando affonda. Punto e direzione in coordinate mondo. */
+  /** Terra vera sotto gli strumenti: con questa il pinpointer ha peso e non la attraversa. */
+  private tick = 0; soil: Soil | null = null; readonly probe = new Probe();
   onDirt: ((at: Vector3, right: Vector3, toss: boolean) => void) | null = null;
   /** 1 = in ginocchio, chino verso terra */
   private low = 0;
@@ -375,6 +378,7 @@ export class Figure {
   }
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
   pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false, air = 0): void {
+    this.tick = dt;
     // a mezz'aria lo strumento sale con il corpo e le gambe si raccolgono
     if (air) { y += air; if (target) target = target.add(new Vector3(0, air, 0)); }
     const tuck = Math.min(1, air * 3);
@@ -590,7 +594,15 @@ export class Figure {
       bob+mix(0.73+UP+Math.max(-0.109,Math.min(0.1,(target.y-y)*0.45))+0.084*(lz-0.72)+(digs?this.stroke('hand'):0),gy),
       mix(0.14+Math.min(0.18,Math.max(0,lz)*0.16)+both*0.1,gz));
     goal.x+=(0.08-goal.x)*both;
-    if(tool==='pinpointer'&&this.low){
+    const poke = tool === 'pinpointer' && this.low > 0.3 && this.soil ? this.probe : null;
+    if (!poke) this.probe.rest();
+    if (poke) {
+      // la fisica decide dove finisce davvero la punta e come si inclina il corpo; la mano le va dietro
+      const from = this.bare ? world(this.hips + 0.1, target.y - y + 0.42, Math.min(0.1, lz - 0.35)) : world(this.parts.armR!.position.x, HIP + bob + TORSO * Math.cos(this.lean), TORSO * Math.sin(this.lean));
+      poke.move(this.tick, this.soil!, target, from.subtract(target).normalize(), this.probeLength);
+      const at = poke.tip.add(poke.dir.scale(this.probeLength)).subtractInPlace(new Vector3(x, y, z)), local = new Vector3(at.x * c - at.z * s, at.y, at.x * s + at.z * c);
+      Vector3.LerpToRef(goal, local, this.low, goal);
+    } else if(tool==='pinpointer'&&this.low){
       // in ginocchio la mano scende finché la sonda tocca il punto
       const at=new Vector3(lx,target.y-y,lz),from=new Vector3(this.parts.armR!.position.x,HIP+bob+TORSO*Math.cos(this.lean),TORSO*Math.sin(this.lean));
       Vector3.LerpToRef(goal,at.add(from.subtract(at).normalize().scale(this.probeLength)),this.low,goal);
@@ -629,11 +641,17 @@ export class Figure {
       this.shown.add(m);
       if (this.bare && m === this.pin) {
         // dai propri occhi la sonda arriva dove guarda chi la tiene, anche oltre il braccio
+        if (poke) { m.position.copyFrom(poke.tip).addInPlace(poke.dir.scale(len)); m.scaling.z = 1; m.lookAt(poke.tip); return; }
         const from = world(this.hips + 0.1, target.y - y + 0.42, Math.min(0.1, lz - 0.35));
         m.position.copyFrom(target).addInPlace(from.subtract(target).normalize().scale(len)); m.scaling.z = 1; m.lookAt(target);
         return;
       }
-      const back = target.subtract(hand).normalize();
+      const back = (poke ? poke.tip : target).subtract(hand).normalize();
+      if (poke) {
+        // il braccio può non arrivare: anche allora niente passa sotto la terra
+        const end = hand.add(back.scale(len)), up = back.scale(-1); poke.clear(this.soil!, end, up, len);
+        this.hold(1, inner(up.scale(-1))); m.scaling.z = 1; m.position.copyFrom(end).addInPlace(up.scale(len)); m.lookAt(end); return;
+      }
       const reach = digs ? this.stroke('reach') : 0, side = digs ? this.stroke('side') : 0;
       const goal = target.add(new Vector3(c * side, digs ? this.stroke('tip') : 0, -s * side));
       // il pinpointer resta della sua misura: punta verso il bersaglio e non si allunga

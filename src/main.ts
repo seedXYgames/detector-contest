@@ -40,7 +40,8 @@ import { newPage, thumb } from './client/thumbs';
 import { drawMap,questMark,questPin } from './client/mapView';
 import { Lobby, logo, waiting } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
-import { Ground } from './client/ground';
+import { Ground, heap } from './client/ground';
+import { Underfoot } from './client/underfoot';
 import { Hud, type Goal, type Prompt } from './client/hud';
 import { errorText, getLang, name, num, setLang, t } from './client/i18n';
 import { MatchHud } from './client/matchHud';
@@ -159,8 +160,13 @@ const markers: { m: Mesh; mate: boolean }[] = [];
 const beams: { m: Mesh; mat: StandardMaterial; t: number }[] = [];
 
 const dirt = new Dirt(scene, figureMat);
-const spills = (f: Figure) => { f.onDirt = (at, right, toss) => dirt.burst(at, heightAt(world, at.x, at.z) + 0.01, toss ? 9 : 6, toss ? right.scale(1.3).add(new Vector3(0, 0.5, 0)) : Vector3.Zero()); };
+const under = new Underfoot(scene, figureMat, (x, z) => heightAt(world, x, z));
+/** Terra, zolla e reperti di scena: ciò che ferma il pinpointer. */
+const earthAt = (x: number, z: number): number => Math.max(heightAt(world, x, z) + Math.max(ground!.mound(x, z), -ground!.dug(x, z)), under.top(x, z));
+const crawl = (x: number, z: number): number => { const m = ground!.mound(x, z); return heightAt(world, x, z) + (m || -ground!.dug(x, z)); };
+const spills = (f: Figure) => { f.soil = earthAt; f.onDirt = (at, right, toss) => dirt.burst(at, heightAt(world, at.x, at.z) + 0.01, toss ? 9 : 6, toss ? right.scale(1.3).add(new Vector3(0, 0.5, 0)) : Vector3.Zero()); };
 spills(figure);
+figure.probe.onTouch = (at, hard) => { sound.prod(hard); dirt.burst(at, at.y - 0.01, 1 + Math.round(hard * 3), Vector3.Zero()); };
 const scooped = new Map<number, number>();
 /** Un altro giocatore ha scavato: chi ha la pala in mano lì vicino fa il gesto. */
 function watchDig(h: HoleView): void {
@@ -172,11 +178,11 @@ function watchDig(h: HoleView): void {
   who?.f.dig();
 }
 function showHole(h: HoleView): void {
-  ground!.set(h);
+  ground!.set(h); under.set(h);
   for (const m of clods.get(h.id) ?? []) m.dispose();
   clods.delete(h.id);
   if (h.open) {
-    const list: Mesh[] = [], g = new Geo(h.id), vol = Math.min(1, 0.45 + h.scoops.reduce((a, s) => a + s.r * s.r * s.d, 0) * 45), y = heightAt(world, h.clod.x, h.clod.z);
+    const list: Mesh[] = [], g = new Geo(h.id), vol = heap(h), y = heightAt(world, h.clod.x, h.clod.z);
     g.jit = 0.12;
     g.sphere(0, 0.02, 0, 0.25 * vol, 0.15 * vol, 0.23 * vol, 0x5a3a26, 9, 6);
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.14 + (i % 4) * 0.045; g.sphere(Math.cos(a) * r * vol, 0.03 + (i % 3) * 0.02, Math.sin(a) * r * vol, 0.06, 0.05, 0.055, i % 2 ? 0x6b4730 : 0x49301f, 5, 4); }
@@ -311,6 +317,7 @@ async function sendChat(text: string): Promise<void> {
   if (text.trim() === '\\neve') { trial.snow = !trial.snow; return; }
   const at = /^\\ora(?:\s+(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text.trim());
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
+  if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
   if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
   const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
   if (!reply.ok) return;
@@ -330,7 +337,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaserver', 'Avvia i bot', 'Start bots'],
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['teleport', 'Torna in città', 'Return to town'],
-      ['ufo', 'Guarda in alto', 'Look up'],
+      ['ufo', 'Guarda in alto', 'Look up'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
@@ -421,6 +428,7 @@ function receive(m: ServerMessage): void {
       for (const l of clods.values()) for (const k of l) k.dispose();
       clods.clear();
       for (const id of [...ground!.holes.keys()]) ground!.remove(id);
+      under.clear();
       profile = m.profile; nameKeepers(); dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
       clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
       me.x = m.x; me.z = m.z; restCoil();
@@ -449,7 +457,7 @@ function receive(m: ServerMessage): void {
     case 'pin': pinValue = m.v; break;
     case 'mag': fishing.sense(m.v, m.load); break;
     case 'hole': showHole(m.hole); watchDig(m.hole); break;
-    case 'holeGone': ground!.remove(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
+    case 'holeGone': ground!.remove(m.id); under.drop(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
     case 'log': {
       const e = m.entry;
       hud.add(e, false, world.arena);
@@ -1022,6 +1030,7 @@ function frame(): void {
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
   if (fishing.out && (!steady() || riding || me.tool !== 'magnet') && !panels.current) fishing.drop();
   fishing.update(dt, me.yaw);
+  { const feet = playing && hop.y < 0.1 ? [new Vector3(me.x, y, me.z)] : []; if (figure.probe.live) feet.push(figure.probe.tip); if (me.tool === 'digger' && tip.on) feet.push(aim); under.update(dt, me.x, me.z, crawl, feet); }
   figure.setVisible(playing && (selfView || peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
   // l'inventario ha un personaggio suo: quello nel mondo resta com'è
   const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null, gear = kit();
@@ -1034,7 +1043,7 @@ function frame(): void {
   if (playing) {
     if (now - lastMove > 66) { lastMove = now; net.send({ t: 'move', x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.body.toFixed(3), tool: me.tool, ...(hop.up ? { up: true } : {}) }); }
     if (riding) sound.quiet(); else if (me.tool === 'detector' && (figure.shouldered || hop.up)) { sound.quiet(); coil.lastX = coil.x; coil.lastZ = coil.z; } else if (me.tool === 'detector' && !panels.current) sendCoil(now); else if (me.tool === 'detector') sound.quiet();
-    if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; net.send({ t: 'probe', x: aim.x, y: aim.y - heightAt(world, aim.x, aim.z), z: aim.z }); }
+    if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; const p = figure.probe.live ? figure.probe.tip : aim; net.send({ t: 'probe', x: p.x, y: p.y - heightAt(world, p.x, p.z), z: p.z }); }
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
     if (me.tool === 'magnet') { const g = fishing.meter; hud.gauge(g.hooked ? t('gaugePull') : 'MAG', g.hooked); hud.pin(g.v, !g.hooked && fishing.wet && sound.pin(g.v)); }
     if (!riding && !hop.up && me.speed > 0.3 && figure.steps !== stepAt) { stepAt = figure.steps; sound.step(); }

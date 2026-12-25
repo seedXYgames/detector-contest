@@ -29,6 +29,8 @@ class Patch {
   }
 }
 
+/** Quanto è grande la zolla, secondo la terra tolta. */
+export const heap = (h: HoleView): number => Math.min(1, 0.45 + h.scoops.reduce((a, s) => a + s.r * s.r * s.d, 0) * 45);
 export class Ground {
   readonly holes = new Map<number, HoleView & { until: number }>();
   readonly material: StandardMaterial;
@@ -80,6 +82,12 @@ export class Ground {
     let d = 0;
     if (this.holes.size) for (const h of this.near(x, z)) if (h.open && Math.abs(h.x - x) < 1.2 && Math.abs(h.z - z) < 1.2) d = Math.max(d, dugAt(h, x, z));
     return d;
+  }
+  /** Mucchio di terra accanto alla buca: quanto si alza in un punto. */
+  mound(x: number, z: number): number {
+    let y = 0;
+    if (this.holes.size) for (const h of this.near(x, z)) if (h.open) { const v = heap(h), d = Math.hypot(x - h.clod.x, z - h.clod.z) / (0.255 * v); if (d < 1) y = Math.max(y, 0.02 + 0.15 * v * Math.sqrt(1 - d * d)); }
+    return y;
   }
   height(x: number, z: number): number { return heightAt(this.world, x, z) - this.dug(x, z); }
 

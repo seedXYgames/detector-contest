@@ -108,6 +108,8 @@ export class Sound {
   reel(): void { this.burst(1500, 0.06, 0.07); }
   creak(k: number): void { this.blip(120 + 90 * k, 0.09, 0.035 + 0.04 * k, 'sawtooth'); }
   slip(): void { this.blip(520, 0.12, 0.1, 'triangle'); this.blip(260, 0.24, 0.1, 'triangle', 0.08); this.burst(600, 0.25, 0.3, 0.05); }
+  /** La punta del pinpointer contro la terra. */
+  prod(k: number): void { this.burst(420 + 300 * k, 0.07, 0.1 + 0.2 * k); this.burst(2400, 0.04, 0.05 * k, 0.012); }
   cover(): void { for (let i = 0; i < 3; i++) this.burst(700, 0.2, 0.35, i * 0.14); }
   step(): void { this.burst(500, 0.07, 0.07); }
   /** Ronzio del caddy secondo la velocità, 0..1; null = a piedi. */
