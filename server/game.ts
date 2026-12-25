@@ -11,7 +11,7 @@ import { SLOTS } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { CADDY, COIL_R, collide, fishable, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { CADDY, COIL_R, collide, fishable, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, sameVillage, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { Bots } from './bots';
 import { bury, monthStock, scatter, sink, waterStock, type Buried, type Stock } from './bury';
@@ -142,10 +142,10 @@ export class Game {
   // ------------------------------------------------------------ mese e mappa
 
   /** Genera e salva la mappa di un mese, senza attivarla. Ripeterla non cambia nulla. */
-  prepare(month: string): void {
+  prepare(month: string, prefix = month): void {
     if (this.db.get('SELECT 1 FROM worlds WHERE month = ?', month)) return;
     const seed = randomInt(1, 2 ** 31), secret = randomBytes(16).toString('hex');
-    const world = generateWorld(seed), items = [...bury(world, monthStock(), month, secret), ...sink(world, waterStock(), month + '-w', secret)];
+    const world = generateWorld(seed), items = [...bury(world, monthStock(), prefix, secret), ...sink(world, waterStock(), prefix + '-w', secret)];
     this.db.tx(() => {
       this.db.run('INSERT INTO worlds (month, seed, secret, generator, prepared_at) VALUES (?, ?, ?, ?, ?)', month, seed, secret, GENERATOR_VERSION, this.now());
       for (const t of items) this.db.run('INSERT INTO items (id, month, type, x, z, depth, depth0, angle, salt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', t.id, month, t.type, t.x, t.z, t.depth, t.depth, t.angle, t.salt);
@@ -170,10 +170,34 @@ export class Game {
     for (const s of this.sessions) if (!s.area.match) this.enter(s, this.main, SPAWN);
   }
 
+  /**
+   * Rifà la mappa come a un cambio di stagione, restando nella stagione in corso: niente premi né albo d'oro.
+   * La mappa vecchia va in archivio con i suoi ritrovamenti; personaggi, zaini, monete e Club non cambiano.
+   */
+  private regenerate(by: Session): void {
+    const from = performance.now(), month = this.month, old = this.main.field.world, tables = ['worlds', 'items', 'holes', 'finds', 'treasures', 'markers'];
+    this.db.backup(`${month}-reset-${new Date(this.now()).toISOString().slice(0, 19).replace(/[:T]/g, '-')}`, Number.MAX_SAFE_INTEGER);
+    this.db.tx(() => {
+      let n = 1;
+      while (this.db.get('SELECT 1 FROM worlds WHERE month = ?', `${month} r${n}`)) n++;
+      for (const table of tables) this.db.run(`UPDATE ${table} SET month = ? WHERE month = ?`, `${month} r${n}`, month);
+      this.db.run('UPDATE worlds SET closed_at = ? WHERE active_from IS NOT NULL AND closed_at IS NULL', this.now());
+      this.db.run('DELETE FROM caddies WHERE month = ?', month);
+      this.prepare(month, `${month}-r${n}`);
+      this.db.run('UPDATE worlds SET active_from = ? WHERE month = ?', this.now(), month);
+      this.db.run('UPDATE players SET x = ?, z = ?', SPAWN.x, SPAWN.z);
+      this.log('reset', by.player, { month, n });
+    });
+    this.treasures.monthChanged();
+    this.load(month);
+    for (const s of this.sessions) if (!s.area.match) this.enter(s, this.main, SPAWN);
+    by.send({ t: 'reset', pieces: this.main.field.items.size, holes: this.main.field.holes.size, square: sameVillage(old, this.main.field.world), seconds: (performance.now() - from) / 1000 });
+  }
+
   private load(month: string): void {
     let w = this.db.get('SELECT seed, generator FROM worlds WHERE month = ?', month)!;
     if (w.generator !== GENERATOR_VERSION) { this.replaceWorld(month, w.generator); w = this.db.get('SELECT seed, generator FROM worlds WHERE month = ?', month)!; }
-    const area: Area = { key: `month:${month}`, match: null, field: undefined as unknown as Field };
+    const area: Area = { key: `month:${month}:${w.seed}`, match: null, field: undefined as unknown as Field };
     const f = (area.field = new Field(generateWorld(w.seed), this.monthStore(month), this.showIn(area), this.now));
     const counts = new Map(this.db.all('SELECT type, count(*) n FROM items WHERE month = ? GROUP BY type', month).map(r => [r.type, r.n]));
     const extra: Stock = [];
@@ -1198,6 +1222,8 @@ export class Game {
       this.db.run('UPDATE markers SET at = ? WHERE player = ? AND month = ?', this.now() - MARKER_LIFE + 15_000, s.player, this.month);
       after.push(() => this.say(this.main, { t: 'markers', list: this.markers(), all: true })); return;
     }
+    // \reset rigenera la mappa senza cambiare stagione
+    if (text === '\\reset') { after.push(() => this.regenerate(s)); return; }
     // \testaserver riempie il server di giocatori simulati, \testaservere li toglie
     if (text === '\\testaserver') { after.push(() => this.bots.start(s)); return; }
     if (text === '\\testaservere') { after.push(() => this.bots.stop(s)); return; }

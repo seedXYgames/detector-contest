@@ -32,6 +32,7 @@ const S = {
   offline: ['Connessione persa. Riprovo…', 'Connection lost. Retrying…'],
   noServer: ['Il server del mondo non risponde. Riprovo tra poco…', 'The world server is not answering. Retrying shortly…'],
   elsewhere: ['Hai aperto il gioco in un’altra finestra.', 'You opened the game in another window.'],
+  newMap: ['La mappa è stata rigenerata.', 'The map has been rebuilt.'], resetDone: ['Mappa rigenerata in {s} s: {n} pezzi sepolti, {h} buche. {q}', 'Map rebuilt in {s} s: {n} buried pieces, {h} holes. {q}'], squareSame: ['Piazza identica.', 'Square unchanged.'], squareOff: ['Attenzione: la piazza è cambiata.', 'Warning: the square has changed.'],
   newMonth: ['È cominciato un nuovo mese: la mappa è cambiata.', 'A new month has begun: the map has changed.'],
   joined: ['{n} è ora sul server', '{n} is now on the server'],
   found: ['ha trovato', 'found'],

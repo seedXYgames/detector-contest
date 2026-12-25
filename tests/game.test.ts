@@ -183,6 +183,26 @@ describe('mappa del mese', () => {
   }, 30000);
 });
 
+describe('reset della mappa', () => {
+  it('\\reset rifà la mappa senza cambiare stagione: piazza identica, personaggi intatti, niente premi', () => {
+    const p = new Player('Marta'); p.join(true);
+    const coin = dig(p, 'copper-coin'); coin.take();
+    const before = p.profile, seed = game.world.seed, count = game.db.get('SELECT count(*) AS n FROM items')!.n, month = game.month;
+    expect(p.req('chat', { text: '\\reset' }).ok).toBe(true);
+    expect(game.month).toBe(month);
+    expect(game.world.seed).not.toBe(seed);
+    expect(p.got('reset').at(-1)).toMatchObject({ holes: 0, square: true, pieces: count });
+    expect(p.profile).toMatchObject({ money: before.money, xp: before.xp, points: before.points });
+    expect(game.db.get('SELECT owner, sold_at FROM items WHERE id = ?', coin.it.id)).toMatchObject({ owner: p.s.player, sold_at: null });
+    expect(game.db.all('SELECT * FROM podium')).toHaveLength(0);
+    dig(p, 'copper-coin').take(); expect(p.profile.points).toBe(before.points + REWARD.common.points);
+    const now = game.world.seed; restart(); p.join();
+    expect(game.world.seed).toBe(now); expect(game.month).toBe(month);
+    p.join(true); expect(p.req('chat', { text: '\\reset' }).ok).toBe(true);
+    const stranger = new Player('Ugo'); expect(stranger.req('chat', { text: '\\reset' }).err).toBe('command');
+  }, 30000);
+});
+
 describe('scavo e recupero', () => {
   it('il pezzo finisce nella zolla: il pinpointer risponde lì e in un posto solo', () => {
     const p = new Player('Marta');

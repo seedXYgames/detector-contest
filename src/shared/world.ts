@@ -486,14 +486,25 @@ export function floorAt(w: World, x: number, z: number): number {
   return b ? Math.max(h, b.y + 0.06) : h;
 }
 
+/** Il suolo del villaggio è sempre quello della prima stagione: cambia la mappa attorno, non la piazza. */
+const VILLAGE_SOIL = 84953016;
 /** Mineralizzazione del suolo, 0..1. Due terreni: terra bruna di bosco e terra rossa ferrosa. */
 export function mineralAt(w: World, x: number, z: number): number {
-  const salt = (w.seed ^ 0x51a7) | 0, f = (a: number, b: number) => valueNoise2(a / 34 + 0.5, b / 34 + 0.5, salt);
-  return lerp(0.12, 0.8, smoothstep(0.47, 0.53, w.arena ? 0.5 + (f(x, z) + f(-x, -z) - 1) * 0.7 : f(x, z)));
+  const noise = (a: number, b: number, seed: number) => valueNoise2(a / 34 + 0.5, b / 34 + 0.5, (seed ^ 0x51a7) | 0), f = (a: number, b: number) => noise(a, b, w.seed);
+  let v = w.arena ? 0.5 + (f(x, z) + f(-x, -z) - 1) * 0.7 : f(x, z);
+  if (!w.arena) { const out = smoothstep(VILLAGE_R + 1, VILLAGE_R + 17, Math.hypot(x, z)); if (out < 1) v = lerp(noise(x, z, VILLAGE_SOIL), v, out); }
+  return lerp(0.12, 0.8, smoothstep(0.47, 0.53, v));
 }
 export type Soil = 'brown' | 'red';
 export const soilAt = (w: World, x: number, z: number): Soil => (mineralAt(w, x, z) > 0.46 ? 'red' : 'brown');
 
+/** Il villaggio di due mappe è lo stesso? Terreno entro la piazza, edifici e niente alberi o sassi fra le case. */
+export function sameVillage(a: World, b: World): boolean {
+  for (let x = -22; x <= 22; x++) for (let z = -22; z <= 22; z++)
+    if (Math.hypot(x, z) <= 22 && (Math.abs(heightAt(a, x, z) - heightAt(b, x, z)) > 0.002 || pathAt(a, x, z) !== pathAt(b, x, z) || Math.abs(mineralAt(a, x, z) - mineralAt(b, x, z)) > 1e-6)) return false;
+  const built = (w: World) => JSON.stringify(w.colliders.filter((c) => Math.hypot((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2) < VILLAGE_R + 5)), bare = (w: World) => ![...w.trees, ...w.rocks].some((t) => inVillage(w, t.x, t.z));
+  return built(a) === built(b) && bare(a) && bare(b);
+}
 export const inVillage = (w: World, x: number, z: number): boolean => !w.arena && Math.hypot(x, z) < VILLAGE_R + 1;
 
 function floodWalkable(w: World): void {

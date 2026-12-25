@@ -133,6 +133,8 @@ export type ServerMessage =
   | { t: 'honk'; player: number; x: number; z: number }
   | { t: 'emote'; player: number; action: import('./career').Emote }
   | { t: 'lobby'; lobby: LobbyView }
+  /** esito di \reset: `square` = la piazza è rimasta identica */
+  | { t: 'reset'; pieces: number; holes: number; square: boolean; seconds: number }
   /** `list` ha un posto per ogni personaggio possibile, null se libero; `seed` serve a disegnare il villaggio dietro la schermata */
   | { t: 'slots'; list: (SlotView | null)[]; account: boolean; /** nome del personaggio nel primo posto, se è ancora da creare */ fixed?: string; reason?: string; month: string; area: string; seed: number; sky: SkyView }
   | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }

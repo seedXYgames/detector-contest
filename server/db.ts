@@ -207,7 +207,7 @@ export class Db {
   meta(key: string): string | undefined { return this.get('SELECT value FROM meta WHERE key = ?', key)?.value; }
   setMeta(key: string, value: string): void { this.run('INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, value); }
 
-  /** Copia di sicurezza coerente; conserva le ultime `keep`. */
+  /** Copia di sicurezza coerente; conserva le ultime `keep` giornaliere, e tutte quelle fatte prima di un cambio di mappa. */
   backup(stamp: string, keep = 7): void {
     if (this.path === ':memory:') return;
     const dir = join(dirname(this.path), 'backup');
@@ -215,7 +215,7 @@ export class Db {
     const file = join(dir, `${stamp}.db`);
     if (existsSync(file)) return;
     this.st('VACUUM INTO ?').run(file);
-    for (const f of readdirSync(dir).filter((n) => n.endsWith('.db')).sort().slice(0, -keep)) rmSync(join(dir, f));
+    for (const f of readdirSync(dir).filter((n) => /^\d{4}-\d\d-\d\d\.db$/.test(n)).sort().slice(0, -keep)) rmSync(join(dir, f));
   }
   close(): void { this.sql.close(); }
 }

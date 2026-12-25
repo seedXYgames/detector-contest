@@ -94,6 +94,8 @@ Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` a
 
 ## Modalità god (per le prove)
 
+`\reset` rifà la mappa del mese come a un cambio di stagione, restando nella stagione in corso: nuovo terreno, scorta completa, buche chiuse, mappe del tesoro e marker azzerati, classifica del mese da zero. Personaggi, zaini, monete, esperienza e Club restano, e nessun premio di fine mese viene assegnato. Prima salva una copia in `data/backup`; la mappa vecchia resta in archivio come `2026-12 r1`. La piazza e il suolo fino a 22 m dal centro sono uguali in ogni mappa (`sameVillage` in `src/shared/world.ts`).
+
 In chat: `\god` per entrare, `\gode` per uscire. Mostra ogni pezzo sepolto con un puntatore del colore della sua rarità, sul terreno e sulla mappa; da vicino compaiono nome e profondità. Vale anche nei terreni di gara.
 Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer del server o per i nomi utente SeedXY elencati in `GOD_PLAYERS`: il codice è pubblico, senza questo limite chiunque potrebbe barare.
 

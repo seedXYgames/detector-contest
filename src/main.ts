@@ -346,6 +346,7 @@ async function sendChat(text: string): Promise<void> {
       ['mappa', 'Ricevi una mappa del tesoro', 'Get a treasure map'],
       ['testaserver', 'Avvia i bot', 'Start bots'],
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
+      ['reset', 'Rigenera la mappa come a fine stagione, restando in questa stagione', 'Rebuild the map as at season end, staying in this season'],
       ['teleport', 'Torna in città', 'Return to town'],
       ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
@@ -433,7 +434,7 @@ const facing = (x: number, z: number): number => (world.arena ? Math.atan2(-x, -
 /** Carica la mappa del mese o un'arena, se non è già quella. */
 function travel(m: { area: string; month: string; arena: Extract<ServerMessage, { t: 'welcome' }>['arena']; seed: number; x: number; z: number }): void {
   if (m.area !== area) {
-    if (month && m.month !== month) hud.toast(t('newMonth'));
+    if (month && m.month !== month) hud.toast(t('newMonth')); else if (area.startsWith('month:') && m.area.startsWith('month:')) hud.toast(t('newMap'));
     area = m.area; world = m.arena ? generateArena(m.seed, m.arena) : generateWorld(m.seed); trees = new TreeIndex(world);
     ground?.dispose(); ground = new Ground(scene, world); ground.setQuality(settings.quality); env.load(world); village.setVisible(!world.arena);
     for (const k of markers.splice(0)) k.m.dispose();
@@ -558,6 +559,7 @@ function receive(m: ServerMessage): void {
     }
     case 'godGone': god.remove(m.id); break;
     case 'test': if (!m.test) hud.toast(m.erased ? t('testOff', { n: m.erased }) : t('testNone')); else if (!testing) hud.toast(t('testOn')); testing = !!m.test; hud.setTest(m.test); break;
+    case 'reset': hud.add({ kind: 'chat', name: '\\reset', text: t('resetDone', { n: num(m.pieces), h: m.holes, s: m.seconds.toFixed(1), q: t(m.square ? 'squareSame' : 'squareOff') }), at: Date.now() }); break;
     case 'left': left = m.n; hud.setLeft(findsLeft()); if (panels.current === 'map') panels.refresh('map'); break;
     case 'bye': out(); showGate('wait', () => t('elsewhere')); break;
   }
