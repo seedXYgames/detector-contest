@@ -17,7 +17,7 @@ const local = (n: TransformNode, out: Matrix): void => {
 };
 
 /** Ossa senza gerarchia: ognuna copia la posa del pezzo corrispondente, una volta per fotogramma. */
-class Strings extends Skeleton {
+export class Strings extends Skeleton {
   private data: Float32Array; private frame = -1;
   constructor(scene: Scene, private root: TransformNode, private nodes: () => (TransformNode | null)[], count: number) {
     super('doll', 'doll', scene);
@@ -43,7 +43,7 @@ class Strings extends Skeleton {
     return this.data;
   }
 }
-const LOW = new Vector3(-1.5, -0.5, -1.9), HIGH = new Vector3(1.5, 2.6, 1.9);
+export const LOW = new Vector3(-1.5, -0.5, -1.9), HIGH = new Vector3(1.5, 2.6, 1.9);
 
 const FAINT = 20;
 

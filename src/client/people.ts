@@ -231,7 +231,11 @@ export function drawPatch(g: Soft, kind: string, color: number): void {
 }
 
 export interface Parts { body: Soft; pack: Soft; head: Soft; lids: Soft; legL: Soft; legR: Soft; shinL: Soft; shinR: Soft; armL: Soft; armR: Soft; wristL: Soft; wristR: Soft; handL: Soft; handR: Soft; gripL: Soft; gripR: Soft }
-export type PartName = keyof Parts;
+/** Pezzi della mano articolata: palmo, falangi, pollice. */
+type HandPart = `${'palm' | 'boneA' | 'boneB' | 'boneC' | 'pollA' | 'pollB'}${'L' | 'R'}`;
+export type PartName = keyof Parts | HandPart;
+/** Lunghezza delle tre falangi e della prima del pollice. */
+export const PHALANX = [0.028, 0.022, 0.015, 0.03] as const;
 /** Ginocchio sotto l'anca nel modello di partenza, dove la gamba si piega. */
 const JOINT = 0.17;
 /** Proporzioni del corpo, da eroe: testa piccola, gambe e braccia lunghe, vita stretta, petto e spalle larghi. I pezzi si scolpiscono in grande e si portano a misura qui. */
@@ -242,7 +246,7 @@ export const RIG = { hip: 0.227 * BUILD.shin + KNEE, shoulder: 0.7 + BUILD.rise,
 export const hipX = (w: number): number => (0.112 + (w - 1) * 0.1) * BUILD.girth;
 export const shoulderX = (w: number): number => 0.25 * w * BUILD.girth;
 export function measure<G extends { pos: number[]; nor: number[] }>(name: PartName, g: G): G {
-  const k = name.slice(0, 3), B = BUILD, [x, y, z] = k === 'hea' || k === 'lid' ? [B.head, B.head, B.head] : k === 'leg' ? [B.girth, B.thigh, 0.84] : k === 'shi' ? [0.85, B.shin, 0.88] : k === 'arm' || k === 'wri' ? [0.95, 0.95, B.arm] : k === 'han' || k === 'gri' ? [1, 1, 1] : [B.girth, 1, B.depth], up = k === 'bod' || k === 'pac' ? B.rise : 0;
+  const k = name.slice(0, 3), B = BUILD, [x, y, z] = k === 'hea' || k === 'lid' ? [B.head, B.head, B.head] : k === 'leg' ? [B.girth, B.thigh, 0.84] : k === 'shi' ? [0.85, B.shin, 0.88] : k === 'arm' || k === 'wri' ? [0.95, 0.95, B.arm] : ['han', 'gri', 'pal', 'bon', 'pol'].includes(k) ? [1, 1, 1] : [B.girth, 1, B.depth], up = k === 'bod' || k === 'pac' ? B.rise : 0;
   for (let i = 0; i < g.pos.length; i += 3) {
     // petto largo e vita stretta: gli spallacci e le cuciture seguono la stessa curva
     if (k === 'bod') { const t = Math.max(0, Math.min(1, (g.pos[i + 1] - 0.48) / 0.2)), q = t * t * (3 - 2 * t); const h = Math.max(0, Math.min(1, (0.46 - g.pos[i + 1]) / 0.08)); g.pos[i] *= 0.92 + 0.2 * q + 0.07 * h; g.pos[i + 2] *= 0.98 + 0.1 * q; }
@@ -261,7 +265,7 @@ export const wide = (b: Body): number => 1 + (b.build - 1) * 0.13;
 export function partKey(name: PartName, b: Body, o: Outfit, equipped: boolean): string {
   const w = (s: keyof Outfit) => (o[s] ? `${o[s]!.key}.${o[s]!.color}` : '-'), k = name.slice(0, 3);
   const l = faceOf(b);
-  const by = k === 'bod' ? [b.build, w('top'), w('legs'), w('patch'), equipped] : k === 'pac' ? [styled(o, 'top') === 'swallows'] : k === 'hea' ? [b.sex, b.skin, b.hair, b.build, l.cut, l.beard, l.nose, l.specs, w('hat')] : k === 'lid' ? [b.sex, b.skin, b.build, l.nose] : k === 'leg' ? [w('legs')] : k === 'shi' ? [w('boots'), w('legs')] : k === 'han' || k === 'gri' ? [b.skin] : [w('top'), b.skin];
+  const by = k === 'bod' ? [b.build, w('top'), w('legs'), w('patch'), equipped] : k === 'pac' ? [styled(o, 'top') === 'swallows'] : k === 'hea' ? [b.sex, b.skin, b.hair, b.build, l.cut, l.beard, l.nose, l.specs, w('hat')] : k === 'lid' ? [b.sex, b.skin, b.build, l.nose] : k === 'leg' ? [w('legs')] : k === 'shi' ? [w('boots'), w('legs')] : ['han', 'gri', 'pal', 'bon', 'pol'].includes(k) ? [b.skin] : [w('top'), b.skin];
   return `${name}/${by.join('/')}`;
 }
 
@@ -330,6 +334,15 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     for (let i = 0; i < 4; i++) { const z = -0.031 + i * 0.0235, k = [0.94, 1, 1, 0.92][i]; h.path([[s * 0.033, 0.004, z], [s * 0.031 * k, -0.026 * k, z], [s * 0.002, -0.0405 * k, z], [-s * 0.03 * k, -0.028 * k, z], [-s * 0.034 * k, -0.002, z]], 0.0138 * k, 0.0125 * k, 0.0055); }
     h.path([[s * 0.016, 0.03, -0.03], [-s * 0.012, 0.0405, -0.004], [-s * 0.034, 0.026, 0.02]], 0.018, 0.0128, 0.012);
     g.of(Stuff.Skin).clay(h, skin, 0.0066);
+  } else if (name === 'palmL' || name === 'palmR') {
+    const h = new Clay().cap([0, 0, -0.024], [0, 0, -0.014], 0.027, 0.0275, 0.01).ell(0, 0, 0.003, 0.0205, 0.0385, 0.037, 0.03).ell(-s * 0.009, 0.021, -0.01, 0.0165, 0.02, 0.026, 0.016).ell(-s * 0.007, -0.022, -0.004, 0.0145, 0.016, 0.026, 0.014);
+    for (const [y, z] of [[0.0275, 0.031], [0.0092, 0.0355], [-0.0092, 0.033], [-0.0262, 0.0255]]) h.ell(s * 0.002, y, z, 0.0135, 0.0118, 0.0125, 0.012);
+    g.of(Stuff.Skin).clay(h, skin, 0.0062);
+  } else if (/^(bone|poll)/.test(name)) {
+    // una falange lungo z; l'ultima ha l'unghia sul dorso
+    const [r0, r1, long, nail] = ({ boneA: [0.0128, 0.0119, PHALANX[0], 0], boneB: [0.0119, 0.0109, PHALANX[1], 0], boneC: [0.0109, 0.0094, PHALANX[2], 1], pollA: [0.0158, 0.0138, PHALANX[3], 0], pollB: [0.0138, 0.0108, 0.024, 1] } as Record<string, number[]>)[name.slice(0, 5)];
+    g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0], [0, 0, long], r0, r1, 0.004), skin, 0.0044);
+    if (nail) g.of(Stuff.Gloss).sphere(s * r1 * 0.74, 0, long + r1 * 0.22, r1 * 0.34, r1 * 0.62, r1 * 0.72, light(skin, 0.32), 10, 7);
   } else if (name === 'pack') drawPack(g, kind);
   else if (name === 'head') {
     const hat = styled(o, 'hat');
@@ -377,8 +390,8 @@ function drawPack(g: Soft, kind: string): void {
     g.of(Stuff.Cloth).clay(new Clay().box(s * 0.172, 0.545, -0.25, 0.075, 0.16, 0.14, 0.032).warp(folds(0.54, 0.1, 70, 0.003)), 0x7d6138, 0.0125).box(s * 0.176, 0.61, -0.25, 0.08, 0.035, 0.15, 0x5d4527);
   }
   g.clay(new Clay().box(0, 0.52, -0.378, 0.17, 0.12, 0.06, 0.026), 0x7d6138, 0.012).box(0, 0.572, -0.386, 0.18, 0.028, 0.062, 0x5d4527);
-  // passante da cui esce l'asta del metal detector riposto
-  g.of(Stuff.Leather).push().tr(0.113, 0.787, -0.27).rz(-0.3).lathe([[0.022, -0.02], [0.05, -0.016], [0.053, 0], [0.047, 0.012], [0.03, 0.013], [0.024, 0]], LEATHER).pop();
+  // passanti da cui escono l'asta del metal detector e il manico della pala
+  for (const [x, a] of [[0.087, -0.29], [-0.09, 0.17]]) g.of(Stuff.Leather).push().tr(x, 0.79, -0.258).rz(a).lathe([[0.02, -0.02], [0.046, -0.016], [0.049, 0], [0.043, 0.012], [0.028, 0.013], [0.022, 0]], LEATHER).pop();
   // corda del magnete arrotolata e legata, con il capo che scende all'anello
   const [hx, hy, hz] = HOOK, mid: V3 = [0, 0.551, -0.437], turns = 5, rope = 0xd8b777;
   g.of(Stuff.Hair).tube(Array.from({ length: turns * 14 + 1 }, (_, i): V3 => { const a = Math.PI / 2 + (i / 14) * Math.PI * 2, k = i / 14, r = 0.046 + 0.0045 * Math.sin(k * 2.6); return [mid[0] + Math.cos(a) * r * 1.02, mid[1] + Math.sin(a) * r, mid[2] + 0.013 - k * 0.0062]; }), 0.0072, rope);

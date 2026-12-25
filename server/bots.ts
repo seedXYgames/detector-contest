@@ -2,7 +2,7 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, toolLevel, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST } from '../src/shared/quests';
@@ -261,7 +261,7 @@ class Bot {
       this.ask('sell', { items: bag.slice(0, 500).map((i) => i.id) });
       yield 700;
       for (const slot of ['detector', 'digger', 'pinpointer'] as ToolSlot[]) {
-        const next = TOOLS[slot].find((x) => !this.profile.tools.includes(x.key) && x.price <= this.profile.money);
+        const next = TOOLS[slot].find((x) => !this.profile.tools.includes(x.key) && x.price <= this.profile.money && toolLevel(x.key) <= levelOf(this.profile.xp));
         if (next && this.ask('buyTool', { key: next.key }).ok) { this.ask('equip', { key: next.key }); yield 700; }
       }
       if (this.profile.batteries < 1 && this.profile.money > BATTERY_PRICE * 2) this.ask('buyBattery');

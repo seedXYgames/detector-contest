@@ -180,7 +180,7 @@ Object.assign(window, {
     for (let i = 0; i < 3; i++) {
       const f = new Figure(scene, mat, () => { /* nessuna ombra */ }), outfit: any = structuredClone(DEFAULT_OUTFIT);
       ['hat', 'top', 'legs', 'boots', 'patch'].forEach((slot, k) => { outfit[slot] = { key: 'wear-' + [['miner', 'rescue', 'sideband', 'mud', 'medic'], ['pilot', 'fisher', 'hunter', 'steel', 'leaf'], ['royal', 'knight', 'armour', 'polar', 'crystal']][i][k], color: [[0, 1, 7, 4, 0], [7, 4, 3, 7, 6], [12, 5, 5, 9, 12]][i][k] }; });
-      f.dress({ hair: i, skin: i, build: i, sex: i === 1 ? 'female' : 'male' }, outfit, DETECTORS[i].key, 'vanga', 'pungiglione');
+      f.dress({ hair: i, skin: i, build: i, sex: i === 1 ? 'female' : 'male' }, outfit, ['grillo', 'tasso', 'gufo'][i], 'vanga', 'pungiglione');
       f.levels = { detector: i + 7 };
       const x = (1 - i) * 1.45;
       for (let n = 0; n < 6; n++) f.pose(0.1, x, 0, 0, -0.38, 0, 'detector', new Vector3(x - 0.459, 0, 0.704));

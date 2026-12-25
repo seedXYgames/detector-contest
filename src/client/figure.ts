@@ -15,6 +15,7 @@ import { Geo, type V3 } from './geo';
 import { fits, strip, wearShape } from './models';
 import { BUILD, HOOK, hipX, KNEE, RIG, shoulderX, wide, type PartName } from './people';
 import type { PartJob, ToolPart } from './shapes';
+import { Hand } from './hand';
 import { holsterParts, probeParts, spadeParts } from './tools';
 
 /** Metal detector in spalla: mano davanti al petto e punta alta dietro la schiena, nelle coordinate del personaggio. */
@@ -35,7 +36,8 @@ const along = (c: Curve, t: number): number => {
 /** Quanto le spalle sono più alte rispetto alle misure delle pose qui sotto. */
 const UP = RIG.shoulder - 0.89;
 const HIP = 0.61 + UP, TORSO = RIG.shoulder - HIP;
-const SHOULDER = { hand: [0.245, 0.8 + UP, 0.27], tip: [0.36, 1.52 + UP, -0.56] } as const;
+/** Per riporre il metal detector lo si alza sopra la spalla destra, poi scende nello zaino. */
+const SHOULDER = { hand: [0.33, 0.93 + UP, 0.12], tip: [0.2, 1.42 + UP, -0.42] } as const;
 /** Quanto si abbassa chi siede, perché le anche tocchino il sedile. */
 const SIT = RIG.hip - 0.398;
 const SHIN = RIG.hip - KNEE;
@@ -48,14 +50,15 @@ function stride(a: number, reach: number, run: number, go: number): { thigh: num
 }
 /** Filo fra l'anello dello zaino e l'occhiello del magnete. */
 const CORD = 0.115;
-/** Dove entra nello zaino il metal detector riposto, verso dove punta e quanto resta lunga l'asta. */
-const STOW = { at: [-0.01, 0.5, -0.17], way: [0.5, 1, -0.16], long: 0.57, size: 0.84 } as const;
-const BACK = new Vector3(0, 0, -1), SIDE = new Vector3(-1, 0, 0);
+/** Da dove escono dallo zaino e verso dove puntano il metal detector e la pala riposti; `up`: quanto sporge la piastra. */
+const STOW = { metal: { at: [0.07, 0.795, -0.213], way: [0.3, 1, -0.05], up: 0.19, size: 0.84 }, spade: { at: [-0.072, 0.79, -0.21], way: [-0.17, 1, -0.05], up: 0, size: 0.81 } } as const;
+const BACK = new Vector3(0, 0, -1);
 /** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
 const PACK_SEAT = [0.51, 0.005, 0.03] as const;
 
 /** Occhi strizzati dalla gioia. */
 const PIECES: PartName[] = ['body', 'pack', 'head', 'legL', 'legR', 'shinL', 'shinR', 'armL', 'armR', 'wristL', 'wristR', 'handL', 'handR', 'gripL', 'gripR'];
+const STILL: PartName[] = ['handL', 'handR', 'gripL', 'gripR'];
 const long = new Map<string, number>();
 const lengthOf = (key: string, make: () => { long: number }): number => { let l = long.get(key); if (l === undefined) long.set(key, (l = make().long)); return l; };
 /** Ruota `m` da +z verso `v` per la via più breve. */
@@ -63,11 +66,15 @@ const arc = (m: Mesh, v: Vector3): void => { const l = v.length() || 1; (m.rotat
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const cheerful = (t: number): boolean => t > 0.15 && t < 1.5;
 
+type Gesture = 'straps' | 'scratch' | 'scratchL' | 'hips' | 'scan' | 'watch' | 'stretch';
+interface Reach { at: Vector3; pole: Vector3; fist: boolean }
+/** Un gesto spontaneo in corso: quanto conta ora, dove vanno le mani e come si muove la testa. */
+interface Play { w: number; left: Reach | null; right: Reach | null; yaw: number; nod: number; roll: number }
 export class Figure {
   readonly root: TransformNode;
   readonly meshes: Mesh[] = [];
   private parts: Partial<Record<PartName, Mesh>> = {};
-  private shaft!: Mesh; private coil!: Mesh; private spade!: Mesh; private pin!: Mesh; private mag!: Mesh;
+  private shaft!: Mesh; private coil!: Mesh; private spade!: Mesh; private pin!: Mesh; private mag!: Mesh; private stem!: Mesh;
   /** potenziamento di ogni strumento: colore e scintille valgono in mano e appesi alla cintura */
   levels: Partial<Record<Tool, number>> = {};
   private shine: Partial<Record<Tool, StandardMaterial>> = {};
@@ -89,7 +96,7 @@ export class Figure {
         stars.length=0;
       }
       if (!n) {
-        mesh.material = this.mat; if (tool === 'detector') this.coil.material = this.mat;
+        mesh.material = this.mat; if (tool === 'detector') this.coil.material = this.stem.material = this.mat;
         for (const star of stars) star.setEnabled(false);
         continue;
       }
@@ -99,7 +106,7 @@ export class Figure {
       glow.specularColor.setAll(n / 9);
       const spectrum=n===9?[1.5,0.69,0.09]:n===8?[1.17,0.22,1.48]:n===7?[0.1,1.17,1.45]:[0.27,0.84,0.58];
       glow.emissiveColor.set(pulse*spectrum[0],pulse*spectrum[1],pulse*spectrum[2]);
-      mesh.material = glow; if (tool === 'detector') this.coil.material = glow;
+      mesh.material = glow; if (tool === 'detector') this.coil.material = this.stem.material = glow;
       const many = n < 7 || !this.sparkle ? 0 : [3,6,10][n-7];
       for (let i = 0; i < Math.max(many, stars.length); i++) {
         if (i >= many) { stars[i].setEnabled(false); continue; }
@@ -162,17 +169,17 @@ export class Figure {
   constructor(private scene: Scene, private mat: Material, private onMesh: (m: Mesh, caster: boolean) => void, /** gli altri giocatori: pezzi fini solo da vicino */ private other = false) {
     this.fine = !other;
     this.root = new TransformNode('figure', scene); this.group = new TransformNode('parts', scene); this.group.parent = this.root;
-    this.doll = new Doll(scene, mat, this.root, () => [...PIECES.map((k) => { const m = this.parts[k]; return m && (k.startsWith('hand') || k.startsWith('grip')) && !m.isEnabled(false) ? null : m ?? null; }), ...this.tools.map((m) => (m && this.shown.has(m) && !(this.apart && this.glows(m)) ? m : null))], PIECES.length + 5);
+    this.doll = new Doll(scene, mat, this.root, () => [...PIECES.map((k) => { const m = this.parts[k]; return m && (k.startsWith('hand') || k.startsWith('grip')) && !m.isEnabled(false) ? null : m ?? null; }), ...this.tools.map((m) => (m && this.shown.has(m) && !(this.apart && this.glows(m)) ? m : null))], PIECES.length + 6);
     onMesh(this.doll.mesh, true);
   }
-  private get tools(): Mesh[] { return [this.shaft, this.coil, this.spade, this.pin, this.mag]; }
+  private get tools(): Mesh[] { return [this.shaft, this.coil, this.spade, this.pin, this.mag, this.stem]; }
   /** Il modello leggero è quello che si vede. */
   private apart = false;
   /** Dal +5 in su lo strumento brilla: resta un oggetto a sé anche da lontano. */
   private glows(m: Mesh): boolean { return (this.levels[m === this.spade ? 'digger' : m === this.pin ? 'pinpointer' : m === this.mag ? 'magnet' : 'detector'] ?? 0) >= 5; }
   /** Sceglie fra pezzi fini e modello leggero: mai un personaggio vestito a metà. */
   settle(): void {
-    const near = !this.other || (this.fine && [...PIECES.map((k) => this.parts[k]!), ...this.tools].every(fits));
+    const near = !this.other || (this.fine && [...PIECES.filter((k) => !STILL.includes(k)).map((k) => this.parts[k]!), ...(this.hands ?? []).map((h) => h.mesh), ...this.tools].every(fits));
     this.apart = !near; this.doll.seen = !near;
     if (this.group.isEnabled(false) !== near) this.group.setEnabled(near);
     for (const m of this.tools) if (m) {
@@ -194,7 +201,7 @@ export class Figure {
   /** I pezzi si creano una volta; cambiando abito cambia solo la geometria, condivisa fra chi è vestito uguale. */
   private buildBody(b: Body, o: Outfit): void {
     const w = wide(b), hip = hipX(w), side = (this.side = shoulderX(w));
-    const at: Record<PartName, V3> = {
+    const at: Partial<Record<PartName, V3>> = {
       body: [0, 0, 0], pack: [0, 0, 0], head: [0, RIG.neck, 0], lids: [0, 0, 0],
       legL: [-hip, RIG.hip, 0], legR: [hip, RIG.hip, 0], shinL: [0, -KNEE, 0], shinR: [0, -KNEE, 0],
       armL: [-side, RIG.shoulder, 0], armR: [side, RIG.shoulder, 0], wristL: [0, 0, 0], wristR: [0, 0, 0],
@@ -208,11 +215,16 @@ export class Figure {
         this.meshes.push(m); this.onMesh(m, false);
         if (name === 'lids') m.setEnabled(false);
       }
-      m.position.set(...at[name]);
+      m.position.set(...at[name]!);
     }
+    // da vicino le mani sono quelle con le dita: queste restano al modello leggero
+    for (const n of STILL) this.parts[n]!.isVisible = false;
+    this.hands ??= ([-1, 1] as const).map((k) => { const h = new Hand(this.scene, this.mat, this.root, this.group, this.parts[k < 0 ? 'wristL' : 'wristR']!, k); this.onMesh(h.mesh, false); return h; });
+    this.hip = hip;
     this.worn = { b: structuredClone(b), o: structuredClone(o) };
     this.fit();
   }
+  private hands: Hand[] | null = null; private hip = 0.09;
   private worn: { b: Body; o: Outfit } | null = null;
   private kit = { detector: 'grillo', digger: '', pinpointer: '', magnet: '' };
   /** Abbastanza vicino da meritare i pezzi fini. */
@@ -220,15 +232,15 @@ export class Figure {
   get close(): boolean { return this.fine; }
   set close(v: boolean) { if (v !== this.fine) { this.fine = v; if (v) this.fit(); } }
   /** Uscito di scena da un pezzo: i pezzi fini non occupano più memoria. */
-  lighten(): void { if (this.other && !this.fine) for (const m of [...Object.values(this.parts), ...this.tools.filter((t) => t && !this.glows(t))]) if (m) strip(m); }
+  lighten(): void { if (this.other && !this.fine) for (const m of [...Object.values(this.parts), ...(this.hands ?? []).map((h) => h.mesh), ...this.tools.filter((t) => t && !this.glows(t))]) if (m) strip(m); }
   private fit(): void {
     if (!this.worn || !this.shaft) return;
     const person = (part: PartName, low: boolean): PartJob => ({ kind: 'person', part, body: this.worn!.b, outfit: this.worn!.o, equipped: this.equipped, low });
     const gear = (part: ToolPart, key: string, low: boolean): PartJob => ({ kind: 'tool', part, key, low }), k = this.kit;
-    const kits: [ToolPart, string][] = [['shaft', k.detector], ['coil', k.detector], ['spade', k.digger], ['pin', k.pinpointer], ['mag', k.magnet]];
+    const kits: [ToolPart, string][] = [['shaft', k.detector], ['coil', k.detector], ['spade', k.digger], ['pin', k.pinpointer], ['mag', k.magnet], ['stem', k.detector]];
     this.doll.wear({ kind: 'doll', of: [...PIECES.map((n) => person(n, true)), ...kits.map(([n, key]) => gear(n, key, true))] }, this.other ? 0 : 2);
     kits.forEach(([n, key], i) => { if (!this.other || this.fine || this.glows(this.tools[i])) wearShape(this.tools[i], gear(n, key, this.other), 1); });
-    if (this.fine) for (const n of Object.keys(this.parts) as PartName[]) wearShape(this.parts[n]!, person(n, false), this.other ? 1 : 0);
+    if (this.fine) { for (const n of Object.keys(this.parts) as PartName[]) if (!STILL.includes(n)) wearShape(this.parts[n]!, person(n, false), this.other ? 1 : 0); for (const h of this.hands ?? []) h.wear(this.worn.b, this.worn.o, this.other ? 1 : 0); }
   }
 
   private buildTools(key: string, digger?: string, pinpointer?: string, magnet?: string): void {
@@ -238,7 +250,7 @@ export class Figure {
       const glass = new StandardMaterial('glass', this.scene); glass.disableLighting = true; glass.emissiveColor.set(1, 0.94, 0.74);
       const g = new Geo(1); g.jit = 0; g.cyl(0, 0, 0.358, 0.14, 0.14, 0.012, 0xffffff, 'z', 20);
       this.meshes.push(g.build('lens', this.scene, glass, this.lamp));
-      this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin'); this.mag = make('mag');
+      this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin'); this.mag = make('mag'); this.stem = make('stem');
       const cord = new Geo(1); cord.cyl(0, 0, CORD / 2, 0.0065, 0.0065, CORD, 0xd8b777, 'z', 8);
       for (const [at, r] of [[0.012, 0.0125], [0.024, 0.0105], [CORD - 0.014, 0.0125]]) cord.sphere(0, 0, at, r, r, 0.008, 0xc09a58, 8, 6);
       this.holster = holsterParts().build('holster', this.scene, this.mat, this.group); this.holster.isPickable = false; this.holster.receiveShadows = true; this.meshes.push(this.holster); this.onMesh(this.holster, false);
@@ -288,7 +300,7 @@ export class Figure {
   /** Attacco della spalla, che segue busto e torsione. */
   private socket(side: number, bob: number): Vector3 {
     const at = this.parts[side < 0 ? 'armL' : 'armR']!.position;
-    return at.set(side * this.side * Math.cos(this.twist), HIP + bob + TORSO * Math.cos(this.lean), TORSO * Math.sin(this.lean) - side * this.side * Math.sin(this.twist));
+    return at.set(this.shift + side * this.side * Math.cos(this.twist), HIP + bob + TORSO * Math.cos(this.lean), TORSO * Math.sin(this.lean) - side * this.side * Math.sin(this.twist));
   }
   /** Braccio sciolto, al contrario delle gambe: oscilla dalla spalla e si piega solo al gomito, come una cerniera, così l'avambraccio non gira mai su se stesso.
    *  `busy` = quanto conta invece la posa già data con `arm`. */
@@ -319,15 +331,47 @@ export class Figure {
     point(upper,joint.subtract(shoulder));lower.position.copyFrom(joint);point(lower,hand.subtract(joint));
     return hand;
   }
+  private grasp: [Vector3 | null, Vector3 | null] = [null, null];
   /** Mano aperta, oppure chiusa attorno a un manico rivolto verso `dir` (coordinate del personaggio). */
   private hold(side: number, dir: Vector3 | null): void {
     const l = side < 0, open = this.parts[l ? 'handL' : 'handR']!, shut = this.parts[l ? 'gripL' : 'gripR']!, lower = this.parts[l ? 'wristL' : 'wristR']!;
     if (open.isEnabled(false) === !!dir) open.setEnabled(!dir);
     if (shut.isEnabled(false) !== !!dir) shut.setEnabled(!!dir);
+    this.grasp[l ? 0 : 1] = dir ? dir.applyRotationQuaternion(Quaternion.Inverse(lower.rotationQuaternion!)) : null;
     if (!dir) return;
     const v = dir.normalizeToNew().applyRotationQuaternion(Quaternion.Inverse(lower.rotationQuaternion!));
     // il polso si piega, ma non si spezza
     v.z = Math.max(v.z, Math.hypot(v.x, v.y) * 0.6); arc(shut, v);
+  }
+  // ---- vita da fermo: peso, sguardo, piccoli gesti
+  private rest = 0; private shift = 0; private shiftTo = 0; private shiftT = 1; private lookX = 0; private lookY = 0; private toX = 0; private toY = 0; private lookT = 1; private turnT = 0; private life = Math.random() * 90;
+  private gesture: { kind: Gesture; t: number; long: number } | null = null; private pause = 2 + Math.random() * 4;
+  /** `calm`: 1 = fermo e senza niente da fare; `hands`: anche la destra è libera. */
+  private live(dt: number, calm: number, hands: boolean): Play | null {
+    const near = (k: number) => 1 - Math.exp(-dt * k), rnd = Math.random;
+    this.life += dt; this.rest += (calm - this.rest) * near(calm < this.rest ? 9 : 2.5); if (this.rest < 0.004) this.rest = 0;
+    const r = this.rest, sharp = hands ? 1 : 0.35;
+    if ((this.shiftT -= dt) < 0) { this.shiftTo = (this.shiftTo > 0 ? -1 : 1) * (0.014 + rnd() * 0.017); this.shiftT = 3.2 + rnd() * 5; }
+    this.shift += (this.shiftTo * r - this.shift) * near(r > 0.5 ? 1.8 : 9); if (!r && Math.abs(this.shift) < 0.0005) this.shift = 0;
+    if ((this.lookT -= dt) < 0) { this.toY = rnd() < 0.3 ? 0 : (rnd() - 0.5) * 1.25; this.toX = (rnd() - 0.42) * 0.28; this.lookT = 1.1 + rnd() * 3.2; }
+    this.lookY += (this.toY * r * sharp - this.lookY) * near(5); this.lookX += (this.toX * r * sharp - this.lookX) * near(4);
+    this.turnT = this.lookY * 0.16 + 0.03 * Math.sin(this.life * 0.6) * r;
+    const g = this.gesture;
+    if (!g) {
+      if (r > 0.9 && (this.pause -= dt) < 0) { const list: Gesture[] = hands ? ['straps', 'scratch', 'hips', 'scan', 'watch', 'stretch'] : ['watch', 'scratchL']; const kind = list[Math.floor(rnd() * list.length)]; this.gesture = { kind, t: 0, long: { straps: 3.4, scratch: 2.2, scratchL: 2.2, hips: 4.6, scan: 3.2, watch: 2.6, stretch: 2.8 }[kind] }; }
+      return null;
+    }
+    g.t += dt * (r < 0.6 ? 4 : 1);
+    if (g.t >= g.long || !r) { this.gesture = null; this.pause = 3.5 + rnd() * 6; return null; }
+    const e = Math.max(0, Math.min(1, g.t / 0.55, (g.long - g.t) / 0.55)), w = e * e * (3 - 2 * e) * r, v = (a: number, b: number, c: number) => new Vector3(a, b, c), play: Play = { w, left: null, right: null, yaw: 0, nod: 0, roll: 0 };
+    const pair = (at: Vector3, pole: Vector3, fist = false) => { play.right = { at, pole, fist }; play.left = { at: v(-at.x, at.y, at.z), pole: v(-pole.x, pole.y, pole.z), fist }; };
+    if (g.kind === 'straps') { pair(v(0.105, 0.815 + 0.012 * Math.sin(g.t * 5), 0.19), v(0.8, -1, -0.1), true); play.nod = -0.04; }
+    else if (g.kind === 'hips') { pair(v(this.hips + 0.035, 0.665, 0.045), v(1, -0.15, -0.55)); play.nod = -0.05; }
+    else if (g.kind === 'stretch') { pair(v(0.2, 1.31, -0.03), v(1, 0.1, -0.5)); play.nod = -0.2; }
+    else if (g.kind === 'scan') { play.right = { at: v(0.125, 1.25, 0.2), pole: v(1, -0.25, 0), fist: false }; play.yaw = 0.5 * Math.sin(g.t * 1.9 - 1.6); }
+    else if (g.kind === 'watch') { play.left = { at: v(0.02, 0.88, 0.27), pole: v(-1, -0.7, 0), fist: false }; play.nod = 0.36; play.yaw = -0.12; }
+    else { const k = g.kind === 'scratch' ? 1 : -1; play[k > 0 ? 'right' : 'left'] = { at: v(k * 0.19, 1.29 + 0.016 * Math.sin(g.t * 17), -0.05), pole: v(k, -0.1, -0.2), fist: false }; play.roll = -0.12 * k; play.nod = 0.08; }
+    return play;
   }
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
   pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false, air = 0): void {
@@ -380,25 +424,33 @@ export class Figure {
     const lc = Math.cos(lean), ls = Math.sin(lean), hip = HIP + bob;
     for (const m of [p.body, p.pack!, p.head!]) { const h = m.position.y - hip, d = m.position.z; m.position.y = hip + h * lc - d * ls; m.position.z = h * ls + d * lc; }
     p.body.rotation.x = p.pack!.rotation.x = lean;
+    const away = tool === 'detector' && !!target && this.carry > 0.5, play = this.live(dt, (seated || this.eyes || low > 0.01 || digs || air || cheer || sad ? 0 : 1) * (1 - go), !target || away);
+    // il peso passa da una gamba all'altra: i piedi restano dove sono, l'altra gamba si rilassa
+    const d = this.shift, ease = Math.min(1, Math.abs(d) / 0.03), slack = d > 0 ? [p.legL!, p.shinL!] : [p.legR!, p.shinR!];
+    p.legL!.position.x = d - this.hip; p.legR!.position.x = d + this.hip; p.legL!.rotation.z -= d / RIG.hip; p.legR!.rotation.z -= d / RIG.hip;
+    slack[0].rotation.x -= 0.12 * ease; slack[1].rotation.x += 0.22 * ease;
+    const breath = Math.sin(this.calm * 0.5); p.body.scaling.set(1 + 0.005 * breath, 1, 1 + 0.016 * breath);
     // le spalle girano al contrario delle gambe; con uno strumento in mano, meno
-    const tw = this.twist = -beat * (0.15 + 0.17 * run) * (target && !this.carry ? 0.45 : 1), tc = Math.cos(tw), ts = Math.sin(tw);
+    const tw = this.twist = -beat * (0.15 + 0.17 * run) * (target && !this.carry ? 0.45 : 1) + this.turnT, tc = Math.cos(tw), ts = Math.sin(tw);
     p.body.rotation.y = tw; p.pack!.rotation.y = seated ? 0 : tw;
     for (const m of seated ? [p.body] : [p.body, p.pack!]) { m.position.x = m.position.z * ts; m.position.z *= tc; }
+    p.body.position.x += d; if (!seated) p.pack!.position.x += d; p.head!.position.x = d;
     const see = (m: Mesh, on: boolean) => { if (m.isEnabled(false) !== on) m.setEnabled(on); };
     see(p.head!, !this.eyes); for (const m of [p.body, p.pack!, p.legL!, p.legR!]) see(m, !this.bare);
     for (const m of [p.armL!, p.wristL!]) see(m, !this.bare || this.torch); for (const m of [p.armR!, p.wristR!]) see(m, !this.bare);
-    p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += (lean - gait) * 0.45; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.calm * 0.35) * 0.025;
+    p.head!.rotation.x = away ? 0 : tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += (lean - gait) * 0.45; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.calm * 0.35) * 0.025;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
     const lift=cheer?Math.min(1,this.cheerT*8,(1.6-this.cheerT)*6):wave;
     this.raise += ((this.torch && !seated ? 1 : 0) - this.raise) * (1 - Math.exp(-dt * 12));
     const up = this.raise * (1 - lift);
     // la mano libera: lungo il fianco, oppure avanti con la torcia, oppure in alto
     const mixed = (a: number, b: number) => a + (b - a) * lift;
-    const busy = 1 - (1 - lift) * (1 - up);
-    if (!seated && busy > 0.001) this.arm(-1, bob, new Vector3(mixed(this.eyes ? -0.34 : -0.17, -this.hips - 0.172 - 0.078 * Math.sin(13 * this.waveT)), bob + mixed(0.77, 1.17) + UP, mixed(this.eyes ? 0.14 : 0.31, 0.14)));
+    const spare = play?.left && lift < 0.001 && up < 0.001 ? play.left : null, busy = spare ? play!.w : 1 - (1 - lift) * (1 - up);
+    if (spare) this.arm(-1, bob, spare.at.add(new Vector3(this.shift, bob, 0)), spare.pole);
+    else if (!seated && busy > 0.001) this.arm(-1, bob, new Vector3(mixed(this.eyes ? -0.34 : -0.17, -this.hips - 0.172 - 0.078 * Math.sin(13 * this.waveT)), bob + mixed(0.77, 1.17) + UP, mixed(this.eyes ? 0.14 : 0.31, 0.14)));
     const free = seated ? this.arm(-1, bob, new Vector3(-this.hips - 0.032, bob + 0.79 + UP, 0.33)) : this.loll(-1, bob, -beat, run, busy);
     this.lamp.setEnabled(this.raise > 0.35);
-    this.hold(-1, seated ? new Vector3(0, 0.5, 1) : null);
+    this.hold(-1, seated ? new Vector3(0, 0.5, 1) : spare?.fist && busy > 0.6 ? new Vector3(0, 1, 0) : null);
     if (this.lamp.isEnabled()) {
       let turn = 0, dip = 0.2;
       if (this.gaze) {
@@ -412,59 +464,51 @@ export class Figure {
       this.lamp.position.set(free.x + Math.sin(turn) * Math.cos(dip) * 0.07, free.y - Math.sin(dip) * 0.07, free.z + Math.cos(turn) * Math.cos(dip) * 0.07);
     }
     if(sad){p.head!.rotation.x=0.55*sad;p.head!.rotation.y=Math.sin(this.sadT*7)*0.32*sad;p.body.position.y-=0.02*sad;p.head!.position.y-=0.03*sad;}
-    else p.head!.rotation.y=0;
-    const stop=!target||!!cheer||!!(sad&&tool!=='detector');
+    else { p.head!.rotation.y = this.lookY + (play ? play.w * play.yaw : 0); p.head!.rotation.x += this.lookX + (play ? play.w * play.nod : 0); p.head!.rotation.z += this.lookY * 0.1 + (play ? play.w * play.roll : 0); }
+    const stop=!target||away||!!cheer||!!(sad&&tool!=='detector');
     if(stop){
-      const joy = seated ? 1 : cheer ? lift : 0;
-      if (joy) this.arm(1, bob, seated ? new Vector3(this.hips + 0.035, bob + 0.79 + UP, 0.33) : new Vector3(this.hips + 0.22, bob + 1.19 + UP, 0.08));
+      const [gx, gy, gz] = SHOULDER.hand, act = play?.right, stowing = away ? Math.min(1, (1 - this.carry) * 2) : 0, joy = seated ? 1 : cheer ? lift : Math.max(stowing, act ? play!.w : 0);
+      if (joy > 0.001) this.arm(1, bob, seated ? new Vector3(this.hips + 0.035, bob + 0.79 + UP, 0.33) : cheer ? new Vector3(this.hips + 0.22, bob + 1.19 + UP, 0.08) : act && !stowing ? act.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(gx, bob + gy, gz), act && !stowing && !cheer ? act.pole : undefined);
       if (!seated) this.loll(1, bob, beat, run, joy);
-      this.hold(1, seated ? new Vector3(0, 0.5, 1) : null);
+      this.hold(1, seated ? new Vector3(0, 0.5, 1) : act?.fist && joy > 0.6 ? new Vector3(0, 1, 0) : null);
     }
     this.shown.clear();
     if (this.equipped && !seated) {
-      for (const m of [this.spade, this.pin, this.mag]) {
-        const shovel = m === this.spade, back = m === this.mag;
-        if (target && (back || (!cheer && !sad)) && tool === (shovel ? 'digger' : back ? 'magnet' : 'pinpointer')) {
-          m.parent = null; m.rotationQuaternion = null;
-          m.scaling.setAll(1);
-          m.rotation.setAll(0);
-          if (shovel || back) this.loose[shovel ? 0 : 2].drop();
-          // la fondina resta al suo posto anche vuota
-          else this.dangle(dt, null, 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
-        } else this.dangle(dt, m, shovel ? 0 : back ? 2 : 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
-      }
-    } else for (const l of this.loose) l.drop();
+      const using = (k: Tool, m: Mesh) => { const on = !!target && tool === k && (k === 'magnet' || (!cheer && !sad)); if (on) this.take(m); return on; };
+      if (!using('digger', this.spade)) this.stow(this.spade, 'spade', (this.shovelLength - 0.2) * STOW.spade.size);
+      // la fondina resta al suo posto anche vuota
+      this.dangle(dt, using('pinpointer', this.pin) ? null : this.pin, 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
+      if (using('magnet', this.mag)) this.loose[2].drop(); else this.dangle(dt, this.mag, 2, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
+    } else { this.loose[1].drop(); this.loose[2].drop(); }
     this.holster.setEnabled(this.equipped && !seated && !this.bare);
-    this.stow(!seated && (!target || tool !== 'detector' || stop));
+    if (target && tool === 'detector' && !stop) { this.take(this.shaft); this.take(this.coil); }
+    else if (!seated) { this.stow(this.stem, 'metal', -STOW.metal.up); this.stow(this.coil, 'metal', -STOW.metal.up); }
     this.thread.setEnabled(this.shown.has(this.mag) && this.mag.parent === this.root);
     this.polish();
     if (this.rope && (tool !== 'magnet' || !target)) this.rope.setEnabled(false);
     if (target && tool === 'magnet') this.angle(dt, x, y, z, yaw, bob, stop);
     else if (target && !stop) this.aim(x, y, z, yaw, tool, target, bob);
+    this.hands?.forEach((h, i) => { h.move(dt, this.grasp[i], 1 - run); const on = this.parts[i ? 'wristR' : 'wristL']!.isEnabled(false); if (h.mesh.isEnabled(false) !== on) h.mesh.setEnabled(on); });
     this.settle();
   }
   // ---- attrezzi appesi allo zaino
-  private loose = [new Dangle([0.4], 3.2, 0.65), new Dangle([0.22], 7, 0.2), new Dangle([CORD, 0.09], 2, 1.05)] as const;
+  private loose = { 1: new Dangle([0.22], 7, 0.2), 2: new Dangle([CORD, 0.09], 2, 1.05) };
   private thread!: Mesh; private holster!: Mesh;
-  /** Metal detector riposto: impugnatura dentro lo zaino, asta accorciata e piastra che spunta di lato alla testa. */
-  private stow(on: boolean): void {
-    for (const m of [this.shaft, this.coil]) {
-      if (!on) { if (m.parent) { m.parent = null; m.rotationQuaternion = null; m.rotation.setAll(0); m.scaling.setAll(1); } continue; }
-      const body = this.parts.body!, shaft = m === this.shaft, k = STOW.size;
-      const trunk = Quaternion.RotationYawPitchRoll(body.rotation.y, body.rotation.x, 0), sway = 0.022 * this.pace / 5.5 * Math.sin(this.phase * 2);
-      const way = new Vector3(STOW.way[0] + sway, STOW.way[1], STOW.way[2]).normalize(), at = new Vector3(STOW.at[0], STOW.at[1] + BUILD.rise, STOW.at[2]);
-      if (!shaft) at.addInPlace(way.scale(STOW.long));
-      m.parent = this.root; m.scaling.set(k, k, shaft ? STOW.long : k);
-      m.position.copyFrom(body.position).addInPlace(at.applyRotationQuaternion(trunk));
-      const right = Vector3.Cross(shaft ? SIDE : BACK, way).normalize();
-      trunk.multiplyToRef(Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(way, right), way), (m.rotationQuaternion ??= new Quaternion()));
-      if (!this.bare) this.shown.add(m);
-    }
+  /** Infilato nello zaino: `slide` = quanto dell'attrezzo sta sotto il bordo. */
+  private stow(m: Mesh, where: keyof typeof STOW, slide: number): void {
+    const { at, way: w, size } = STOW[where], body = this.parts.body!, trunk = Quaternion.RotationYawPitchRoll(body.rotation.y, body.rotation.x, 0);
+    const way = new Vector3(w[0] + 0.02 * this.pace / 5.5 * Math.sin(this.phase * 2), w[1], w[2]).normalize(), right = Vector3.Cross(BACK, way).normalize();
+    m.parent = this.root; m.scaling.setAll(size);
+    m.position.copyFrom(body.position).addInPlace(new Vector3(at[0], at[1] + BUILD.rise, at[2]).subtract(way.scale(slide)).applyRotationQuaternion(trunk));
+    trunk.multiplyToRef(Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(way, right), way), (m.rotationQuaternion ??= new Quaternion()));
+    if (!this.bare) this.shown.add(m);
   }
+  /** In mano: coordinate del mondo. */
+  private take(m: Mesh): void { if (m.parent || m.rotationQuaternion) { m.parent = null; m.rotationQuaternion = null; m.rotation.setAll(0); } m.scaling.setAll(1); }
   /** Un attrezzo appeso: il gancio segue il busto, il resto lo fa il peso. */
-  private dangle(dt: number, m: Mesh | null, which: 0 | 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
-    const back = which === 2, side = back ? 0 : which ? 1 : -1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
-    const X = side * this.hips, h = [0.588, 0.532, HOOK[1]][which] + BUILD.rise, d = (back ? HOOK[2] : -0.249) * BUILD.depth, Z = h * ls + d * lc;
+  private dangle(dt: number, m: Mesh | null, which: 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
+    const back = which === 2, side = back ? 0 : 1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
+    const X = side * this.hips, h = (back ? HOOK[1] : 0.532) + BUILD.rise, d = (back ? HOOK[2] : -0.249) * BUILD.depth, Z = h * ls + d * lc;
     const hx = b.x + X * tc + Z * ts, hy = b.y + h * lc - d * ls, hz = b.z - X * ts + Z * tc, chain = this.loose[which];
     const world = (v: Vector3) => new Vector3(x + v.x * c + v.z * s, y + v.y, z - v.x * s + v.z * c), inner = (v: Vector3) => new Vector3((v.x - x) * c - (v.z - z) * s, v.y - y, (v.x - x) * s + (v.z - z) * c);
     const hook = world(new Vector3(hx, hy, hz));
@@ -478,7 +522,7 @@ export class Figure {
     const top = new Vector3(hx, hy, hz), low = inner(chain.end(0));
     if (which === 1) { this.holster.position.copyFrom(top); hung(top, low, tw, (this.holster.rotationQuaternion ??= new Quaternion())); }
     if (!m) return;
-    m.parent = this.root; m.scaling.setAll(which ? 1 : 0.81);
+    m.parent = this.root; m.scaling.setAll(1);
     if (back) {
       m.position.copyFrom(low); hung(low, inner(chain.end(1)), tw, (m.rotationQuaternion ??= new Quaternion()));
       this.thread.position.copyFrom(top); hung(top, low, tw, (this.thread.rotationQuaternion ??= new Quaternion()));
@@ -538,7 +582,7 @@ export class Figure {
     const c = Math.cos(yaw), s = Math.sin(yaw), hx = this.hips + 0.032, hz = 0.24;
     const world = (lx: number, ly: number, lz: number) => new Vector3(x + lx * c + lz * s, y + ly, z - lx * s + lz * c);
     const dx=target.x-x,dz=target.z-z,lx=dx*c-dz*s,lz=dx*s+dz*c;
-    const swing=Math.atan2(lx-hx,Math.max(0.16,lz)), k=this.carry;
+    const swing=Math.atan2(lx-hx,Math.max(0.16,lz)), k=Math.min(1,this.carry*2);
     const mix=(a:number,b:number)=>a+(b-a)*k;
     const [gx,gy,gz]=SHOULDER.hand;
     const u=tool==='digger'?this.digT:1, digs=tool==='digger'&&this.digs, both=digs?this.stroke('both'):0;
@@ -619,5 +663,5 @@ export class Figure {
   /** Tutto ciò che si vede da vicino, attrezzi e scintillii compresi. */
   meshList(): Mesh[] { return [...this.root.getChildMeshes(), ...this.tools.flatMap((m) => (m && m.parent === null ? [m, ...m.getChildMeshes()] : [])), ...(this.rope ? [this.rope] : [])].filter((m) => m !== this.doll.mesh) as Mesh[]; }
   setVisible(v: boolean): void { this.root.setEnabled(v); if (!v) { for (const m of this.tools) m?.setEnabled(false); this.rope?.setEnabled(false); } }
-  dispose(): void { this.rope?.dispose(); this.ropeMat?.dispose(); this.doll.dispose(); for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
+  dispose(): void { for (const h of this.hands ?? []) h.dispose(); this.rope?.dispose(); this.ropeMat?.dispose(); this.doll.dispose(); for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
 }

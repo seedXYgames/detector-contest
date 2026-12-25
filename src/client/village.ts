@@ -362,7 +362,7 @@ export class Village {
       g.col.push(...src.col);
       for (let i = 0; i < src.idx.length; i += 3) if ([0, 1, 2].every((k) => keep(at[src.idx[i + k]]))) g.idx.push(src.idx[i] + o, src.idx[i + 1] + o, src.idx[i + 2] + o);
     };
-    const [a, b] = [detectorParts(DETECTORS[0].key), detectorParts(DETECTORS[1].key)], [p, q] = [probeParts(PINPOINTERS[0]), probeParts(PINPOINTERS[1])];
+    const [a, b] = [detectorParts('grillo'), detectorParts('tasso')], [p, q] = [probeParts(PINPOINTERS[0]), probeParts(PINPOINTERS.find((x) => x.key === 'pungiglione')!)];
     lay(a.shaft, -8.56, Y + 0.09, 9.12, 0.12, 0.85, (z) => z < 0.62); lay(a.shaft, -8.86, Y + 0.03, 11.12, 1.9, 0.8, (z) => z > 0.66);
     lay(a.coil, -8.3, Y + 0.035, 9.3, 0.5); lay(b.coil, -8.62, Y + 0.17, 10.55, 0.3, 1, (z) => z > -0.06, 1.25); lay(b.shaft, -7.86, Y + 0.09, 10.02, 0.08, 0.6, (z) => z < 0.5);
     lay(p.geo, -8.3, Y + 0.036, 11.18, 1.3, 1, (z) => z < 0.15); lay(p.geo, -8.02, Y + 0.036, 11.26, 0.7, 1, (z) => z > 0.12); lay(q.geo, -8.18, Y + 0.036, 10.42, 2.2); lay(q.geo, -7.86, Y + 0.036, 11.08, -0.5, 1, (z) => z < 0.2);

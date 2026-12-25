@@ -109,7 +109,8 @@ export function bury(world: World, stock: Stock, prefix: string, secret: string,
    */
   const readable = (t: Target, all: Target[]): boolean => {
     const mineral = mineralAt(world, t.x, t.z);
-    return DETECTORS.every((m) => t.depth >= reachOf(t.type, m, mineral) || findGoodPass(t, all, m, mineral, 'snow') !== null);
+    // gli altri modelli sentono qualcosa di intermedio fra questi
+    return DETECTORS.filter((m) => ['grillo', 'tasso', 'gufo'].includes(m.key)).every((m) => t.depth >= reachOf(t.type, m, mineral) || findGoodPass(t, all, m, mineral, 'snow') !== null);
   };
 
   const starts = world.arena ? [arenaStart(world, 0), arenaStart(world, 1)] : [];

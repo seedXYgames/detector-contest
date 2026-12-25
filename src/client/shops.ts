@@ -64,9 +64,9 @@ export class Store {
     };
     let cards: HTMLElement[];
     if (shelf === 'detector') { const l = up(DETECTORS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('depth'), d.depth / 0.53, `${Math.round(d.depth * 100)} cm`, m.depth / 0.53), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, m.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - m.response / 260))); }
-    else if (shelf === 'digger') { const l = up(DIGGERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('width'), d.radius / 0.26, `${Math.round(d.radius * 200)} cm`, m.radius / 0.26), bar(t('bite'), d.bite / 0.16, `${Math.round(d.bite * 100)} cm`, m.bite / 0.16))); }
-    else if (shelf === 'magnet') { const l = up(MAGNETS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('rope'), d.rope / 10.6, `${d.rope.toFixed(1)} m`, m.rope / 10.6), bar(t('grip'), d.grip / 0.76, `${Math.round(d.grip * 100)} cm`, m.grip / 0.76), bar(t('force'), d.force / 196, `${Math.round(d.force)} kg`, m.force / 196))); }
-    else { const l = up(PINPOINTERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('range'), d.range / 0.37, `${Math.round(d.range * 100)} cm`, m.range / 0.37), bar(t('focus'), d.focus / 2.4, `×${d.focus.toFixed(1)}`, m.focus / 2.4))); }
+    else if (shelf === 'digger') { const l = up(DIGGERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('width'), d.radius / 0.26, `${Math.round(d.radius * 200)} cm`, m.radius / 0.26), bar(t('bite'), d.bite / 0.2, `${Math.round(d.bite * 100)} cm`, m.bite / 0.2))); }
+    else if (shelf === 'magnet') { const l = up(MAGNETS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('rope'), d.rope / 11.2, `${d.rope.toFixed(1)} m`, m.rope / 11.2), bar(t('grip'), d.grip / 0.89, `${Math.round(d.grip * 100)} cm`, m.grip / 0.89), bar(t('force'), d.force / 246, `${Math.round(d.force)} kg`, m.force / 246))); }
+    else { const l = up(PINPOINTERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('range'), d.range / 0.45, `${Math.round(d.range * 100)} cm`, m.range / 0.45), bar(t('focus'), d.focus / 3.2, `×${d.focus.toFixed(1)}`, m.focus / 3.2))); }
     return [el('div', { class: 'wares' }, ...cards), el('p', { class: 'hint' }, el('i'), t('compared'))];
   }
 

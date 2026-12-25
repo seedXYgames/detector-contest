@@ -174,24 +174,44 @@ export const findType = (key: string): FindType => {
 export interface DetectorModel { key: string; name: Text; price: number; /** m, su un bersaglio di taglia 1 */ depth: number; /** 0..1 */ stability: number; /** ms */ response: number; color: string }
 export const DETECTORS: DetectorModel[] = [
   { key: 'grillo', name: { it: 'Grillo', en: 'Cricket' }, price: 0, depth: 0.3, stability: 0.45, response: 200, color: '#2f7f86' },
+  { key: 'riccio', name: { it: 'Riccio', en: 'Hedgehog' }, price: 70, depth: 0.32, stability: 0.4, response: 150, color: '#8a6a42' },
   { key: 'tasso', name: { it: 'Tasso', en: 'Badger' }, price: 180, depth: 0.36, stability: 0.65, response: 130, color: '#d9812e' },
+  { key: 'volpe', name: { it: 'Volpe', en: 'Fox' }, price: 280, depth: 0.34, stability: 0.6, response: 75, color: '#d2542c' },
+  { key: 'lontra', name: { it: 'Lontra', en: 'Otter' }, price: 340, depth: 0.37, stability: 0.88, response: 170, color: '#3f7fa6' },
+  { key: 'talpa', name: { it: 'Talpa', en: 'Mole' }, price: 460, depth: 0.425, stability: 0.55, response: 190, color: '#7a5f94' },
+  { key: 'falco', name: { it: 'Falco', en: 'Falcon' }, price: 560, depth: 0.39, stability: 0.74, response: 55, color: '#b9c4cb' },
   { key: 'gufo', name: { it: 'Gufo', en: 'Owl' }, price: 650, depth: 0.43, stability: 0.85, response: 70, color: '#c9a13a' },
 ];
 export interface DiggerModel { key: string; name: Text; price: number; radius: number; bite: number; color: string }
 export const DIGGERS: DiggerModel[] = [
   { key: 'paletta', name: { it: 'Paletta da giardino', en: 'Garden trowel' }, price: 0, radius: 0.13, bite: 0.09, color: '#7d8a8c' },
+  { key: 'cazzuola', name: { it: 'Cazzuola', en: 'Mason trowel' }, price: 40, radius: 0.12, bite: 0.115, color: '#a9b1b4' },
   { key: 'vanghetta', name: { it: 'Vanghetta', en: 'Hand spade' }, price: 90, radius: 0.17, bite: 0.11, color: '#b5642d' },
+  { key: 'zappetta', name: { it: 'Zappetta', en: 'Hand hoe' }, price: 130, radius: 0.2, bite: 0.085, color: '#5f8a4a' },
+  { key: 'carotatore', name: { it: 'Carotatore', en: 'Plug cutter' }, price: 170, radius: 0.135, bite: 0.15, color: '#3f7fa6' },
+  { key: 'badile', name: { it: 'Badile', en: 'Round shovel' }, price: 210, radius: 0.2, bite: 0.12, color: '#a5462f' },
+  { key: 'piccozza', name: { it: 'Piccozza', en: 'Pick' }, price: 240, radius: 0.15, bite: 0.16, color: '#6a7a8c' },
   { key: 'vanga', name: { it: 'Vanga dentata', en: 'Serrated spade' }, price: 260, radius: 0.21, bite: 0.13, color: '#c9a13a' },
 ];
 export interface PinpointerModel { key: string; name: Text; price: number; /** m */ range: number; /** più alto = distingue meglio due punti vicini */ focus: number; color: string }
 export const PINPOINTERS: PinpointerModel[] = [
   { key: 'spillo', name: { it: 'Spillo', en: 'Pin' }, price: 0, range: 0.24, focus: 1, color: '#d9812e' },
+  { key: 'ago', name: { it: 'Ago', en: 'Needle' }, price: 30, range: 0.22, focus: 1.5, color: '#c9ced1' },
   { key: 'pungiglione', name: { it: 'Pungiglione', en: 'Stinger' }, price: 80, range: 0.3, focus: 1.9, color: '#c9a13a' },
+  { key: 'lucciola', name: { it: 'Lucciola', en: 'Firefly' }, price: 120, range: 0.34, focus: 1.2, color: '#8fbf3f' },
+  { key: 'zanzara', name: { it: 'Zanzara', en: 'Mosquito' }, price: 160, range: 0.26, focus: 2.6, color: '#7a68b8' },
+  { key: 'scorpione', name: { it: 'Scorpione', en: 'Scorpion' }, price: 220, range: 0.36, focus: 1.6, color: '#a5303b' },
+  { key: 'calabrone', name: { it: 'Calabrone', en: 'Hornet' }, price: 300, range: 0.35, focus: 2.3, color: '#e0b020' },
 ];
 export interface MagnetModel { key: string; name: Text; price: number; /** m di corda */ rope: number; /** m entro cui il ferro si attacca */ grip: number; /** kg che regge */ force: number; color: string }
 export const MAGNETS: MagnetModel[] = [
   { key: 'girino', name: { it: 'Girino', en: 'Tadpole' }, price: 0, rope: 5, grip: 0.38, force: 35, color: '#2f7f86' },
+  { key: 'granchio', name: { it: 'Granchio', en: 'Crab' }, price: 60, rope: 5.5, grip: 0.46, force: 45, color: '#c2452d' },
   { key: 'polpo', name: { it: 'Polpo', en: 'Octopus' }, price: 160, rope: 7, grip: 0.5, force: 80, color: '#d9812e' },
+  { key: 'anguilla', name: { it: 'Anguilla', en: 'Eel' }, price: 230, rope: 10, grip: 0.42, force: 70, color: '#4f7a55' },
+  { key: 'razza', name: { it: 'Razza', en: 'Ray' }, price: 300, rope: 6.5, grip: 0.72, force: 90, color: '#5f86ad' },
+  { key: 'squalo', name: { it: 'Squalo', en: 'Shark' }, price: 420, rope: 8, grip: 0.5, force: 150, color: '#8a97a2' },
+  { key: 'balena', name: { it: 'Balena', en: 'Whale' }, price: 520, rope: 7, grip: 0.66, force: 200, color: '#2f4f7a' },
   { key: 'kraken', name: { it: 'Kraken', en: 'Kraken' }, price: 560, rope: 9.5, grip: 0.62, force: 160, color: '#c9a13a' },
 ];
 /** m/s a cui il magnete striscia sul fondo quando non regge niente. */
@@ -210,8 +230,15 @@ export type ToolSlot = 'detector' | 'digger' | 'pinpointer' | 'magnet';
 export const BAG_CAPACITY = 40;
 export const TOOLS: Record<ToolSlot, { key: string; name: Text; price: number; color: string }[]> = { detector: DETECTORS, digger: DIGGERS, pinpointer: PINPOINTERS, magnet: MAGNETS };
 
-/** Gli strumenti usano la stessa scala di rarità dei reperti: di serie, di mezzo, il migliore. */
-export const toolRarity = (key: string): Rarity => (['common', 'rare', 'exceptional'] as const)[Object.values(TOOLS).reduce((n, l) => Math.max(n, l.findIndex((x) => x.key === key)), 0)];
+/** Pregio e livello richiesto da ogni strumento; chi non è in elenco è di serie. */
+const GRADES: Record<string, [Rarity, number]> = {
+  riccio: ['uncommon', 1], tasso: ['rare', 2], volpe: ['rare', 3], lontra: ['rare', 3], talpa: ['rare', 4], falco: ['exceptional', 5], gufo: ['exceptional', 5],
+  cazzuola: ['uncommon', 1], vanghetta: ['rare', 2], zappetta: ['rare', 2], carotatore: ['rare', 3], badile: ['rare', 4], piccozza: ['exceptional', 4], vanga: ['exceptional', 5],
+  ago: ['uncommon', 1], pungiglione: ['rare', 2], lucciola: ['rare', 2], zanzara: ['rare', 3], scorpione: ['exceptional', 4], calabrone: ['exceptional', 5],
+  granchio: ['uncommon', 1], polpo: ['rare', 2], anguilla: ['rare', 3], razza: ['rare', 3], squalo: ['exceptional', 4], balena: ['exceptional', 5], kraken: ['exceptional', 5],
+};
+export const toolRarity = (key: string): Rarity => GRADES[key]?.[0] ?? 'common';
+export const toolLevel = (key: string): number => GRADES[key]?.[1] ?? 1;
 
 // ---------------------------------------------------------------- abbigliamento
 

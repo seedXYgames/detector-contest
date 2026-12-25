@@ -17,15 +17,16 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Una cinquantina di caddy fra villaggio, baite, campeggi, aree picnic e sentieri: E per salire e scendere, fino a 40 km/h (a piedi di corsa 17), fari automatici al buio. Uno per volta alla guida, gratis; restano dove li lasci e fanno da ostacolo. Se nessuno è nei paraggi, dopo 10 minuti tornano al parcheggio. Chi guida posa lo zaino sul sedile accanto. Non entrano nella stazione né nelle gare e non si lasciano sui ponti.
 - La carta mostra boschi, sentieri, luoghi, caddy liberi e giocatori; i pezzi sepolti solo in modalità god.
 - Giorno e notte, sole, nuvole, vento, nebbia, pioggia, neve, torcia a batterie con lo stesso fascio di The Dark Seed: segue lo sguardo, fa ombra, si vede nella nebbia; si vedono anche le torce dei giocatori vicini.
-- Di corsa il metal detector va in spalla e non suona; rallentando torna in mano. Il filo della piastra è avvolto all'asta fino alla centralina.
+- Di corsa e in città il metal detector va nello zaino con l'asta rientrata e non suona; rallentando fuori città torna in mano. Il filo della piastra è avvolto all'asta fino alla centralina.
 - Su computer il puntatore rimane libero. Trascina con il destro per ruotare e inclinare la visuale, usa la rotella per la distanza e Z per lo zoom. Con il sinistro guidi la piastra fino a un metro dal corpo oppure scavi nel punto indicato. Sul telefono restano i controlli tattili.
 - Fra una scavata e l'altra passa 1 secondo (`DIG_COOLDOWN`), controllati anche dal server. Ripremere il numero dello strumento in mano lo ripone: si resta a mani vuote.
 - Inventario in due metà: a sinistra il personaggio, che si gira trascinando, con l'equipaggiamento agli angoli; a destra statistiche e zaino. Il personaggio del riquadro è una figura a parte (`portrait.ts`): quello nel mondo non si muove. Gli strumenti si equipaggiano trascinandoli nel loro spazio, oppure con un clic.
 - Con il pinpointer in mano, fermi e fuori dal villaggio, il personaggio si mette in ginocchio verso terra.
 - Pesca col magnete (tasto 4): gli oggetti di ferro sul fondo dell'acqua si prendono solo così, anche nelle arene. Clic per lanciare, poi in prima persona si tiene premuto e si tira il mouse verso di sé; uno strappo, o tirare più in fretta di quanto il peso permette, stacca l'oggetto. Il tasto destro ritira la corda.
 - Tre magneti (Girino, Polpo, Kraken) con corda, presa e forza diverse, potenziabili a +9 come gli altri attrezzi. I bot non pescano.
-- Pala, pinpointer e magnete pendono dallo zaino e dondolano con i passi, la corsa, i salti e le curve (`src/client/dangle.ts`); il magnete sta in fondo a un filo legato a un anello.
-- Il metal detector riposto esce dall'alto dello zaino con l'asta accorciata. In mano si porta come una stampella: gomito nel bracciolo, avambraccio lungo l'asta, mano sul manico. Quando lo si usa ma si corre, o in città, resta in spalla.
+- Il manico della pala entra nello zaino e fuori resta la lama. Pinpointer e magnete pendono dallo zaino e dondolano con i passi, la corsa, i salti e le curve (`src/client/dangle.ts`); il magnete sta in fondo a un filo legato a un anello.
+- Il metal detector riposto esce dall'alto dello zaino con l'asta accorciata. In mano si porta come una stampella: gomito nel bracciolo, avambraccio lungo l'asta, mano sul manico. Dallo zaino spuntano solo la piastra e l'ultimo tratto d'asta: sotto non esce niente.
+- Le mani hanno dita con giunti (`src/client/hand.ts`) che si chiudono sul manico e si rilassano da vuote. Da fermo il personaggio respira, sposta il peso, guarda intorno e ogni tanto fa un gesto (`live` in `src/client/figure.ts`).
 - Il pinpointer sta in una fondina di cuoio, che resta al suo posto anche vuota; la corda del magnete è arrotolata sul retro dello zaino, sopra l'anello.
 - Chat con le tonalità di Metin2: dintorni bianco, con la scritta che esce dalla testa di chi parla, globale verde acqua, Club giallo, gruppo turchese, privato verde. Le guerre tra Club si annunciano in globale quando la sfida è accettata e quando finiscono, con il risultato.
 - La piastra si inclina e appoggia sul bordo dello scavo. Se la buca è abbastanza larga, scende e avvicina il sensore ai reperti. Il server applica lo stesso calcolo al segnale. La presa guida spalla e gomito su entrambi i lati.
@@ -45,7 +46,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Il Magazzino privato permette il deposito e il ritiro solo dentro l’edificio. Gli oggetti conservano ID e potenziamenti.
 - Edifici, piazza, npc e animali usano modelli gratuiti (CREDITS.md). Gli arredi a terra del villaggio stanno in `FURNITURE` (`src/shared/world.ts`): disegno e ostacoli leggono la stessa lista.
 - Gli npc sono quelli stilizzati di prima, alti poco più dei giocatori. Stanno tutti sul pavimento, senza pedane; i banconi sono bassi per lasciarli vedere.
-- In città il detector resta in spalla: lì non si cerca.
+- In città il detector resta nello zaino: lì non si cerca.
 - Il camino della stazione è acceso dalle 17 alle 10 (ora di gioco). Uno fra Ottone, Taffetà, Contessa e Bullone, a caso ogni volta, va a piedi ad accenderlo e a spegnerlo; è uguale per tutti i giocatori (`src/client/hearth.ts`).
 - Il personaggio esulta dal non comune in su, si dispiace per i rottami, non reagisce ai comuni.
 - Catalogo del mese (il vecchio inventario): ogni pezzo sepolto ha la sua casella. Di quelli trovati si vede chi, quando e il punto sulla mappa; degli altri il server non rivela mai la posizione.
@@ -64,7 +65,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Prove visive, solo per chi le scrive: `\neve` accende e spegne la neve, `\ora 16:55` cambia l'ora del giorno, `\ora` torna a quella vera.
 - Nella Hall of Fame si espongono volontariamente i pezzi dello zaino e si visitano le collezioni degli altri.
 - Diario Missioni con J o con l’icona a destra. Ottone all’emporio offre «Il primo segnale» con il simbolo **?**. Dopo passata, segnale, scavo, raccolta, copertura e vendita, il simbolo **!** indica che puoi ritirare 50 monete e la Stella di Ottone. Le tre missioni giornaliere e le tre settimanali restano automatiche. Le mappe del tesoro hanno una propria scheda.
-- Gli acquisti di Tasso, Vanghetta e Pungiglione richiedono il livello 2, Gufo e Vanga il 5. Si conserva l’attrezzatura già acquistata. Ogni 5 livelli si riscuotono in inventario 20 monete per livello raggiunto. Ai livelli 5 e 10 si aggiunge un capo esclusivo. La torcia dura il 5% in più ogni 5 livelli, fino al 25%. Il titolo avanza fino al livello 20.
+- Ogni strumento ha pregio e livello richiesto in `GRADES` (`src/shared/catalog.ts`): dal livello 1 dei modelli economici al 5 di Falco, Gufo, Vanga, Calabrone, Balena e Kraken. Il Gufo resta il più profondo. Si conserva l’attrezzatura già acquistata. Ogni 5 livelli si riscuotono in inventario 20 monete per livello raggiunto. Ai livelli 5 e 10 si aggiunge un capo esclusivo. La torcia dura il 5% in più ogni 5 livelli, fino al 25%. Il titolo avanza fino al livello 20.
 - La classifica mensile dei giocatori premia i primi 100 con punti positivi, esclusi i bot. A parità prevale chi ha raggiunto il punteggio prima, poi l’ID più basso. I primi tre ottengono coppa, giacca e 1.500, 1.000 o 750 monete. Il primo conserva il titolo Campione del mese. Dal 4° al 10° posto si ricevono distintivo e 350 monete, dall’11° al 100° distintivo e 100. Albo d’oro nelle Classifiche e nella Hall of Fame, con statue del podio del mese precedente.
 - La classifica mensile dei Club somma i punti dei ritrovamenti attribuendoli al Club di appartenenza al momento della raccolta. Per i ritrovamenti precedenti all’aggiornamento si usa l’iscrizione corrente.
 - Comunità nel menu Tab con amicizie, ispezione dell’equipaggiamento, gesti e gruppi temporanei di massimo cinque giocatori. Gli inviti scadono dopo due minuti. Invio apre la chat globale, locale entro 35 metri, del Club o del gruppo. Per scrivere in privato si seleziona un giocatore online.
@@ -105,7 +106,7 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | --- | --- |
 | Da dove viene il denaro | l'emporio compra i reperti; i traguardi danno monete |
 | Punti | comune 5, non comune 12, raro 40, eccezionale 100, unico 250 |
-| Metal detector | Grillo (iniziale), Tasso 180, Gufo 650 |
+| Metal detector | Grillo (iniziale), Riccio 70, Tasso 180, Volpe 280, Lontra 340, Talpa 460, Falco 560, Gufo 650 |
 | Torcia | 25 minuti per batteria, 5 monete; finita la carica si passa da soli alla batteria di scorta |
 | Marker | 5 monete l’uno, tre in regalo a ogni giocatore, al massimo dieci piantati insieme |
 | Visuale | terza persona sopra la spalla; tasto sinistro premuto per guidare la piastra in prima persona |

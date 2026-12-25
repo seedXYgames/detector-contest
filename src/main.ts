@@ -52,7 +52,7 @@ import { Flags } from './client/flags';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
+import { ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
@@ -1029,7 +1029,7 @@ function frame(): void {
   const digger = kit()?.digger;
   const wetAim = me.tool === 'magnet' && !fishing.out && fishable(world, aim.x, aim.z);
   ring.setEnabled(playing && !riding && (me.tool === 'digger' || wetAim) && !selfView);
-  if (ring.isEnabled()) { ring.position.set(aim.x, surface(aim.x, aim.z) + (wetAim ? 0.05 : 0.025), aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; const radius = wetAim ? 0.3 + 0.03 * Math.sin(now / 260) : r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
+  if (ring.isEnabled()) { ring.position.set(aim.x, surface(aim.x, aim.z) + (wetAim ? 0.05 : 0.025), aim.z); const r = (DIGGERS.find((d) => d.key === digger) ?? DIGGERS[0]).radius; const radius = wetAim ? 0.3 + 0.03 * Math.sin(now / 260) : r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
 
   if (playing) {
     if (now - lastMove > 66) { lastMove = now; net.send({ t: 'move', x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.body.toFixed(3), tool: me.tool, ...(hop.up ? { up: true } : {}) }); }
