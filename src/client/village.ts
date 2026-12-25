@@ -388,7 +388,7 @@ export class Village {
       for (const e of [a, b]) { const t = e * rad; g.push().tr(Math.cos(t) * r, 0.18, Math.sin(t) * r).ry(-t); g.box(0, 0, 0, half * 2 + 0.06, 0.38, 0.16, MARBLE); g.pop(); }
     }
     for (const [model, x, z, yaw, , scale] of FURNITURE) props.push({ model, x, y: Math.hypot((x - LOUNGE.x) / LOUNGE.rx, (z - LOUNGE.z) / LOUNGE.rz) < 1.15 ? 0.075 : (Math.abs(x) < 9 && z > 8) || (z < -15.5) || (x > 5 && z < -10.5) ? 0.05 : 0, z, yaw, scale });
-    props.push({ model: 'water_manhole_cover', x: 4.9, y: -0.02, z: -8.4, scale: 1.1 });
+    props.push({ model: 'water_manhole_cover', x: 0, y: -0.02, z: -8.8, scale: 1.1 });
   }
 
   /** Pozzo di pietra con tettoia, argano e secchio. */
@@ -452,10 +452,9 @@ export class Village {
     g.cyl(-8.6, Y + 0.06, 10.16, 0.05, 0.05, 0.12, 0x9a4a3a, 'y', 16); for (let i = 0; i < 6; i++) g.beam([-8.6 + Math.cos(i * 1.9) * 0.02, Y + 0.08, 10.16 + Math.sin(i * 1.9) * 0.02], [-8.6 + Math.cos(i * 1.9) * 0.045, Y + 0.17, 10.16 + Math.sin(i * 1.9) * 0.045], 0.009, i % 2 ? STEEL : 0xc79a3c);
     for (let i = 0; i < 14; i++) { const x = -7.8 - ((i * 37) % 80) / 100, z = 9.1 + ((i * 53) % 220) / 100; g.push().tr(x, Y + 0.006, z).ry(i * 1.7); g.cyl(0, 0, 0.012, 0.004, 0.004, 0.03, STEEL, 'z', 6); g.cyl(0, 0, -0.004, 0.009, 0.009, 0.006, STEEL, 'z', 6); g.pop(); }
   }
-  /** Posteggio dei caddy: piazzole segnate da cordoli chiari, contro il fianco della stazione. */
+  /** Posteggio dei caddy: piazzole sul selciato della piazza, segnate da cordoli chiari, contro il fianco della stazione. */
   private parking(g: Geo): void {
     const { x, rows } = PARKING, half = (rows[1] - rows[0]) / 2, a = STATION.x1 + 0.35, b = x + 1.75, z0 = rows[0] - half, z1 = rows[rows.length - 1] + half;
-    g.box((a + b) / 2, 0.012, (z0 + z1) / 2, b - a, 0.03, z1 - z0, BRICK);
     for (let i = 0; i <= rows.length; i++) g.box((a + b) / 2, 0.025, z0 + i * half * 2, b - a, 0.05, 0.1, PALE);
     g.box(a, 0.05, (z0 + z1) / 2, 0.16, 0.12, z1 - z0 + 0.1, PALE); g.box(b, 0.025, (z0 + z1) / 2, 0.1, 0.05, z1 - z0 + 0.1, PALE);
   }

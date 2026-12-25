@@ -14,9 +14,26 @@ export const NOISE_GLSL = `
 float aH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float aVn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(aH(i),aH(i+vec2(1.0,0.0)),f.x),mix(aH(i+vec2(0.0,1.0)),aH(i+vec2(1.0,1.0)),f.x),f.y);}
 `;
-/** Sotto i tetti non nevica e non piove: stazione, magazzino, Hall of Fame con il suo portico. */
-const inside = (x0: number, x1: number, z0: number, z1: number, y: number): string => `step(${x0.toFixed(1)},vPositionW.x)*step(vPositionW.x,${x1.toFixed(1)})*step(${z0.toFixed(1)},vPositionW.z)*step(vPositionW.z,${z1.toFixed(1)})*step(vPositionW.y,${y.toFixed(2)})`;
-const UNDER_ROOF = `airA.z*min(1.0,${[inside(STATION.x0 - 0.5, STATION.x1 + 0.5, STATION.z0 - 1, STATION.z1 + 1, 3.25), inside(WAREHOUSE.x0, WAREHOUSE.x1, WAREHOUSE.z0, WAREHOUSE.z1, 3.3), inside(MUSEUM.x0, MUSEUM.x1, MUSEUM.z0, MUSEUM.z1 + 2, 4.3)].join('+')})`;
+/** Sotto i tetti non nevica e non piove: stazione, magazzino, Hall of Fame con il suo portico. Lati, quota del tetto. */
+const ROOFS: [number, number, number, number, number][] = [
+  [STATION.x0 - 0.5, STATION.x1 + 0.5, STATION.z0 - 1, STATION.z1 + 1, 3.25], [WAREHOUSE.x0 - 0.5, WAREHOUSE.x1 + 0.5, WAREHOUSE.z0 - 0.5, WAREHOUSE.z1 + 0.5, 3.3], [MUSEUM.x0 - 0.5, MUSEUM.x1 + 0.5, MUSEUM.z0 - 0.5, MUSEUM.z1 + 2, 4.3],
+];
+/** Fascia in cui la neve si dirada verso i muri: da dentro a fuori dal filo del tetto, in metri. */
+const EDGE = [-0.42, 0.8] as const;
+const num = (v: number): string => v.toFixed(2);
+const UNDER_ROOF = `airA.z*max(max(${roof(ROOFS[0])},${roof(ROOFS[1])}),${roof(ROOFS[2])})`;
+function roof([x0, x1, z0, z1, y]: [number, number, number, number, number]): string { return `roofIn(${[x0, x1, z0, z1, y].map(num).join(',')})`; }
+/** Bordo mosso: grandi lingue di neve portate dal vento e grana fine. */
+const ROOF_GLSL = `
+float roofIn(float x0,float x1,float z0,float z1,float y){
+  vec2 p=vPositionW.xz;float d=length(max(vec2(max(x0-p.x,p.x-x1),max(z0-p.y,p.y-z1)),0.0))+min(max(max(x0-p.x,p.x-x1),max(z0-p.y,p.y-z1)),0.0);
+  if(d>1.8||vPositionW.y>y)return 0.0;
+  d+=(aVn(p*0.8)-0.5)*0.85+(aVn(p*2.6+4.0)-0.5)*0.4+(aVn(p*11.0)-0.5)*0.18;
+  return 1.0-smoothstep(${num(EDGE[0])},${num(EDGE[1])},d);
+}
+`;
+/** Vicino ai muri di un edificio, dove la neve non si posa: niente orme. */
+export const sheltered = (x: number, z: number): boolean => ROOFS.some(([x0, x1, z0, z1]) => x > x0 - 0.25 && x < x1 + 0.25 && z > z0 - 0.25 && z < z1 + 0.25);
 
 class AirPlugin extends MaterialPluginBase {
   constructor(m: StandardMaterial, private threshold: number, private sway: number) { super(m, 'DcAir', 211, { DCAIR: false }); this._enable(true); }
@@ -45,7 +62,7 @@ if(airW.w>0.0){
     };
     if (type !== 'fragment') return null;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCAIR\n${NOISE_GLSL}\nfloat airOut;\n#endif\n`,
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCAIR\n${NOISE_GLSL}${ROOF_GLSL}float airOut;\n#endif\n`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 #ifdef DCAIR
 airOut=1.0-${UNDER_ROOF};

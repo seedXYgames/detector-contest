@@ -483,11 +483,13 @@ export class Figure {
     // la mano libera: lungo il fianco, oppure avanti con la torcia, oppure in alto
     const mixed = (a: number, b: number) => a + (b - a) * lift;
     const spare = play?.left && lift < 0.001 && up < 0.001 ? play.left : null, busy = spare ? play!.w : 1 - (1 - lift) * (1 - up);
-    const lifted = spare ? spare.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(mixed(this.eyes ? -0.34 : -0.17, -this.hips - 0.172 - 0.078 * Math.sin(13 * this.waveT)), bob + mixed(0.77, 1.17) + UP, mixed(this.eyes ? 0.14 : 0.31, 0.14));
+    const lifted = spare ? spare.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(mixed(this.eyes ? -0.34 : -this.hips - 0.05, -this.hips - 0.172 - 0.078 * Math.sin(13 * this.waveT)), bob + mixed(this.eyes ? 0.77 : 0.6 + 0.02 * Math.abs(beat), 1.17) + UP, mixed(this.eyes ? 0.14 : 0.235 - beat * (0.035 + 0.03 * run), 0.14));
+    // torcia bassa al fianco: gomito raccolto dietro, avambraccio in avanti e in giù, polso dritto
+    const tuckIn = !spare && !lift && !this.eyes ? new Vector3(-0.3, -0.75, -1) : undefined;
     // le braccia vanno indietro nella spinta, su con il corpo e poi larghe per l'equilibrio
     const push = this.hop?.up ? dip : 0, throwArms = (s: number) => s * (1 - tuck) * (1 - push) - 1.7 * push + tuck * (1 - push) * (3.7 * (1 - t) ** 1.5 + 0.25 * t);
     this.wings = tuck * (0.2 + 0.55 * t) + 0.3 * dip * (1 - push);
-    const free = seated ? this.arm(-1, bob, new Vector3(-this.hips - 0.032, bob + 0.79 + UP, 0.33)) : this.raiseArm(-1, bob, throwArms(-beat), run * (1 - tuck), busy, lifted, spare?.pole);
+    const free = seated ? this.arm(-1, bob, new Vector3(-this.hips - 0.032, bob + 0.79 + UP, 0.33)) : this.raiseArm(-1, bob, throwArms(-beat), run * (1 - tuck), busy, lifted, spare?.pole ?? tuckIn);
     this.lamp.setEnabled(this.raise > 0.35);
     this.hold(-1, seated ? new Vector3(0, 0.5, 1) : spare?.fist && busy > 0.6 ? new Vector3(0, 1, 0) : null);
     if (this.lamp.isEnabled()) {
