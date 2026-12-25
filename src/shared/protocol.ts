@@ -16,6 +16,8 @@ export type ClientMessage =
   | { t: 'lobby' }
   /** la mappa ricevuta è stata caricata */
   | { t: 'ready'; area: string }
+  /** clacson del caddy */
+  | { t: 'honk' }
   | { t: 'move'; x: number; z: number; yaw: number; tool: Tool; /** a mezz'aria */ up?: boolean }
   /** tratto percorso dalla piastra dall'ultimo invio: punti [x, z, direzione] equispaziati nel tempo */
   | { t: 'coil'; manual?:boolean; p: [number, number, number][] }
@@ -118,6 +120,8 @@ export interface LobbyView {
 
 export type ServerMessage =
   | { t: 'social'; note?: 'friend' | 'invite' | 'joined' | 'left'; name?: string; party: number[] }
+  /** clacson di chi guida nei dintorni */
+  | { t: 'honk'; player: number; x: number; z: number }
   | { t: 'emote'; player: number; action: import('./career').Emote }
   | { t: 'lobby'; lobby: LobbyView }
   | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }

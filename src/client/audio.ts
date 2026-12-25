@@ -14,7 +14,7 @@ export class Sound {
   private wind!: GainNode; private rain!: GainNode;
   /** motore elettrico del caddy */
   private motor!: { o: OscillatorNode; g: GainNode };
-  private noise!: AudioBuffer;
+  private noise!: AudioBuffer; private scrub!: GainNode;
   private music: Music | null = null;
   private nextPulse = 0;
   private nature: Nature | null = null;
@@ -58,7 +58,7 @@ export class Sound {
       return g;
     };
     this.wind = loop('lowpass', 320, 0.4);
-    this.rain = loop('bandpass', 3200, 0.3);
+    this.rain = loop('bandpass', 3200, 0.3); this.scrub = loop('bandpass', 760, 0.9);
   }
   setVolume(v: number): void { this.volume = v; if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02); }
 
@@ -118,7 +118,17 @@ export class Sound {
     const t = this.ctx.currentTime;
     this.motor.o.frequency.setTargetAtTime(58 + 190 * (v ?? 0), t, 0.08); this.motor.g.gain.setTargetAtTime(v === null ? 0 : 0.012 + 0.07 * v, t, 0.08);
   }
-  bump(): void { this.burst(260, 0.18, 0.5); }
+  bump(k = 1): void { this.burst(260, 0.18, 0.5 * k); this.burst(1900, 0.09, 0.3 * k, 0.01); this.blip(92, 0.16, 0.2 * k, 'triangle', 0, this.world); }
+  /** Gomme che strisciano sulla terra, 0..1. */
+  skid(k: number): void { if (this.ctx) this.scrub.gain.setTargetAtTime(0.42 * k, this.ctx.currentTime, k ? 0.03 : 0.09); }
+  /** Clacson a due note, più piano da lontano. */
+  horn(k = 1): void {
+    const c = this.ctx; if (!c || k < 0.02) return;
+    const g = c.createGain(), f = c.createBiquadFilter(), t = c.currentTime; f.type = 'lowpass'; f.frequency.value = 900 + 1900 * k; f.Q.value = 1.4;
+    for (const at of [0, 0.17]) { const end = at ? 0.5 : 0.11; g.gain.setValueAtTime(0.0001, t + at); g.gain.linearRampToValueAtTime(0.2 * k, t + at + 0.012); g.gain.setValueAtTime(0.2 * k, t + at + end - 0.05); g.gain.linearRampToValueAtTime(0.0001, t + at + end); }
+    for (const [hz, kind] of [[415, 'sawtooth'], [523, 'square']] as const) { const o = c.createOscillator(); o.type = kind; o.frequency.setValueAtTime(hz * 0.97, t); o.frequency.linearRampToValueAtTime(hz, t + 0.03); o.connect(f); o.start(t); o.stop(t + 0.75); }
+    f.connect(g).connect(this.master);
+  }
   /** Interruttore della torcia: due scatti metallici. */
   torch(): void { this.burst(6500, 0.018, 0.5); this.blip(3400, 0.014, 0.05, 'square'); this.burst(5200, 0.014, 0.25, 0.032); this.blip(2700, 0.012, 0.025, 'square', 0.032); }
   click(): void { this.blip(900, 0.05, 0.06, 'triangle'); }

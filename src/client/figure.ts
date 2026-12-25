@@ -51,8 +51,8 @@ function stride(a: number, reach: number, run: number, go: number): { thigh: num
 }
 /** Filo fra l'anello dello zaino e l'occhiello del magnete. */
 const CORD = 0.115;
-/** Da dove escono dallo zaino e verso dove puntano il metal detector e la pala riposti; `up`: quanto sporge la piastra. */
-const STOW = { metal: { at: [0.07, 0.795, -0.213], way: [0.3, 1, -0.05], up: 0.19, size: 0.84 }, spade: { at: [-0.072, 0.79, -0.21], way: [-0.17, 1, -0.05], up: 0, size: 0.81 } } as const;
+/** Da dove escono dallo zaino e verso dove punta il metal detector riposto; `up`: quanto sporge la piastra. */
+const STOW = { metal: { at: [0.07, 0.795, -0.213], way: [0.3, 1, -0.05], up: 0.19, size: 0.84 } } as const;
 const BACK = new Vector3(0, 0, -1);
 /** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
 const PACK_SEAT = [0.51, 0.005, 0.03] as const;
@@ -67,6 +67,8 @@ const arc = (m: Mesh, v: Vector3): void => { const l = v.length() || 1; (m.rotat
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const cheerful = (t: number): boolean => t > 0.15 && t < 1.5;
 
+/** Attrezzi con la testa di traverso: appesi così com'è, gli altri di taglio perché impugnatura e lama restino lungo il fianco. */
+const PICKS = new Set(['zappetta', 'piccozza']);
 type Gesture = 'straps' | 'scratch' | 'scratchL' | 'hips' | 'scan' | 'watch' | 'stretch';
 interface Reach { at: Vector3; pole: Vector3; fist: boolean }
 /** Un gesto spontaneo in corso: quanto conta ora, dove vanno le mani e come si muove la testa. */
@@ -479,11 +481,11 @@ export class Figure {
     this.shown.clear();
     if (this.equipped && !seated) {
       const using = (k: Tool, m: Mesh) => { const on = !!target && tool === k && (k === 'magnet' || (!cheer && !sad)); if (on) this.take(m); return on; };
-      if (!using('digger', this.spade)) this.stow(this.spade, 'spade', (this.shovelLength - 0.2) * STOW.spade.size);
+      if (using('digger', this.spade)) this.loose[0].drop(); else this.dangle(dt, this.spade, 0, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
       // la fondina resta al suo posto anche vuota
       this.dangle(dt, using('pinpointer', this.pin) ? null : this.pin, 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
       if (using('magnet', this.mag)) this.loose[2].drop(); else this.dangle(dt, this.mag, 2, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
-    } else { this.loose[1].drop(); this.loose[2].drop(); }
+    } else for (const l of Object.values(this.loose)) l.drop();
     this.holster.setEnabled(this.equipped && !seated && !this.bare);
     if (target && tool === 'detector' && !stop) { this.take(this.shaft); this.take(this.coil); }
     else if (!seated) { this.stow(this.stem, 'metal', -STOW.metal.up); this.stow(this.coil, 'metal', -STOW.metal.up); }
@@ -496,7 +498,7 @@ export class Figure {
     this.settle();
   }
   // ---- attrezzi appesi allo zaino
-  private loose = { 1: new Dangle([0.22], 7, 0.2), 2: new Dangle([CORD, 0.09], 2, 1.05) };
+  private loose = { 0: new Dangle([0.4], 3.6, 0.42), 1: new Dangle([0.22], 7, 0.2), 2: new Dangle([CORD, 0.09], 2, 1.05) };
   private thread!: Mesh; private holster!: Mesh;
   /** Infilato nello zaino: `slide` = quanto dell'attrezzo sta sotto il bordo. */
   private stow(m: Mesh, where: keyof typeof STOW, slide: number): void {
@@ -510,9 +512,10 @@ export class Figure {
   /** In mano: coordinate del mondo. */
   private take(m: Mesh): void { if (m.parent || m.rotationQuaternion) { m.parent = null; m.rotationQuaternion = null; m.rotation.setAll(0); } m.scaling.setAll(1); }
   /** Un attrezzo appeso: il gancio segue il busto, il resto lo fa il peso. */
-  private dangle(dt: number, m: Mesh | null, which: 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
-    const back = which === 2, side = back ? 0 : 1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
-    const X = side * this.hips, h = (back ? HOOK[1] : 0.532) + BUILD.rise, d = (back ? HOOK[2] : -0.249) * BUILD.depth, Z = h * ls + d * lc;
+  private dangle(dt: number, m: Mesh | null, which: 0 | 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
+    const back = which === 2, shovel = !which, side = back ? 0 : shovel ? -1 : 1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
+    // la pala sta nel passante sul fianco, scostata dalla tasca: l'impugnatura non tocca lo zaino
+    const X = side * (this.hips + (shovel ? 0.024 : 0)), h = (back ? HOOK[1] : shovel ? 0.63 : 0.532) + BUILD.rise, d = (back ? HOOK[2] : -0.249) * BUILD.depth, Z = h * ls + d * lc;
     const hx = b.x + X * tc + Z * ts, hy = b.y + h * lc - d * ls, hz = b.z - X * ts + Z * tc, chain = this.loose[which];
     const world = (v: Vector3) => new Vector3(x + v.x * c + v.z * s, y + v.y, z - v.x * s + v.z * c), inner = (v: Vector3) => new Vector3((v.x - x) * c - (v.z - z) * s, v.y - y, (v.x - x) * s + (v.z - z) * c);
     const hook = world(new Vector3(hx, hy, hz));
@@ -526,11 +529,11 @@ export class Figure {
     const top = new Vector3(hx, hy, hz), low = inner(chain.end(0));
     if (which === 1) { this.holster.position.copyFrom(top); hung(top, low, tw, (this.holster.rotationQuaternion ??= new Quaternion())); }
     if (!m) return;
-    m.parent = this.root; m.scaling.setAll(1);
+    m.parent = this.root; m.scaling.setAll(shovel ? 0.81 : 1);
     if (back) {
       m.position.copyFrom(low); hung(low, inner(chain.end(1)), tw, (m.rotationQuaternion ??= new Quaternion()));
       this.thread.position.copyFrom(top); hung(top, low, tw, (this.thread.rotationQuaternion ??= new Quaternion()));
-    } else { m.position.copyFrom(top); hung(top, low, tw, (m.rotationQuaternion ??= new Quaternion())); }
+    } else { m.position.copyFrom(top); hung(top, low, tw + (shovel && !PICKS.has(this.kit?.digger ?? '') ? Math.PI / 2 : 0), (m.rotationQuaternion ??= new Quaternion())); }
     if (!this.bare) this.shown.add(m);
   }
   // ---- pesca con il magnete

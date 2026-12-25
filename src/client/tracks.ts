@@ -8,7 +8,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { air } from './matter';
 
 /** Durata di un'orma in secondi, larghezza e lunghezza in metri. */
-const KINDS = { foot: { many: 1600, life: 300, w: 0.13, l: 0.23 }, paw: { many: 400, life: 200, w: 0.09, l: 0.1 }, tyre: { many: 3200, life: 260, w: 0.19, l: 0.31 } };
+const KINDS = { foot: { many: 1600, life: 300, w: 0.13, l: 0.23 }, paw: { many: 400, life: 200, w: 0.09, l: 0.1 }, tyre: { many: 3200, life: 260, w: 0.19, l: 0.31 }, skid: { many: 900, life: 45, w: 0.16, l: 0.34 } };
 type Kind = keyof typeof KINDS;
 interface Ground { height(x: number, z: number): number; /** neve posata lì: niente orme sotto un tetto, sui ponti o in acqua */ snowy(x: number, z: number): boolean }
 
@@ -27,7 +27,7 @@ class Prints {
   }
   /** Impronta in un punto, girata di `yaw` e inclinata come il suolo. */
   put(g: Ground, x: number, z: number, yaw: number, now: number, flip = 1): void {
-    if (!g.snowy(x, z)) return;
+    if (this.kind !== 'skid' && !g.snowy(x, z)) return;
     const e = 0.12, y = g.height(x, z), sx = (g.height(x + e, z) - g.height(x - e, z)) / (2 * e), sz = (g.height(x, z + e) - g.height(x, z - e)) / (2 * e);
     const i = this.next, o = i * 16, s = Math.sin(yaw), c = Math.cos(yaw), m = this.m; this.next = (i + 1) % KINDS[this.kind].many;
     m[o] = c * flip; m[o + 1] = (c * sx - s * sz) * flip; m[o + 2] = -s * flip; m[o + 4] = -sx; m[o + 5] = 1; m[o + 6] = -sz; m[o + 8] = s; m[o + 9] = s * sx + c * sz; m[o + 10] = c; m[o + 12] = x; m[o + 13] = y + 0.014; m[o + 14] = z; m[o + 15] = 1;
@@ -49,6 +49,7 @@ const PIT = 'rgba(128,146,176,.72)', DEEP = 'rgba(96,114,148,.8)', RIM = 'rgba(2
 export class Tracks {
   private t = 0; private wait = 0; private kinds: Record<Kind, Prints>;
   /** ultimo punto calcato da ciascuno e piede che tocca */
+  private slide = { x: 0, z: 0 };
   private last = new Map<string, { x: number; z: number; side: number }>();
   constructor(scene: Scene, private g: Ground) {
     const blob = (c: CanvasRenderingContext2D, x: number, y: number, a: number, b: number, style: string) => { c.fillStyle = style; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
@@ -63,6 +64,7 @@ export class Tracks {
         c.filter = 'blur(4px)'; c.fillStyle = RIM; c.fillRect(6, -10, 18, 276); c.fillRect(104, -10, 18, 276); c.filter = 'blur(2px)'; c.fillStyle = PIT; c.fillRect(22, -10, 84, 276);
         c.strokeStyle = DEEP; c.lineWidth = 9; for (let i = -1; i < 9; i++) { c.beginPath(); c.moveTo(26, i * 32 + 22); c.lineTo(64, i * 32); c.lineTo(102, i * 32 + 22); c.stroke(); } c.filter = 'none';
       }),
+      skid: new Prints(scene, 'skid', (c) => { c.filter = 'blur(7px)'; c.fillStyle = 'rgba(44,32,22,.5)'; c.fillRect(20, -20, 88, 296); c.filter = 'blur(3px)'; c.fillStyle = 'rgba(30,21,14,.4)'; for (let i = 0; i < 5; i++) c.fillRect(28 + i * 16, -20, 7, 296); c.filter = 'none'; }),
     };
   }
   private far(id: string, x: number, z: number, gap: number): { x: number; z: number; side: number; yaw: number } | null {
@@ -88,10 +90,15 @@ export class Tracks {
     const n = Math.max(1, Math.ceil(Math.hypot(x - at.x, z - at.z) / 0.3));
     for (let i = 1; i <= n; i++) for (const e of [-0.5, 0.5]) { const u = at.x + ((x - at.x) * i) / n, v = at.z + ((z - at.z) * i) / n, k = -0.66; this.kinds.tyre.put(this.g, u + Math.cos(yaw) * e + Math.sin(yaw) * k, v - Math.sin(yaw) * e + Math.cos(yaw) * k, yaw, this.t); }
   }
+  /** Gomme che strisciano: due strisce scure dietro le ruote posteriori. */
+  skid(x: number, z: number, yaw: number, way: number): void {
+    const p = this.slide; if (Math.hypot(x - p.x, z - p.z) < 0.24) return; this.slide = { x, z };
+    for (const e of [-0.5, 0.5]) this.kinds.skid.put(this.g, x + Math.cos(yaw) * e - Math.sin(yaw) * 0.66, z - Math.sin(yaw) * e - Math.cos(yaw) * 0.66, way, this.t);
+  }
   update(dt: number): void {
     this.t += dt; this.wait -= dt;
     for (const k of Object.values(this.kinds)) k.flush();
-    if (this.wait < 0) { this.wait = 0.4; const snow = Math.min(1, Math.max(0, (air.snow - 0.08) / 0.35)); for (const k of Object.values(this.kinds)) k.fade(this.t, snow); }
+    if (this.wait < 0) { this.wait = 0.4; const snow = Math.min(1, Math.max(0, (air.snow - 0.08) / 0.35)); for (const [name, k] of Object.entries(this.kinds)) k.fade(this.t, name === 'skid' ? 1 : snow); }
   }
   clear(): void { this.last.clear(); for (const k of Object.values(this.kinds)) k.clear(); }
 }

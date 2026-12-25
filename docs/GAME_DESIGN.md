@@ -24,7 +24,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Con il pinpointer in mano, fermi e fuori dal villaggio, il personaggio si mette in ginocchio verso terra.
 - Pesca col magnete (tasto 4): gli oggetti di ferro sul fondo dell'acqua si prendono solo così, anche nelle arene. Clic per lanciare, poi in prima persona si tiene premuto e si tira il mouse verso di sé; uno strappo, o tirare più in fretta di quanto il peso permette, stacca l'oggetto. Il tasto destro ritira la corda.
 - Tre magneti (Girino, Polpo, Kraken) con corda, presa e forza diverse, potenziabili a +9 come gli altri attrezzi. I bot non pescano.
-- Il manico della pala entra nello zaino e fuori resta la lama. Pinpointer e magnete pendono dallo zaino e dondolano con i passi, la corsa, i salti e le curve (`src/client/dangle.ts`); il magnete sta in fondo a un filo legato a un anello.
+- La pala sta sempre di lato, infilata in un passante sul fianco sinistro e girata di taglio: l'impugnatura non tocca lo zaino. Pala, pinpointer e magnete pendono dallo zaino e dondolano con i passi, la corsa, i salti e le curve (`src/client/dangle.ts`); il magnete sta in fondo a un filo legato a un anello.
 - Il metal detector riposto esce dall'alto dello zaino con l'asta accorciata. In mano si porta come una stampella: gomito nel bracciolo, avambraccio lungo l'asta, mano sul manico. Dallo zaino spuntano solo la piastra e l'ultimo tratto d'asta: sotto non esce niente.
 - Le mani hanno dita con giunti (`src/client/hand.ts`) che si chiudono sul manico e si rilassano da vuote. Da fermo il personaggio respira, sposta il peso, guarda intorno e ogni tanto fa un gesto (`live` in `src/client/figure.ts`).
 - Il pinpointer sta in una fondina di cuoio, che resta al suo posto anche vuota; la corda del magnete è arrotolata sul retro dello zaino, sopra l'anello.
@@ -55,6 +55,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Con la neve restano le orme di giocatori, npc, animali e caddy; la neve nuova le ricopre in circa cinque minuti. Le orme sono solo grafica, calcolate da ciascun giocatore. Il Guardiano fa la ronda davanti alla League.
 - La statua gotica tolta dalla fontana è conservata in `reserve/gothic_statue` per usi futuri.
 - Al centro della piazza, al posto della fontana, c'è il monumento «Il Ritrovamento Del Santo Graal», 1498: un cercatore del passato che alza il calice (`heroShape.ts`, stessi pezzi dei personaggi). Ai lati un pozzo e la bancarella dell'antiquario, solo decorativi.
+- Guida del caddy (`src/client/driving.ts`): la massa continua per la sua strada finché le gomme non la tengono, quindi in curva veloce si allarga, frenando si lasciano strisce e con il freno a mano (Spazio) si derapa. Discese, pioggia e neve contano. Contro un ostacolo si rimbalza; la scocca si inclina in frenata e in curva. H suona il clacson, che sentono i giocatori entro 150 m.
 - Il posteggio dei caddy è contro il fianco sinistro della stazione, per chi ne esce. All'avvio il server trasloca lì i caddy che avevano il vecchio posto in piazza.
 - Il personaggio si gira sempre verso dove va e cammina dritto; di lato solo guidando la piastra in prima persona. Falcata, cadenza e bacino sono calcolati insieme (`stride` in `figure.ts`), così i piedi non scivolano.
 - La statua è tutta di pietra: Graal, pala e metal detector sulla schiena.

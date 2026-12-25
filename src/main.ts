@@ -41,6 +41,8 @@ import { drawMap,questMark,questPin } from './client/mapView';
 import { Lobby, logo, waiting } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground, heap } from './client/ground';
+import { air } from './client/matter';
+import { Driving } from './client/driving';
 import { Underfoot } from './client/underfoot';
 import { Hud, type Goal, type Prompt } from './client/hud';
 import { errorText, getLang, name, num, setLang, t } from './client/i18n';
@@ -132,7 +134,7 @@ interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z:
 const others = new Map<number, Other>();
 /** Salto: altezza da terra e velocità verticale. */
 interface Hop { y: number; v: number; up: boolean }
-const GRAVITY = 11.5, LEAP = 3.7;
+const GRAVITY = 11.5, LEAP = 4.25;
 const hop: Hop = { y: 0, v: 0, up: false };
 function leap(h: Hop): void { if (!h.up) { h.up = true; h.v = LEAP; } }
 function fly(h: Hop, dt: number): void { if (!h.up) return; h.y += h.v * dt - 0.5 * GRAVITY * dt * dt; h.v -= GRAVITY * dt; if (h.y <= 0) { h.y = h.v = 0; h.up = false; } }
@@ -152,7 +154,8 @@ let testing = false;
 /** torcia: livello che sale e scende in un attimo, direzione che segue lo sguardo con un po' di peso */
 const lamp = { level: 0, dir: new Vector3(0, 0, 1), to: new Vector3() };
 /** alla guida: caddy, velocità con segno e ultimo sguardo libero */
-const drive = { id: null as number | null, v: 0, looked: 0, bumped: 0 };
+const drive = { id: null as number | null, v: 0, looked: 0, bumped: 0, dust: 0, honked: 0 }, wheels = new Driving();
+function honk(): void { const t = performance.now(); if (drive.id === null || t - drive.honked < 450) return; drive.honked = t; sound.horn(); net.send({ t: 'honk' }); }
 
 // zolle, reperti esposti, segni e fasci di luce
 const clods = new Map<number, Mesh[]>();
@@ -445,13 +448,14 @@ function receive(m: ServerMessage): void {
       party=m.party;
       if(m.note && m.name) hud.toast(t(`social_${m.note}`,{n:m.name}));
       panels.refresh('social'); break;
+    case 'honk': sound.horn(Math.max(0, 1 - Math.hypot(m.x - me.x, m.z - me.z) / 130) ** 2 * 0.9); break;
     case 'emote': {
       const f=m.player===profile?.id?figure:others.get(m.player)?.f;
       if(m.action==='wave') f?.wave(); else if(m.action==='cheer') f?.cheer(); else f?.sigh();
       break;
     }
     case 'players': syncPlayers(m.list, m.all); break;
-    case 'place': me.x = m.x; me.z = m.z; drive.v = 0; if (drive.id === null) restCoil(); break;
+    case 'place': me.x = m.x; me.z = m.z; drive.v = 0; wheels.reset(); if (drive.id === null) restCoil(); break;
     case 'caddies': syncCaddies(m.list, !!m.all); break;
     case 'signal': playSignal(m.r); break;
     case 'pin': pinValue = m.v; break;
@@ -538,14 +542,14 @@ function syncCaddies(list: CaddyView[], all: boolean): void {
   const mine = [...fleet.carts.values()].find((c) => c.view.by === profile?.id)?.view;
   if (!mine) return getOff();
   if (drive.id === mine.id) return;
-  drive.id = mine.id; drive.v = 0; drive.looked = 0; holding = false;
+  drive.id = mine.id; drive.v = 0; wheels.reset(); drive.looked = 0; holding = false;
   me.x = mine.x; me.z = mine.z; me.vx = me.vz = 0; me.yaw = me.body = mine.yaw; me.pitch = 0.3;
   sound.quiet(); sound.click(); hud.ride(0);
 }
 function getOff(): void {
   if (drive.id === null) return;
   drive.id = null; me.vx = me.vz = 0; me.speed = 0;
-  sound.drive(null); hud.ride(null); restCoil();
+  sound.drive(null); sound.skid(0); hud.ride(null); restCoil();
 }
 
 /** La scritta che esce dalla testa di chi parla nei dintorni; un nuovo messaggio prende il posto del vecchio. */
@@ -697,13 +701,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && panels.current) { panels.close(); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (panels.current) panels.close(); else openPanel('menu'); return; }
   if (panels.current || e.repeat || e.ctrlKey || e.metaKey) return;
-  if (e.code === 'Space') { e.preventDefault(); jump(); return; }
+  if (e.code === 'Space') { e.preventDefault(); if (drive.id !== null) keys.add('Space'); else jump(); return; }
   keys.add(e.code);
   if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer'); if (e.code === 'Digit4') setTool('magnet');
   if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) mark();
   if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact();
-  if (e.code === 'KeyR') void coverHole();
+  if (e.code === 'KeyR') void coverHole(); if (e.code === 'KeyH') honk();
   if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
 });
@@ -805,17 +809,18 @@ function restCoil(): void {
 
 /** Guida: gas, freno e sterzo; la visuale segue il muso, salvo mentre ci si guarda attorno. */
 function driveMe(dt: number, gas: number, steer: number): void {
-  const push = gas * drive.v < 0 ? 13 : 5.5;
-  if (gas) drive.v = clamp(drive.v + gas * push * dt, -CADDY.back, CADDY.top); else drive.v -= Math.sign(drive.v) * Math.min(Math.abs(drive.v), 3.2 * dt);
-  const a = Math.abs(drive.v), turn = steer * Math.sign(drive.v) * Math.min(1, a / 2.5) * (1.9 - 0.09 * a) * dt;
-  me.body += turn; me.yaw += turn;
-  const s = Math.sin(me.body), c = Math.cos(me.body), px = me.x, pz = me.z, p = rollCaddy(world, trees, px + s * drive.v * dt, pz + c * drive.v * dt, me.body);
-  me.x = p.x; me.z = p.z;
-  // contro un ostacolo si perde la velocità che il muso non può più avere
-  const real = dt > 0 ? ((p.x - px) * s + (p.z - pz) * c) / dt : 0, now = performance.now();
-  if (Math.abs(real) < a - 0.05) { if (a - Math.abs(real) > 2.5 && now - drive.bumped > 500) { drive.bumped = now; sound.bump(); } drive.v = Math.sign(drive.v) * Math.max(0, Math.min(a, real * Math.sign(drive.v))); }
-  if (now - drive.looked > 900 && a > 1) { const off = Math.atan2(Math.sin(me.body - me.yaw), Math.cos(me.body - me.yaw)); me.yaw += off * (1 - Math.exp(-dt * 2.2)); }
-  me.speed = Math.abs(drive.v);
+  const before = me.body, now = performance.now(), hand = keys.has('Space') || touch.run, wet = trial.snow || air.snow > 0.25 ? 0.5 : weather === 'rain' ? 0.76 : 1;
+  wheels.step(world, trees, me, dt, { gas, steer, hand, grip: wet });
+  if (wheels.hit > 1.2 && now - drive.bumped > 350) { drive.bumped = now; sound.bump(Math.min(1.3, wheels.hit / 5)); }
+  drive.v = wheels.along(me.body); me.yaw += (me.body - before) * 0.8;
+  // la visuale guarda un po' verso dove si sta andando davvero: in derapata si vede l'uscita della curva
+  if (now - drive.looked > 900 && wheels.speed > 1) { const drift = drive.v > 1 ? Math.atan2(wheels.vx * Math.cos(me.body) - wheels.vz * Math.sin(me.body), drive.v) * 0.4 : 0, to = me.body + clamp(drift, -0.4, 0.4); me.yaw += Math.atan2(Math.sin(to - me.yaw), Math.cos(to - me.yaw)) * (1 - Math.exp(-dt * 2.6)); }
+  const rub = Math.min(1, wheels.skid / 4); sound.skid(rub);
+  if (rub > 0.12 && wheels.speed > 1) {
+    tracks.skid(me.x, me.z, me.body, Math.atan2(wheels.vx, wheels.vz));
+    if ((drive.dust -= dt) < 0) { drive.dust = 0.07; const e = Math.random() < 0.5 ? -0.5 : 0.5, x = me.x + Math.cos(me.body) * e - Math.sin(me.body) * 0.7, z = me.z - Math.sin(me.body) * e - Math.cos(me.body) * 0.7, y = floorAt(world, x, z); dirt.burst(new Vector3(x, y, z), y, 1 + Math.round(rub * 2), new Vector3(wheels.vx * 0.35, 0.3 * rub, wheels.vz * 0.35)); }
+  }
+  me.speed = wheels.speed;
   sound.drive(me.speed / CADDY.top); hud.ride(Math.round(me.speed * 3.6));
 }
 
@@ -1017,7 +1022,7 @@ function frame(): void {
   keepSpade();
 
   ground.update(me.x, me.z);
-  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
+  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, dt || 0.001, { steer: wheels.wheel, locked: wheels.braking > 0.65 && wheels.skid > 0 }) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer], magnet: levels[held.magnet] } : {};
@@ -1059,7 +1064,7 @@ function frame(): void {
     const place = nearPlace(), h = nearHole(), list: Prompt[] = [];
     const go = () => void interact();
     if (matchHud.view?.state === 'over') list.push({ key: 'E', label: t('backToTown'), run: go });
-    else if (riding) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go });
+    else if (riding) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go }, { key: 'H', label: t('horn'), run: honk }, { key: getLang() === 'it' ? 'Spazio' : 'Space', label: t('handbrake') });
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
     else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn'), icon: ICONS.caddy, run: go });
@@ -1092,7 +1097,7 @@ function frame(): void {
     if (v.coil) { const c = plateAt(v.coil[0],v.coil[1],o.f); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
     o.f.town = inVillage(world, o.x, o.z);
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
-      const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
+      const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, dt || 0.001);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
     } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
     else o.f.torch = v.torch, o.f.cord = lineOf(o), o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);

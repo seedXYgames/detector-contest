@@ -390,8 +390,9 @@ function drawPack(g: Soft, kind: string): void {
     g.of(Stuff.Cloth).clay(new Clay().box(s * 0.172, 0.545, -0.25, 0.075, 0.16, 0.14, 0.032).warp(folds(0.54, 0.1, 70, 0.003)), 0x7d6138, 0.0125).box(s * 0.176, 0.61, -0.25, 0.08, 0.035, 0.15, 0x5d4527);
   }
   g.clay(new Clay().box(0, 0.52, -0.378, 0.17, 0.12, 0.06, 0.026), 0x7d6138, 0.012).box(0, 0.572, -0.386, 0.18, 0.028, 0.062, 0x5d4527);
-  // passanti da cui escono l'asta del metal detector e il manico della pala
-  for (const [x, a] of [[0.087, -0.29], [-0.09, 0.17]]) g.of(Stuff.Leather).push().tr(x, 0.79, -0.258).rz(a).lathe([[0.02, -0.02], [0.046, -0.016], [0.049, 0], [0.043, 0.012], [0.028, 0.013], [0.022, 0]], LEATHER).pop();
+  // passante da cui esce l'asta del metal detector e, sul fianco, quello che regge la pala
+  g.of(Stuff.Leather).box(-0.226, 0.572, -0.25, 0.06, 0.03, 0.02, LEATHER).push().tr(-0.277, 0.572, -0.25).rx(Math.PI / 2).ring(0, 0, 0, 0.034, 0.013, LEATHER, 18).pop();
+  g.of(Stuff.Leather).push().tr(0.087, 0.79, -0.258).rz(-0.29).lathe([[0.02, -0.02], [0.046, -0.016], [0.049, 0], [0.043, 0.012], [0.028, 0.013], [0.022, 0]], LEATHER).pop();
   // corda del magnete arrotolata e legata, con il capo che scende all'anello
   const [hx, hy, hz] = HOOK, mid: V3 = [0, 0.551, -0.437], turns = 5, rope = 0xd8b777;
   g.of(Stuff.Hair).tube(Array.from({ length: turns * 14 + 1 }, (_, i): V3 => { const a = Math.PI / 2 + (i / 14) * Math.PI * 2, k = i / 14, r = 0.046 + 0.0045 * Math.sin(k * 2.6); return [mid[0] + Math.cos(a) * r * 1.02, mid[1] + Math.sin(a) * r, mid[2] + 0.013 - k * 0.0062]; }), 0.0072, rope);

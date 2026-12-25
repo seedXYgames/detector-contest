@@ -11,6 +11,7 @@ import { CADDY, floorAt, type Pose, type World } from '../shared/world';
 import { Geo } from './geo';
 
 const PAINT = [0x2f7f86, 0xd9812e, 0xc9a13a], CREAM = 0xf0e2c4, DARK = 0x24343a, METAL = 0xb9c0c2, WOOD = 0x8a5f3c;
+const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 const WHEEL = 0.25, SEEN = 170;
 const WHEELS: [number, number][] = [[-0.5, 0.66], [0.5, 0.66], [-0.5, -0.66], [0.5, -0.66]];
 /** Posto di guida: dove appoggiano i piedi del personaggio seduto, nelle coordinate del caddy. */
@@ -36,7 +37,7 @@ function body(g: Geo, paint: number): void {
 function lamps(g: Geo): void { g.jit = 0; for (const s of [-1, 1]) { g.sphere(s * 0.32, 0.62, 0.98, 0.075, 0.075, 0.05, 0xfff0c0, 8, 6); g.box(s * 0.36, 0.42, -1.03, 0.1, 0.05, 0.03, 0xd24a3a); } }
 function wheel(g: Geo): void { g.jit = 0.02; g.cyl(0, 0, 0, WHEEL, WHEEL, 0.17, DARK, 'x', 14); g.cyl(0, 0, 0, 0.13, 0.13, 0.19, CREAM, 'x', 10); for (let i = 0; i < 5; i++) { const a = i * 1.2566; g.box(0, Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0.2, 0.03, 0.03, METAL); } }
 
-interface Cart { view: CaddyView; root: TransformNode; copies: InstancedMesh[]; wheels: InstancedMesh[]; spin: number }
+interface Cart { view: CaddyView; root: TransformNode; /** scocca sulle sospensioni */ shell: TransformNode; was: { x: number; z: number; yaw: number; f: number; steer: number } | null; pitch: number; roll: number; vp: number; vr: number; rear: number; copies: InstancedMesh[]; wheels: InstancedMesh[]; spin: number }
 
 export class CaddyFleet {
   readonly carts = new Map<number, Cart>();
@@ -54,24 +55,39 @@ export class CaddyFleet {
     for (const v of list) {
       let c = this.carts.get(v.id);
       if (!c) {
-        const root = new TransformNode('caddy', this.scene), add = (m: Mesh) => { const i = m.createInstance(m.name); i.parent = root; i.isPickable = false; this.cast(i as unknown as Mesh); return i; };
-        const wheels = WHEELS.map(([x, z]) => { const i = add(this.tyre); i.position.set(x, WHEEL, z); return i; });
-        this.carts.set(v.id, (c = { view: v, root, copies: [add(this.shapes[v.id % PAINT.length]), add(this.lamp), ...wheels], wheels, spin: 0 }));
+        const root = new TransformNode('caddy', this.scene), shell = new TransformNode('caddy-shell', this.scene), add = (m: Mesh, on = shell) => { const i = m.createInstance(m.name); i.parent = on; i.isPickable = false; this.cast(i as unknown as Mesh); return i; };
+        shell.parent = root;
+        const wheels = WHEELS.map(([x, z]) => { const i = add(this.tyre, root); i.rotation.set(0, 0, 0); i.position.set(x, WHEEL, z); return i; });
+        this.carts.set(v.id, (c = { view: v, root, shell, was: null, pitch: 0, roll: 0, vp: 0, vr: 0, rear: 0, copies: [add(this.shapes[v.id % PAINT.length]), add(this.lamp), ...wheels], wheels, spin: 0 }));
       }
       c.view = v;
       this.place(w, v.id, v, 0);
     }
   }
   /** Appoggia il caddy al terreno inclinandolo come il suolo sotto le ruote. */
-  place(w: World, id: number, p: Pose, run: number): number {
+  /** `dt` > 0 muove anche le sospensioni; `own` = sterzo e ruote bloccate di chi guida qui, per gli altri si ricavano dal moto. */
+  place(w: World, id: number, p: Pose, dt: number, own?: { steer: number; locked: boolean }): number {
     const c = this.carts.get(id);
     if (!c) return floorAt(w, p.x, p.z);
     const s = Math.sin(p.yaw), k = Math.cos(p.yaw), at = (f: number, r: number) => floorAt(w, p.x + s * f + k * r, p.z + k * f - s * r);
     const front = at(0.66, 0), back = at(-0.66, 0), right = at(0, 0.5), left = at(0, -0.5), y = (front + back) / 2;
     c.root.position.set(p.x, y, p.z);
     c.root.rotation.set(-Math.atan2(front - back, 1.32), p.yaw, Math.atan2(right - left, 1));
-    if (run) { c.spin += run / WHEEL; for (const q of c.wheels) q.rotation.x = c.spin; }
+    this.ride(c, p, dt, own);
     return y;
+  }
+  /** Frenando il muso si abbassa, in curva la scocca si corica verso l'esterno, le ruote davanti sterzano. */
+  private ride(c: Cart, p: Pose, dt: number, own?: { steer: number; locked: boolean }): void {
+    if (dt <= 0) { c.was = null; c.pitch = c.roll = c.vp = c.vr = 0; c.shell.rotation.setAll(0); for (const q of c.wheels) q.rotation.y = 0; return; }
+    const s = Math.sin(p.yaw), k = Math.cos(p.yaw), b = c.was ?? { x: p.x, z: p.z, yaw: p.yaw, f: 0, steer: 0 }, f = ((p.x - b.x) * s + (p.z - b.z) * k) / dt, jump = Math.abs(f) > 20;
+    const spin = Math.atan2(Math.sin(p.yaw - b.yaw), Math.cos(p.yaw - b.yaw)) / dt, speed = jump ? 0 : b.f + (f - b.f) * Math.min(1, dt * 14), push = clamp((speed - b.f) / dt, -12, 12), side = clamp(speed * spin, -10, 10);
+    // molle smorzate, con un filo di dondolio
+    const h = Math.min(dt, 0.04); c.vp += ((-push * 0.0095 - c.pitch) * 120 - c.vp * 11) * h; c.pitch = clamp(c.pitch + c.vp * h, -0.13, 0.13); c.vr += ((side * 0.0115 - c.roll) * 110 - c.vr * 9) * h; c.roll = clamp(c.roll + c.vr * h, -0.14, 0.14);
+    c.shell.rotation.set(c.pitch, 0, c.roll);
+    const steer = own ? own.steer : b.steer + (clamp(Math.abs(speed) > 0.5 ? Math.atan((1.32 * spin) / speed) : 0, -0.6, 0.6) - b.steer) * Math.min(1, dt * 8), run = jump ? 0 : (f * dt) / WHEEL;
+    c.spin += run; if (!own?.locked) c.rear += run;
+    c.wheels.forEach((q, i) => { q.rotation.set(i < 2 ? c.spin : c.rear, i < 2 ? steer : 0, 0); });
+    c.was = { x: p.x, z: p.z, yaw: p.yaw, f: speed, steer };
   }
   /** Si disegnano solo quelli nei dintorni. */
   update(x: number, z: number, night: number): void {
@@ -84,5 +100,5 @@ export class CaddyFleet {
     for (const { view: v } of this.carts.values()) { const k = Math.hypot(v.x - x, v.z - z); if (v.by === null && k < d) { d = k; best = v; } }
     return best;
   }
-  clear(): void { for (const c of this.carts.values()) { for (const m of c.copies) m.dispose(); c.root.dispose(); } this.carts.clear(); }
+  clear(): void { for (const c of this.carts.values()) { for (const m of c.copies) m.dispose(); c.shell.dispose(); c.root.dispose(); } this.carts.clear(); }
 }
