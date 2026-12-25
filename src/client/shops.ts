@@ -1,7 +1,7 @@
 // Negozi del villaggio: l'emporio di Ottone e la sartoria. Ognuno ha il suo bottegaio, le sue schede e il conto sempre in vista.
 import {
-  BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, MARKER_PRICE, MAGNETS, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS,
-  type DetectorModel, type DiggerModel, type Outfit, type ToolSlot, type MagnetModel, type PinpointerModel, type WearSlot,
+  BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, MARKER_PRICE, MAGNETS, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS, isSpot, STICKER_SPOTS, wearKind,
+  type DetectorModel, type DiggerModel, type Outfit, type ToolSlot, type MagnetModel, type PinpointerModel, type WearKind, type WearSlot, type StickerSpot,
 } from '../shared/catalog';
 import { toolLevel } from '../shared/career';
 import { levelOf } from '../shared/clock';
@@ -16,6 +16,7 @@ import { button, el, icon } from './dom';
 import { name, num, t } from './i18n';
 import { LOOKS } from './keeperShapes';
 import type { Reply } from './net';
+import { stickerPicture } from './stickers';
 import { keeperFace, newPage, thumb } from './thumbs';
 
 const tidy = (l: (Node | false | null | undefined)[]): Node[] => l.filter(Boolean) as Node[];
@@ -82,10 +83,10 @@ export class Store {
   }
 }
 
-type Rail = 'aspect' | WearSlot;
+type Rail = 'aspect' | WearKind;
 /** Camerino: la prova si vede sul personaggio, il pagamento è una conferma sola. */
 export class Tailor {
-  private rail: Rail = 'hat';
+  private rail: Rail = 'hat'; private spot: StickerSpot = 'backC';
   trying: Outfit | null = null;
   constructor(private f: Frame) {}
   leave(): void { if (this.trying) { this.trying = null; this.f.h.tryOn(null); } }
@@ -94,18 +95,24 @@ export class Tailor {
     newPage();
     const { f } = this, p = f.h.profile();
     if (!p.serials) return [el('p', { class: 'lead' }, t('restartServer'))];
-    const rails: Rail[] = ['aspect', 'hat', 'top', 'legs', 'boots', 'patch'];
-    return tidy([shopHead(f, 'wear'), f.tabs<Rail>(rails.map((r) => [r, r === 'aspect' ? t('aspectTab') : t(r)]), this.rail, (v) => { this.rail = v; }),
-      ...(this.rail === 'aspect' ? [el('div', { class: 'view' }, el('p', { class: 'dim' }, t('aspectFree')), aspect(p.body, (body) => { f.h.sound.click(); void f.act('look', { body }); }))] : this.rack(this.rail)), this.bill()]);
+    const rails: Rail[] = ['aspect', 'hat', 'top', 'legs', 'boots', 'patch', 'sticker'];
+    return tidy([shopHead(f, 'wear'), f.tabs<Rail>(rails.map((r) => [r, r === 'aspect' ? t('aspectTab') : r === 'sticker' ? t('stickers') : t(r)]), this.rail, (v) => { if ((v === 'sticker') !== (this.rail === 'sticker')) f.h.face(v === 'sticker'); this.rail = v; }),
+      ...(this.rail === 'aspect' ? [el('div', { class: 'view' }, el('p', { class: 'dim' }, t('aspectFree')), aspect(p.body, (body) => { f.h.sound.click(); void f.act('look', { body }); }))] : this.rail === 'sticker' ? [this.spots(), ...this.rack(this.spot)] : this.rack(this.rail)), this.bill()]);
+  }
+
+  /** Lo zaino ha sei punti: si sceglie dove, poi che cosa. */
+  private spots(): Node {
+    const now = this.trying ?? this.f.h.profile().outfit;
+    return el('div', { class: 'spots', role: 'group', 'aria-label': t('stickerSpot') }, ...STICKER_SPOTS.map((s) => { const w = now[s]; return button(el('span', {}, w ? stickerPicture(WEAR_BY_KEY.get(w.key)!.style, w.color, 72) : el('i', { class: 'nothing' }), el('small', {}, t(s))), () => { this.spot = s; this.f.h.sound.click(); this.f.redraw(); }, { 'aria-pressed': s === this.spot ? 'true' : 'false' }); }));
   }
 
   private rack(slot: WearSlot): Node[] {
     const { f } = this, p = f.h.profile(), now = structuredClone(this.trying ?? p.outfit), w = now[slot];
     const put = (v: { key: string; color: number } | undefined) => { const o = structuredClone(now); if (v) o[slot] = v; else delete o[slot]; this.trying = o; f.h.tryOn(o); f.h.sound.click(); f.redraw(); };
-    const items = WEAR.filter((i) => i.slot === slot && (!i.exclusive || p.wear.includes(i.key))).sort((a, b) => a.price - b.price), color = w?.color ?? p.outfit[slot]?.color ?? 0;
+    const items = WEAR.filter((i) => i.slot === wearKind(slot) && (!i.exclusive || p.wear.includes(i.key))).sort((a, b) => a.price - b.price), color = w?.color ?? p.outfit[slot]?.color ?? 0;
     return [el('div', { class: 'colors big', role: 'group', 'aria-label': t('color') }, ...WEAR_COLORS.map((c, i) => button('', () => { if (w) put({ key: w.key, color: i }); }, { style: `background:${c}`, disabled: !w, 'aria-label': `${t('color')} ${i + 1}`, 'aria-pressed': w && color === i ? 'true' : 'false' }))),
-      el('div', { class: 'view' }, el('div', { class: 'rail' }, (slot === 'hat' || slot === 'patch') && button(el('span', {}, el('i', { class: 'nothing' }), el('b', {}, t('none'))), () => put(undefined), { class: 'garment', 'aria-pressed': w ? 'false' : 'true' }),
-        ...items.map((i) => { const mine = p.wear.includes(i.key); return button(el('span', {}, thumb(slot, p.body, { ...now, [slot]: { key: i.key, color } }), el('b', {}, name(i.name)), mine ? el('small', { class: 'mine' }, icon(ICONS.check), t('owned')) : money(i.price)), () => put({ key: i.key, color }), { class: `garment tier${i.tier}`, 'aria-pressed': w?.key === i.key ? 'true' : 'false' }); })))];
+      el('div', { class: 'view' }, el('div', { class: 'rail' }, (slot === 'hat' || slot === 'patch' || isSpot(slot)) && button(el('span', {}, el('i', { class: 'nothing' }), el('b', {}, t('none'))), () => put(undefined), { class: 'garment', 'aria-pressed': w ? 'false' : 'true' }),
+        ...items.map((i) => { const mine = p.wear.includes(i.key), c = i.color === undefined || w?.key === i.key ? color : i.color; return button(el('span', {}, isSpot(slot) ? stickerPicture(i.style, c) : thumb(slot, p.body, { ...now, [slot]: { key: i.key, color: c } }), el('b', {}, name(i.name)), mine ? el('small', { class: 'mine' }, icon(ICONS.check), t('owned')) : money(i.price)), () => put({ key: i.key, color: c }), { class: `garment tier${i.tier}`, 'aria-pressed': w?.key === i.key ? 'true' : 'false' }); })))];
   }
 
   private bill(): Node | false {

@@ -62,6 +62,23 @@ export class Wildlife {
   }
   /** Animali in vista, per le orme. */
   each(f: (id: string, x: number, z: number) => void): void { this.animals.forEach((a, i) => { if (a.body.isEnabled()) f(`a${i}`, a.body.position.x, a.body.position.z); }); }
+  /** Ne fa comparire uno davanti a chi lo chiama: resta lì finché non ci si avvicina. Falso se non c'è posto. */
+  call(kind: number, w: World, trees: TreeIndex, x: number, z: number, yaw: number): boolean {
+    const far = (b: { body: TransformNode }) => (b.body.isEnabled() ? 1 / (1 + Math.hypot(b.body.position.x - x, b.body.position.z - z)) : 0);
+    const a = this.animals.filter((b) => b.kind === kind && b.rig).sort((b, c) => far(b) - far(c))[0];
+    if (w.arena || !a) return false;
+    const room = [0.2, 0.32, 0.45, 0.65][kind];
+    for (let i = 0; i < 160; i++) {
+      // prima al centro della vista e senza niente in mezzo, poi dove capita
+      const turn = yaw + (Math.random() - 0.5) * (0.3 + i * 0.012), dist = 18.5 + Math.random() * 5, sx = Math.sin(turn), sz = Math.cos(turn), u = x + sx * dist, v = z + sz * dist;
+      if (Math.hypot(u, v) < 31 || Math.max(Math.abs(u), Math.abs(v)) > w.half - 4 || shoreAt(w, u, v) < 0.6 || solidGap(w, trees, u, v) < room) continue;
+      if (i < 110) { let free = true; for (let d = 2; d < dist && free; d += 0.7) free = solidGap(w, trees, x + sx * d, z + sz * d) > 0.15; if (!free) continue; }
+      a.body.position.set(u, heightAt(w, u, v), v); a.body.rotation.y = turn + 1.57;
+      a.phase = a.gait = a.age = a.unseen = 0; a.route = []; a.running = false; a.body.setEnabled(true);
+      return true;
+    }
+    return false;
+  }
   update(w: World, trees: TreeIndex, x: number, z: number, yaw: number, dt: number): void {
     if (this.world !== w) {
       this.world=w;

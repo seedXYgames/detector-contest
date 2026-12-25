@@ -25,7 +25,7 @@ import { LOOKS } from './client/quality';
 import { RealAssets, setRealAssets } from './client/realAssets';
 import { Sharpness } from './client/sharpness';
 import { Coat } from './client/coat';
-import { Figure } from './client/figure';
+import { Figure, LEAP, type Hop } from './client/figure';
 import { Dirt } from './client/dirt';
 import { Portrait } from './client/portrait';
 import { Geo } from './client/geo';
@@ -132,12 +132,11 @@ const figure = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cas
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; line?: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
 const others = new Map<number, Other>();
-/** Salto: altezza da terra e velocità verticale. */
-interface Hop { y: number; v: number; up: boolean }
-const GRAVITY = 11.5, LEAP = 4.25;
-const hop: Hop = { y: 0, v: 0, up: false };
-function leap(h: Hop): void { if (!h.up) { h.up = true; h.v = LEAP; } }
-function fly(h: Hop, dt: number): void { if (!h.up) return; h.y += h.v * dt - 0.5 * GRAVITY * dt * dt; h.v -= GRAVITY * dt; if (h.y <= 0) { h.y = h.v = 0; h.up = false; } }
+const GRAVITY = 11.5, WIND = 0.085;
+const grounded = (): Hop => ({ y: 0, v: 0, up: false, wind: 0 });
+const hop = grounded(); figure.hop = hop;
+function leap(h: Hop): void { if (!h.up) { h.up = true; h.v = LEAP; h.wind = WIND; } }
+function fly(h: Hop, dt: number): void { if (!h.up) return; if (h.wind > 0) { h.wind -= dt; return; } h.y += h.v * dt - 0.5 * GRAVITY * dt * dt; h.v -= GRAVITY * dt; if (h.y <= 0) { h.y = h.v = 0; h.up = false; } }
 function jump(): void { if (!playing || !steady() || panels.current || drive.id !== null || hop.up || !matchHud.live(Date.now() + clockSkew)) return; leap(hop); sound.step(); }
 /** piastra: scarto dal giocatore, in coordinate mondo */
 const coil = { x: SPAWN.x, z: SPAWN.z + 1, dir: 0, phase: 0, sent: [] as [number, number, number][], lastX: 0, lastZ: 0, last: 0 };
@@ -242,6 +241,7 @@ const host: Host = {
   god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, markers: () => ({ list: flags.known(profile?.id ?? 0), me: profile?.id ?? 0 }), now: () => Date.now() + clockSkew,
   at: (p) => !world.arena && atPlace(p, me),
   act,
+  face: (back) => { behind = back; portrait.turn = back ? BEHIND : 0; },
   tryOn: (o) => { tryOutfit = o; dressMe(); },
   turn: (dx) => { portrait.turn += dx * 0.01; },
   toast: (x) => hud.toast(x),
@@ -263,6 +263,9 @@ const miniQuest=questPin();
 mapButton.append(miniQuest);
 hud.root.append(mapButton,journal);
 let lastMap = -Infinity;
+/** Agli adesivi si guarda lo zaino: il ritratto parte di spalle. */
+const BEHIND = Math.PI - 0.55;
+let behind = false, framed: string | null = null;
 const portrait = new Portrait(scene, figureMat, camera, env.hemi, env.sun);
 const panels = new Panels(host, () => { screenName(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
@@ -321,6 +324,8 @@ async function sendChat(text: string): Promise<void> {
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
   if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
   if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
+  const beast = /^\\(?:(coniglio|rabbit)|(volpe|fox)|(cinghiale|boar)|(cervo|deer))$/.exec(text.trim());
+  if (beast) { if (!wildlife.call(beast.findIndex((v, i) => i > 0 && !!v) - 1, world, trees, me.x, me.z, me.yaw)) hud.toast(t('noBeast')); return; }
   const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
   if (!reply.ok) return;
   if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: num(1_000_000_000) }));
@@ -340,6 +345,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['teleport', 'Torna in città', 'Return to town'],
       ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
+      ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
@@ -567,7 +573,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     if (v.id === profile?.id) continue;
     seen.add(v.id);
     let o = others.get(v.id);
-    if (!o) { o = { f: new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m); }, true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); spills(o.f); labels.append(o.label); }
+    if (!o) { o = { f: new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m); }, true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: grounded(), up: false }; o.f.hop = o.hop; others.set(v.id, o); spills(o.f); labels.append(o.label); }
     o.view = v;
     o.f.levels = v.boosts ?? {};
     o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer, v.magnet);
@@ -1022,7 +1028,8 @@ function frame(): void {
   figure.setVisible(playing && (peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
   // l'inventario ha un personaggio suo: quello nel mondo resta com'è
   const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null, gear = kit();
-  if (panels.current !== 'inventory' && panels.current !== 'wear') { portrait.hide(); portrait.turn = 0; } else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: tryOutfit ?? profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
+  if (framed !== panels.current) { framed = panels.current; portrait.turn = behind && framed === 'wear' ? BEHIND : 0; }
+  if (panels.current !== 'inventory' && panels.current !== 'wear') portrait.hide(); else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: tryOutfit ?? profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
   const digger = kit()?.digger;
   const wetAim = me.tool === 'magnet' && !fishing.out && fishable(world, aim.x, aim.z);
   ring.setEnabled(playing && !riding && (me.tool === 'digger' || wetAim));

@@ -2,7 +2,7 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, toolLevel, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, STICKER_SPOTS, toolLevel, TOOLS, WEAR, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST } from '../src/shared/quests';
@@ -270,8 +270,8 @@ class Bot {
     }
     const wear = WEAR.filter((w) => !this.profile.wear.includes(w.key) && w.price <= this.profile.money * 0.4);
     if (wear.length && Math.random() < 0.35 && (yield* this.visit('wear'))) {
-      const w = pick(wear);
-      this.ask('buyWear', { keys: [w.key], outfit: { ...this.profile.outfit, [WEAR_BY_KEY.get(w.key)!.slot]: { key: w.key, color: Math.floor(range(0, WEAR_COLORS.length)) } } });
+      const w = pick(wear), slot = w.slot === 'sticker' ? pick([...STICKER_SPOTS]) : w.slot;
+      this.ask('buyWear', { keys: [w.key], outfit: { ...this.profile.outfit, [slot]: { key: w.key, color: w.color ?? Math.floor(range(0, WEAR_COLORS.length)) } } });
       this.busy = false; yield 100;
     }
     if (!this.profile.club) yield* this.joinClub();

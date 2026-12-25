@@ -244,8 +244,14 @@ export const toolLevel = (key: string): number => GRADES[key]?.[1] ?? 1;
 
 // ---------------------------------------------------------------- abbigliamento
 
-export type WearSlot = 'hat' | 'top' | 'legs' | 'boots' | 'patch';
-export interface WearItem { key: string; slot: WearSlot; name: Text; price: number; exclusive?: boolean; tier: 1 | 2 | 3; style: string }
+/** Dove si attaccano gli adesivi sullo zaino: tre dietro, uno sopra, due ai fianchi. */
+export const STICKER_SPOTS = ['backL', 'backC', 'backR', 'lid', 'sideL', 'sideR'] as const;
+export type StickerSpot = (typeof STICKER_SPOTS)[number];
+export type WearSlot = 'hat' | 'top' | 'legs' | 'boots' | 'patch' | StickerSpot;
+export type WearKind = Exclude<WearSlot, StickerSpot> | 'sticker';
+export const isSpot = (s: string): s is StickerSpot => (STICKER_SPOTS as readonly string[]).includes(s);
+export const wearKind = (s: WearSlot): WearKind => (isSpot(s) ? 'sticker' : s);
+export interface WearItem { key: string; slot: WearKind; name: Text; price: number; exclusive?: boolean; tier: 1 | 2 | 3; style: string; /** colore di partenza degli adesivi */ color?: number }
 export const WEAR: WearItem[] = [
   {"key": "wear-miner", "slot": "hat", "style": "miner", "tier": 1, "price": 30, "name": {"it": "Casco da minatore", "en": "Miner helmet"}},
   {"key": "wear-sailor", "slot": "hat", "style": "sailor", "tier": 2, "price": 70, "name": {"it": "Berretto di marina", "en": "Sailor cap"}},
@@ -294,6 +300,18 @@ export const WEAR: WearItem[] = [
   { key: 'hiking-boots', slot: 'boots', tier: 2, price: 110, style: 'laced', name: { it: 'Scarponi', en: 'Hiking boots' } },
   { key: 'swallow-jacket', slot: 'top', tier: 3, price: 900, style: 'swallows', name: { it: 'Giacca delle tre rondini', en: 'Three Swallows jacket' } },
   { key: 'gilded-hat', slot: 'hat', tier: 3, price: 600, style: 'gilded', name: { it: 'Cappello ricamato in oro', en: 'Gold-embroidered hat' } },
+  { key: 'sticker-smile', slot: 'sticker', style: 'smile', tier: 1, price: 8, color: 2, name: { it: 'Faccina', en: 'Smiley' } },
+  { key: 'sticker-heart', slot: 'sticker', style: 'heart', tier: 1, price: 12, color: 13, name: { it: 'Cuore', en: 'Heart' } },
+  { key: 'sticker-star', slot: 'sticker', style: 'star', tier: 1, price: 15, color: 1, name: { it: 'Stella', en: 'Star' } },
+  { key: 'sticker-clover', slot: 'sticker', style: 'clover', tier: 1, price: 25, color: 4, name: { it: 'Quadrifoglio', en: 'Four-leaf clover' } },
+  { key: 'sticker-mushroom', slot: 'sticker', style: 'mushroom', tier: 2, price: 40, color: 13, name: { it: 'Fungo', en: 'Mushroom' } },
+  { key: 'sticker-signal', slot: 'sticker', style: 'signal', tier: 2, price: 55, color: 5, name: { it: 'Bip bip', en: 'Beep beep' } },
+  { key: 'sticker-fox', slot: 'sticker', style: 'fox', tier: 2, price: 70, color: 0, name: { it: 'Volpe', en: 'Fox' } },
+  { key: 'sticker-ufo', slot: 'sticker', style: 'ufo', tier: 2, price: 90, color: 10, name: { it: 'UFO', en: 'UFO' } },
+  { key: 'sticker-skull', slot: 'sticker', style: 'skull', tier: 3, price: 120, color: 8, name: { it: 'Teschio', en: 'Skull' } },
+  { key: 'sticker-flame', slot: 'sticker', style: 'flame', tier: 3, price: 150, color: 0, name: { it: 'Fiamma', en: 'Flame' } },
+  { key: 'sticker-rainbow', slot: 'sticker', style: 'rainbow', tier: 3, price: 200, color: 11, name: { it: 'Arcobaleno', en: 'Rainbow' } },
+  { key: 'sticker-grail', slot: 'sticker', style: 'grail', tier: 3, price: 320, color: 3, name: { it: 'Santo Graal', en: 'Holy Grail' } },
 ];
 export const WEAR_BY_KEY = new Map(WEAR.map((w) => [w.key, w]));
 export const FREE_WEAR = WEAR.filter((w) => !w.exclusive && w.price === 0).map((w) => w.key);

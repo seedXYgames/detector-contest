@@ -2,7 +2,7 @@
 import type { Body, Outfit } from '../shared/catalog';
 import { DIGGERS, MAGNETS, PINPOINTERS } from '../shared/catalog';
 import type { KeeperId } from '../shared/world';
-import { Rough, Soft } from './clay';
+import { Rough, Soft, Stuff } from './clay';
 import { detectorParts } from './detectors';
 import type { Geo } from './geo';
 import { sculptKeeper, type KeeperPart } from './keeperShapes';
@@ -42,7 +42,7 @@ function light(p: PartJob, faint: boolean): Shape {
   const key = jobKey(p) + (faint ? '|faint' : '');
   let s = kept.get(key);
   if (s) return s;
-  s = faint ? simplify(light(p, false), cellOf(p) * 1.9) : simplify(carve(p), cellOf(p));
+  s = faint ? simplify(light(p, false), cellOf(p) * 1.9) : simplify(carve(p), cellOf(p), p.kind === 'person' && p.part === 'pack');
   kept.set(key, s); if (kept.size > 400) kept.delete(kept.keys().next().value!);
   return s;
 }
@@ -54,13 +54,13 @@ export function carve(j: Job): Shape {
   return { pos: new Float32Array(g.pos), nor: new Float32Array(g.nor), col: new Float32Array(g.col), idx: new Uint32Array(g.idx) };
 }
 
-/** Unisce i vertici che cadono nella stessa casella, purché guardino dalla stessa parte e abbiano lo stesso colore. */
-export function simplify(s: Shape, cell: number): Shape {
+/** Unisce i vertici che cadono nella stessa casella, purché guardino dalla stessa parte e abbiano lo stesso colore; gli adesivi dello zaino restano interi. */
+export function simplify(s: Shape, cell: number, stickers = false): Shape {
   const n = s.pos.length / 3, to = new Uint32Array(n), seen = new Map<string, number>(), pos: number[] = [], nor: number[] = [], col: number[] = [], many: number[] = [], idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const a = i * 3, c = i * 4, [x, y, z] = [s.nor[a], s.nor[a + 1], s.nor[a + 2]], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
     const face = ax > ay && ax > az ? (x < 0 ? 0 : 1) : ay > az ? (y < 0 ? 2 : 3) : z < 0 ? 4 : 5, tint = [0, 1, 2].map((k) => Math.round(s.col[c + k] * 1.6)).join('');
-    const key = `${Math.floor(s.pos[a] / cell)},${Math.floor(s.pos[a + 1] / cell)},${Math.floor(s.pos[a + 2] / cell)},${face}${tint},${s.col[c + 3]}`;
+    const key = stickers && Math.abs(s.col[c + 3] - (Stuff.Gloss + 1) / 16) < 1e-3 ? `s${i}` : `${Math.floor(s.pos[a] / cell)},${Math.floor(s.pos[a + 1] / cell)},${Math.floor(s.pos[a + 2] / cell)},${face}${tint},${s.col[c + 3]}`;
     let q = seen.get(key);
     if (q === undefined) { q = many.length; seen.set(key, q); many.push(0); pos.push(0, 0, 0); nor.push(0, 0, 0); col.push(0, 0, 0, 0); }
     to[i] = q; many[q]++;

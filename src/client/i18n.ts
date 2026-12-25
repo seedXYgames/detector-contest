@@ -71,7 +71,9 @@ const S = {
   minutes: ['{n} minuti di luce', '{n} minutes of light'],
   soldFor: ['Venduto per {n} monete.', 'Sold for {n} coins.'],
   total: ['Totale', 'Total'], left: ['Ti restano', 'You keep'], confirm: ['Compra e indossa', 'Buy and wear'], cancel: ['Annulla la prova', 'Cancel'], wearIt: ['Indossa', 'Wear'],
-  hat: ['Testa', 'Head'], top: ['Busto', 'Top'], legs: ['Gambe', 'Legs'], boots: ['Piedi', 'Feet'], patch: ['Toppa', 'Patch'], none: ['Niente', 'Nothing'], color: ['Colore', 'Colour'],
+  hat: ['Testa', 'Head'], top: ['Busto', 'Top'], legs: ['Gambe', 'Legs'], boots: ['Piedi', 'Feet'], noBeast: ['Qui non c’è posto: vai fuori dal villaggio, in un punto aperto.', 'No room here: go outside the village, to an open spot.'],
+  patch: ['Toppa', 'Patch'], stickers: ['Adesivi', 'Stickers'], stickerSpot: ['Punto dello zaino', 'Spot on the backpack'],
+  backL: ['Dietro a sinistra', 'Back left'], backC: ['Dietro al centro', 'Back centre'], backR: ['Dietro a destra', 'Back right'], lid: ['Sopra', 'On top'], sideL: ['Fianco sinistro', 'Left side'], sideR: ['Fianco destro', 'Right side'], none: ['Niente', 'Nothing'], color: ['Colore', 'Colour'],
 
   ledgerIntro: ['{n} pezzi sepolti per {m}, {k} ancora da trovare. Ognuno si trova una volta sola.', '{n} pieces buried for {m}, {k} still to be found. Each can be found only once.'],
   copies: ['{n} esemplari', '{n} pieces'], onlyOne: ['Un solo esemplare', 'Only one'],

@@ -14,7 +14,7 @@ import type { Soil } from './probe';
 import { BONES, BUGS, FOSSILS, SKULLS, type RemainKey } from './remains';
 
 /** Quante buche su cento hanno ciascuna cosa: ogni sorte si tira per conto suo. */
-export const ODDS = { bugs: 0.8, skull: 0.2, bone: 0.45, fossil: 0.1 };
+export const ODDS = { bugs: 0.8, skull: 0.1, bone: 0.15, fossil: 0.1 };
 const FAR = 26, CLOSE = 11;
 /** Ingombro per la punta del pinpointer: raggio e altezza. */
 const BULK: Partial<Record<RemainKey, [number, number]>> = { uomo: [0.06, 0.12], cervo: [0.045, 0.055], volpe: [0.035, 0.045], cinghiale: [0.055, 0.065], uccello: [0.022, 0.035], gabbia: [0.075, 0.075], bacino: [0.05, 0.04], ammonite: [0.05, 0.02], trilobite: [0.05, 0.02], pesce: [0.055, 0.016], felce: [0.055, 0.014], conchiglia: [0.04, 0.024], vertebre: [0.03, 0.03], femore: [0.03, 0.025] };

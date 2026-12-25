@@ -1,5 +1,6 @@
 // Modelli dei cercatori: corpi, visi, capelli e vestiti scolpiti dal codice. `Figure` li anima.
-import { faceOf, HAIRS, SKINS, WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit } from '../shared/catalog';
+import { applyStickers } from './stickers';
+import { faceOf, HAIRS, SKINS, STICKER_SPOTS, WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit } from '../shared/catalog';
 import { Clay, Soft, Stuff } from './clay';
 import { mixHex, type V3 } from './geo';
 
@@ -265,7 +266,7 @@ export const wide = (b: Body): number => 1 + (b.build - 1) * 0.13;
 export function partKey(name: PartName, b: Body, o: Outfit, equipped: boolean): string {
   const w = (s: keyof Outfit) => (o[s] ? `${o[s]!.key}.${o[s]!.color}` : '-'), k = name.slice(0, 3);
   const l = faceOf(b);
-  const by = k === 'bod' ? [b.build, w('top'), w('legs'), w('patch'), equipped] : k === 'pac' ? [styled(o, 'top') === 'swallows'] : k === 'hea' ? [b.sex, b.skin, b.hair, b.build, l.cut, l.beard, l.nose, l.specs, w('hat')] : k === 'lid' ? [b.sex, b.skin, b.build, l.nose] : k === 'leg' ? [w('legs')] : k === 'shi' ? [w('boots'), w('legs')] : ['han', 'gri', 'pal', 'bon', 'pol'].includes(k) ? [b.skin] : [w('top'), b.skin];
+  const by = k === 'bod' ? [b.build, w('top'), w('legs'), w('patch'), equipped] : k === 'pac' ? [styled(o, 'top') === 'swallows', ...STICKER_SPOTS.map(w)] : k === 'hea' ? [b.sex, b.skin, b.hair, b.build, l.cut, l.beard, l.nose, l.specs, w('hat')] : k === 'lid' ? [b.sex, b.skin, b.build, l.nose] : k === 'leg' ? [w('legs')] : k === 'shi' ? [w('boots'), w('legs')] : ['han', 'gri', 'pal', 'bon', 'pol'].includes(k) ? [b.skin] : [w('top'), b.skin];
   return `${name}/${by.join('/')}`;
 }
 
@@ -343,7 +344,7 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     const [r0, r1, long, nail] = ({ boneA: [0.0128, 0.0119, PHALANX[0], 0], boneB: [0.0119, 0.0109, PHALANX[1], 0], boneC: [0.0109, 0.0094, PHALANX[2], 1], pollA: [0.0158, 0.0138, PHALANX[3], 0], pollB: [0.0138, 0.0108, 0.024, 1] } as Record<string, number[]>)[name.slice(0, 5)];
     g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0], [0, 0, long], r0, r1, 0.004), skin, 0.0044);
     if (nail) g.of(Stuff.Gloss).sphere(s * r1 * 0.74, 0, long + r1 * 0.22, r1 * 0.34, r1 * 0.62, r1 * 0.72, light(skin, 0.32), 10, 7);
-  } else if (name === 'pack') drawPack(g, kind);
+  } else if (name === 'pack') drawPack(g, kind, o);
   else if (name === 'head') {
     const hat = styled(o, 'hat');
     const l: FaceLook = { ...looks(b), hat: !!hat, line: hat === 'pilot' || hat === 'miner' ? 0.33 : 0.335 };
@@ -381,7 +382,7 @@ export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.0
 
 /** Anello sul fondo dello zaino, da cui pende il filo del magnete. */
 export const HOOK: V3 = [0, 0.43, -0.426];
-function drawPack(g: Soft, kind: string): void {
+function drawPack(g: Soft, kind: string, o: Outfit): void {
   const canvas = 0x8f7043, c = new Clay().box(0, 0.6, -0.248, 0.31, 0.36, 0.2, 0.075).ell(0, 0.55, -0.27, 0.165, 0.14, 0.13, 0.05).warp(folds(0.56, 0.16, 58, 0.0045));
   g.of(Stuff.Cloth).clay(c, canvas, 0.0135);
   const flap = new Clay().box(0, 0.6, -0.248, 0.335, 0.385, 0.232, 0.08).above(0.665, 0.012).warp((x, _y, z) => 0.003 * Math.sin(x * 48 + z * 20)); g.clay(flap, 0x6f5330, 0.0125);
@@ -398,5 +399,6 @@ function drawPack(g: Soft, kind: string): void {
   g.of(Stuff.Hair).tube(Array.from({ length: turns * 14 + 1 }, (_, i): V3 => { const a = Math.PI / 2 + (i / 14) * Math.PI * 2, k = i / 14, r = 0.046 + 0.0045 * Math.sin(k * 2.6); return [mid[0] + Math.cos(a) * r * 1.02, mid[1] + Math.sin(a) * r, mid[2] + 0.013 - k * 0.0062]; }), 0.0072, rope);
   g.tube([[0.044, 0.553, -0.452], [0.047, 0.523, -0.452], [0.034, 0.499, -0.446], [0.014, 0.487, -0.436], [hx + 0.004, hy + 0.038, hz]], 0.0065, rope);
   g.of(Stuff.Leather).box(0, 0.6, -0.432, 0.024, 0.05, 0.05, LEATHER).box(0, 0.478, -0.412, 0.03, 0.05, 0.012, LEATHER).of(Stuff.Metal).sphere(0, 0.606, -0.458, 0.0075, 0.0075, 0.005, GOLD, 8, 5).ring(hx, hy + 0.018, hz, 0.019, 0.007, 0xc3cccc, 14);
-  if (kind === 'swallows') for (const s of [-1, 1]) g.of(Stuff.Metal).tube([[s * 0.13, 0.735, -0.374], [s * 0.05, 0.725, -0.38], [0, 0.69, -0.384]], 0.009, GOLD);
+  applyStickers(g, flap, o);
+  if (kind === 'swallows' && !o.backL && !o.backC && !o.backR) for (const s of [-1, 1]) g.of(Stuff.Metal).tube([[s * 0.13, 0.735, -0.374], [s * 0.05, 0.725, -0.38], [0, 0.69, -0.384]], 0.009, GOLD);
 }

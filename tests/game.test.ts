@@ -341,6 +341,16 @@ describe('emporio e comunità', () => {
     expect(p.visit('wear').req('dress', { outfit }).ok).toBe(true);
   });
 
+  it('un adesivo si paga una volta e si attacca solo nei punti dello zaino', () => {
+    const p = new Player('Marta').visit('wear');
+    game.db.run('UPDATE players SET money = 100');
+    const fox = { key: 'sticker-fox', color: 0 }, on = (o: object) => ({ ...p.profile.outfit, ...o });
+    expect(p.req('buyWear', { keys: ['sticker-fox'], outfit: on({ backC: fox, lid: fox }) }).ok).toBe(true);
+    expect(p.profile.money).toBe(30);
+    expect(p.profile.outfit).toMatchObject({ backC: fox, lid: fox });
+    for (const slot of ['hat', 'sticker', 'altrove']) expect(p.req('dress', { outfit: on({ [slot]: fox }) }).err).toBe('bad');
+  });
+
   it('accessi, chat e Club aperti o con approvazione', () => {
     const a = new Player('Marta'), b = new Player('Ugo'), c = new Player('Pia');
     expect(a.got('log').some((m) => m.entry.kind === 'join' && m.entry.name === 'Ugo')).toBe(true);

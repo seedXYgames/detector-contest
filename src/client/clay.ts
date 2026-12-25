@@ -121,6 +121,8 @@ export class Soft extends Geo {
       if (k >= 0) this.idx.push(a, b, d); else this.idx.push(a, d, b);
     }
   }
+  /** Aggiunge una superficie già pronta. */
+  sheet(s: Surface, hex: number): this { this.emit(s, hex); return this; }
   /** Aggiunge una scultura; `cell` = finezza in metri. */
   clay(c: Clay, hex: number, cell = 0.013): this {
     this.emit(c.mesh(cell * (this.low ? 2.6 : cell > 0.01 ? 1.32 : 1.15)), hex);

@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
   BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
-  WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
+  WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
 import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, Tool, LedgerPage, LifeStats } from '../src/shared/protocol';
@@ -1051,7 +1051,7 @@ export class Game {
     for (const [slot, w] of Object.entries(v as Record<string, { key?: unknown; color?: unknown } | undefined>)) {
       if (!w) continue;
       const item = WEAR_BY_KEY.get(str(w.key, 40)), color = num(w.color);
-      if (!item || item.slot !== slot || !Number.isInteger(color) || color < 0 || color >= WEAR_COLORS.length) return refuse('bad');
+      if (!item || slot === 'sticker' || item.slot !== wearKind(slot as WearSlot) || !Number.isInteger(color) || color < 0 || color >= WEAR_COLORS.length) return refuse('bad');
       if (!this.owns(s.player, item.key)) refuse('notYours');
       out[slot as WearSlot] = { key: item.key, color };
     }

@@ -51,6 +51,8 @@ export interface Host {
   act(op: string, args?: Record<string, unknown>): Promise<Reply>;
   /** veste il personaggio in scena senza comprare nulla; null = torna com’era */
   tryOn(o: Outfit | null): void;
+  /** Gira il personaggio del riquadro: di spalle o di fronte. */
+  face(back: boolean): void;
   /** gira il personaggio nell'inventario */
   turn(dx: number): void;
   toast(text: string): void;
