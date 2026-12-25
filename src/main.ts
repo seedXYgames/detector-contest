@@ -37,6 +37,7 @@ import { Tracks } from './client/tracks';
 import { aspect } from './client/aspect';
 import { Keeper, KEEPERS } from './client/keepers';
 import { newPage, thumb } from './client/thumbs';
+import { Picker } from './client/picker';
 import { drawMap,questMark,questPin } from './client/mapView';
 import { Lobby, logo, waiting } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
@@ -237,6 +238,7 @@ const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void send
 const matchHud = new MatchHud(() => void act('matchQuit'), (go) => (go ? sound.celebrate('uncommon') : sound.click()));
 hud.root.append(matchHud.root);
 const host: Host = {
+  changeCharacter: () => changeCharacter(),
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
   god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, markers: () => ({ list: flags.known(profile?.id ?? 0), me: profile?.id ?? 0 }), now: () => Date.now() + clockSkew,
@@ -367,14 +369,28 @@ const kit = () => (world.arena ? ARENA_KIT : profile?.equipped);
 /** Nome e aspetto scritti finora: cambiare lingua non li cancella. */
 const draft: { name: string; body: Body } = { name: '', body: { skin: 0, build: 1, hair: 0 } };
 let gateTurn = 0;
-/** Schermata iniziale: nome e aspetto la prima volta, poi solo «Entra». */
-function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string => '', fixed = ''): void {
+/** Personaggi del profilo, come li ha mandati il server. */
+let cast: Extract<ServerMessage, { t: 'slots' }> | null = null;
+/** «Entra nel mondo» già premuto: da lì in poi si torna direttamente alla scelta del personaggio. */
+let entered = sessionStorage.getItem('dc.pick') === '1';
+sessionStorage.removeItem('dc.pick');
+const picker = new Picker({
+  play: (slot) => { sound.start(); sound.setVolume(settings.volume); net.slot = slot; showGate('wait'); void net.hello(); },
+  create: (slot) => { net.slot = slot; showGate('name', undefined, slot ? undefined : cast?.fixed); },
+  erase: (slot, name) => { showGate('wait'); void net.erase(slot, name); },
+  signIn: () => account.available && !account.user ? () => account.open() : null,
+});
+/** Torna alla scelta del personaggio ripartendo da una pagina pulita. */
+function changeCharacter(): void { sessionStorage.setItem('dc.pick', '1'); location.reload(); }
+/** Schermata iniziale: «Entra», poi la scelta fra i personaggi, poi nome e aspetto di quelli nuovi. */
+function showGate(kind: 'wait' | 'name' | 'ready' | 'pick' | 'signIn', say = (): string => '', fixed = ''): void {
   const note = say();
   gate.hidden = false; screenName();
   const loading = kind === 'wait' && !note, turn = ++gateTurn;
   // il villaggio fa da sfondo solo dopo l'accesso, quando ha già disegnato qualche fotogramma completo
-  gate.classList.add('solid');
-  if (kind === 'ready') {
+  const scenic = !!ground && !!cast && kind !== 'signIn';
+  if (!scenic) gate.classList.add('solid');
+  else if (gate.classList.contains('solid')) {
     const from = performance.now();
     let frames = 0;
     const watch = scene.onAfterRenderObservable.add(() => {
@@ -393,9 +409,10 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'signIn', say = (): string =
     const look = el('div', { class: 'maker' });
     const draw = () => { newPage(); look.replaceChildren(thumb('full', body, DEFAULT_OUTFIT, 220, 300), aspect(body, (b) => { const y = look.lastElementChild?.scrollTop ?? 0; Object.assign(body, b); figure.dress(body, DEFAULT_OUTFIT, 'grillo'); draw(); look.lastElementChild!.scrollTop = y; })); };
     draw();
-    form = el('form', { class: 'form newcomer', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); void net.hello(fixed || input.value, body); } } }, fixed ? el('p', {}, el('b', { class: 'fixed' }, fixed), el('small', { class: 'dim' }, t('fixedName'))) : input, note && el('p', { class: 'err', role: 'alert' }, note), look, el('button', { class: 'primary big' }, t('play')));
+    form = el('form', { class: 'form newcomer', on: { submit: (e: Event) => { e.preventDefault(); sound.start(); sound.setVolume(settings.volume); void net.hello(fixed || input.value, body); } } }, fixed ? el('p', {}, el('b', { class: 'fixed' }, fixed), el('small', { class: 'dim' }, t('fixedName'))) : input, note && el('p', { class: 'err', role: 'alert' }, note), look, el('div', { class: 'row' }, button(t('back'), () => { void net.slots(); }), el('button', { class: 'primary big' }, t('createIt'))));
   } else if (kind === 'signIn') form = el('div', { class: 'form' }, el('p', {}, t('signInFirst')), button(t('newGuest'), () => net.newGuest()));
-  else if (kind === 'ready') form = button(t('play'), start, { class: 'primary big' });
+  else if (kind === 'pick' && cast) form = el('div', { class: 'form' }, note && el('p', { class: 'err', role: 'alert' }, note), picker.draw(cast));
+  else if (kind === 'ready') form = button(t('play'), () => { entered = true; sound.start(); sound.setVolume(settings.volume); showGate('pick'); }, { class: 'primary big' });
   const access = kind === 'wait' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
   lobby.draw();
   gate.replaceChildren(el('div', { class: 'entry' }, lobby.world, el('div', { class: 'gatebox' }, logo(), form, access, studio), lobby.tops));
@@ -404,33 +421,49 @@ function start(): void { sound.start(); sound.setVolume(settings.volume); gate.h
 
 // ---------------------------------------------------------------- server
 
-const account: AccountLink = (host.account = new AccountLink(() => net.restart()));
-const net: Net = (host.net = new Net(receive, () => { party=[]; hud.setNet(t('offline')); lobby.set(null); if (!playing) showGate('wait', () => t('noServer')); }, () => account.proof()));
+const account: AccountLink = (host.account = new AccountLink((same) => { if (same && playing) net.restart(); else if (playing) changeCharacter(); else { net.slot = null; net.restart(); } }));
+const net: Net = (host.net = new Net(receive, () => { cast = null; party=[]; hud.setNet(t('offline')); lobby.set(null); if (!playing) showGate('wait', () => t('noServer')); }, () => account.proof()));
 showGate('wait');
 setInterval(() => { if (!gate.hidden && !document.hidden) net.lobby(); }, 5000);
 
 /** Torna alla schermata iniziale. */
 function out(): void { playing = false; releaseMouse(); panels.close(); hud.root.hidden = true; }
 
+const facing = (x: number, z: number): number => (world.arena ? Math.atan2(-x, -z) : Math.hypot(x - PLACES.dungeon.x, z - PLACES.dungeon.z) < 6 ? Math.PI / 2 : 0);
+/** Carica la mappa del mese o un'arena, se non è già quella. */
+function travel(m: { area: string; month: string; arena: Extract<ServerMessage, { t: 'welcome' }>['arena']; seed: number; x: number; z: number }): void {
+  if (m.area !== area) {
+    if (month && m.month !== month) hud.toast(t('newMonth'));
+    area = m.area; world = m.arena ? generateArena(m.seed, m.arena) : generateWorld(m.seed); trees = new TreeIndex(world);
+    ground?.dispose(); ground = new Ground(scene, world); ground.setQuality(settings.quality); env.load(world); village.setVisible(!world.arena);
+    for (const k of markers.splice(0)) k.m.dispose();
+    for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
+    for (const id of [...others.keys()]) forget(id);
+    fleet.clear(); getOff(); tracks.clear();
+    stakes.clear(); flags.clear(); maps = [];
+    ground.update(m.x, m.z, true);
+    sound.quiet(); holding = false; keys.clear(); panels.close();
+    // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
+    me.yaw = me.body = facing(m.x, m.z); me.pitch = 0.61;
+  }
+}
+
 function receive(m: ServerMessage): void {
   switch (m.t) {
     case 'lobby': lobby.set(m.lobby); break;
+    case 'slots': {
+      out(); net.slot = null; cast = m;
+      travel({ ...m, arena: null, ...SPAWN });
+      month = m.month; clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
+      const why = m.reason;
+      if (entered || why) showGate('pick', () => (why ? errorText(why) : '')); else showGate('ready');
+      break;
+    }
     case 'needName': out(); if (m.reason === 'signIn') showGate('signIn'); else { const why = m.reason; showGate('name', () => (why ? errorText(why) : ''), m.fixed); }; break;
     case 'welcome': {
-      if (m.area !== area) {
-        if (month && m.month !== month) hud.toast(t('newMonth'));
-        area = m.area; world = m.arena ? generateArena(m.seed, m.arena) : generateWorld(m.seed); trees = new TreeIndex(world);
-        ground?.dispose(); ground = new Ground(scene, world); ground.setQuality(settings.quality); env.load(world); village.setVisible(!world.arena);
-        for (const k of markers.splice(0)) k.m.dispose();
-        for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
-        for (const id of [...others.keys()]) forget(id);
-        fleet.clear(); getOff(); tracks.clear();
-        stakes.clear(); flags.clear(); maps = [];
-        ground.update(m.x, m.z, true);
-        sound.quiet(); holding = false; keys.clear(); panels.close();
-        // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
-        me.yaw = me.body = world.arena ? Math.atan2(-m.x, -m.z) : Math.hypot(m.x - PLACES.dungeon.x, m.z - PLACES.dungeon.z) < 6 ? Math.PI / 2 : 0; me.pitch = 0.61;
-      }
+      travel(m);
+      // si entra dando le spalle alla stazione, o al portone se si torna da una gara
+      if (!playing) { me.yaw = me.body = facing(m.x, m.z); me.pitch = 0.61; }
       month = m.month; god.set(null); if (!m.arena) matchHud.set(null);
       hud.root.classList.toggle('arena', !!m.arena);
       net.send({ t: 'ready', area });
@@ -445,9 +478,10 @@ function receive(m: ServerMessage): void {
       for (const h of m.holes) showHole(h);
       hud.log.replaceChildren(); for (const e of m.log) hud.add(e, true);
       hud.setNet(null); hud.setTool(me.tool);
-      if (!playing) { if (m.first) start(); else showGate('ready'); }
+      const entering = !playing;
+      if (entering) { draft.name = ''; start(); }
       if(m.first && profile?.career?.tutorial===0) hud.toast(t('firstHint'));
-      if (!playing || m.first) hud.toast(t('hello', { n: m.profile.name }));
+      if (entering) hud.toast(t('hello', { n: m.profile.name }));
       break;
     }
     case 'social':

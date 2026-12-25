@@ -26,11 +26,13 @@ export class Net {
   private ready = false;
   private stopped = false;
   private delay = 500;
+  /** Personaggio scelto; null finché si sta scegliendo. Se la connessione cade si rientra con lo stesso. */
+  slot: number | null = null;
   constructor(private on: (m: ServerMessage) => void, private status: () => void, private proof: () => Promise<{ token: string; username: string | null } | undefined>) {}
 
   connect(): void {
     const ws = (this.ws = new WebSocket(url()));
-    ws.onopen = () => { this.delay = 500; this.lobby(); void this.hello(); };
+    ws.onopen = () => { this.delay = 500; this.lobby(); void (this.slot === null ? this.slots() : this.hello()); };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as ServerMessage;
       if (m.t === 'res') { const p = this.pending.get(m.id); this.pending.delete(m.id); p?.done(m); return; }
@@ -48,14 +50,24 @@ export class Net {
       this.delay = Math.min(8000, this.delay * 1.7);
     };
   }
+  /** Entra con il personaggio scelto; con nome e aspetto lo crea se il posto è libero. */
   async hello(name?: string, body?: Body): Promise<void> {
+    const ws = this.ws, slot = this.slot ?? 0, account = await this.proof();
+    if (ws === this.ws) this.raw({ t: 'hello', token: token(), slot, name, body, account });
+  }
+  async slots(): Promise<void> {
+    this.slot = null;
     const ws = this.ws, account = await this.proof();
-    if (ws === this.ws) this.raw({ t: 'hello', token: token(), name, body, account });
+    if (ws === this.ws) this.raw({ t: 'slots', token: token(), account });
+  }
+  async erase(slot: number, name: string): Promise<void> {
+    const ws = this.ws, account = await this.proof();
+    if (ws === this.ws) this.raw({ t: 'erase', token: token(), slot, name, account });
   }
   /** Il giocatore è entrato o uscito dal suo account: ci si ripresenta al server. */
   restart(): void { this.stopped = false; if (this.ws && this.ws.readyState <= WebSocket.OPEN) this.ws.close(); }
   /** Ricomincia con un personaggio nuovo, lasciando intatto quello legato all'account. */
-  newGuest(): void { localStorage.removeItem(TOKEN_KEY); this.restart(); }
+  newGuest(): void { this.slot = null; localStorage.removeItem(TOKEN_KEY); this.restart(); }
   private raw(m: ClientMessage): void { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   /** Notizie per la schermata d'ingresso: si possono chiedere anche prima di avere un personaggio. */
   lobby(): void { this.raw({ t: 'lobby' }); }

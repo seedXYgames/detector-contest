@@ -647,6 +647,34 @@ describe('traguardi, account e modalità god', () => {
     expect(hello('a', { uid: 'U2', name: 'Ugo_1' }).s!.player).not.toBe(id);
   });
 
+  it('un profilo ha tre personaggi: si creano, si scelgono e si cancellano senza toccare gli altri', () => {
+    const U = { uid: 'U3', name: 'Ivo_3' }, key = 'c'.padEnd(40, '#'), body = { skin: 1, build: 1, hair: 1 };
+    const link = () => { const seen: any[] = []; return { seen, send: (m: ServerMessage) => { seen.push(structuredClone(m)); }, close: () => {} }; };
+    const enter = (slot: number, name?: string, account: any = U) => { const l = link(); return { s: game.hello({ t: 'hello', token: key, slot, name, body: name ? body : undefined }, l, account), seen: l.seen }; };
+    const slots = (account: any = U) => { const l = link(); game.slots({ token: key }, l, account); return l.seen.at(-1); };
+    const erase = (slot: number, name: string, account: any = U) => { const l = link(); game.erase({ token: key, slot, name }, l, account); return l.seen.at(-1); };
+    expect(slots()).toMatchObject({ list: [null, null, null], fixed: 'Ivo_3', account: true });
+    const first = enter(0, 'altro').s!, second = enter(1, 'Zappa').s!;
+    expect(game.profile(first.player).name).toBe('Ivo_3');
+    expect(second.player).not.toBe(first.player);
+    expect([...game.sessions].map((s) => s.player)).toEqual([second.player]);
+    expect(enter(2, 'zappa').seen[0]).toMatchObject({ t: 'needName', reason: 'nameTaken' });
+    expect(enter(3, 'Quarto').s).toBeNull();
+    expect(enter(1, undefined, null).seen[0]).toMatchObject({ t: 'needName', reason: 'signIn' });
+    game.db.run('INSERT INTO clubs (name, open, leader) VALUES (?, 1, ?)', 'Le Talpe', second.player);
+    game.db.run('INSERT INTO members (player, club) SELECT ?, id FROM clubs', second.player);
+    expect(slots().list).toMatchObject([{ name: 'Ivo_3', club: null }, { name: 'Zappa', level: 1, club: 'Le Talpe' }, null]);
+    // nome sbagliato o profilo assente: non si cancella niente
+    erase(1, 'Ivo_3'); erase(1, 'Zappa', null); erase(1, 'Zappa', { uid: 'U4', name: 'Eva_4' });
+    expect(slots().list[1].name).toBe('Zappa');
+    expect(erase(1, 'Zappa').list).toMatchObject([{ name: 'Ivo_3' }, null, null]);
+    expect(game.sessions.size).toBe(0);
+    expect(game.db.all('SELECT * FROM clubs')).toHaveLength(0);
+    expect(game.lobby().levels.map((r) => r.name)).toEqual(['Ivo_3']);
+    // posto e nome tornano liberi, con un personaggio nuovo
+    expect(enter(1, 'Zappa').s!.player).not.toBe(second.player);
+  });
+
   it('il gettone dell’account vale solo se firmato, del progetto giusto e non scaduto', async () => {
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }), other = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const now = 1_800_000_000_000, enc = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');

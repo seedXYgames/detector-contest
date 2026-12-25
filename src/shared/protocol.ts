@@ -12,7 +12,11 @@ export type Tool = 'detector' | 'digger' | 'pinpointer' | 'magnet' | 'none';
 // ---------------------------------------------------------------- dal browser
 
 export type ClientMessage =
-  | { t: 'hello'; token: string; name?: string; body?: Body; /** accesso con l'account SeedXY: gettone firmato e nome utente scelto */ account?: { token: string; username: string | null } }
+  | { t: 'hello'; token: string; /** posto del personaggio nel profilo, 0 se manca */ slot?: number; name?: string; body?: Body; /** accesso con l'account SeedXY: gettone firmato e nome utente scelto */ account?: { token: string; username: string | null } }
+  /** quali personaggi ha questo profilo */
+  | { t: 'slots'; token: string; account?: { token: string; username: string | null } }
+  /** cancella un personaggio; `name` conferma quale */
+  | { t: 'erase'; token: string; slot: number; name: string; account?: { token: string; username: string | null } }
   /** prima di entrare: com'è il mondo adesso */
   | { t: 'lobby' }
   /** la mappa ricevuta è stata caricata */
@@ -119,12 +123,18 @@ export interface LobbyView {
   clubs: { rank: number; name: string; tier: Rank; rating: number }[];
 }
 
+/** Personaggi per ogni profilo SeedXY; chi gioca come ospite ne ha uno. */
+export const SLOTS = 3;
+export interface SlotView { name: string; level: number; club: string | null; body: Body; outfit: Outfit }
+
 export type ServerMessage =
   | { t: 'social'; note?: 'friend' | 'invite' | 'joined' | 'left'; name?: string; party: number[] }
   /** clacson di chi guida nei dintorni */
   | { t: 'honk'; player: number; x: number; z: number }
   | { t: 'emote'; player: number; action: import('./career').Emote }
   | { t: 'lobby'; lobby: LobbyView }
+  /** `list` ha un posto per ogni personaggio possibile, null se libero; `seed` serve a disegnare il villaggio dietro la schermata */
+  | { t: 'slots'; list: (SlotView | null)[]; account: boolean; /** nome del personaggio nel primo posto, se è ancora da creare */ fixed?: string; reason?: string; month: string; area: string; seed: number; sky: SkyView }
   | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }
   | { t: 'welcome'; first: boolean; month: string; /** «month:…» oppure «match:…» */ area: string; arena: ArenaSize | null; seed: number; profile: Profile; holes: HoleView[]; log: LogEntry[]; sky: SkyView; x: number; z: number }
   /** `all` = elenco completo: chi non compare è uscito; altrimenti solo chi è nei dintorni */

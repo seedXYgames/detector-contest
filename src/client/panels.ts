@@ -34,6 +34,8 @@ export interface Settings { volume: number; quality: Quality; softFlash: boolean
 
 /** Ciò che le schermate possono chiedere al gioco. */
 export interface Host {
+  /** torna alla scelta del personaggio */
+  changeCharacter(): void;
   net: Net; sound: Sound; settings: Settings; account: AccountLink; god: God;
   /** caddy liberi */
   caddies(): { x: number; z: number }[];
@@ -528,7 +530,7 @@ export class Panels {
   private settings(): Node[] {
     const s = this.h.settings, save = () => this.h.saveSettings(), acc = this.h.account, touching = document.body.classList.contains('touching');
     return [
-      el('section', { class: 'who' }, el('h3', {}, t('account')), acc.user ? el('p', {}, t('signedAs', { n: acc.user })) : el('p', {}, t(acc.available ? 'guestNote' : 'accountOff')), acc.available && button(t(acc.user ? 'manageAccount' : 'signIn'), () => acc.open(), { class: 'small' })),
+      el('section', { class: 'who' }, el('h3', {}, t('account')), acc.user ? el('p', {}, t('signedAs', { n: acc.user })) : el('p', {}, t(acc.available ? 'guestNote' : 'accountOff')), acc.available && button(t(acc.user ? 'manageAccount' : 'signIn'), () => acc.open(), { class: 'small' }), button(t('changeCharacter'), () => this.h.changeCharacter(), { class: 'small' })),
       slider(t('volume'), 0, 1, 0.05, s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; save(); }),
       slider(t('sensitivity'), 0.3, 2, 0.1, s.sensitivity, (v) => v.toFixed(1), (v) => { s.sensitivity = v; save(); }),
       choice<'it' | 'en'>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { this.h.setLanguage(l); this.open('settings'); }),

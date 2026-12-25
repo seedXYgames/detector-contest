@@ -8,7 +8,8 @@ export class AccountLink {
   /** Pronto quando si sa se il giocatore è collegato; dopo l'attesa massima si procede comunque. */
   private ready: Promise<void>;
   private who = '';
-  constructor(changed: () => void) {
+  /** `same` = stesso account, è cambiato solo il nome utente. */
+  constructor(changed: (same: boolean) => void) {
     // lo script del sito riconosce i giochi dall'indirizzo: qui va detto esplicitamente, o il suo pulsante coprirebbe la partita
     const inGame = () => document.body.classList.add('sx-in-game');
     inGame();
@@ -19,7 +20,7 @@ export class AccountLink {
       addEventListener('seedxy:state-changed', () => {
         inGame();
         const u = window.SeedXY?.getUser(), key = u ? `${u.uid}/${u.username ?? ''}` : '';
-        if (known && key !== this.who) { this.who = key; changed(); }
+        if (known && key !== this.who) { const same = !!key && key.split('/')[0] === this.who.split('/')[0]; this.who = key; changed(same); }
         this.who = key; known = true; done();
       });
       setTimeout(done, 4000);

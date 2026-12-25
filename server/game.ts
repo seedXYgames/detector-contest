@@ -6,7 +6,8 @@ import {
   WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
-import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, Tool, LedgerPage, LifeStats } from '../src/shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, SlotView, Tool, LedgerPage, LifeStats } from '../src/shared/protocol';
+import { SLOTS } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
@@ -303,41 +304,41 @@ export class Game {
 
   /** `account` è già verificato; senza account il personaggio è legato alla chiave del browser. */
   hello(m: Extract<ClientMessage, { t: 'hello' }>, link: Pick<Session, 'send' | 'close'>, account: Account | null = null, trusted = false): Session | null {
-    const token = typeof m.token === 'string' && m.token.length >= 32 && m.token.length <= 128 ? createHash('sha256').update(m.token).digest('hex') : null;
-    if (!token) { link.close(); return null; }
-    let row = account ? this.db.get('SELECT * FROM players WHERE uid = ?', account.uid) : undefined;
-    if (!row) {
-      row = this.db.get('SELECT * FROM players WHERE token = ?', token);
-      // un personaggio già legato a un account si apre solo accedendo a quell'account
-      if (row?.uid) { if (account) row = undefined; else { link.send({ t: 'needName', reason: 'signIn' }); return null; } }
-      else if (row && account) { const id = row.id; this.db.tx(() => { this.db.run('UPDATE players SET uid = ? WHERE id = ?', account.uid, id); this.log('linked', id, {}); }); }
-    }
+    const token = this.keyOf(m.token), slot = m.slot ?? 0;
+    if (!token || !this.isSlot(slot)) { link.close(); return null; }
+    // i posti oltre il primo sono solo dei profili SeedXY: se l'accesso non è confermato si torna alla scelta
+    if (!account && slot) { link.send(this.slotsView(token, null, 'account')); return null; }
+    let row = this.roster(token, account).find((r) => r.slot === slot);
+    // un personaggio già legato a un account si apre solo accedendo a quell'account
+    if (row?.uid && !account) { link.send({ t: 'needName', reason: 'signIn' }); return null; }
     const first = !row;
     if (!row) {
-      const fixed = account?.name ?? undefined, name = fixed ?? (typeof m.name === 'string' ? clean(m.name) : '');
+      const fixed = (!slot && account?.name) || undefined, name = fixed ?? (typeof m.name === 'string' ? clean(m.name) : '');
       if (!name || !m.body) { link.send({ t: 'needName', fixed }); return null; }
       if (!fixed && (name.length < 2 || name.length > 16)) { link.send({ t: 'needName', reason: 'nameLength' }); return null; }
       if (!fixed && this.db.get('SELECT 1 FROM players WHERE name = ?', name)) { link.send({ t: 'needName', reason: 'nameTaken' }); return null; }
       const body = cleanBody(m.body);
       // la chiave del browser può già appartenere a un altro personaggio: quello dell'account ne riceve una sua
-      const key = this.db.get('SELECT 1 FROM players WHERE token = ?', token) ? `uid:${account!.uid}` : token;
+      const key = slot || this.db.get('SELECT 1 FROM players WHERE token = ?', token) ? `uid:${account!.uid}:${slot}` : token;
       const id = this.db.tx(() => {
         if (fixed) this.freeName(fixed, 0);
-        const { id } = this.db.run('INSERT INTO players (token, uid, name, created_at, body, detector, digger, pinpointer, magnet, outfit, x, z) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          key, account?.uid ?? null, name, this.now(), JSON.stringify(body), DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, JSON.stringify(DEFAULT_OUTFIT), SPAWN.x, SPAWN.z);
+        const { id } = this.db.run('INSERT INTO players (token, uid, slot, name, created_at, body, detector, digger, pinpointer, magnet, outfit, x, z) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          key, account?.uid ?? null, slot, name, this.now(), JSON.stringify(body), DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, JSON.stringify(DEFAULT_OUTFIT), SPAWN.x, SPAWN.z);
         for (const k of [DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, ...FREE_WEAR]) this.db.run('INSERT INTO owned VALUES (?, ?)', id, k);
         this.log('register', id, { name });
         return id;
       });
       row = this.row(id);
-    } else if (account?.name && account.name !== row.name) {
-      // da qui in poi vale il nome utente scelto una volta per tutte
+    } else if (!slot && account?.name && account.name !== row.name) {
+      // il primo personaggio porta il nome utente scelto una volta per tutte
       const id = row.id, name = account.name;
       this.db.tx(() => { this.freeName(name, id); this.db.run('UPDATE players SET name = ? WHERE id = ?', name, id); this.log('renamed', id, { name }); });
       this.say(this.main, { t: 'markers', list: this.markers(), all: true });
       row = this.row(id);
     }
-    for (const s of this.sessions) if (s.player === row.id) { s.send({ t: 'bye', reason: 'elsewhere' }); this.leave(s); s.close(); }
+    // un profilo sta nel mondo con un personaggio alla volta
+    const uid = row.uid;
+    for (const s of [...this.sessions]) if (s.player === row.id || (uid && this.row(s.player).uid === uid)) { s.send({ t: 'bye', reason: 'elsewhere' }); this.leave(s); s.close(); }
     const t = this.now();
     const s: Session = {
       ...link, tutorial: this.careers.view(row.id,row.xp).tutorial, player: row.id, lastMove: t, lastDig: 0, lastChat: 0, honked: 0, logged: { x: row.x, z: row.z, at: t }, instrument: new Instrument(), seenCoil: 0, trusted: trusted || (!!row.uid && this.gods.has(row.name.toLowerCase())), god: false,
@@ -356,6 +357,62 @@ export class Game {
     this.publish({ kind: 'join', at: t, name: row.name }, row.id);
     this.dungeon.changed();
     return s;
+  }
+
+  private keyOf(token: unknown): string | null { return typeof token === 'string' && token.length >= 32 && token.length <= 128 ? createHash('sha256').update(token).digest('hex') : null; }
+  private isSlot(n: unknown): n is number { return Number.isInteger(n) && (n as number) >= 0 && (n as number) < SLOTS; }
+  /** Personaggi del profilo. Al primo accesso quello creato come ospite in questo browser passa al profilo. */
+  private roster(token: string, account: Account | null): Row[] {
+    const guest = () => this.db.all('SELECT * FROM players WHERE token = ?', token);
+    if (!account) return guest();
+    const list = () => this.db.all('SELECT * FROM players WHERE uid = ? ORDER BY slot', account.uid);
+    const mine = list(), [old] = mine.length ? [] : guest();
+    if (!old || old.uid) return mine;
+    this.db.tx(() => { this.db.run('UPDATE players SET uid = ?, slot = 0 WHERE id = ?', account.uid, old.id); this.log('linked', old.id, {}); });
+    return list();
+  }
+  private slotsView(token: string, account: Account | null, reason?: string): ServerMessage {
+    const rows = this.roster(token, account);
+    if (!account && rows[0]?.uid) return { t: 'needName', reason: 'signIn' };
+    const list = Array.from({ length: SLOTS }, (_, i): SlotView | null => {
+      const r = rows.find((q) => q.slot === i);
+      return r ? { name: r.name, level: levelOf(r.xp), club: this.clubOf(r.id)?.name ?? null, body: JSON.parse(r.body), outfit: JSON.parse(r.outfit) } : null;
+    });
+    return { t: 'slots', list, account: !!account, fixed: account?.name ?? undefined, reason, month: this.month, area: this.main.key, seed: this.main.field.world.seed, sky: this.sky() };
+  }
+  /** Schermata dei personaggi: chi c'è già e quali posti sono liberi. */
+  slots(m: { token: string }, link: Pick<Session, 'send' | 'close'>, account: Account | null = null): void {
+    const token = this.keyOf(m.token);
+    if (token) link.send(this.slotsView(token, account)); else link.close();
+  }
+  /**
+   * Cancella un personaggio e libera posto e nome. Esce da Club, aste, amicizie e classifiche;
+   * la riga resta, senza profilo, perché il catalogo del mese dice ancora chi ha trovato ogni pezzo.
+   */
+  erase(m: { token: string; slot: number; name: string }, link: Pick<Session, 'send' | 'close'>, account: Account | null = null): void {
+    const token = this.keyOf(m.token);
+    if (!token) { link.close(); return; }
+    const row = this.roster(token, account).find((r) => r.slot === m.slot);
+    if (!row || row.name !== m.name || (row.uid && !account)) { link.send(this.slotsView(token, account, row ? 'account' : undefined)); return; }
+    if (this.dungeon.matchOf(row.id)) { link.send(this.slotsView(token, account, 'inMatch')); return; }
+    const id = row.id as number, ids = new Set([id]), after: (() => void)[] = [];
+    this.dungeon.dropPlayers(ids);
+    const s = this.byPlayer.get(id);
+    if (s) { s.send({ t: 'bye', reason: 'elsewhere' }); this.leave(s); s.close(); }
+    this.db.tx(() => {
+      this.market.dropPlayers(ids, after, true);
+      this.treasures.dropPlayers(ids, after);
+      if (this.clubOf(id)) this.clubLeave(id, id, after);
+      for (const table of ['applications', 'markers']) this.db.run(`DELETE FROM ${table} WHERE player = ?`, id);
+      this.db.run('DELETE FROM friendships WHERE sender = ? OR recipient = ?', id, id);
+      this.db.run("UPDATE items SET place = 'bag' WHERE owner = ? AND place = 'museum'", id);
+      this.db.run('UPDATE players SET uid = NULL, slot = 0, token = ?, name = ?, gone = ? WHERE id = ?', `gone:${id}`, `${row.name} †${id}`, this.now(), id);
+      this.log('erased', id, { name: row.name, slot: row.slot, uid: row.uid });
+    });
+    for (const f of after) f();
+    this.lobbyAt = -Infinity;
+    this.say(this.main, { t: 'markers', list: this.markers(), all: true });
+    link.send(this.slotsView(token, account));
   }
 
   /** Il nome utente dell'account ha la precedenza: chi lo usava senza account ne riceve uno simile. */
@@ -1293,12 +1350,12 @@ export class Game {
   private board(player: number, month: string | null): BoardRow[] {
     if (month) return this.db.all(`SELECT p.id,p.name,c.name club,coalesce(sum(f.points),0) points FROM players p
       LEFT JOIN finds f ON f.player=p.id AND f.month=? AND f.points>0 LEFT JOIN members m ON m.player=p.id
-      LEFT JOIN clubs c ON c.id=m.club WHERE p.bot=0 GROUP BY p.id ORDER BY points DESC,max(f.at),p.id`,month)
+      LEFT JOIN clubs c ON c.id=m.club WHERE p.bot=0 AND p.gone IS NULL GROUP BY p.id ORDER BY points DESC,max(f.at),p.id`,month)
       .map((r,i)=>({name:r.name,club:r.club,points:r.points,rank:i+1,me:r.id===player})).filter(r=>r.rank<=100||r.me);
     const rows = this.db.all(
       `SELECT p.id, p.name, c.name AS club, coalesce(sum(f.points), 0) AS points, rank() OVER (ORDER BY coalesce(sum(f.points), 0) DESC) AS rank
        FROM players p LEFT JOIN finds f ON f.player = p.id AND (? IS NULL OR f.month = ?)
-       LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club GROUP BY p.id ORDER BY rank, p.name`, month, month);
+       LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club WHERE p.gone IS NULL GROUP BY p.id ORDER BY rank, p.name`, month, month);
     return rows.filter((r, i) => i < 50 || r.id === player).map((r) => ({ rank: r.rank, name: r.name, club: r.club, points: r.points, me: r.id === player }));
   }
   private lobbyAt = -Infinity;
@@ -1308,10 +1365,10 @@ export class Game {
     const t = this.now();
     if (t - this.lobbyAt >= 5000 || t < this.lobbyAt) {
       this.lobbyAt = t;
-      const levels = this.db.all('SELECT p.name, p.xp, c.name AS club FROM players p LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club ORDER BY p.xp DESC, p.name LIMIT 10');
+      const levels = this.db.all('SELECT p.name, p.xp, c.name AS club FROM players p LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club WHERE p.gone IS NULL ORDER BY p.xp DESC, p.name LIMIT 10');
       // con max() SQLite prende `mode` dalla stessa riga del punteggio più alto
       const ranks = this.db.all(`SELECT p.name, c.name AS club, r.mode, max(r.mmr) AS best FROM ratings r JOIN players p ON p.id = r.player
-        LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club WHERE r.games >= ? GROUP BY p.id ORDER BY best DESC, p.name LIMIT 10`, PLACEMENT);
+        LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club WHERE r.games >= ? AND p.gone IS NULL GROUP BY p.id ORDER BY best DESC, p.name LIMIT 10`, PLACEMENT);
       this.lobbyView = {
         online: 0, left: [], wars: this.dungeon.warRows().slice(0, 5),
         levels: levels.map((r, i) => ({ rank: i + 1, name: r.name, club: r.club, level: levelOf(r.xp) })),

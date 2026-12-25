@@ -49,7 +49,7 @@ export class Careers {
   finish(month:string) {
     if (!month) return;
     const list=this.db.all(`SELECT p.id,p.name,p.body,p.outfit,sum(f.points) points FROM finds f JOIN players p ON p.id=f.player
-      WHERE f.month=? AND p.bot=0 AND f.points>0 GROUP BY p.id ORDER BY points DESC,max(f.at),p.id LIMIT 100`,month);
+      WHERE f.month=? AND p.bot=0 AND p.gone IS NULL AND f.points>0 GROUP BY p.id ORDER BY points DESC,max(f.at),p.id LIMIT 100`,month);
     list.forEach((p,i)=>{
       const rank=i+1, coins=prizeCoins(rank);
       if (!this.db.run('INSERT OR IGNORE INTO podium VALUES (?,?,?,?,?,?,?,?)',month,rank,p.id,p.name,p.points,coins,p.body,p.outfit).changes) return;

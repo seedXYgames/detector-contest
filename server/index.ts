@@ -51,13 +51,15 @@ wss.on('connection', (ws, req) => {
   let session: Session | null = null;
   let budget = 120, last = Date.now();
   let alive = true, greeting = false;
-  const greet = async (m: Extract<ClientMessage, { t: 'hello' }>) => {
+  const greet = async (m: Extract<ClientMessage, { t: 'hello' | 'slots' | 'erase' }>) => {
     greeting = true;
     const send = (o: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
     try {
       // se la verifica dell'account non risponde si gioca comunque con il personaggio del browser
       const account = m.account ? await accounts.check(m.account.token, m.account.username).catch((e) => { console.error('account:', e); return null; }) : null;
-      if (ws.readyState === ws.OPEN) session = game.hello(m, { send, close: () => ws.close() }, account, local);
+      if (ws.readyState !== ws.OPEN) return;
+      const link = { send, close: () => ws.close() };
+      if (m.t === 'slots') game.slots(m, link, account); else if (m.t === 'erase') game.erase(m, link, account); else session = game.hello(m, link, account, local);
     } catch (e) { console.error('accesso non riuscito:', e); } finally { greeting = false; }
   };
   ws.on('pong', () => { alive = true; });
@@ -73,7 +75,7 @@ wss.on('connection', (ws, req) => {
     try {
       if (m.t === 'lobby') { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ t: 'lobby', lobby: game.lobby() } satisfies ServerMessage)); }
       else if (session) game.handle(session, m);
-      else if (m.t === 'hello' && !greeting) void greet(m);
+      else if ((m.t === 'hello' || m.t === 'slots' || m.t === 'erase') && !greeting) void greet(m);
     } catch (e) {
       console.error('messaggio non gestito:', e);
     }

@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS achievements (player INTEGER NOT NULL, key TEXT NOT N
 /** Colonne aggiunte dopo la versione 0.1: gli archivi già esistenti si aggiornano da soli all'avvio. */
 const COLUMNS: [string, string, string][] = [
   ['players', 'uid', 'TEXT'], ['players', 'shown', "TEXT NOT NULL DEFAULT 'r1'"], ['players', 'earned', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'bot', 'INTEGER NOT NULL DEFAULT 0'],
+  // slot: posto fra i personaggi del profilo. gone: quando è stato cancellato; la riga resta perché i suoi ritrovamenti sono storia del mondo
+  ['players', 'slot', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'gone', 'INTEGER'],
   // marker di scorta: anche chi giocava già parte con tre
   ['players', 'markers', `INTEGER NOT NULL DEFAULT ${MARKERS_START}`],
   ['clubs', 'rating', 'REAL NOT NULL DEFAULT 1000'], ['clubs', 'wars', 'INTEGER NOT NULL DEFAULT 0'],
@@ -114,7 +116,7 @@ export class Db {
     this.sql.exec(SCHEMA);
     for (const [table, column, type] of COLUMNS)
       if (!this.sql.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
-    this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_uid ON players (uid) WHERE uid IS NOT NULL');
+    this.sql.exec('DROP INDEX IF EXISTS players_uid; CREATE UNIQUE INDEX IF NOT EXISTS players_slot ON players (uid, slot) WHERE uid IS NOT NULL');
     this.sql.exec('CREATE INDEX IF NOT EXISTS items_src ON items (src) WHERE src IS NOT NULL;');
     this.tx(() => {
       this.registerObjects();

@@ -164,14 +164,15 @@ export class Market {
     };
   }
 
-  /** Fine della prova: si chiudono aste e proposte dei giocatori di prova, e le persone riprendono ciò che è loro. */
-  dropPlayers(ids: Set<number>, after: Later): void {
+  /** Si chiudono aste e proposte di chi sparisce, e gli altri riprendono ciò che è loro. `keepHistory`: le vendite concluse restano nello storico. */
+  dropPlayers(ids: Set<number>, after: Later, keepHistory = false): void {
     const { db } = this.g;
     for (const a of db.all("SELECT * FROM auctions WHERE state = 'open'")) {
       if (ids.has(a.seller)) { if (a.bidder !== null && !ids.has(a.bidder)) this.g.give(a.bidder, a.bid, 0, after); this.close({ ...a, bidder: null }, 'unsold'); }
       else if (ids.has(a.bidder)) db.run('UPDATE auctions SET bid = NULL, bidder = NULL WHERE id = ?', a.id);
     }
-    for (const id of ids) { db.run("DELETE FROM auctions WHERE state <> 'open' AND (seller = ? OR bidder = ?)", id, id); db.run('DELETE FROM offers WHERE a = ? OR b = ?', id, id); }
+    if (keepHistory) for (const id of ids) db.run("UPDATE offers SET state = 'off' WHERE state = 'open' AND (a = ? OR b = ?)", id, id);
+    else for (const id of ids) { db.run("DELETE FROM auctions WHERE state <> 'open' AND (seller = ? OR bidder = ?)", id, id); db.run('DELETE FROM offers WHERE a = ? OR b = ?', id, id); }
     this.changed(after);
   }
 }
