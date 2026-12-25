@@ -56,6 +56,7 @@ const long = new Map<string, number>();
 const lengthOf = (key: string, make: () => { long: number }): number => { let l = long.get(key); if (l === undefined) long.set(key, (l = make().long)); return l; };
 /** Ruota `m` da +z verso `v` per la via più breve. */
 const arc = (m: Mesh, v: Vector3): void => { const l = v.length() || 1; (m.rotationQuaternion ??= new Quaternion()).set(-v.y / l, v.x / l, 0, Math.max(1e-4, 1 + v.z / l)).normalize(); };
+const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const cheerful = (t: number): boolean => t > 0.15 && t < 1.5;
 
 export class Figure {
@@ -288,10 +289,29 @@ export class Figure {
   }
   slopeX=0;
   slopeZ=0;
+  /** Attacco della spalla, che segue busto e torsione. */
+  private socket(side: number, bob: number): Vector3 {
+    const at = this.parts[side < 0 ? 'armL' : 'armR']!.position;
+    return at.set(side * this.side * Math.cos(this.twist), HIP + bob + TORSO * Math.cos(this.lean), TORSO * Math.sin(this.lean) - side * this.side * Math.sin(this.twist));
+  }
+  /** Braccio sciolto, al contrario delle gambe: oscilla dalla spalla e si piega solo al gomito, come una cerniera, così l'avambraccio non gira mai su se stesso.
+   *  `busy` = quanto conta invece la posa già data con `arm`. */
+  private loll(side: number, bob: number, swing: number, run: number, busy: number): Vector3 {
+    const upper = this.parts[side < 0 ? 'armL' : 'armR']!, lower = this.parts[side < 0 ? 'wristL' : 'wristR']!, shoulder = this.socket(side, bob), mix = (a: number, b: number) => a + (b - a) * run;
+    const fore = swing * mix(0.42, 0.72) - mix(0, 0.22), bend = mix(0.2 + 0.12 * swing, 1.5 + 0.22 * swing);
+    const turn = (m: Mesh, down: number, out: number, inward: number) => {
+      const q = Quaternion.RotationAxis(Z, side * out).multiply(Quaternion.RotationAxis(Y, this.twist * 0.6 - side * inward)).multiply(Quaternion.RotationAxis(X, down));
+      if (busy > 0.001) Quaternion.SlerpToRef(q, m.rotationQuaternion!, busy, q);
+      (m.rotationQuaternion ??= new Quaternion()).copyFrom(q);
+    };
+    turn(upper, Math.PI / 2 - fore, mix(0.13, 0.2), 0); turn(lower, Math.PI / 2 - fore - bend, mix(0.05, 0.08), mix(0.05, 0.3));
+    const reach = (m: Mesh) => new Vector3(0, 0, RIG.arm).applyRotationQuaternion(m.rotationQuaternion!);
+    lower.position.copyFrom(shoulder).addInPlace(reach(upper));
+    return lower.position.add(reach(lower));
+  }
   private arm(side:number,bob:number,goal:Vector3):Vector3 {
     const upper=this.parts[side<0?'armL':'armR']!, lower=this.parts[side<0?'wristL':'wristR']!;
-    const shoulder=upper.position;
-    shoulder.set(side*this.side*Math.cos(this.twist),HIP+bob+TORSO*Math.cos(this.lean),TORSO*Math.sin(this.lean)-side*this.side*Math.sin(this.twist));
+    const shoulder=this.socket(side,bob);
     const axis=goal.subtract(shoulder), d=Math.min(RIG.arm*1.983,axis.length());
     axis.normalize();
     const pole=new Vector3(side*0.73,-1,-0.65);
@@ -376,19 +396,14 @@ export class Figure {
     for (const m of [p.armL!, p.wristL!]) see(m, !this.bare || this.torch);
     p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += (lean - gait) * 0.45; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.calm * 0.35) * 0.025;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
-    const lift=cheer?1:wave;
+    const lift=cheer?Math.min(1,this.cheerT*8,(1.6-this.cheerT)*6):wave;
     this.raise += ((this.torch && !seated ? 1 : 0) - this.raise) * (1 - Math.exp(-dt * 12));
-    const up = this.raise * (1 - lift), blend = (a: number, b: number) => a + (b - a) * up;
-    // le braccia vanno al contrario delle gambe: tese camminando, piegate al gomito correndo
-    const hang = (side: number, swing: number): V3 => {
-      const a = swing * 0.5, long = RIG.arm * 1.93, walk: V3 = [this.hips + 0.034, RIG.shoulder - long * Math.cos(a), 0.045 + lean * TORSO + long * Math.sin(a)];
-      const fast: V3 = [this.side - 0.03 - 0.05 * Math.max(0, swing), RIG.shoulder - 0.2 + 0.1 * swing, TORSO * Math.sin(lean) + 0.1 + 0.25 * swing];
-      return [side * (walk[0] + (fast[0] - walk[0]) * run), walk[1] + (fast[1] - walk[1]) * run, walk[2] + (fast[2] - walk[2]) * run];
-    };
-    // la mano libera: lungo il fianco, oppure avanti con la torcia
-    const [rx, ry, rz] = seated ? [-this.hips - 0.032, 0.79 + UP, 0.33] : hang(-1, -beat), mixed = (a: number, b: number) => a + (b - a) * lift;
-    const free = this.arm(-1,bob,new Vector3(blend(mixed(rx,-this.hips-0.172-0.078*Math.sin(13*this.waveT)),this.eyes?-0.34:-0.17),
-      bob+blend(mixed(ry,1.17+UP),0.77+UP),blend(mixed(rz,0.14),this.eyes?0.14:0.31)));
+    const up = this.raise * (1 - lift);
+    // la mano libera: lungo il fianco, oppure avanti con la torcia, oppure in alto
+    const mixed = (a: number, b: number) => a + (b - a) * lift;
+    const busy = 1 - (1 - lift) * (1 - up);
+    if (!seated && busy > 0.001) this.arm(-1, bob, new Vector3(mixed(this.eyes ? -0.34 : -0.17, -this.hips - 0.172 - 0.078 * Math.sin(13 * this.waveT)), bob + mixed(0.77, 1.17) + UP, mixed(this.eyes ? 0.14 : 0.31, 0.14)));
+    const free = seated ? this.arm(-1, bob, new Vector3(-this.hips - 0.032, bob + 0.79 + UP, 0.33)) : this.loll(-1, bob, -beat, run, busy);
     this.lamp.setEnabled(this.raise > 0.35);
     this.hold(-1, seated ? new Vector3(0, 0.5, 1) : null);
     if (this.lamp.isEnabled()) {
@@ -407,8 +422,10 @@ export class Figure {
     else p.head!.rotation.y=0;
     const stop=!target||!!cheer||!!(sad&&tool!=='detector');
     if(stop){
-      const [hx,hy,hz]=seated?[this.hips+0.035,0.79+UP,0.33]:cheer?[this.hips+0.22,1.19+UP,0.08]:hang(1,beat);
-      this.arm(1,bob,new Vector3(hx,bob+hy,hz)); this.hold(1, seated ? new Vector3(0, 0.5, 1) : null);
+      const joy = seated ? 1 : cheer ? lift : 0;
+      if (joy) this.arm(1, bob, seated ? new Vector3(this.hips + 0.035, bob + 0.79 + UP, 0.33) : new Vector3(this.hips + 0.22, bob + 1.19 + UP, 0.08));
+      if (!seated) this.loll(1, bob, beat, run, joy);
+      this.hold(1, seated ? new Vector3(0, 0.5, 1) : null);
     }
     this.shown.clear();
     if (this.equipped && !seated) {

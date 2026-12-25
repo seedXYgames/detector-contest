@@ -304,18 +304,19 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
     g.pop();
   } else if (name === 'armL' || name === 'armR') {
     const tee = kind === 'tee' || !kind;
-    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.03], [0, 0, 0.175], 0.055, 0.044).ell(0, 0.006, 0.1, 0.053, 0.054, 0.05, 0.02), skin, 0.0095);
-    const c = new Clay().ell(0, 0, 0, 0.082, 0.082, 0.07).cap([0, 0, 0], [0, 0, tee ? 0.09 : 0.175], tee ? 0.075 : 0.073, tee ? 0.068 : 0.058, 0.03);
-    if (tee) c.slice((_x, _y, z) => 0.105 - z, 0.008); c.warp((x, y, z) => (tee ? 0.0016 : 0.0024) * Math.sin(z * 100 + 1.6 * Math.sin(Math.atan2(x, y) * 2)));
-    g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(c, top, 0.0115);
-    if (kind === 'navy') for (const z of [0.045, 0.095]) g.push().rx(Math.PI / 2).lathe([[0.066, z - 0.012], [0.078, z - 0.008], [0.077, z + 0.008], [0.065, z + 0.012]], 0xf3ebce).pop();
+    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.03], [0, 0, 0.175], 0.045, 0.039).ell(0, 0.003, 0.095, 0.045, 0.046, 0.05, 0.02), skin, 0.0095);
+    // la spalla scende dritta nella manica, senza palla
+    const c = new Clay().ell(0, -0.004, 0.004, 0.058, 0.057, 0.052).cap([0, 0, 0.01], [0, 0, tee ? 0.092 : 0.175], tee ? 0.057 : 0.056, tee ? 0.056 : 0.049, 0.02);
+    if (tee) c.slice((_x, _y, z) => 0.107 - z, 0.007); c.warp((x, y, z) => (tee ? 0.0014 : 0.0022) * Math.sin(z * 100 + 1.6 * Math.sin(Math.atan2(x, y) * 2)));
+    g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(c, top, 0.0105);
+    if (kind === 'navy') for (const z of [0.045, 0.095]) g.push().rx(Math.PI / 2).lathe([[0.05, z - 0.012], [0.062, z - 0.008], [0.061, z + 0.008], [0.049, z + 0.012]], 0xf3ebce).pop();
   } else if (name === 'wristL' || name === 'wristR') {
     const tee = kind === 'tee' || !kind;
-    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0], [0, 0, 0.138], 0.044, 0.031).ell(0, 0, 0.042, 0.049, 0.049, 0.052, 0.03), skin, 0.0095);
+    if (tee) g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0], [0, 0, 0.138], 0.039, 0.029).ell(0, 0, 0.045, 0.042, 0.042, 0.052, 0.03), skin, 0.0095);
     else {
-      g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(new Clay().cap([0, 0, 0], [0, 0, 0.09], 0.058, 0.046).warp((x, y, z) => 0.0022 * Math.sin(z * 95 + 1.6 * Math.sin(Math.atan2(x, y) * 2))), top, 0.0115);
-      g.push().rx(Math.PI / 2).of(kind === 'fur' ? Stuff.Fur : Stuff.Cloth).lathe([[0.036, 0.094], [0.051, 0.096], [0.055, 0.109], [0.052, 0.124], [0.034, 0.126]], kind === 'fur' ? 0xe9d6ad : light(top, 0.22)).pop();
-      g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.1], [0, 0, 0.138], 0.033, 0.031), skin, 0.0095);
+      g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(new Clay().cap([0, 0, 0], [0, 0, 0.09], 0.049, 0.042).warp((x, y, z) => 0.002 * Math.sin(z * 95 + 1.6 * Math.sin(Math.atan2(x, y) * 2))), top, 0.0105);
+      g.push().rx(Math.PI / 2).of(kind === 'fur' ? Stuff.Fur : Stuff.Cloth).lathe([[0.034, 0.094], [0.046, 0.096], [0.049, 0.109], [0.047, 0.124], [0.032, 0.126]], kind === 'fur' ? 0xe9d6ad : light(top, 0.22)).pop();
+      g.of(Stuff.Skin).clay(new Clay().cap([0, 0, 0.1], [0, 0, 0.138], 0.031, 0.029), skin, 0.0095);
     }
   } else if (name === 'handL' || name === 'handR') {
     // mano aperta e rilassata, lungo il braccio: pollice in alto (+y), palmo verso il corpo
