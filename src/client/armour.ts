@@ -74,7 +74,8 @@ export function cuirass(g: Soft, style: ArmourStyle, cloth: number): void {
     return c.carve(0, 0.79, 0.1, 0.11, 0.085, 0.16, 0.012).above(low, 0.008).below(high, 0.01);
   };
   const c = shell(0.478, 0.735), on = (x: number, y: number, up = 0.004): V3 => [x, y, c.front(x, y) + up];
-  const line = (pts: [number, number][], r: number, hex: number, up = 0.002) => g.tube(pts.map(([x, y]) => on(x, y, up)), r, hex);
+  // nel giro manica non c'è lastra: quei punti si saltano
+  const line = (pts: [number, number][], r: number, hex: number, up = 0.002) => { const l = pts.map(([x, y]) => on(x, y, up)).filter((p) => p[2] > 0); return l.length > 1 ? g.tube(l, r, hex) : g; };
   const collar = (hex: number, r = 0.022) => { const k = new Clay(); for (const d of SIDES) k.path([[d * 0.018, 0.722, 0.155], [d * 0.09, 0.755, 0.105], [d * 0.128, 0.783, 0], [d * 0.075, 0.796, -0.095], [0, 0.798, -0.112]], r, r, 0.018); g.clay(k, hex, 0.01); };
   g.of(s.stuff);
   if (style === 'hide') {
