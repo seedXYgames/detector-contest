@@ -1,19 +1,19 @@
-// Corazze a fasce di livello: ogni completo ha forme, metalli e ornamenti suoi. Il colore scelto dal giocatore va su stoffe e pennacchi.
+// Tenute da cercatore a fasce di livello: ognuna è un mestiere della ricerca, con gli attrezzi suoi. Il colore scelto dal giocatore va sulle stoffe.
 import type { ArmourStyle } from '../shared/catalog';
 import { Clay, type Soft, Stuff, type Surface } from './clay';
 import { mixHex, type V3 } from './geo';
 
-interface Suit { /** piastre */ plate: number; /** bordi e ornamenti */ trim: number; gem: number; stuff: Stuff.Metal | Stuff.Leather; /** lame degli spallacci */ lames: number; /** larghezza degli spallacci */ span: number }
+interface Suit { /** metallo o parte dura */ plate: number; /** bordi e finiture */ trim: number; /** lampade, lenti e cristalli */ gem: number; /** cuoio o tela del gilet */ body: number }
 const SUITS: Record<ArmourStyle, Suit> = {
-  hide: { plate: 0x7b4a28, trim: 0xc09a5e, gem: 0, stuff: Stuff.Leather, lames: 1, span: 0.068 },
-  iron: { plate: 0x87929b, trim: 0x515b64, gem: 0, stuff: Stuff.Metal, lames: 2, span: 0.076 },
-  bronze: { plate: 0xb9773a, trim: 0xe9c274, gem: 0x2fa58f, stuff: Stuff.Metal, lames: 3, span: 0.08 },
-  tiger: { plate: 0xd9771f, trim: 0x2a1f1c, gem: 0xffd35a, stuff: Stuff.Metal, lames: 2, span: 0.086 },
-  dragon: { plate: 0x2b7a58, trim: 0xd9b45a, gem: 0xff8a2b, stuff: Stuff.Metal, lames: 3, span: 0.088 },
-  night: { plate: 0x2b2d38, trim: 0x9c2634, gem: 0xff2b3d, stuff: Stuff.Metal, lames: 3, span: 0.09 },
-  lion: { plate: 0xe2ab3c, trim: 0xfff0cf, gem: 0xd3222f, stuff: Stuff.Metal, lames: 3, span: 0.092 },
-  aurora: { plate: 0x9fc4dd, trim: 0xf0fbff, gem: 0x59e6ff, stuff: Stuff.Metal, lames: 2, span: 0.086 },
-  grail: { plate: 0xf3efe4, trim: 0xe9b53f, gem: 0xffe07a, stuff: Stuff.Metal, lames: 4, span: 0.094 },
+  hide: { plate: 0x9a6a3a, trim: 0xc9a562, gem: 0, body: 0x7b4a28 },
+  iron: { plate: 0x97a2aa, trim: 0xf0b32c, gem: 0xfff0a8, body: 0x4d565e },
+  bronze: { plate: 0xc07c3a, trim: 0xe9c274, gem: 0x4fd6b8, body: 0x643c25 },
+  tiger: { plate: 0x8a5a2f, trim: 0x6b4327, gem: 0, body: 0xc09a5c },
+  dragon: { plate: 0xc27a42, trim: 0xe3b066, gem: 0xffc45a, body: 0x1d6a63 },
+  night: { plate: 0x353843, trim: 0x9c2634, gem: 0xff2b3d, body: 0x22242c },
+  lion: { plate: 0xe2ab3c, trim: 0xfff0cf, gem: 0xe0303a, body: 0x8a2f2a },
+  aurora: { plate: 0x9fc4dd, trim: 0xf0fbff, gem: 0x59e6ff, body: 0x55708f },
+  grail: { plate: 0xf3efe4, trim: 0xe9b53f, gem: 0xffe07a, body: 0xece4d2 },
 };
 export const suitOf = (style: string): ArmourStyle | null => (style in SUITS ? (style as ArmourStyle) : null);
 const dark = (c: number, k = 0.3) => mixHex(c, 0x120d10, k), light = (c: number, k = 0.3) => mixHex(c, 0xffffff, k);
@@ -48,236 +48,254 @@ function shard(g: Soft, a: V3, b: V3, r: number, hex: number, sides = 5): void {
   for (let i = 0; i < sides; i++) { face(at(i, r * 0.72, 0), at(i + 1, r * 0.72, 0), at(i + 1, r, 0.62), at(i, r, 0.62)); face(at(i, r, 0.62), at(i + 1, r, 0.62), at(0, 0, 1)); }
   g.sheet(s, hex);
 }
-const horn = (pts: V3[], r: number, k = 0.012): Clay => new Clay().path(pts, r, 0.004, k);
-/** Piume di metallo aperte a ventaglio: attacco, direzione di partenza e lunghezza. */
-function wing(at: V3, s: number, size: number, n = 5): Clay {
-  const c = new Clay();
-  for (let i = 0; i < n; i++) { const a = 0.12 + i * 0.27, l = size * (1 - i * 0.13), x = at[0] + s * (0.008 + i * 0.006), y = at[1] - i * size * 0.075, z = at[2] - i * 0.006, dy = Math.cos(a) * l, dz = -Math.sin(a) * l; c.path([[x, y, z], [x + s * l * 0.12, y + dy * 0.5, z + dz * 0.42], [x + s * l * 0.1, y + dy, z + dz]], 0.024 * (size / 0.3), 0.007, 0.006); }
-  return c;
+// ---------------------------------------------------------------- attrezzatura
+/** Lente o lampada: accesa se `on`, altrimenti vetro. */
+const lens = (g: Soft, x: number, y: number, z: number, r: number, hex: number, on = true): void => { g.of(on ? Stuff.Gem : Stuff.Gloss).sphere(x, y, z, r, r, r * 0.42, hex, 14, 8); };
+/** Lampada frontale, rivolta in avanti. */
+function lamp(g: Soft, x: number, y: number, z: number, r: number, rim: number, light: number): void {
+  g.of(Stuff.Metal).cyl(x, y, z, r * 0.8, r, r * 1.1, dark(rim, 0.25), 'z', 18).ring(x, y, z + r * 0.55, r * 0.95, r * 0.24, rim, 16); lens(g, x, y, z + r * 0.5, r * 0.82, light);
 }
-/** Scaglie tonde a file sfalsate, come la pelle di un drago. */
-const scales = (row: number, n: number, amp: number) => (x: number, y: number, z: number): number => {
-  const a = (Math.atan2(x, z) / (Math.PI * 2)) * n, i = Math.floor(y / row); let h = 0;
-  for (const j of [i, i + 1]) { const q = a + (j % 2 ? 0.5 : 0), u = (q - Math.round(q)) * 2, v = (y - j * row) / row; h = Math.max(h, 1 - u * u * 0.9 - (v < 0 ? 1.25 : 0.95) * v * v); }
-  return amp * h;
-};
-const jewel = (g: Soft, x: number, y: number, z: number, r: number, hex: number, trim: number): void => { g.of(Stuff.Metal).sphere(x, y, z - r * 0.35, r * 1.4, r * 1.4, r * 0.6, trim, 14, 8).of(Stuff.Gem).sphere(x, y, z, r, r, r * 0.75, hex, 14, 9); };
+/** Quadrante con lancetta: bussola, manometro od orologio. */
+function dial(g: Soft, x: number, y: number, z: number, r: number, rim: number, needle: number, turn = 0.6, face = 0xf7edd2): void {
+  g.push().tr(x, y, z).of(Stuff.Metal).cyl(0, 0, 0, r, r, r * 0.5, rim, 'z', 20).of(Stuff.Gloss).cyl(0, 0, r * 0.16, r * 0.8, r * 0.8, r * 0.3, face, 'z', 18).rz(turn);
+  g.of(Stuff.Plain).box(0, r * 0.3, r * 0.33, r * 0.17, r * 0.62, r * 0.08, needle).box(0, -r * 0.24, r * 0.33, r * 0.13, r * 0.46, r * 0.08, 0x2b3a44).of(Stuff.Metal).sphere(0, 0, r * 0.35, r * 0.13, r * 0.13, r * 0.08, rim, 8, 5).pop();
+}
+/** Tasca con patta e bottone; `ry` la gira attorno al corpo. */
+function pouch(g: Soft, x: number, y: number, z: number, ry: number, w: number, h: number, d: number, hex: number, trim: number): void {
+  g.push().tr(x, y, z).ry(ry).of(Stuff.Leather).box(0, 0, 0, w, h, d, hex).box(0, h * 0.3, d * 0.16, w * 1.08, h * 0.45, d, dark(hex, 0.28)).of(Stuff.Metal).sphere(0, h * 0.14, d * 0.68, w * 0.09, h * 0.09, d * 0.16, trim, 8, 5).pop();
+}
+/** Mappa arrotolata, legata con due spaghi. */
+function scroll(g: Soft, a: V3, b: V3, r: number): void {
+  const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  g.of(Stuff.Cloth).tube([a, at(0.5), b], r, 0xeedcae).of(Stuff.Leather); for (const t of [0.25, 0.75]) g.tube([at(t - 0.035), at(t + 0.035)], r * 1.18, 0xa23a2c);
+}
+/** Piastra da ricerca: anello, tre razze e mozzo. `flat` = distesa, altrimenti di fronte. */
+function plateau(g: Soft, at: V3, r: number, tube: number, hex: number, tilt: number, glow: boolean): void {
+  g.push().tr(...at).rx(tilt).of(glow ? Stuff.Gem : Stuff.Metal).ring(0, 0, 0, r, tube, hex, 22).ring(0, 0, 0, r * 0.42, tube * 0.6, hex, 14);
+  for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5236; g.tube([[Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42, 0], [Math.cos(a) * r, Math.sin(a) * r, 0]], tube * 0.42, hex); }
+  g.pop();
+}
+/** Onde di segnale: archi concentrici. */
+function waves(g: Soft, at: (x: number, y: number) => V3, y: number, hex: number, n: number, step: number, r: number): void {
+  g.of(Stuff.Gem); for (const d of SIDES) for (let i = 1; i <= n; i++) g.tube(Array.from({ length: 7 }, (_, k): V3 => { const a = -0.62 + k * 0.207; return at(d * Math.cos(a) * step * (i + 0.6), y + Math.sin(a) * step * (i + 0.6)); }), r, hex);
+}
+/** Ingranaggio visto di fronte. */
+const cog = (g: Soft, x: number, y: number, z: number, r: number, hex: number): void => { g.push().tr(x, y, z).of(Stuff.Metal).ring(0, 0, 0, r * 0.7, r * 0.36, hex, 12); for (let i = 0; i < 8; i++) g.push().rz(i * 0.785).box(0, r * 0.92, 0, r * 0.3, r * 0.3, r * 0.34, hex).pop(); g.cyl(0, 0, 0, r * 0.22, r * 0.22, r * 0.4, dark(hex, 0.3), 'z', 12).pop(); };
+const coin = (g: Soft, x: number, y: number, z: number, r: number, hex: number): void => { g.of(Stuff.Metal).cyl(x, y, z, r, r, r * 0.34, hex, 'z', 18).ring(x, y, z + r * 0.17, r * 0.72, r * 0.14, dark(hex, 0.22), 12); };
 
 // ---------------------------------------------------------------- busto
-export function cuirass(g: Soft, style: ArmourStyle, cloth: number): void {
-  const s = SUITS[style], { plate, trim, gem } = s, band = (y: number, r: number, h: number, hex: number, d = 0.85) => g.push().sc(1, 1, d).lathe([[r - 0.02, y - h], [r + 0.004, y - h * 0.7], [r + 0.006, y + h * 0.7], [r - 0.02, y + h]], hex).pop();
-  const shell = (low: number, high: number, fat = 0.014) => {
-    const c = new Clay().ell(0, 0.6, 0, 0.214 + fat, 0.205, 0.18 + fat).ell(0, 0.5, 0, 0.211 + fat, 0.1, 0.176 + fat, 0.04);
-    for (const d of SIDES) c.ell(d * 0.078, 0.655, 0.105, 0.088, 0.052, 0.094, 0.03);
-    // giro manica e scollo
-    for (const d of SIDES) c.carve(d * 0.25, 0.7, 0, 0.075, 0.1, 0.12, 0.012);
-    return c.carve(0, 0.79, 0.1, 0.11, 0.085, 0.16, 0.012).above(low, 0.008).below(high, 0.01);
-  };
-  const c = shell(0.478, 0.735), on = (x: number, y: number, up = 0.004): V3 => [x, y, c.front(x, y) + up];
-  // nel giro manica non c'è lastra: quei punti si saltano
+/** Gilet da lavoro aperto davanti, con sopra gli attrezzi del mestiere. */
+export function vest(g: Soft, style: ArmourStyle, cloth: number): void {
+  const { plate, trim, gem, body } = SUITS[style], band = (y: number, r: number, h: number, hex: number) => g.push().sc(1, 1, 0.85).lathe([[r - 0.02, y - h], [r + 0.004, y - h * 0.7], [r + 0.006, y + h * 0.7], [r - 0.02, y + h]], hex).pop();
+  const closed = style === 'dragon' || style === 'night', fat = 0.013, c = new Clay().ell(0, 0.6, 0, 0.214 + fat, 0.205, 0.18 + fat).ell(0, 0.5, 0, 0.211 + fat, 0.1, 0.176 + fat, 0.04);
+  for (const d of SIDES) c.carve(d * 0.255, 0.7, 0, 0.07, 0.1, 0.12, 0.012);
+  c.carve(0, 0.79, 0.1, 0.11, 0.085, 0.16, 0.012).above(0.474, 0.008).below(0.738, 0.01);
+  const on = (x: number, y: number, up = 0.004): V3 => [x, y, c.front(x, y) + up];
   const line = (pts: [number, number][], r: number, hex: number, up = 0.002) => { const l = pts.map(([x, y]) => on(x, y, up)).filter((p) => p[2] > 0); return l.length > 1 ? g.tube(l, r, hex) : g; };
-  const collar = (hex: number, r = 0.022) => { const k = new Clay(); for (const d of SIDES) k.path([[d * 0.018, 0.722, 0.155], [d * 0.09, 0.755, 0.105], [d * 0.128, 0.783, 0], [d * 0.075, 0.796, -0.095], [0, 0.798, -0.112]], r, r, 0.018); g.clay(k, hex, 0.01); };
-  g.of(s.stuff);
+  const open = closed ? c : new Clay().ell(0, 0.6, 0, 0.214 + fat, 0.205, 0.18 + fat).ell(0, 0.5, 0, 0.211 + fat, 0.1, 0.176 + fat, 0.04);
+  if (!closed) { for (const d of SIDES) open.carve(d * 0.255, 0.7, 0, 0.07, 0.1, 0.12, 0.012); open.carve(0, 0.79, 0.1, 0.11, 0.085, 0.16, 0.012).slice((x, y, z) => (z > 0 ? Math.abs(x) - 0.019 - Math.max(0, y - 0.6) * 0.22 : 1), 0.006).above(0.474, 0.008).below(0.738, 0.01); }
+  g.of(Stuff.Leather).clay(open, body, 0.0112);
+  // bordi del gilet e colletto
+  if (!closed) for (const d of SIDES) { g.of(Stuff.Leather); line([[d * 0.03, 0.482], [d * 0.031, 0.54], [d * 0.032, 0.6], [d * 0.046, 0.65], [d * 0.062, 0.695]], 0.0058, trim); }
+  const collar = (hex: number, r = 0.019) => { const k = new Clay(); for (const d of SIDES) k.path([[d * 0.05, 0.715, 0.148], [d * 0.095, 0.752, 0.102], [d * 0.128, 0.782, 0], [d * 0.075, 0.794, -0.095], [0, 0.796, -0.112]], r, r, 0.016); g.clay(k, hex, 0.01); };
+  const pocket = (x: number, y: number, w: number, h: number, hex = dark(body, 0.12)) => { const p = on(x, y, -0.002); pouch(g, p[0], p[1], p[2], x * 3.4, w, h, 0.026, hex, trim); };
+  g.of(Stuff.Leather);
   if (style === 'hide') {
-    c.warp((x, y) => 0.003 * Math.max(0, 1 - Math.abs(Math.abs(x) - 0.03) / 0.012) - 0.003 * Math.max(0, 1 - Math.abs(y - 0.585) / 0.01));
-    g.clay(c, plate, 0.0115); collar(dark(plate, 0.25));
-    for (const y of [0.51, 0.545, 0.62, 0.655, 0.69]) g.of(Stuff.Cloth).tube([on(-0.026, y), on(0, y - 0.008, 0.008), on(0.026, y)], 0.0045, 0xe6d2a4);
-    g.of(Stuff.Metal); for (const d of SIDES) for (const x of [0.055, 0.1, 0.145]) for (const y of [0.5, 0.605]) g.sphere(...on(d * x, y), 0.0085, 0.0085, 0.006, trim, 6, 4);
-    // cinghia di traverso
-    g.of(Stuff.Leather); line([[-0.13, 0.7], [-0.07, 0.64], [0, 0.575], [0.07, 0.52], [0.12, 0.49]], 0.014, dark(plate, 0.45), 0.004);
+    collar(dark(body, 0.25)); for (const d of SIDES) pocket(d * 0.095, 0.53, 0.082, 0.07); pocket(0.085, 0.645, 0.062, 0.05);
+    const p = on(-0.085, 0.64, 0.016); scroll(g, [p[0] - 0.03, p[1] + 0.045, p[2] - 0.022], [p[0] + 0.022, p[1] - 0.045, p[2] + 0.004], 0.0135);
   } else if (style === 'iron') {
-    g.clay(shell(0.585, 0.735), plate, 0.0115);
-    for (let i = 0; i < 4; i++) band(0.492 + i * 0.029, 0.224 + (i % 2) * 0.003, 0.0175, i % 2 ? dark(plate, 0.14) : plate);
-    collar(dark(plate, 0.2)); line([[0, 0.71], [0, 0.65], [0, 0.6]], 0.008, light(plate, 0.25));
-    for (const d of SIDES) for (const [x, y] of [[0.05, 0.6], [0.11, 0.6], [0.165, 0.605], [0.135, 0.7], [0.06, 0.7]]) g.sphere(...on(d * x, y), 0.009, 0.009, 0.007, trim, 6, 4);
+    collar(dark(body, 0.2)); for (const d of SIDES) { pocket(d * 0.092, 0.52, 0.078, 0.06); g.of(Stuff.Metal); line([[d * 0.05, 0.6], [d * 0.1, 0.6], [d * 0.15, 0.605]], 0.011, trim); line([[d * 0.052, 0.622], [d * 0.1, 0.622], [d * 0.148, 0.627]], 0.0055, 0xe8edf0); }
+    // moschettone e martelletto da geologo
+    const p = on(-0.088, 0.672, 0.01), q = on(0.09, 0.665, 0.012); g.of(Stuff.Metal).ring(p[0], p[1], p[2], 0.017, 0.007, plate, 14).tube([[q[0], q[1] + 0.02, q[2]], [q[0], q[1] - 0.045, q[2] + 0.01]], 0.006, 0x9a6a3a).box(q[0], q[1] + 0.022, q[2] + 0.002, 0.05, 0.014, 0.014, plate);
   } else if (style === 'bronze') {
-    // muscolata: addome scolpito
-    for (const y of [0.592, 0.55, 0.51]) for (const d of SIDES) c.ell(d * 0.034, y, 0.17, 0.031, 0.021, 0.026, 0.012);
-    g.clay(c, plate, 0.0105); collar(trim, 0.018);
-    line([[-0.15, 0.622], [-0.08, 0.602], [0, 0.625], [0.08, 0.602], [0.15, 0.622]], 0.006, trim);
-    for (const d of SIDES) { const p = on(d * 0.078, 0.668, 0.004); g.cyl(p[0], p[1], p[2], 0.027, 0.027, 0.012, trim, 'z', 16).sphere(p[0], p[1], p[2] + 0.007, 0.013, 0.013, 0.008, gem, 10, 6); }
-    // frange di cuoio borchiate
-    for (let i = 0; i < 15; i++) { const a = -1.75 + i * 0.25; g.push().ry(a).tr(0, 0.452, 0.205 - 0.022 * Math.abs(Math.cos(a))).of(Stuff.Leather).box(0, 0, 0, 0.041, 0.085, 0.012, i % 2 ? dark(cloth, 0.15) : cloth).of(Stuff.Metal).sphere(0, -0.028, 0.008, 0.009, 0.009, 0.006, trim, 6, 4).pop(); }
+    collar(trim, 0.017); const p = on(-0.082, 0.63, 0.012), q = on(0.088, 0.655, 0.01), r = on(0.066, 0.605, 0.008);
+    dial(g, p[0], p[1], p[2], 0.038, plate, 0xb5321f, -0.8); g.of(Stuff.Metal).tube([[p[0], p[1] - 0.036, p[2]], [p[0] - 0.012, 0.565, p[2] + 0.004], [p[0] + 0.02, 0.535, p[2] + 0.004], [p[0] + 0.03, 0.49, p[2]]], 0.0085, plate);
+    cog(g, q[0], q[1], q[2], 0.026, trim); cog(g, r[0], r[1], r[2], 0.019, plate); pocket(0.092, 0.53, 0.078, 0.062);
   } else if (style === 'tiger') {
-    g.clay(c, plate, 0.011);
-    for (const d of SIDES) for (const [y, l] of [[0.69, 0.07], [0.655, 0.095], [0.615, 0.085], [0.575, 0.1], [0.535, 0.08], [0.5, 0.095]]) line([[d * 0.195, y + 0.012], [d * (0.195 - l * 0.45), y], [d * (0.195 - l), y - 0.016]], 0.0075, trim, 0.0005);
-    // pelliccia attorno al collo e zanne sul petto
-    g.of(Stuff.Fur).clay(new Clay().path([[-0.055, 0.7, 0.16], [-0.12, 0.745, 0.09], [-0.15, 0.775, 0], [-0.09, 0.795, -0.1], [0, 0.8, -0.12], [0.09, 0.795, -0.1], [0.15, 0.775, 0], [0.12, 0.745, 0.09], [0.055, 0.7, 0.16]], 0.036, 0.036, 0.02).warp((x, y, z) => 0.008 * Math.sin(x * 120) * Math.sin(y * 110) * Math.sin(z * 120)), 0xf4e3c3, 0.011);
-    g.of(Stuff.Gloss); for (const x of [-0.05, -0.018, 0.018, 0.05]) { const l = Math.abs(x) > 0.03 ? 0.035 : 0.048, p = on(x, 0.69 - Math.abs(x) * 0.2, 0.008); g.clay(horn([p, [p[0], p[1] - l * 0.6, p[2] + 0.008], [p[0], p[1] - l, p[2]]], 0.009), 0xfff4dc, 0.0062); }
+    for (const d of SIDES) { pocket(d * 0.095, 0.525, 0.084, 0.066); pocket(d * 0.095, 0.655, 0.066, 0.05); }
+    // fazzoletto al collo e binocolo appeso
+    const k = new Clay(); for (const d of SIDES) k.path([[0, 0.7, 0.172], [d * 0.075, 0.742, 0.128], [d * 0.13, 0.782, 0.01], [d * 0.075, 0.796, -0.095], [0, 0.798, -0.112]], 0.021, 0.021, 0.016); k.ell(0, 0.672, 0.182, 0.03, 0.036, 0.014, 0.02); g.of(Stuff.Cloth).clay(k, cloth, 0.0098);
+    const z = on(0, 0.59)[2] + 0.018; g.of(Stuff.Leather); for (const d of SIDES) g.tube([[d * 0.085, 0.735, 0.14], [d * 0.05, 0.66, z - 0.008], [d * 0.03, 0.612, z]], 0.0042, dark(trim, 0.3));
+    for (const d of SIDES) { g.of(Stuff.Metal).cyl(d * 0.026, 0.586, z, 0.018, 0.023, 0.052, 0x2f332e, 'y', 16).cyl(d * 0.026, 0.556, z, 0.025, 0.025, 0.01, 0xd8b25a, 'y', 16); } g.box(0, 0.592, z, 0.022, 0.024, 0.016, 0x2f332e);
   } else if (style === 'dragon') {
-    g.clay(c.warp(scales(0.034, 24, 0.009)), plate, 0.0082); collar(trim, 0.02);
-    const ridge = [0.705, 0.665, 0.625, 0.585, 0.545, 0.505];
-    ridge.forEach((y, i) => { const p = on(0, y, 0), w = 0.034 - i * 0.002; g.of(Stuff.Metal).clay(new Clay().ell(0, y, p[2], w, 0.022, 0.016).ell(0, y - 0.008, p[2] + 0.012, w * 0.4, 0.012, 0.012, 0.01), trim, 0.0085); });
-    jewel(g, 0, 0.668, on(0, 0.668)[2] + 0.016, 0.017, gem, trim);
+    // muta da palombaro: collare di rame imbullonato, manometro e tubo dell'aria
+    g.of(Stuff.Metal).push().sc(1, 1, 0.86).lathe([[0.128, 0.742], [0.19, 0.722], [0.198, 0.734], [0.185, 0.752], [0.142, 0.79], [0.122, 0.79]], plate).pop();
+    for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.26; g.sphere(Math.sin(a) * 0.182, 0.753, Math.cos(a) * 0.157, 0.0105, 0.0085, 0.0105, trim, 8, 5); }
+    const p = on(-0.07, 0.625, 0.012); dial(g, p[0], p[1], p[2], 0.034, trim, gem, 0.9); g.of(Stuff.Gloss);
+    const h = [[0.075, 0.735], [0.088, 0.68], [0.06, 0.635], [0.066, 0.58], [0.11, 0.545]].map(([x, y]) => on(x, y, 0.014)); g.tube(h, 0.0125, 0x20282b); for (let i = 0; i < h.length - 1; i++) for (const t of [0.25, 0.6]) { const q = [0, 1, 2].map((j) => h[i][j] + (h[i + 1][j] - h[i][j]) * t) as V3; g.of(Stuff.Metal).sphere(...q, 0.0155, 0.006, 0.0155, trim, 10, 5); }
+    for (const d of SIDES) { const q = on(d * 0.075, 0.51, 0.006); g.of(Stuff.Metal).box(q[0], q[1], q[2], 0.05, 0.038, 0.022, 0x5c666b); }
   } else if (style === 'night') {
-    c.warp((x, y) => 0.007 * Math.max(0, 1 - Math.abs(x) / 0.02) + (y < 0.6 ? 0.005 * Math.max(0, Math.sin((y - Math.abs(x) * 0.5) * 150)) : 0));
-    g.clay(c, plate, 0.0095); collar(dark(plate, 0.1), 0.026);
-    for (const d of SIDES) { line([[d * 0.016, 0.6], [d * 0.07, 0.625], [d * 0.13, 0.67], [d * 0.155, 0.715]], 0.008, trim); g.of(Stuff.Metal).clay(horn([[d * 0.1, 0.77, 0.075], [d * 0.128, 0.815, 0.075], [d * 0.13, 0.85, 0.055]], 0.02), plate, 0.009); }
-    jewel(g, 0, 0.628, on(0, 0.628)[2] + 0.012, 0.024, gem, trim);
-    g.of(Stuff.Gem); for (const d of SIDES) line([[d * 0.05, 0.575], [d * 0.09, 0.59], [d * 0.13, 0.61]], 0.0042, gem, 0.004);
+    // schermo del segnale, radio con antenna e profili luminosi
+    collar(dark(body, 0.1), 0.024); const p = on(0, 0.625, 0.008); g.of(Stuff.Metal).box(p[0], p[1], p[2], 0.098, 0.07, 0.022, plate).of(Stuff.Gloss).box(p[0], p[1], p[2] + 0.008, 0.082, 0.054, 0.012, 0x16070a);
+    g.of(Stuff.Gem).tube([-0.034, -0.022, -0.015, -0.007, 0.002, 0.01, 0.018, 0.034].map((x, i): V3 => [x, p[1] + [0, 0, 0.008, -0.013, 0.021, -0.008, 0, 0][i], p[2] + 0.016]), 0.0026, gem);
+    const q = on(0.105, 0.655, 0.008); g.of(Stuff.Metal).box(q[0], q[1], q[2], 0.036, 0.062, 0.024, dark(plate, 0.3)).cyl(q[0] + 0.01, q[1] + 0.066, q[2], 0.0035, 0.0025, 0.075, dark(plate, 0.4), 'y', 8); lens(g, q[0] - 0.007, q[1] + 0.018, q[2] + 0.013, 0.006, gem);
+    g.of(Stuff.Gem); for (const d of SIDES) line([[d * 0.05, 0.71], [d * 0.115, 0.6], [d * 0.12, 0.54], [d * 0.1, 0.49]], 0.0036, gem, 0.003); for (const d of SIDES) pocket(d * 0.065, 0.525, 0.07, 0.056, plate);
   } else if (style === 'lion') {
-    g.clay(c, plate, 0.011); collar(trim, 0.024);
-    // muso di leone in rilievo, con la criniera a raggiera
-    const [, , z] = on(0, 0.63); g.of(Stuff.Metal);
-    const mane = new Clay(); for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283, l = 0.072 + 0.012 * (i % 2); mane.path([[Math.sin(a) * 0.026, 0.63 + Math.cos(a) * 0.026, z + 0.012], [Math.sin(a + 0.16) * l * 0.72, 0.63 + Math.cos(a + 0.16) * l * 0.72, z + 0.008], [Math.sin(a + 0.1) * l, 0.63 + Math.cos(a + 0.1) * l, z - 0.004]], 0.014, 0.004, 0.006); }
-    g.clay(mane, dark(plate, 0.12), 0.0078);
-    const head = new Clay().ell(0, 0.632, z + 0.018, 0.036, 0.04, 0.026).ell(0, 0.615, z + 0.038, 0.02, 0.016, 0.018, 0.015).cap([0, 0.652, z + 0.036], [0, 0.625, z + 0.05], 0.008, 0.011, 0.01); for (const d of SIDES) head.ell(d * 0.032, 0.663, z + 0.012, 0.013, 0.014, 0.01, 0.006).carve(d * 0.016, 0.642, z + 0.044, 0.008, 0.006, 0.01, 0.004);
-    g.clay(head, light(plate, 0.2), 0.0062); g.of(Stuff.Gem); for (const d of SIDES) g.sphere(d * 0.016, 0.641, z + 0.036, 0.006, 0.0045, 0.005, gem, 8, 5);
-    g.of(Stuff.Metal); for (const d of SIDES) line([[d * 0.05, 0.495], [d * 0.1, 0.53], [d * 0.15, 0.545]], 0.007, trim);
-    band(0.482, 0.226, 0.012, trim);
+    // cercatore d'oro: monete al collo, setaccio e catena dell'orologio
+    collar(trim, 0.02); for (let i = 0; i < 7; i++) { const a = -0.96 + i * 0.32, x = Math.sin(a) * 0.112, y = 0.72 - Math.cos(a) * 0.085, p = on(x, y, 0.012); coin(g, p[0], p[1], p[2], i === 3 ? 0.026 : 0.018, i % 2 ? 0xf6d774 : plate); }
+    const w = on(0.09, 0.545, 0.012); dial(g, w[0], w[1], w[2], 0.026, plate, gem, 0.4); g.of(Stuff.Metal); line([[0.036, 0.575], [0.055, 0.548], [0.075, 0.553], [0.086, 0.565]], 0.0045, plate, 0.007); pocket(-0.092, 0.535, 0.08, 0.062);
+    for (const d of SIDES) for (const y of [0.5, 0.54, 0.58]) g.of(Stuff.Metal).sphere(...on(d * 0.04, y, 0.004), 0.008, 0.008, 0.006, plate, 8, 5); band(0.482, 0.226, 0.01, plate);
   } else if (style === 'aurora') {
-    g.clay(c.warp((x, y) => 0.006 * (Math.abs(((x * 0.9 + y) * 17) % 1 - 0.5) + Math.abs(((y - x * 0.9) * 17) % 1 - 0.5) - 0.5)), plate, 0.0098); collar(trim, 0.02);
-    g.of(Stuff.Gem); const z = on(0, 0.62)[2];
-    shard(g, [0, 0.655, z - 0.004], [0, 0.545, z + 0.02], 0.026, gem, 6);
-    for (const d of SIDES) { shard(g, [d * 0.03, 0.66, z - 0.006], [d * 0.085, 0.605, z + 0.012], 0.016, light(gem, 0.3)); shard(g, [d * 0.03, 0.675, z - 0.008], [d * 0.12, 0.68, z - 0.002], 0.013, mixHex(gem, 0xb06bff, 0.55)); }
-    g.of(Stuff.Metal); for (const d of SIDES) line([[d * 0.02, 0.51], [d * 0.08, 0.54], [d * 0.145, 0.6]], 0.006, trim);
-    band(0.482, 0.225, 0.01, trim);
+    // bandoliera di fiale con i campioni, e la lente appesa
+    collar(trim, 0.02); for (let i = 0; i < 5; i++) { const t = i / 4, p = on(-0.112 + t * 0.215, 0.665 - t * 0.135, 0.013), tone = i % 2 ? mixHex(gem, 0xb06bff, 0.6) : gem; g.push().tr(...p).rz(-0.35).of(Stuff.Gem).cyl(0, -0.004, 0, 0.0115, 0.0115, 0.044, tone, 'y', 12).of(Stuff.Metal).cyl(0, 0.023, 0, 0.0135, 0.0135, 0.012, trim, 'y', 12).pop(); }
+    g.of(Stuff.Leather); line([[-0.135, 0.665], [-0.06, 0.62], [0, 0.585], [0.06, 0.545], [0.125, 0.51]], 0.0105, dark(body, 0.35), 0.001);
+    const p = on(0.088, 0.655, 0.012); g.of(Stuff.Metal).ring(p[0], p[1], p[2], 0.026, 0.008, trim, 18).tube([[p[0] + 0.018, p[1] - 0.02, p[2]], [p[0] + 0.036, p[1] - 0.044, p[2] - 0.006]], 0.005, plate); g.of(Stuff.Gloss).sphere(p[0], p[1], p[2], 0.022, 0.022, 0.006, 0xd9f6ff, 14, 7);
+    band(0.482, 0.225, 0.009, trim);
   } else {
-    g.clay(c, plate, 0.011); collar(trim, 0.026); band(0.484, 0.227, 0.013, trim); band(0.512, 0.222, 0.005, trim);
-    const z = on(0, 0.62)[2] + 0.006; g.of(Stuff.Metal);
-    // calice con le ali spiegate
-    g.push().tr(0, 0.6, z).lathe([[0, -0.036], [0.022, -0.036], [0.02, -0.03], [0.006, -0.024], [0.006, -0.006], [0.02, 0.004], [0.027, 0.03], [0.024, 0.032], [0, 0.028]], trim).pop();
-    for (const d of SIDES) for (let i = 0; i < 4; i++) line([[d * 0.032, 0.626 - i * 0.018], [d * (0.09 - i * 0.008), 0.652 - i * 0.022], [d * (0.158 - i * 0.022), 0.692 - i * 0.03]], 0.0088 - i * 0.0009, trim, 0.003);
-    g.of(Stuff.Gem).sphere(0, 0.642, z + 0.002, 0.017, 0.015, 0.014, gem, 14, 9); for (let i = 0; i < 7; i++) { const a = -1.2 + i * 0.4; g.tube([[Math.sin(a) * 0.022, 0.646 + Math.cos(a) * 0.022, z], [Math.sin(a) * 0.042, 0.646 + Math.cos(a) * 0.042, z - 0.002]], 0.0026, gem); }
+    // il calice trovato, al centro delle onde del segnale
+    collar(trim, 0.024); band(0.484, 0.227, 0.012, trim); const z = on(0, 0.62)[2] + 0.012; g.of(Stuff.Metal);
+    g.push().tr(0, 0.602, z).lathe([[0, -0.038], [0.024, -0.038], [0.022, -0.031], [0.0065, -0.025], [0.0065, -0.006], [0.022, 0.004], [0.03, 0.032], [0.026, 0.034], [0, 0.03]], trim).pop();
+    lens(g, 0, 0.642, z + 0.002, 0.016, gem); waves(g, (x, y) => on(x, y, 0.005), 0.61, gem, 3, 0.031, 0.0036);
+    const p = on(-0.095, 0.525, 0.01); dial(g, p[0], p[1], p[2], 0.027, trim, 0xc8322c, 0.7); pocket(0.095, 0.53, 0.076, 0.058, dark(body, 0.06));
   }
-  if (style !== 'hide' && style !== 'iron') { g.of(Stuff.Metal).clay(new Clay().ell(0, 0.447, 0.186, 0.042, 0.034, 0.016), trim, 0.0085); if (gem) g.of(Stuff.Gem).sphere(0, 0.447, 0.2, 0.017, 0.017, 0.01, gem, 12, 7); }
+  // fibbia: una piccola piastra da ricerca
+  if (style !== 'hide' && style !== 'iron') plateau(g, [0, 0.447, 0.2], 0.03, 0.0095, trim, 0, false);
 }
 
 // ---------------------------------------------------------------- braccia: z corre verso la mano, y è avanti, `s`·x è fuori
-export function pauldron(g: Soft, style: ArmourStyle, s: number, cloth: number): void {
-  const { plate, trim, gem, lames, span, stuff } = SUITS[style];
-  g.of(stuff);
-  for (let i = lames - 1; i >= 0; i--) {
-    const z = -0.012 + i * 0.03, r = span - i * 0.0085, c = new Clay().ell(s * 0.01, 0, z, r, r * 1.04, 0.052).slice((_x, _y, q) => z + 0.024 - q, 0.006).slice((x) => s * x + 0.032, 0.012);
-    if (style === 'dragon') c.warp((x, y, q) => 0.004 * Math.max(0, Math.sin(Math.atan2(y, s * x) * 9) * Math.sin(q * 130)));
-    g.clay(c, i % 2 ? dark(plate, 0.12) : plate, 0.0092);
-    if (style !== 'hide') g.tube(Array.from({ length: 13 }, (_, k): V3 => { const a = -1.75 + (k / 12) * 3.5; return [s * (0.01 + Math.cos(a) * r * 0.93), Math.sin(a) * r * 0.97, z + 0.022]; }), 0.0052, trim);
+export function shoulder(g: Soft, style: ArmourStyle, s: number, cloth: number): void {
+  const { plate, trim, gem, body } = SUITS[style], r = 0.066, metal = style === 'bronze' || style === 'dragon' || style === 'lion' || style === 'grail';
+  const out = (z: number, a: number, q: number): V3 => [s * (0.008 + Math.cos(a) * q), Math.sin(a) * q, z];
+  // toppa imbottita sulla spalla, con la cucitura
+  g.of(metal ? Stuff.Metal : Stuff.Leather).clay(new Clay().ell(s * 0.008, 0, -0.008, r, r * 1.02, 0.05).slice((_x, _y, z) => 0.03 - z, 0.006).slice((x) => s * x + 0.03, 0.012), metal ? plate : dark(body, 0.12), 0.0092);
+  g.of(Stuff.Leather).tube(Array.from({ length: 13 }, (_, k): V3 => out(0.027, -1.7 + (k / 12) * 3.4, r * 0.86)), 0.0048, trim);
+  const rope = (hex: number, n: number, z0: number) => { for (let i = 0; i < n; i++) g.of(Stuff.Hair).tube(Array.from({ length: 21 }, (_, k): V3 => { const a = (k / 20) * 6.283; return [Math.cos(a) * 0.0635, Math.sin(a) * 0.0635, z0 + i * 0.0135 + 0.004 * Math.sin(a + i)]; }), 0.0072, hex); };
+  if (style === 'hide' && s > 0) g.of(Stuff.Metal).sphere(...out(-0.005, 0, r), 0.009, 0.009, 0.009, trim, 8, 5);
+  if (style === 'iron' && s > 0) rope(0xe08a2e, 4, 0.052);
+  if (style === 'tiger') { if (s < 0) rope(0xd9b877, 4, 0.052); else g.of(Stuff.Leather).box(...out(-0.012, 0, r * 0.98), 0.012, 0.05, 0.05, trim); }
+  const badge = (draw: () => void) => { g.push().tr(...out(-0.006, 0, r * 0.98)).ry(s * Math.PI / 2); draw(); g.pop(); };
+  if (style === 'bronze') badge(() => cog(g, 0, 0, 0.004, 0.034, trim));
+  if (style === 'dragon') { g.of(Stuff.Metal).push().rx(Math.PI / 2).lathe([[0.05, 0.036], [0.071, 0.038], [0.071, 0.054], [0.05, 0.056]], plate).pop(); for (const a of [-1.1, -0.35, 0.35, 1.1]) g.sphere(...out(0.046, a, 0.064), 0.008, 0.008, 0.008, trim, 8, 5); }
+  if (style === 'night') { badge(() => { g.of(Stuff.Metal).cyl(0, 0, 0.004, 0.026, 0.03, 0.02, plate, 'z', 16); lens(g, 0, 0, 0.014, 0.02, gem); }); g.of(Stuff.Gem).tube(Array.from({ length: 11 }, (_, k): V3 => out(0.05, -1.4 + k * 0.28, 0.0525)), 0.0032, gem); }
+  if (style === 'lion') { badge(() => coin(g, 0, 0, 0.004, 0.034, 0xf6d774)); for (const a of [-0.95, 0.95]) badge(() => g.of(Stuff.Metal).sphere(a * 0.05, 0.01, -0.008, 0.013, 0.011, 0.011, light(plate, 0.25), 8, 6)); }
+  if (style === 'aurora') {
+    // un geode aperto: guscio scuro e cristalli bassi
+    g.of(Stuff.Metal).clay(new Clay().ell(...out(-0.014, 0, 0.056), 0.03, 0.042, 0.036).warp((x, y, z) => 0.0035 * Math.sin(x * 160) * Math.sin(y * 140) * Math.sin(z * 150)), 0x5c6678, 0.0088);
+    g.of(Stuff.Gem); for (const [a, z, l, q] of [[0, -0.018, 0.052, 0.0135], [0.3, -0.034, 0.04, 0.011], [-0.32, -0.03, 0.042, 0.011], [0.24, 0.004, 0.034, 0.01], [-0.22, 0.006, 0.032, 0.0095]]) shard(g, out(z, a, 0.068), out(z * 1.5, a * 1.25, 0.072 + l), q, a > 0.1 ? mixHex(gem, 0xb06bff, 0.55) : gem, 6);
   }
-  const out = (z: number, a: number, r: number): V3 => [s * (0.01 + Math.cos(a) * r), Math.sin(a) * r, z];
-  g.of(Stuff.Metal);
-  if (style === 'hide') { for (const a of [-0.9, -0.3, 0.3, 0.9]) g.sphere(...out(0.004, a, span * 0.98), 0.008, 0.008, 0.008, trim, 6, 4); g.of(Stuff.Fur).clay(new Clay().path([out(-0.045, -1.2, 0.05), out(-0.055, -0.4, 0.05), out(-0.055, 0.4, 0.05), out(-0.045, 1.2, 0.05)], 0.02).warp((x, y, z) => 0.006 * Math.sin(x * 130) * Math.sin(y * 120) * Math.sin(z * 130)), 0xd9c39a, 0.0105); }
-  if (style === 'iron') { g.sphere(...out(-0.02, 0, span * 0.95), 0.018, 0.018, 0.018, trim, 10, 7); for (const a of [-1, 1]) g.sphere(...out(0.006, a, span), 0.008, 0.008, 0.008, trim, 6, 4); }
-  if (style === 'bronze') { g.sphere(...out(-0.018, 0, span * 0.98), 0.026, 0.026, 0.02, trim, 14, 8).sphere(...out(-0.018, 0, span * 1.18), 0.012, 0.012, 0.012, gem, 10, 7); for (let i = 0; i < 6; i++) { const a = -1.2 + i * 0.48; g.of(Stuff.Leather).push().tr(...out(0.098, a, 0.062)).rz(s * a).box(0, 0, 0, 0.01, 0.026, 0.06, i % 2 ? dark(cloth, 0.15) : cloth).pop(); } }
-  if (style === 'tiger') { for (const a of [-0.75, 0, 0.75]) g.of(Stuff.Gloss).clay(horn([out(-0.022, a, span * 0.9), out(-0.045, a, span + 0.03), out(-0.082, a, span + 0.045)], 0.015), 0xfff4dc, 0.0078); g.of(Stuff.Metal); for (const a of [-1.15, -0.4, 0.4, 1.15]) g.tube([out(-0.028, a, span * 0.94), out(0.004, a + 0.08, span * 1.0)], 0.0055, trim); }
-  if (style === 'dragon') for (const [a, l] of [[-0.8, 0.045], [-0.25, 0.07], [0.3, 0.07], [0.85, 0.045]] as const) g.clay(horn([out(-0.02, a, span * 0.88), out(-0.03, a, span + l * 0.6), out(-0.052, a, span + l)], 0.0155), trim, 0.0082);
-  if (style === 'night') { for (const [a, l] of [[-0.7, 0.06], [0, 0.095], [0.7, 0.06]] as const) g.clay(horn([out(-0.02, a, span * 0.85), out(-0.05, a, span + l * 0.45), out(-0.05 - l, a, span + l * 0.55)], 0.02), plate, 0.0085); g.of(Stuff.Gem).sphere(...out(0.0, 0, span * 1.0), 0.013, 0.013, 0.013, gem, 10, 7); }
-  if (style === 'lion') {
-    const m = new Clay(); for (let i = 0; i < 9; i++) { const a = -1.45 + i * 0.36; m.path([out(-0.03, a, span * 0.85), out(-0.052, a, span * 1.02), out(-0.075, a, span * (1.08 + 0.06 * (i % 2)))], 0.015, 0.004, 0.006); } g.clay(m, trim, 0.0078);
-    const c = out(-0.004, 0, span); g.clay(new Clay().ell(c[0], 0, c[2], 0.02, 0.03, 0.03).ell(c[0] + s * 0.016, 0, c[2] + 0.012, 0.014, 0.016, 0.012, 0.012), light(plate, 0.2), 0.0068); g.of(Stuff.Gem); for (const y of [-0.014, 0.014]) g.sphere(c[0] + s * 0.015, y, c[2] - 0.006, 0.005, 0.005, 0.005, gem, 8, 5);
-  }
-  if (style === 'aurora') { g.of(Stuff.Gem); for (const [a, l, r, t] of [[0.05, 0.13, 0.021, 0.7], [-0.55, 0.09, 0.016, 0.75], [0.65, 0.095, 0.017, 0.65], [0.3, 0.075, 0.013, 0.25], [-0.25, 0.07, 0.012, 0.3]] as const) shard(g, out(-0.02, a, span * 0.78), [s * (0.01 + Math.cos(a) * (span * 0.78 + l * (1 - t))), Math.sin(a) * (span + l * 0.35), -0.02 - l * t], r, a > 0.2 ? mixHex(gem, 0xb06bff, 0.55) : gem, 6); }
-  if (style === 'grail') { const w = new Clay(); for (let i = 0; i < 5; i++) { const a = 0.55 - i * 0.42, l = 0.12 - i * 0.012; w.path([out(-0.024, a, span * 0.8), out(-0.04 - l * 0.35, a * 1.05, span + 0.014), out(-0.03 - l, a * 1.25, span + 0.02)], 0.0165, 0.006, 0.005); } g.clay(w, trim, 0.0075); const c = out(-0.002, 0, span * 1.0); g.of(Stuff.Gem).sphere(...c, 0.014, 0.014, 0.014, gem, 12, 8); }
+  if (style === 'grail') badge(() => { g.of(Stuff.Metal); for (let i = 0; i < 8; i++) { const a = i * 0.785, l = i % 2 ? 0.026 : 0.046; g.tube([[0, 0, 0.004], [Math.sin(a) * l * 0.5, Math.cos(a) * l * 0.5, 0.006], [Math.sin(a) * l, Math.cos(a) * l, -0.004]], i % 2 ? 0.004 : 0.0062, trim); } lens(g, 0, 0, 0.01, 0.0135, gem); });
+  void cloth;
 }
-/** Bracciale sull'avambraccio. */
-export function bracer(g: Soft, style: ArmourStyle, s: number): void {
-  const { plate, trim, gem, stuff } = SUITS[style], fat = style === 'hide' ? 0.003 : 0.007;
-  g.push().rx(Math.PI / 2).of(stuff).lathe([[0.04, 0.012], [0.053 + fat, 0.014], [0.0545 + fat, 0.03], [0.049 + fat, 0.07], [0.047 + fat, 0.104], [0.051 + fat, 0.118], [0.034, 0.12]], plate);
-  g.of(Stuff.Metal); for (const [z, r] of [[0.018, 0.0535], [0.112, 0.0495]]) g.lathe([[r - 0.006, z - 0.007], [r + fat + 0.003, z - 0.005], [r + fat + 0.003, z + 0.005], [r - 0.006, z + 0.007]], trim); g.pop();
-  const x = (r: number) => s * (r + fat);
-  if (style === 'hide' || style === 'iron') for (const z of [0.04, 0.065, 0.09]) g.sphere(x(0.052), 0, z, 0.007, 0.007, 0.007, trim, 6, 4);
-  else if (style === 'tiger') for (const z of [0.04, 0.064, 0.088]) g.tube([[x(0.03), 0.042, z], [x(0.051), 0, z + 0.008], [x(0.03), -0.042, z]], 0.005, trim);
-  else if (style === 'dragon' || style === 'night') for (const [z, l] of [[0.036, 0.04], [0.062, 0.032], [0.086, 0.024]]) g.clay(horn([[x(0.045), 0, z], [x(0.05 + l * 0.5), 0, z - l * 0.4], [x(0.05 + l * 0.7), 0, z - l]], 0.011), style === 'night' ? trim : trim, 0.007);
-  else if (style === 'aurora') { g.of(Stuff.Gem); shard(g, [x(0.044), 0, 0.09], [x(0.062), 0, 0.02], 0.014, gem, 6); }
-  else { g.clay(new Clay().ell(x(0.05), 0, 0.062, 0.01, 0.026, 0.034), trim, 0.007); g.of(Stuff.Gem).sphere(x(0.058), 0, 0.062, 0.008, 0.012, 0.012, gem, 10, 7); }
+/** Polsino con lo strumento da polso. */
+export function cuff(g: Soft, style: ArmourStyle, s: number): void {
+  const { plate, trim, gem, body } = SUITS[style], metal = style === 'bronze' || style === 'dragon' || style === 'lion' || style === 'grail';
+  g.push().rx(Math.PI / 2).of(metal ? Stuff.Metal : Stuff.Leather).lathe([[0.04, 0.03], [0.0535, 0.032], [0.0545, 0.045], [0.051, 0.075], [0.0495, 0.104], [0.0525, 0.118], [0.034, 0.12]], metal ? plate : dark(body, 0.1));
+  g.of(Stuff.Leather); for (const z of [0.052, 0.098]) g.lathe([[0.046, z - 0.007], [0.0565, z - 0.005], [0.0565, z + 0.005], [0.046, z + 0.007]], trim); g.pop();
+  // sul dorso del polso sinistro lo strumento, sul destro le fibbie
+  if (s > 0 && style !== 'lion' && style !== 'grail') { g.of(Stuff.Metal); for (const z of [0.052, 0.098]) g.box(0.056, 0, z, 0.01, 0.018, 0.015, metal ? trim : 0xe0b64a); return; }
+  g.push().tr(s * 0.0555, 0, 0.075).ry(s * Math.PI / 2);
+  if (style === 'night') { g.of(Stuff.Metal).box(0, 0, 0, 0.056, 0.048, 0.014, plate).of(Stuff.Gloss).box(0, 0, 0.005, 0.046, 0.038, 0.01, 0x16070a).of(Stuff.Gem); for (let i = 0; i < 5; i++) g.box(-0.016 + i * 0.008, -0.012 + (i + 1) * 0.0025, 0.011, 0.0045, (i + 1) * 0.0055, 0.003, gem); }
+  else if (style === 'aurora') { g.of(Stuff.Metal).cyl(0, 0, 0, 0.024, 0.024, 0.012, trim, 'z', 16); lens(g, 0, 0, 0.006, 0.0185, gem); }
+  else if (style === 'lion') coin(g, 0, 0, 0.002, 0.025, 0xf6d774);
+  else dial(g, 0, 0, 0, style === 'hide' || style === 'iron' ? 0.021 : 0.026, trim, gem || 0xb5321f, 0.5);
+  g.pop();
 }
 
 // ---------------------------------------------------------------- gambe
-/** Falde sulla coscia: seguono la gamba, quindi non si attraversano mai. */
-export function tassets(g: Soft, style: ArmourStyle, s: number, cloth: number): void {
-  const { plate, trim, gem, stuff } = SUITS[style], edge = (r: number, y: number, a0: number, a1: number, hex: number, w = 0.0045) => g.tube(Array.from({ length: 11 }, (_, i): V3 => { const a = a0 + ((a1 - a0) * i) / 10; return [s * Math.sin(a) * r, y, Math.cos(a) * r]; }), w, hex);
-  // mezza veste di stoffa, davanti e dietro
-  if (['tiger', 'dragon', 'night', 'lion', 'grail', 'aurora'].includes(style)) {
-    const low = style === 'grail' || style === 'night' ? -0.158 : -0.145;
-    g.of(Stuff.Cloth).sheet(panel(0.103, low, 0.004, -0.75, 0.42, s, 0.02, 0.007), cloth).sheet(panel(0.103, low, 0.004, 2.65, 3.85, s, 0.016, 0.007), dark(cloth, 0.15));
-    g.of(Stuff.Metal); edge(0.1285, low + 0.006, -0.72, 0.39, trim); edge(0.1245, low + 0.006, 2.68, 3.82, trim);
-  }
-  g.of(stuff);
-  if (style === 'hide') { for (const [a, b] of [[-0.55, 0.28], [0.4, 1.35], [2.3, 3.3]]) g.sheet(panel(0.1, -0.1, 0.004, a, b, s, 0.014, 0.01, 0.014), plate); g.of(Stuff.Metal); for (const a of [-0.13, 0.87]) g.sphere(s * Math.sin(a) * 0.123, -0.07, Math.cos(a) * 0.123, 0.009, 0.006, 0.009, trim, 6, 4); return; }
-  const rows = style === 'iron' ? 2 : style === 'bronze' ? 1 : 3, spans: [number, number][] = style === 'iron' || style === 'bronze' ? [[-0.6, 1.4]] : [[0.32, 1.5]];
-  for (const [a, b] of spans) for (let i = rows - 1; i >= 0; i--) {
-    const y1 = 0.004 - i * 0.037, y0 = y1 - 0.048, r = 0.1045 + i * 0.0035, c = panel(r, y0, y1, a, b, s, 0.011, 0.009, style === 'night' ? 0.016 : 0, style === 'dragon' ? 5 : 0);
-    g.of(stuff).sheet(c, i % 2 ? dark(plate, 0.12) : plate); g.of(Stuff.Metal); if (style !== 'night' && style !== 'dragon') edge(r + 0.0205, y0 + 0.004, a + 0.06, b - 0.06, trim, 0.004);
-  }
-  if (style === 'bronze') for (let i = 0; i < 6; i++) { const a = -0.5 + i * 0.36; g.push().ry(s * a).tr(0, -0.088, 0.118).of(Stuff.Leather).box(0, 0, 0, 0.034, 0.08, 0.011, i % 2 ? dark(cloth, 0.15) : cloth).of(Stuff.Metal).sphere(0, -0.026, 0.007, 0.009, 0.006, 0.006, trim, 6, 4).pop(); }
-  if (gem && style !== 'bronze') { const a = 0.9; g.of(Stuff.Gem).sphere(s * Math.sin(a) * 0.127, -0.022, Math.cos(a) * 0.127, 0.012, 0.0075, 0.012, gem, 10, 7); }
+/** Tasche e attrezzi legati alla coscia: seguono la gamba. */
+export function kit(g: Soft, style: ArmourStyle, s: number, cloth: number): void {
+  const { plate, trim, gem, body } = SUITS[style], at = (a: number, y: number, r = 0.108) => [s * Math.sin(a) * r, y, Math.cos(a) * r] as V3;
+  const bag = (a: number, y: number, w: number, h: number, hex = dark(body, 0.1)) => { const p = at(a, y); pouch(g, p[0], p[1], p[2], s * a, w, h, 0.034, hex, trim); };
+  // cinghia attorno alla coscia
+  const strap = (y: number, hex = dark(body, 0.4)) => g.of(Stuff.Leather).lathe([[0.09, y - 0.0055], [0.1035, y - 0.0045], [0.1035, y + 0.0045], [0.09, y + 0.0055]], hex);
+  const tail = (low: number, hex: number) => { g.of(Stuff.Leather).sheet(panel(0.103, low, 0.004, 1.95, 3.35, s, 0.02, 0.008), hex).tube(Array.from({ length: 11 }, (_, i): V3 => at(1.98 + i * 0.134, low + 0.004, 0.1305)), 0.0046, trim); };
+  if (style === 'night' || style === 'lion' || style === 'grail') tail(style === 'grail' ? -0.158 : -0.12, style === 'grail' ? plate : body);
+  strap(-0.092);
+  if (style === 'hide') { bag(0.62, -0.05, 0.078, 0.052); return; }
+  if (style === 'iron') { bag(s > 0 ? 0.62 : 0.3, -0.05, 0.084, 0.05); const p = at(s > 0 ? 0 : 1.0, -0.058, 0.112); g.of(Stuff.Metal).cyl(p[0], p[1], p[2], 0.014, 0.014, 0.05, trim, 'y', 14); lens(g, p[0], p[1] + 0.02, p[2] + 0.012, 0.007, gem); return; }
+  if (style === 'bronze') { bag(0.35, -0.05, 0.076, 0.048); const p = at(1.02, -0.055, 0.112); g.of(Stuff.Metal).cyl(p[0], p[1], p[2], 0.018, 0.018, 0.045, plate, 'y', 16).cyl(p[0], p[1] + 0.027, p[2], 0.012, 0.012, 0.012, trim, 'y', 12); return; }
+  if (style === 'tiger') { bag(0.82, -0.055, 0.09, 0.062); bag(0.05, -0.046, 0.06, 0.04); return; }
+  if (style === 'dragon') { for (const a of [0.1, 0.62, 1.12]) { const p = at(a, -0.05, 0.108); g.push().tr(...p).ry(s * a).of(Stuff.Metal).box(0, 0, 0, 0.05, 0.036, 0.026, 0x5c666b).box(0, 0.021, 0, 0.056, 0.006, 0.03, trim).pop(); } return; }
+  bag(0.72, -0.05, 0.08, 0.05, style === 'night' ? plate : dark(body, 0.12));
+  const p = at(0.12, -0.05, 0.112);
+  if (style === 'night') { g.of(Stuff.Gem).tube(Array.from({ length: 9 }, (_, i): V3 => at(-0.6 + i * 0.19, -0.092, 0.107)), 0.0032, gem); g.of(Stuff.Metal).box(p[0], p[1], p[2], 0.034, 0.036, 0.02, plate); lens(g, p[0], p[1], p[2] + 0.01, 0.009, gem); }
+  if (style === 'lion') { for (const [a, y] of [[0.02, -0.04], [0.22, -0.06], [0.0, -0.078]]) { const q = at(a, y, 0.114); g.push().tr(...q).ry(s * a).sc(1, 0.52, 1); coin(g, 0, 0, 0, 0.022, 0xf6d774); g.pop(); } }
+  if (style === 'aurora') { g.of(Stuff.Gem); for (const a of [0.0, 0.22]) { const q = at(a, -0.05, 0.112); shard(g, [q[0], -0.066, q[2]], [q[0] * 1.08, -0.026, q[2] * 1.08], 0.013, a ? mixHex(gem, 0xb06bff, 0.55) : gem, 6); } }
+  if (style === 'grail') { g.push().tr(...p).sc(1, 0.52, 1); dial(g, 0, 0, 0, 0.03, trim, 0xc8322c, 0.4); g.pop(); }
+  void cloth;
 }
 const JOINT = 0.17;
-/** Ginocchiera, nel sistema dello stinco. */
-export function kneecop(g: Soft, style: ArmourStyle): void {
-  const { plate, trim, gem, stuff } = SUITS[style], y = -JOINT, c = new Clay().ell(0, y, 0.052, 0.064, 0.04, 0.044).carve(0, y, 0, 0.074, 0.06, 0.074, 0.005);
-  g.of(stuff).clay(c, plate, 0.0085).of(Stuff.Metal);
-  if (style === 'hide' || style === 'iron') { g.sphere(0, y, 0.096, 0.012, 0.009, 0.008, trim, 8, 5); return; }
-  g.tube([[-0.05, y - 0.012, 0.077], [-0.026, y - 0.027, 0.089], [0, y - 0.031, 0.092], [0.026, y - 0.027, 0.089], [0.05, y - 0.012, 0.077]], 0.0048, trim);
-  if (style === 'dragon' || style === 'night' || style === 'tiger') g.clay(horn([[0, y, 0.088], [0, y + 0.012, 0.115], [0, y + 0.032, 0.126]], 0.016), style === 'tiger' ? 0xfff4dc : trim, 0.0075);
-  else if (gem) g.of(Stuff.Gem).sphere(0, y, 0.097, 0.015, 0.012, 0.009, gem, 10, 7);
+/** Ginocchiera imbottita: in ginocchio ci si sta spesso. */
+export function kneepad(g: Soft, style: ArmourStyle): void {
+  const { plate, trim, gem, body } = SUITS[style], y = -JOINT, hard = style !== 'hide' && style !== 'tiger';
+  g.of(Stuff.Leather).clay(new Clay().ell(0, y, 0.046, 0.064, 0.041, 0.046), dark(body, 0.25), 0.0088);
+  g.of(hard ? Stuff.Metal : Stuff.Leather).clay(new Clay().ell(0, y, 0.079, 0.044, 0.026, 0.021), hard ? plate : light(body, 0.12), 0.0078);
+  if (['night', 'aurora', 'grail'].includes(style)) lens(g, 0, y, 0.099, 0.011, gem); else g.of(Stuff.Metal).sphere(0, y, 0.0995, 0.008, 0.006, 0.005, trim, 8, 5);
 }
-/** Schiniere e scarpa d'arme sopra lo stivale. */
-export function greave(g: Soft, style: ArmourStyle, s: number, foot: () => Clay): void {
-  const { plate, trim, gem, stuff } = SUITS[style], tall = style === 'hide' ? -0.215 : -0.196;
-  g.of(stuff).push().tr(0, 0, -0.004).sheet(panel(0.082, -0.325, tall, style === 'hide' ? -1 : -1.75, style === 'hide' ? 1 : 1.75, s, 0.004, 0.011), plate).pop();
-  g.of(Stuff.Metal);
-  if (style === 'hide') { for (const y of [-0.24, -0.27, -0.3]) g.of(Stuff.Leather).tube(Array.from({ length: 21 }, (_, i): V3 => { const a = (i / 20) * 6.283; return [Math.sin(a) * 0.097, y, Math.cos(a) * 0.097 - 0.004]; }), 0.006, dark(plate, 0.45)).of(Stuff.Metal).sphere(s * 0.062, y, 0.076, 0.009, 0.009, 0.007, trim, 6, 4); return; }
-  g.tube([[0, tall - 0.004, 0.091], [0, -0.25, 0.092], [0, -0.31, 0.093]], 0.0068, trim);
-  // lame sul collo del piede
-  for (let i = 0; i < 3; i++) g.clay(foot().warp(() => 0.0065 - i * 0.0008).slice((_x, _y, z) => z - 0.055 - i * 0.034, 0.004).slice((_x, _y, z) => (i < 2 ? 0.098 + i * 0.034 - z : 1), 0.004).above(-0.366 + 0.004), i % 2 ? dark(plate, 0.12) : plate, 0.009);
-  if (style === 'dragon' || style === 'night' || style === 'tiger') { for (const d of SIDES) g.clay(horn([[d * 0.086, -0.225, -0.01], [d * 0.11, -0.205, -0.025], [d * 0.118, -0.18, -0.042]], 0.0125), style === 'tiger' ? 0xfff4dc : trim, 0.0075); if (style !== 'tiger') g.clay(horn([[0, -0.335, 0.168], [0, -0.33, 0.195], [0, -0.312, 0.212]], 0.018), trim, 0.008); }
-  if (style === 'lion' || style === 'grail') g.clay(wing([s * 0.092, -0.262, -0.012], s, style === 'grail' ? 0.105 : 0.085, 4), trim, 0.007);
-  if (style === 'aurora') { g.of(Stuff.Gem); shard(g, [s * 0.09, -0.275, 0], [s * 0.112, -0.195, -0.02], 0.014, gem, 6); shard(g, [s * 0.088, -0.275, 0.028], [s * 0.106, -0.222, 0.028], 0.01, mixHex(gem, 0xb06bff, 0.55)); }
-  if (gem && style !== 'bronze') g.of(Stuff.Gem).sphere(0, -0.232, 0.097, 0.012, 0.014, 0.008, gem, 10, 7);
+/** Ghette allacciate e punta rinforzata sopra lo scarpone. */
+export function gaiter(g: Soft, style: ArmourStyle, s: number, foot: () => Clay): void {
+  const { plate, trim, gem, body } = SUITS[style], hoop = (y: number, hex: number, r = 0.0965, w = 0.0058) => g.of(Stuff.Leather).tube(Array.from({ length: 21 }, (_, i): V3 => { const a = (i / 20) * 6.283; return [Math.sin(a) * r, y, Math.cos(a) * r - 0.004]; }), w, hex);
+  g.of(Stuff.Leather).push().tr(0, 0, -0.004).sheet(panel(0.082, -0.312, -0.205, -1.6, 1.6, s, 0.006, 0.0095), body).pop();
+  for (const y of style === 'hide' ? [-0.232, -0.262, -0.292] : [-0.238, -0.284]) { hoop(y, dark(body, 0.45)); g.of(Stuff.Metal).box(s * 0.066, y, 0.071, 0.017, 0.015, 0.012, trim); }
+  if (style === 'hide') return;
+  g.of(Stuff.Metal).clay(foot().warp(() => 0.0065).slice((_x, _y, z) => z - 0.112, 0.004).above(-0.362), plate, 0.009);
+  if (style === 'dragon') { hoop(-0.21, plate, 0.094, 0.011); for (const d of SIDES) g.of(Stuff.Metal).sphere(d * 0.05, -0.322, 0.162, 0.009, 0.009, 0.009, trim, 8, 5); }
+  else if (style === 'bronze') cog(g, 0, -0.262, 0.096, 0.021, trim);
+  else if (style === 'lion') coin(g, 0, -0.262, 0.097, 0.02, 0xf6d774);
+  else if (style === 'night') { g.of(Stuff.Gem).tube(Array.from({ length: 11 }, (_, i): V3 => { const a = -1.3 + i * 0.26; return [Math.sin(a) * 0.0955, -0.212, Math.cos(a) * 0.0955 - 0.004]; }), 0.0034, gem); lamp(g, 0, -0.3, 0.112, 0.013, plate, gem); }
+  else if (style === 'aurora') { g.of(Stuff.Gem); shard(g, [0, -0.29, 0.092], [0, -0.232, 0.1], 0.014, gem, 6); }
+  else if (style === 'grail') dial(g, 0, -0.262, 0.097, 0.021, trim, 0xc8322c, -0.5);
 }
 
-// ---------------------------------------------------------------- elmi
-export function helm(g: Soft, style: ArmourStyle, cloth: number): void {
-  const { plate, trim, gem, stuff } = SUITS[style];
-  const dome = (top: number, r = 0.284, warp?: (x: number, y: number, z: number) => number) => { const c = new Clay().ell(0, 0.33, 0, r, top - 0.33, r).above(0.322, 0.006); if (warp) c.warp(warp); g.of(stuff).clay(c, plate, warp ? 0.0098 : 0.0125); return c; };
-  const brow = (hex: number, h = 0.022, r = 0.288) => g.of(Stuff.Metal).lathe([[r - 0.02, 0.345 - h], [r + 0.004, 0.345 - h * 0.8], [r + 0.007, 0.345 + h * 0.6], [r - 0.012, 0.345 + h]], hex);
-  const nape = (hex: number, low = 0.14) => g.of(stuff).sheet(panel(0.262, low, 0.335, 2.25, 4.03, 1, 0.022, 0.013, 0.05), hex);
-  const forehead = (y: number, r: number) => { const p: V3 = [0, y, 0.296]; jewel(g, ...p, r, gem, trim); };
-  if (style === 'hide') {
-    dome(0.555, 0.28); g.of(Stuff.Metal);
-    for (const a of [0, Math.PI / 2]) g.of(Stuff.Leather).push().ry(a).tube(Array.from({ length: 13 }, (_, i): V3 => { const t = -1.5 + (i / 12) * 3; return [0, 0.33 + Math.cos(t) * 0.23, Math.sin(t) * 0.285]; }), 0.015, dark(plate, 0.4), 8, 0.5).pop();
-    brow(dark(plate, 0.35), 0.026); for (let i = 0; i < 14; i++) { const a = i * 0.449; g.sphere(Math.sin(a) * 0.294, 0.343, Math.cos(a) * 0.294, 0.011, 0.011, 0.011, trim, 6, 4); } nape(dark(plate, 0.1), 0.19);
-  } else if (style === 'iron') {
-    dome(0.575); g.of(Stuff.Metal).lathe([[0.27, 0.342], [0.32, 0.33], [0.372, 0.312], [0.38, 0.318], [0.33, 0.346], [0.28, 0.366]], dark(plate, 0.12));
-    g.tube(Array.from({ length: 15 }, (_, i): V3 => { const t = -1.45 + (i / 14) * 2.9; return [0, 0.33 + Math.cos(t) * 0.252, Math.sin(t) * 0.288]; }), 0.014, trim);
-    g.clay(new Clay().box(0, 0.262, 0.31, 0.036, 0.15, 0.018, 0.008), plate, 0.0085); for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.26; g.sphere(Math.sin(a) * 0.29, 0.368, Math.cos(a) * 0.29, 0.011, 0.011, 0.011, trim, 6, 4); }
+// ---------------------------------------------------------------- copricapi
+export function headgear(g: Soft, style: ArmourStyle, cloth: number): void {
+  const { plate, trim, gem, body } = SUITS[style], BROW = 0.287;
+  const dome = (top: number, hex: number, stuff = Stuff.Leather, r = 0.282) => g.of(stuff).clay(new Clay().ell(0, 0.33, 0, r, top - 0.33, r).above(0.322, 0.006), hex, 0.0125);
+  const band = (y: number, h: number, r: number, hex: number, stuff = Stuff.Leather) => g.of(stuff).lathe([[r - 0.02, y - h], [r + 0.004, y - h * 0.8], [r + 0.005, y + h * 0.7], [r - 0.014, y + h]], hex);
+  /** Tesa larga, più alta ai lati. */
+  const brim = (w: number, hex: number, lift: number, edge?: number) => {
+    const bend = (x: number, y: number, z: number, r: number): V3 => { const k = Math.max(0, r - 0.27), a = Math.atan2(x, z); return [x, y + k * (lift * Math.cos(2 * a + Math.PI) - 0.08), z]; };
+    g.of(Stuff.Leather).lathe([[0.25, 0.33], [0.34, 0.328], [w - 0.02, 0.332], [w, 0.34], [w, 0.35], [w - 0.03, 0.349], [0.34, 0.346], [0.265, 0.354]], hex, undefined, bend);
+    if (edge !== undefined) g.of(Stuff.Metal).tube(Array.from({ length: 41 }, (_, i): V3 => { const a = (i / 40) * 6.283; return bend(Math.cos(a) * w, 0.345, Math.sin(a) * w, w); }), 0.0075, edge);
+  };
+  /** Cupola a pizzico, da cappello. */
+  const crown = (hex: number, top = 0.56) => g.of(Stuff.Leather).clay(new Clay().ell(0, 0.345, 0, 0.268, top - 0.33, 0.268).above(0.335, 0.006).carve(0, top + 0.045, 0.02, 0.05, 0.075, 0.2, 0.05).carve(-0.19, top - 0.005, 0.17, 0.06, 0.06, 0.09, 0.05).carve(0.19, top - 0.005, 0.17, 0.06, 0.06, 0.09, 0.05), hex, 0.0125);
+  /** Occhialoni alzati sulla fronte. */
+  const goggles = (y: number, r: number, rim: number, glass: number, on: boolean) => {
+    band(y, 0.016, BROW, dark(body, 0.5));
+    for (const d of SIDES) g.push().ry(d * 0.33).tr(0, y, 0.302).rx(-0.12).of(Stuff.Leather).cyl(0, 0, -0.008, r * 1.12, r * 1.05, 0.03, dark(body, 0.4), 'z', 20).of(Stuff.Metal).cyl(0, 0, 0.014, r, r * 0.96, 0.026, rim, 'z', 20).pop();
+    for (const d of SIDES) { g.push().ry(d * 0.33).tr(0, y, 0.302).rx(-0.12); lens(g, 0, 0, 0.026, r * 0.78, glass, on); g.pop(); } g.of(Stuff.Metal).tube([[-0.03, y, 0.318], [0, y + 0.006, 0.324], [0.03, y, 0.318]], 0.007, rim);
+  };
+  if (style === 'hide') { dome(0.55, body); for (const a of [0, Math.PI / 2]) g.of(Stuff.Leather).push().ry(a).tube(Array.from({ length: 13 }, (_, i): V3 => { const t = -1.45 + (i / 12) * 2.9; return [0, 0.33 + Math.cos(t) * 0.224, Math.sin(t) * 0.285]; }), 0.011, dark(body, 0.35), 8, 0.5).pop(); goggles(0.385, 0.062, trim, 0x7fc4d6, false); }
+  else if (style === 'iron') {
+    // casco da minatore con la lampada
+    dome(0.565, plate, Stuff.Metal, 0.286); g.of(Stuff.Metal).lathe([[0.27, 0.34], [0.32, 0.334], [0.352, 0.324], [0.358, 0.331], [0.325, 0.347], [0.28, 0.362]], dark(plate, 0.1));
+    for (const x of [-0.07, 0, 0.07]) g.tube(Array.from({ length: 13 }, (_, i): V3 => { const t = -1.1 + (i / 12) * 2.2, k = Math.sqrt(1 - (x / 0.286) ** 2); return [x, 0.33 + Math.cos(t) * 0.238 * k, Math.sin(t) * 0.288 * k]; }), 0.012, trim);
+    band(0.372, 0.014, 0.284, dark(body, 0.2)); g.of(Stuff.Metal).box(0, 0.42, 0.282, 0.09, 0.07, 0.03, dark(plate, 0.35)); lamp(g, 0, 0.425, 0.315, 0.056, trim, gem);
   } else if (style === 'bronze') {
-    dome(0.57); brow(trim, 0.024); nape(plate, 0.12);
-    // cresta da un orecchio all'altro, del colore scelto
-    const arcs = (r: number) => Array.from({ length: 17 }, (_, i): V3 => { const t = -1.12 + (i / 16) * 2.24; return [Math.sin(t) * r, 0.33 + Math.cos(t) * r * 0.86, -0.02]; });
-    g.of(Stuff.Metal).tube(arcs(0.3), 0.02, trim); g.of(Stuff.Fur).clay(new Clay().path(arcs(0.36), 0.048, 0.048, 0.03).slice((x, y) => Math.hypot(x, (y - 0.33) / 0.86) - 0.305, 0.01).warp((x, y) => 0.012 * Math.sin(Math.atan2(x, y - 0.33) * 46)), cloth, 0.0125);
-    g.of(Stuff.Metal).clay(new Clay().path([[-0.13, 0.35, 0.275], [-0.05, 0.36, 0.3], [0, 0.375, 0.305], [0.05, 0.36, 0.3], [0.13, 0.35, 0.275]], 0.013, 0.013, 0.01), trim, 0.0088);
+    dome(0.55, body); band(0.345, 0.018, BROW, plate, Stuff.Metal); goggles(0.4, 0.068, plate, gem, true);
+    // lenti d'ingrandimento su un braccetto e ingranaggi di lato
+    cog(g, 0.215, 0.44, 0.16, 0.034, trim); g.of(Stuff.Metal).tube([[0.215, 0.44, 0.17], [0.25, 0.5, 0.2], [0.2, 0.505, 0.29]], 0.0075, trim).ring(0.155, 0.49, 0.325, 0.036, 0.011, trim, 16); g.of(Stuff.Gloss).sphere(0.155, 0.49, 0.325, 0.031, 0.031, 0.007, 0xc9f1ea, 12, 6);
+    g.push().tr(-0.27, 0.4, 0.03).rz(0.25).of(Stuff.Metal).cyl(0, 0.05, 0, 0.02, 0.02, 0.11, plate, 'y', 14).cyl(0, 0.115, 0, 0.026, 0.02, 0.022, trim, 'y', 14).pop();
   } else if (style === 'tiger') {
-    dome(0.565); brow(trim, 0.017);
-    g.of(Stuff.Metal); for (const d of SIDES) for (const [a, h] of [[0.35, 0.5], [0.8, 0.49], [1.25, 0.48], [1.75, 0.48], [2.3, 0.49]]) g.tube([0, 0.5, 1].map((t): V3 => { const y = 0.375 + (h - 0.375) * t, r = 0.289 * Math.sqrt(Math.max(0, 1 - ((y - 0.33) / 0.235) ** 2)); return [d * Math.sin(a + t * 0.16) * r, y, Math.cos(a + t * 0.16) * r]; }), 0.011, trim);
-    for (const d of SIDES) { g.of(Stuff.Fur).clay(new Clay().ell(d * 0.175, 0.53, 0.03, 0.066, 0.075, 0.034), plate, 0.0105); g.clay(new Clay().ell(d * 0.178, 0.528, 0.052, 0.042, 0.05, 0.022), 0xf8e6cb, 0.0098); }
-    g.of(Stuff.Gloss); for (const [x, l] of [[-0.13, 0.055], [-0.055, 0.085], [0.055, 0.085], [0.13, 0.055]]) { const z = Math.sqrt(0.298 ** 2 - x * x); g.clay(horn([[x, 0.345, z], [x, 0.345 - l * 0.6, z + 0.014], [x, 0.345 - l, z + 0.004]], 0.016), 0xfff4dc, 0.0085); }
-    g.of(Stuff.Fur).clay(new Clay().path([[-0.27, 0.27, -0.09], [-0.2, 0.2, -0.22], [0, 0.17, -0.28], [0.2, 0.2, -0.22], [0.27, 0.27, -0.09]], 0.05, 0.05, 0.04).warp((x, y, z) => 0.009 * Math.sin(x * 90) * Math.sin(y * 85) * Math.sin(z * 90)), 0xf4e3c3, 0.0135);
+    // cappello da giungla: tesa larga, fascia maculata, piuma e bussola
+    brim(0.45, body, 0.2, undefined); crown(body); band(0.375, 0.024, 0.272, 0xc98a3a, Stuff.Fur); for (let i = 0; i < 18; i++) { const a = i * 0.349; g.of(Stuff.Fur).sphere(Math.sin(a) * 0.275, 0.375 + (i % 2 ? 0.009 : -0.009), Math.cos(a) * 0.275, 0.013, 0.008, 0.013, 0x3a2416, 6, 4); }
+    g.of(Stuff.Fur).push().tr(-0.27, 0.4, 0.06).rz(0.32).rx(-0.35).sphere(0, 0.085, 0, 0.012, 0.125, 0.034, cloth, 10, 8).pop(); dial(g, 0.1, 0.378, 0.268, 0.03, 0xd8b25a, 0xb5321f, 0.5);
   } else if (style === 'dragon') {
-    dome(0.565, 0.286, scales(0.05, 16, 0.014)); brow(trim, 0.02); nape(dark(plate, 0.1));
-    for (let i = 0; i < 6; i++) { const t = 1.05 - i * 0.44, y = 0.33 + Math.cos(t) * 0.235, z = Math.sin(t) * 0.285, l = 0.1 - Math.abs(i - 2) * 0.012; g.of(Stuff.Metal).clay(horn([[0, y - 0.01, z], [0, y + Math.cos(t) * l * 0.7, z + Math.sin(t) * l * 0.6 - 0.02], [0, y + Math.cos(t) * l, z + Math.sin(t) * l - 0.06]], 0.024), trim, 0.0105); }
-    for (const d of SIDES) for (const [y, l] of [[0.4, 0.14], [0.36, 0.11]]) g.clay(horn([[d * 0.262, y, 0.03], [d * (0.31 + l * 0.2), y + l * 0.3, -0.04], [d * (0.31 + l * 0.35), y + l * 0.75, -0.13]], 0.024), y > 0.38 ? trim : plate, 0.0105);
-    forehead(0.375, 0.024);
+    // casco da palombaro con l'oblò alzato
+    dome(0.575, plate, Stuff.Metal, 0.29); band(0.34, 0.022, 0.29, trim, Stuff.Metal); g.of(Stuff.Metal).sheet(panel(0.264, 0.13, 0.335, 2.25, 4.03, 1, 0.016, 0.013), plate); for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.26; g.sphere(Math.sin(a) * 0.297, 0.342, Math.cos(a) * 0.297, 0.0115, 0.0115, 0.0115, light(trim, 0.25), 8, 5); }
+    g.push().tr(0, 0.448, 0.262).rx(-0.62).of(Stuff.Metal).cyl(0, 0, 0, 0.112, 0.105, 0.04, trim, 'z', 26).of(Stuff.Gloss).sphere(0, 0, 0.016, 0.084, 0.084, 0.024, 0x7fd6cf, 18, 9).of(Stuff.Metal); for (const x of [-0.035, 0.035]) g.tube([[x, -0.082, 0.03], [x, 0, 0.044], [x, 0.082, 0.03]], 0.007, trim); for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.39; g.sphere(Math.cos(a) * 0.097, Math.sin(a) * 0.097, 0.022, 0.0095, 0.0095, 0.007, light(trim, 0.3), 8, 5); } g.pop();
+    for (const d of SIDES) g.push().tr(d * 0.262, 0.435, 0.02).rz(d * -0.42).of(Stuff.Metal).cyl(0, 0, 0, 0.056, 0.056, 0.03, trim, 'x', 18).of(Stuff.Gloss).sphere(d * 0.012, 0, 0, 0.012, 0.042, 0.042, 0x7fd6cf, 14, 8).pop();
+    lamp(g, 0, 0.6, 0.02, 0.036, trim, gem); g.of(Stuff.Metal).cyl(0, 0.572, -0.01, 0.03, 0.026, 0.03, trim, 'y', 14);
   } else if (style === 'night') {
-    dome(0.575, 0.286, (x) => 0.012 * Math.max(0, 1 - Math.abs(x) / 0.026)); brow(trim, 0.014); nape(plate, 0.1);
-    // corna lunghe che salgono e tornano in avanti
-    for (const d of SIDES) { g.of(Stuff.Metal).clay(horn([[d * 0.235, 0.41, 0.03], [d * 0.345, 0.455, 0.01], [d * 0.395, 0.56, 0.02], [d * 0.36, 0.67, 0.065], [d * 0.29, 0.735, 0.12]], 0.046, 0.02), dark(plate, 0.05), 0.0115); for (const [x, y, z] of [[0.33, 0.448, 0.012], [0.378, 0.51, 0.012]]) g.push().tr(d * x, y, z).rz(d * -0.75).lathe([[0.03, -0.008], [0.046, -0.005], [0.046, 0.005], [0.03, 0.008]], trim).pop(); }
-    g.of(Stuff.Metal).clay(new Clay().path([[-0.2, 0.36, 0.225], [-0.08, 0.335, 0.295], [0, 0.29, 0.32], [0.08, 0.335, 0.295], [0.2, 0.36, 0.225]], 0.018, 0.018, 0.012), plate, 0.0095); forehead(0.392, 0.03);
+    // visore notturno a quattro lenti, antenna e profili accesi
+    dome(0.565, body, Stuff.Leather, 0.286); band(0.35, 0.02, 0.287, plate, Stuff.Metal); g.of(Stuff.Metal).box(0, 0.405, 0.288, 0.2, 0.07, 0.04, plate).box(0, 0.47, 0.25, 0.05, 0.09, 0.035, dark(plate, 0.2));
+    for (const [x, r, y] of [[-0.112, 0.034, 0.402], [-0.041, 0.041, 0.402], [0.041, 0.041, 0.402], [0.112, 0.034, 0.402]]) { const z = 0.335 - Math.abs(x) * 0.32; g.push().tr(x, y, z).ry(x * 2.2).of(Stuff.Metal).cyl(0, 0, 0, r * 0.9, r, 0.075, dark(plate, 0.15), 'z', 20).ring(0, 0, 0.038, r * 0.94, 0.007, trim, 16); lens(g, 0, 0, 0.034, r * 0.8, gem); g.pop(); }
+    g.of(Stuff.Metal).cyl(-0.262, 0.405, -0.03, 0.02, 0.016, 0.05, plate, 'y', 12).tube([[-0.262, 0.42, -0.03], [-0.268, 0.56, -0.045], [-0.27, 0.7, -0.075]], 0.0048, dark(plate, 0.3)); lens(g, -0.27, 0.704, -0.075, 0.0125, gem);
+    g.of(Stuff.Gem); for (const d of SIDES) g.tube(Array.from({ length: 9 }, (_, i): V3 => { const t = 0.75 - i * 0.26, k = Math.sqrt(1 - (0.13 / 0.286) ** 2); return [d * 0.13, 0.332 + Math.cos(t) * 0.24 * k, Math.sin(t) * 0.29 * k]; }), 0.0042, gem);
   } else if (style === 'lion') {
-    dome(0.57); brow(trim, 0.022);
-    const m = new Clay().path([[-0.262, 0.31, -0.1], [-0.215, 0.23, -0.2], [0, 0.16, -0.28], [0.215, 0.23, -0.2], [0.262, 0.31, -0.1]], 0.062, 0.062, 0.05).ell(0, 0.32, -0.23, 0.2, 0.15, 0.09, 0.06); g.of(Stuff.Hair).clay(m.warp((x, y, z) => 0.012 * Math.sin(Math.atan2(x, z) * 34 + Math.sin(y * 24) * 1.6)), 0xc9752a, 0.0125);
-    for (const d of SIDES) g.of(Stuff.Metal).clay(wing([d * 0.284, 0.4, 0.045], d, 0.27, 5), trim, 0.0098);
-    g.clay(new Clay().path([[0, 0.375, 0.292], [0, 0.48, 0.245], [0, 0.565, 0.11], [0, 0.585, -0.03]], 0.02, 0.026, 0.02), trim, 0.0105); forehead(0.375, 0.028);
+    // cappello da cercatore d'oro: monete sulla fascia e una pepita
+    brim(0.47, body, 0.3, plate); crown(body, 0.57); band(0.375, 0.026, 0.272, plate, Stuff.Metal); for (let i = 0; i < 11; i++) { const a = 0.55 + i * 0.518; g.push().ry(a).tr(0, 0.378, 0.281); coin(g, 0, 0, 0, 0.03, 0xf6d774); g.pop(); }
+    g.of(Stuff.Metal).clay(new Clay().ell(0, 0.385, 0.29, 0.046, 0.036, 0.03).ell(0.026, 0.402, 0.292, 0.028, 0.026, 0.024, 0.01).ell(-0.024, 0.374, 0.3, 0.026, 0.022, 0.022, 0.01).ell(0.004, 0.41, 0.286, 0.022, 0.02, 0.02, 0.01), light(plate, 0.2), 0.0082); lens(g, 0.006, 0.388, 0.319, 0.012, gem);
   } else if (style === 'aurora') {
-    dome(0.545, 0.282); brow(trim, 0.02); nape(plate, 0.16); g.of(Stuff.Gem);
-    for (let i = 0; i < 9; i++) { const a = -1.72 + i * 0.43, l = 0.26 - Math.abs(i - 4) * 0.034, x = Math.sin(a), z = Math.cos(a); shard(g, [x * 0.272, 0.345, z * 0.272], [x * 0.335, 0.36 + l, z * 0.335], 0.034 - Math.abs(i - 4) * 0.002, i % 2 ? mixHex(gem, 0xb06bff, 0.55) : gem, 6); }
-    forehead(0.345, 0.022);
+    // casco da grotta: la lampada è un cristallo, altri crescono di lato come in un geode
+    dome(0.555, plate, Stuff.Metal, 0.286); band(0.35, 0.02, 0.287, trim, Stuff.Metal); g.of(Stuff.Metal).cyl(0, 0.425, 0.278, 0.07, 0.062, 0.04, trim, 'z', 22); g.of(Stuff.Gem); for (let i = 0; i < 6; i++) { const a = i * 1.047; shard(g, [Math.cos(a) * 0.028, 0.425 + Math.sin(a) * 0.028, 0.29], [Math.cos(a) * 0.05, 0.425 + Math.sin(a) * 0.05, 0.342], 0.016, i % 2 ? light(gem, 0.3) : gem, 6); } shard(g, [0, 0.425, 0.29], [0, 0.432, 0.372], 0.026, light(gem, 0.35), 6);
+    g.of(Stuff.Metal).clay(new Clay().ell(0.2, 0.47, -0.02, 0.085, 0.07, 0.11).warp((x, y, z) => 0.007 * Math.sin(x * 80) * Math.sin(y * 75) * Math.sin(z * 78)), 0x5c6678, 0.0125); g.of(Stuff.Gem);
+    for (const [x, y, z, u, v, w, r] of [[0.21, 0.49, 0, 0.27, 0.68, 0.02, 0.032], [0.24, 0.47, 0.045, 0.34, 0.6, 0.085, 0.026], [0.22, 0.49, -0.06, 0.29, 0.62, -0.12, 0.027], [0.17, 0.51, 0.03, 0.17, 0.645, 0.07, 0.024], [0.25, 0.45, -0.02, 0.38, 0.535, -0.03, 0.022]]) shard(g, [x, y, z], [u, v, w], r, y > 0.485 ? gem : mixHex(gem, 0xb06bff, 0.55), 6);
   } else {
-    dome(0.575); brow(trim, 0.026); nape(plate, 0.1);
-    g.of(Stuff.Metal).clay(new Clay().path([[0, 0.38, 0.295], [0, 0.49, 0.245], [0, 0.575, 0.11], [0, 0.592, -0.04], [0, 0.54, -0.19]], 0.022, 0.018, 0.02), trim, 0.0105);
-    for (const d of SIDES) { g.clay(wing([d * 0.286, 0.4, 0.05], d, 0.36, 6), trim, 0.0098); g.clay(wing([d * 0.284, 0.385, 0.062], d, 0.2, 4), plate, 0.0095); }
-    forehead(0.385, 0.03);
-    // aureola
-    g.of(Stuff.Gem).tube(Array.from({ length: 37 }, (_, i): V3 => { const a = (i / 36) * 6.283; return [Math.cos(a) * 0.235, 0.73 + Math.sin(a) * 0.03, Math.sin(a) * 0.235 - 0.05]; }), 0.0125, gem);
+    // il cercatore leggendario: cappello bianco e oro, e una piastra di luce che gli gira sopra
+    brim(0.48, plate, 0.32, trim); crown(plate, 0.575); band(0.378, 0.028, 0.272, trim, Stuff.Metal);
+    g.push().tr(0, 0.385, 0.288); g.of(Stuff.Metal); for (let i = 0; i < 8; i++) { const a = i * 0.785, l = i % 2 ? 0.042 : 0.074; g.tube([[0, 0, 0], [Math.sin(a) * l * 0.5, Math.cos(a) * l * 0.5, 0.006], [Math.sin(a) * l, Math.cos(a) * l, -0.006]], i % 2 ? 0.006 : 0.0095, trim); } lens(g, 0, 0, 0.012, 0.022, gem); g.pop();
+    plateau(g, [0, 0.76, -0.03], 0.235, 0.024, gem, Math.PI / 2 - 0.1, true);
   }
 }

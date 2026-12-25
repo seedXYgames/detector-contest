@@ -68,7 +68,7 @@ if(cK>-0.5){
   // la luce fredda del cielo non deve ingrigire la pelle né accendere di blu le stoffe
   color.rgb=ht*mix(color.rgb/max(hm,0.001),baseColor.rgb/max(0.001,max(baseColor.r,max(baseColor.g,baseColor.b))),cK<0.5?0.75:0.4);
   float rm=pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0);color.rgb+=(baseColor.rgb*0.5+0.12)*rm*dot(color.rgb,vec3(0.6))*(cK<0.5?vec3(0.6,0.4,0.32):vec3(0.8));
-  // corazze potenziate: alone del grado e un riflesso che le percorre
+  // tenute potenziate: alone del grado e un riflesso che le percorre
   if(cK>8.5){
     float g=cK-9.0,edge=pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),2.1),beat=0.8+0.2*sin(dcGleam*2.1+vCp.y*7.0);
     if(g>3.5)color.rgb=mix(color.rgb,baseColor.rgb,0.55)+baseColor.rgb*(0.22+0.2*edge)*(0.75+0.25*sin(dcGleam*1.6+vCp.y*18.0));

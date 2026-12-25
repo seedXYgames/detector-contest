@@ -361,7 +361,7 @@ describe('emporio e comunità', () => {
     expect(p.visit('wear').req('dress', { outfit }).ok).toBe(true);
   });
 
-  it('una corazza chiede il livello, si potenzia dal fabbro e il suo grado lo vedono tutti', () => {
+  it('una tenuta chiede il livello, si potenzia dal fabbro e il suo grado lo vedono tutti', () => {
     const p = new Player('Brando').visit('wear'), key = 'armour-iron-top', outfit = { ...p.profile.outfit, top: { key, color: 3 } };
     game.db.run('UPDATE players SET money = 1000');
     expect(p.req('buyWear', { keys: [key], outfit }).err).toBe('wearLevel');

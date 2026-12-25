@@ -266,11 +266,11 @@ export const WEAR: WearItem[] = [
   {"key": "wear-fur", "slot": "top", "style": "fur", "tier": 3, "price": 230, "name": {"it": "Parka del Nord", "en": "Northern parka"}},
   {"key": "wear-guard", "slot": "top", "style": "guard", "tier": 3, "price": 340, "name": {"it": "Uniforme della guardia", "en": "Guard uniform"}},
   {"key": "wear-sash", "slot": "top", "style": "sash", "tier": 3, "price": 420, "name": {"it": "Tunica da viaggio", "en": "Traveller tunic"}},
-  {"key": "wear-knight", "slot": "top", "style": "knight", "tier": 3, "price": 610, "name": {"it": "Corazza da torneo", "en": "Tournament armour"}},
+  {"key": "wear-knight", "slot": "top", "style": "knight", "tier": 3, "price": 610, "exclusive": true, "name": {"it": "Corazza da torneo", "en": "Tournament armour"}},
   {"key": "wear-sideband", "slot": "legs", "style": "sideband", "tier": 1, "price": 30, "name": {"it": "Pantaloni da corsa", "en": "Track trousers"}},
   {"key": "wear-hunter", "slot": "legs", "style": "hunter", "tier": 2, "price": 70, "name": {"it": "Pantaloni da bosco", "en": "Woodland trousers"}},
   {"key": "wear-knees", "slot": "legs", "style": "knees", "tier": 2, "price": 100, "name": {"it": "Jeans con toppe", "en": "Patched jeans"}},
-  {"key": "wear-armour", "slot": "legs", "style": "armour", "tier": 3, "price": 170, "name": {"it": "Gambali della guardia", "en": "Guard leggings"}},
+  {"key": "wear-armour", "slot": "legs", "style": "armour", "tier": 3, "price": 170, "exclusive": true, "name": {"it": "Gambali della guardia", "en": "Guard leggings"}},
   {"key": "wear-mud", "slot": "boots", "style": "mud", "tier": 1, "price": 30, "name": {"it": "Stivali da guado", "en": "Wading boots"}},
   {"key": "wear-runner", "slot": "boots", "style": "runner", "tier": 2, "price": 70, "name": {"it": "Scarpe da corsa", "en": "Running shoes"}},
   {"key": "wear-polar", "slot": "boots", "style": "polar", "tier": 2, "price": 100, "name": {"it": "Scarponi da neve", "en": "Snow boots"}},
@@ -317,23 +317,23 @@ export type ArmourStyle = 'hide' | 'iron' | 'bronze' | 'tiger' | 'dragon' | 'nig
 export const ARMOUR_SLOTS = ['hat', 'top', 'legs', 'boots'] as const;
 export type ArmourSlot = (typeof ARMOUR_SLOTS)[number];
 type Pair = readonly [it: string, en: string];
-/** Completi a fasce di livello: più si sale, più sono ricchi. `price` = tutto il completo. */
+/** Tenute da cercatore a fasce di livello: più si sale, più sono ricche. Le chiavi restano quelle salvate nei mondi. `price` = tutto il completo. */
 const SUITS: ({ style: ArmourStyle; level: number; price: number; tier: 1 | 2 | 3; name: Pair } & Record<ArmourSlot, Pair>)[] = [
-  { style: 'hide', level: 1, price: 120, tier: 1, name: ['Battitore di cuoio', 'Hide ranger'], top: ['Corpetto di cuoio', 'Hide cuirass'], hat: ['Calotta di cuoio', 'Hide cap'], legs: ['Falde di cuoio', 'Hide tassets'], boots: ['Stivali di cuoio', 'Hide boots'] },
-  { style: 'iron', level: 3, price: 280, tier: 1, name: ['Fante di ferro', 'Iron footman'], top: ['Corazza di ferro', 'Iron cuirass'], hat: ['Cappello di ferro', 'Kettle helm'], legs: ['Cosciali di ferro', 'Iron tassets'], boots: ['Schinieri di ferro', 'Iron greaves'] },
-  { style: 'bronze', level: 5, price: 560, tier: 2, name: ['Legione di bronzo', 'Bronze legion'], top: ['Corazza della legione', 'Legion cuirass'], hat: ['Elmo crestato', 'Crested helm'], legs: ['Gonnellino della legione', 'Legion skirt'], boots: ['Schinieri di bronzo', 'Bronze greaves'] },
-  { style: 'tiger', level: 8, price: 1100, tier: 2, name: ['Zanna di tigre', 'Tiger fang'], top: ['Corazza della tigre', 'Tiger armour'], hat: ['Elmo della tigre', 'Tiger helm'], legs: ['Falde della tigre', 'Tiger tassets'], boots: ['Artigli della tigre', 'Tiger claws'] },
-  { style: 'dragon', level: 12, price: 2200, tier: 2, name: ['Scaglie di drago', 'Dragon scale'], top: ['Scaglie del drago', 'Dragon scales'], hat: ['Cresta del drago', 'Dragon crest'], legs: ['Falde del drago', 'Dragon tassets'], boots: ['Speroni del drago', 'Dragon spurs'] },
-  { style: 'night', level: 16, price: 4200, tier: 3, name: ['Acciaio della notte', 'Night steel'], top: ['Acciaio della notte', 'Night steel'], hat: ['Corna della notte', 'Night horns'], legs: ['Falde della notte', 'Night tassets'], boots: ['Passi della notte', 'Night steps'] },
-  { style: 'lion', level: 21, price: 8000, tier: 3, name: ['Leone d’oro', 'Golden lion'], top: ['Corazza del leone d’oro', 'Golden lion armour'], hat: ['Elmo alato del leone', 'Winged lion helm'], legs: ['Falde del leone', 'Lion tassets'], boots: ['Calzari del leone', 'Lion greaves'] },
-  { style: 'aurora', level: 27, price: 15000, tier: 3, name: ['Cristallo d’aurora', 'Aurora crystal'], top: ['Cristalli dell’aurora', 'Aurora crystals'], hat: ['Corona dell’aurora', 'Aurora crown'], legs: ['Falde dell’aurora', 'Aurora tassets'], boots: ['Calzari dell’aurora', 'Aurora greaves'] },
-  { style: 'grail', level: 34, price: 28000, tier: 3, name: ['Custode del Graal', 'Grail keeper'], top: ['Corazza del Graal', 'Grail armour'], hat: ['Elmo del Graal', 'Grail helm'], legs: ['Falde del Graal', 'Grail tassets'], boots: ['Calzari del Graal', 'Grail greaves'] },
+  { style: 'hide', level: 1, price: 120, tier: 1, name: ['Apprendista cercatore', 'Apprentice seeker'], top: ['Gilet delle prime uscite', 'First outing vest'], hat: ['Cuffia con occhialoni', 'Goggle cap'], legs: ['Pantaloni con tasche', 'Pocket trousers'], boots: ['Scarponi allacciati', 'Laced boots'] },
+  { style: 'iron', level: 3, price: 280, tier: 1, name: ['Minatore di Fondovalle', 'Deep valley miner'], top: ['Imbracatura da miniera', 'Mine harness'], hat: ['Casco con lampada', 'Lamp helmet'], legs: ['Pantaloni da galleria', 'Tunnel trousers'], boots: ['Scarponi con puntale', 'Toe-cap boots'] },
+  { style: 'bronze', level: 5, price: 560, tier: 2, name: ['Inventore d’ottone', 'Brass inventor'], top: ['Gilet a ingranaggi', 'Clockwork vest'], hat: ['Occhialoni d’ottone', 'Brass goggles'], legs: ['Pantaloni da officina', 'Workshop trousers'], boots: ['Scarponi a ingranaggi', 'Clockwork boots'] },
+  { style: 'tiger', level: 8, price: 1100, tier: 2, name: ['Esploratore della giungla', 'Jungle explorer'], top: ['Sahariana con binocolo', 'Safari vest with binoculars'], hat: ['Cappello a tesa larga', 'Wide-brim hat'], legs: ['Pantaloni da spedizione', 'Expedition trousers'], boots: ['Scarponi da sentiero', 'Trail boots'] },
+  { style: 'dragon', level: 12, price: 2200, tier: 2, name: ['Palombaro dei relitti', 'Wreck diver'], top: ['Muta con manometro', 'Suit with pressure gauge'], hat: ['Casco con oblò', 'Porthole helmet'], legs: ['Zavorre da fondale', 'Seabed weights'], boots: ['Scarponi di rame', 'Copper boots'] },
+  { style: 'night', level: 16, price: 4200, tier: 3, name: ['Cercatore notturno', 'Night seeker'], top: ['Giubbotto con schermo', 'Screen jacket'], hat: ['Visore a quattro lenti', 'Four-lens visor'], legs: ['Pantaloni a profili accesi', 'Lit-line trousers'], boots: ['Scarponi con faretto', 'Spotlight boots'] },
+  { style: 'lion', level: 21, price: 8000, tier: 3, name: ['Cercatore d’oro', 'Gold prospector'], top: ['Panciotto delle monete', 'Coin waistcoat'], hat: ['Cappello della pepita', 'Nugget hat'], legs: ['Pantaloni del filone', 'Lode trousers'], boots: ['Scarponi dorati', 'Golden boots'] },
+  { style: 'aurora', level: 27, price: 15000, tier: 3, name: ['Cacciatore di cristalli', 'Crystal hunter'], top: ['Gilet dei campioni', 'Sample vest'], hat: ['Casco del geode', 'Geode helmet'], legs: ['Pantaloni da grotta', 'Cave trousers'], boots: ['Scarponi di cristallo', 'Crystal boots'] },
+  { style: 'grail', level: 34, price: 28000, tier: 3, name: ['Custode del Graal', 'Grail keeper'], top: ['Gilet del ritrovamento', 'Vest of the great find'], hat: ['Cappello della piastra di luce', 'Hat of the coil of light'], legs: ['Pantaloni della leggenda', 'Trousers of legend'], boots: ['Scarponi della leggenda', 'Boots of legend'] },
 ];
 const SHARE: Record<ArmourSlot, number> = { top: 0.4, hat: 0.25, legs: 0.2, boots: 0.15 };
 export interface Suit { style: ArmourStyle; level: number; tier: 1 | 2 | 3; name: Text; keys: Record<ArmourSlot, string> }
 export const ARMOURS: Suit[] = SUITS.map((s) => ({ style: s.style, level: s.level, tier: s.tier, name: { it: s.name[0], en: s.name[1] }, keys: Object.fromEntries(ARMOUR_SLOTS.map((k) => [k, `armour-${s.style}-${k}`])) as Record<ArmourSlot, string> }));
 WEAR.push(...SUITS.flatMap((s) => ARMOUR_SLOTS.map((k): WearItem => ({ key: `armour-${s.style}-${k}`, slot: k, tier: s.tier, price: Math.round((s.price * SHARE[k]) / 5) * 5, style: s.style, level: s.level, name: { it: s[k][0], en: s[k][1] } }))));
-/** Solo i pezzi d'armatura si potenziano dal fabbro e brillano. */
+/** Solo i pezzi delle tenute si potenziano dal fabbro e brillano. */
 export const isArmour = (key: string): boolean => key.startsWith('armour-') && WEAR_BY_KEY.has(key);
 /** Colore del luccichio: 0 niente, 1 appena accennato, poi azzurro a +7, viola a +8, oro a +9. */
 export const glowOf = (plus = 0): number => (plus >= 7 ? plus - 5 : plus >= 5 ? 1 : 0);

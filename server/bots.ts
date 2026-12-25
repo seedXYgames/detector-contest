@@ -268,7 +268,7 @@ class Bot {
       if (this.profile.markers < 1 && this.profile.money > MARKER_PRICE * 4) this.ask('buyMarker');
       this.busy = false; yield 100;
     }
-    const wear = WEAR.filter((w) => !this.profile.wear.includes(w.key) && (w.level ?? 1) <= levelOf(this.profile.xp) && !isArmour(w.key) && w.price <= this.profile.money * 0.4);
+    const wear = WEAR.filter((w) => !w.exclusive && !this.profile.wear.includes(w.key) && (w.level ?? 1) <= levelOf(this.profile.xp) && !isArmour(w.key) && w.price <= this.profile.money * 0.4);
     // il completo migliore che livello e monete permettono, comprato tutto insieme
     const suit = [...ARMOURS].reverse().find((a) => a.level <= levelOf(this.profile.xp) && Object.values(a.keys).reduce((n, k) => n + WEAR_BY_KEY.get(k)!.price, 0) <= this.profile.money * 0.6);
     if (suit && !this.profile.wear.includes(suit.keys.top) && !(ARMOURS.findIndex((a) => a.keys.top === this.profile.outfit.top?.key) > ARMOURS.indexOf(suit)) && (yield* this.visit('wear'))) {

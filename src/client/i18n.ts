@@ -13,7 +13,7 @@ const S = {
   firstSignal:['Il primo segnale','First signal'], returnOttone:['Torna da Ottone alla stazione per il premio.','Return to Ottone at the station for your reward.'],
   collectPrize:['Riscuoti','Claim'], seasons:['Albo d’oro','Hall of champions'], clubFinds:['Reperti dei Club','Club finds'],
   monthPrizes:['Premi mensili','Monthly awards'], economy:['Economia','Economy'], tutorial:['Tutorial','Tutorial'],
-  e_wearLevel:['Livello insufficiente per questa armatura.','Your level is too low for this armour.'], armourTab:['Corazze','Armour'], glowRow:['Luccichio','Glow'], glow0:['Nessuno','None'], glow1:['Verde tenue','Faint green'], glow2:['Azzurro','Azure'], glow3:['Viola','Violet'], glow4:['Oro','Gold'], sparksRow:['Scintille','Sparks'],
+  e_wearLevel:['Livello insufficiente per questa tenuta.','Your level is too low for this outfit.'], armourTab:['Tenute','Outfits'], glowRow:['Luccichio','Glow'], glow0:['Nessuno','None'], glow1:['Verde tenue','Faint green'], glow2:['Azzurro','Azure'], glow3:['Viola','Violet'], glow4:['Oro','Gold'], sparksRow:['Scintille','Sparks'],
   e_toolLevel:['Livello insufficiente per questo strumento.','Your level is too low for this tool.'],
   needLevel:['Richiede livello {n}','Requires level {n}'], dailyTasks:['Giornaliere e settimanali','Daily and weekly'],
   firstHint:['Parla con Ottone alla stazione · J','Speak to Ottone at the station · J'],

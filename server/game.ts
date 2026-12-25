@@ -1160,7 +1160,7 @@ export class Game {
   private wearing(player: number): Outfit { return worn(JSON.parse(this.row(player).outfit), this.upgrades(player)); }
   /** Prove: un completo intero addosso, anche senza livello e monete. Senza nome si passa al successivo. */
   private armour(s: Session, said: string, plus: number | null, all: boolean): Gift {
-    const now = this.wearing(s.player), at = ARMOURS.findIndex((a) => a.keys.top === now.top?.key), words = (a: (typeof ARMOURS)[number]) => [a.style, ...`${a.name.it} ${a.name.en}`.toLowerCase().split(/[^a-zà-ù]+/)].filter((w) => w.length > 2);
+    const now = this.wearing(s.player), at = ARMOURS.findIndex((a) => a.keys.top === now.top?.key), words = (a: (typeof ARMOURS)[number]) => `${a.name.it} ${a.name.en}`.toLowerCase().split(/[^a-zà-ù]+/).filter((w) => w.length > 2);
     const suit = all ? ARMOURS[ARMOURS.length - 1] : said ? ARMOURS.find((a) => words(a).includes(said)) ?? ARMOURS.find((a) => words(a).some((w) => w.startsWith(said))) : ARMOURS[(at + 1) % ARMOURS.length];
     if (!suit) return refuse('noItem');
     const level = plus ?? 9; if (level > 9) return refuse('level');
@@ -1237,8 +1237,8 @@ export class Game {
       this.gift(s, keys, level); this.refreshBoosts(s);
       return { level };
     }
-    // \corazza leone 7 veste un completo intero; da solo passa al successivo; \corazze li dà tutti
-    const suit = /^\\corazz(a|e)(?:\s+([a-zà-ù]+))?(?:\s*\+?\s*(\d+))?$/.exec(text);
+    // \tenuta minatore 7 veste un completo intero; da solo passa al successivo; \tenute li dà tutti
+    const suit = /^\\(?:tenut|corazz)(a|e)(?:\s+([a-zà-ù]+))?(?:\s*\+?\s*(\d+))?$/.exec(text);
     if (suit) return this.armour(s, suit[2] ?? '', suit[3] ? Number(suit[3]) : null, suit[1] === 'e');
     // \scade porta i propri marker agli ultimi 15 secondi
     if (text === '\\scade') {

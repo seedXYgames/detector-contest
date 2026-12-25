@@ -354,7 +354,7 @@ async function sendChat(text: string): Promise<void> {
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
-      ['corazza leone 7', 'Indossa un completo a quel potenziamento; \\corazza da solo passa al successivo a +9; \\corazze te li dà tutti', 'Wear a full suit at that upgrade; \\corazza alone goes to the next one at +9; \\corazze gives them all'],
+      ['tenuta minatore 7', 'Indossa una tenuta a quel potenziamento; \\tenuta da solo passa alla successiva a +9; \\tenute te le dà tutte', 'Wear a full outfit at that upgrade; \\tenuta alone goes to the next one at +9; \\tenute gives them all'],
       ['soldi', '+1.000.000.000 monete', '+1,000,000,000 coins'],
     ]) hud.add({ kind: 'chat', name: '\\' + command, text: getLang() === 'it' ? it : en, at: Date.now() });
   }
