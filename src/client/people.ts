@@ -365,6 +365,8 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
 /** Collo: si infila nel colletto. */
 export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.05, -0.012, 0.122, 0.108, 0.24, skin); }
 
+/** Anello sul fondo dello zaino, da cui pende il filo del magnete. */
+export const HOOK: V3 = [0, 0.452, -0.424];
 function drawPack(g: Soft, kind: string): void {
   const canvas = 0x8f7043, c = new Clay().box(0, 0.6, -0.248, 0.31, 0.36, 0.2, 0.075).ell(0, 0.55, -0.27, 0.165, 0.14, 0.13, 0.05).warp(folds(0.56, 0.16, 58, 0.0045));
   g.of(Stuff.Cloth).clay(c, canvas, 0.0135);
@@ -379,5 +381,6 @@ function drawPack(g: Soft, kind: string): void {
   for (const s of [-1, 1]) { g.of(Stuff.Plain).tube(Array.from({ length: 26 }, (_, i): V3 => { const a = i * 0.55, r = 0.008 + i * 0.0018; return [s * 0.178, 0.825 + Math.sin(a) * r, -0.262 + Math.cos(a) * r]; }), 0.004, 0xd8efe6); g.of(Stuff.Leather).push().tr(s * 0.09, 0.825, -0.262).rz(Math.PI / 2).lathe([[0.056, -0.012], [0.064, -0.01], [0.064, 0.01], [0.056, 0.012]], LEATHER).pop(); }
   g.of(Stuff.Metal).push().tr(0.232, 0.45, -0.25).lathe([[0, -0.035], [0.034, -0.035], [0.037, 0], [0.039, 0.035], [0.034, 0.035], [0.031, -0.028]], 0xe5533d).ring(0.048, 0, 0, 0.02, 0.009, 0xe5533d, 10).pop();
   for (let i = 0; i < 3; i++) g.of(Stuff.Hair).push().tr(-0.222, 0.5, -0.25).ry(Math.PI / 2 + i * 0.05).ring(0, 0, -0.012 * i, 0.055 - i * 0.004, 0.015, 0xd8b777, 14).pop();
+  g.of(Stuff.Leather).box(0, 0.51, -0.414, 0.034, 0.085, 0.012, LEATHER).of(Stuff.Metal).ring(HOOK[0], HOOK[1] + 0.018, HOOK[2], 0.02, 0.0075, 0xc3cccc, 14);
   if (kind === 'swallows') for (const s of [-1, 1]) g.of(Stuff.Metal).tube([[s * 0.13, 0.735, -0.374], [s * 0.05, 0.725, -0.38], [0, 0.69, -0.384]], 0.009, GOLD);
 }

@@ -8,10 +8,11 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { DIGGERS, MAGNETS, PINPOINTERS, type Body, type Outfit } from '../shared/catalog';
 import type { Tool } from '../shared/protocol';
+import { Dangle, hung } from './dangle';
 import { Doll } from './doll';
 import { Geo, type V3 } from './geo';
 import { fits, strip, wearShape } from './models';
-import { BUILD, hipX, KNEE, RIG, shoulderX, wide, type PartName } from './people';
+import { BUILD, HOOK, hipX, KNEE, RIG, shoulderX, wide, type PartName } from './people';
 import type { PartJob, ToolPart } from './shapes';
 import { probeParts, spadeParts } from './tools';
 
@@ -44,6 +45,8 @@ function stride(a: number, reach: number, run: number, go: number): { thigh: num
   const knee = go * ((0.12 + 0.14 * run) * Math.max(0, Math.sin(a)) + (0.95 + 0.8 * run) * Math.max(0, -Math.sin(a + 0.45))), foot = thigh - knee;
   return { thigh, knee, low: KNEE * Math.cos(thigh) + SHIN * Math.cos(foot) + 0.5 * (foot > 0 ? 0.07 : -0.16) * Math.sin(foot) };
 }
+/** Filo fra l'anello dello zaino e l'occhiello del magnete. */
+const CORD = 0.115;
 /** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
 const PACK_SEAT = [0.51, 0.005, 0.03] as const;
 
@@ -231,6 +234,9 @@ export class Figure {
       const g = new Geo(1); g.jit = 0; g.cyl(0, 0, 0.358, 0.14, 0.14, 0.012, 0xffffff, 'z', 20);
       this.meshes.push(g.build('lens', this.scene, glass, this.lamp));
       this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin'); this.mag = make('mag');
+      const cord = new Geo(1); cord.cyl(0, 0, CORD / 2, 0.0065, 0.0065, CORD, 0xd8b777, 'z', 8);
+      for (const [at, r] of [[0.012, 0.0125], [0.024, 0.0105], [CORD - 0.014, 0.0125]]) cord.sphere(0, 0, at, r, r, 0.008, 0xc09a58, 8, 6);
+      this.thread = cord.build('thread', this.scene, this.mat, this.group); this.thread.isPickable = false; this.thread.receiveShadows = true; this.meshes.push(this.thread); this.onMesh(this.thread, false);
     }
     const shovel = DIGGERS.find(d => d.key === digger) ?? DIGGERS[0], probe = PINPOINTERS.find(d => d.key === pinpointer) ?? PINPOINTERS[0];
     this.shovelLength = lengthOf(shovel.key, () => spadeParts(shovel)); this.probeLength = lengthOf(probe.key, () => probeParts(probe));
@@ -409,24 +415,44 @@ export class Figure {
       for (const m of [this.spade, this.pin, this.mag]) {
         const shovel = m === this.spade, back = m === this.mag;
         if (target && (back || (!cheer && !sad)) && tool === (shovel ? 'digger' : back ? 'magnet' : 'pinpointer')) {
-          m.parent = null;
+          m.parent = null; m.rotationQuaternion = null;
           m.scaling.setAll(1);
           m.rotation.setAll(0);
-        } else {
-          m.parent = this.apart ? this.root : p.body;
-          const h = (shovel ? 0.588 : back ? 0.5 : 0.532) + BUILD.rise, d = (back ? -0.455 : -0.249) * BUILD.depth, X = back ? 0 : (shovel ? -1 : 1) * this.hips, b = p.body.position;
-          if (this.apart) { const Z = h * ls + d * lc; m.position.set(b.x + X * tc + Z * ts, b.y + h * lc - d * ls, b.z - X * ts + Z * tc); } else m.position.set(X, h, d);
-          m.rotation.set(Math.PI/2 + (this.apart ? lean : 0),this.apart ? tw : 0,0);
-          m.scaling.setAll(shovel ? 0.81 : 1);
-          this.shown.add(m);
-        }
+          this.loose[shovel ? 0 : back ? 2 : 1].drop();
+        } else this.dangle(dt, m, shovel ? 0 : back ? 2 : 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
       }
-    }
+    } else for (const l of this.loose) l.drop();
+    this.thread.setEnabled(this.shown.has(this.mag) && this.mag.parent === this.root);
     this.polish();
     if (this.rope && (tool !== 'magnet' || !target)) this.rope.setEnabled(false);
     if (target && tool === 'magnet') this.angle(dt, x, y, z, yaw, bob, stop);
     else if (target && !stop) this.aim(x, y, z, yaw, tool, target, bob);
     this.settle();
+  }
+  // ---- attrezzi appesi allo zaino
+  private loose = [new Dangle([0.4], 3.2, 0.65), new Dangle([0.22], 4.5, 0.7), new Dangle([CORD, 0.09], 2, 1.05)] as const;
+  private thread!: Mesh;
+  /** Un attrezzo appeso: il gancio segue il busto, il resto lo fa il peso. */
+  private dangle(dt: number, m: Mesh, which: 0 | 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
+    const back = which === 2, side = back ? 0 : which ? 1 : -1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
+    const X = side * this.hips, h = [0.588, 0.532, HOOK[1]][which] + BUILD.rise, d = (back ? HOOK[2] : -0.249) * BUILD.depth, Z = h * ls + d * lc;
+    const hx = b.x + X * tc + Z * ts, hy = b.y + h * lc - d * ls, hz = b.z - X * ts + Z * tc, chain = this.loose[which];
+    const world = (v: Vector3) => new Vector3(x + v.x * c + v.z * s, y + v.y, z - v.x * s + v.z * c), inner = (v: Vector3) => new Vector3((v.x - x) * c - (v.z - z) * s, v.y - y, (v.x - x) * s + (v.z - z) * c);
+    const hook = world(new Vector3(hx, hy, hz));
+    chain.step(dt, hook, (p) => {
+      // non entra nelle gambe né sotto terra
+      const q = inner(p); let hit = false;
+      if (back) { const most = hz + 0.035; if (q.z > most) { q.z = most; hit = true; } } else if (q.x * side < this.hips - 0.012) { q.x = side * (this.hips - 0.012); hit = true; }
+      if (q.y < 0.05) { q.y = 0.05; hit = true; }
+      if (hit) p.copyFrom(world(q));
+    });
+    const top = new Vector3(hx, hy, hz), low = inner(chain.end(0));
+    m.parent = this.root; m.scaling.setAll(which ? 1 : 0.81);
+    if (back) {
+      m.position.copyFrom(low); hung(low, inner(chain.end(1)), tw, (m.rotationQuaternion ??= new Quaternion()));
+      this.thread.position.copyFrom(top); hung(top, low, tw, (this.thread.rotationQuaternion ??= new Quaternion()));
+    } else { m.position.copyFrom(top); hung(top, low, tw, (m.rotationQuaternion ??= new Quaternion())); }
+    if (!this.bare) this.shown.add(m);
   }
   // ---- pesca con il magnete
   /** Occhiello del magnete lanciato, in coordinate mondo; null = penzola dalla mano. */
@@ -444,7 +470,7 @@ export class Figure {
     const c = Math.cos(yaw), s = Math.sin(yaw), world = (v: Vector3) => new Vector3(x + v.x * c + v.z * s, y + v.y, z - v.x * s + v.z * c), inner = (v: Vector3) => new Vector3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
     this.castT += dt;
     const u = this.castT / 0.62, high = this.eyes ? 0.2 : 0, h = bob + UP;
-    let grip = this.parts.wristR!.position.add(new Vector3(0, 0, RIG.arm).applyRotationQuaternion(this.parts.wristR!.rotationQuaternion!)), front = grip;
+    let grip = this.parts.wristR!.position.add(new Vector3(0, 0, RIG.arm).applyRotationQuaternion(this.parts.wristR!.rotationQuaternion ?? Quaternion.Identity())), front = grip;
     if (!busy) {
       if (this.cord) {
         // tira con le due mani: una va avanti mentre l'altra torna

@@ -52,7 +52,7 @@ import { Flags } from './client/flags';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit } from './shared/catalog';
+import { ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
@@ -315,6 +315,12 @@ async function sendChat(text: string): Promise<void> {
   const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
   if (!reply.ok) return;
   if (reply.data === 'soldi') hud.toast(t('plusCoins', { n: num(1_000_000_000) }));
+  const gift = reply.data as { list?: true; key?: string; level?: number } | null;
+  if (gift && typeof gift === 'object') {
+    const every = Object.values(TOOLS).flat(), called = (k: string) => every.find((o) => o.key === k)!.name[getLang()];
+    if (gift.list) hud.toast(every.map((o) => o.name[getLang()].toLowerCase()).join(' · '));
+    else if (gift.level !== undefined) hud.toast(gift.key ? `${called(gift.key)} +${gift.level}` : t('allTools', { n: gift.level }));
+  }
   if (reply.data === 'help') {
     for (const [command, it, en] of [
       ['help', 'Elenca i comandi', 'List commands'],
@@ -326,6 +332,8 @@ async function sendChat(text: string): Promise<void> {
       ['teleport', 'Torna in città', 'Return to town'],
       ['ufo', 'Guarda in alto', 'Look up'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
+      ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
+      ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
       ['soldi', '+1.000.000.000 monete', '+1,000,000,000 coins'],
     ]) hud.add({ kind: 'chat', name: '\\' + command, text: getLang() === 'it' ? it : en, at: Date.now() });
   }

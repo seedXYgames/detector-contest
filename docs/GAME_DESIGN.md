@@ -24,6 +24,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Con il pinpointer in mano, fermi e fuori dal villaggio, il personaggio si mette in ginocchio verso terra.
 - Pesca col magnete (tasto 4): gli oggetti di ferro sul fondo dell'acqua si prendono solo così, anche nelle arene. Clic per lanciare, poi in prima persona si tiene premuto e si tira il mouse verso di sé; uno strappo, o tirare più in fretta di quanto il peso permette, stacca l'oggetto. Il tasto destro ritira la corda.
 - Tre magneti (Girino, Polpo, Kraken) con corda, presa e forza diverse, potenziabili a +9 come gli altri attrezzi. I bot non pescano.
+- Pala, pinpointer e magnete pendono dallo zaino e dondolano con i passi, la corsa, i salti e le curve (`src/client/dangle.ts`); il magnete sta in fondo a un filo legato a un anello.
 - Chat con le tonalità di Metin2: dintorni bianco, con la scritta che esce dalla testa di chi parla, globale verde acqua, Club giallo, gruppo turchese, privato verde. Le guerre tra Club si annunciano in globale quando la sfida è accettata e quando finiscono, con il risultato.
 - La piastra si inclina e appoggia sul bordo dello scavo. Se la buca è abbastanza larga, scende e avvicina il sensore ai reperti. Il server applica lo stesso calcolo al segnale. La presa guida spalla e gomito su entrambi i lati.
 - [51 reperti e 3 rottami](reperti.png) modellati in 3D. Ogni matricola determina quattro possibili finiture e quattro gradi di conservazione. Il colore e le tacche sotto il pezzo identificano la variante anche dopo una vendita. Il valore resta legato al tipo. Le miniature WebP in `public/relics` si rigenerano con `node scripts/portraits.cjs` usando Chrome e Playwright.
@@ -78,7 +79,7 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 
 ## Comandi di debug
 
-Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` aggiungi 1.000.000.000 di monete al tuo saldo salvato. Con `\mappa` ricevi una mappa del tesoro. Valgono gli stessi permessi della modalità god.
+Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` aggiungi 1.000.000.000 di monete al tuo saldo salvato. Con `\item gufo 9` ricevi ed equipaggi uno strumento già potenziato (`\item` elenca i nomi), con `\tutti` li hai tutti a +7, poi +8, poi +9 (`\tutti 9` va diretto). Con `\mappa` ricevi una mappa del tesoro. Valgono gli stessi permessi della modalità god.
 
 ## Modalità god (per le prove)
 

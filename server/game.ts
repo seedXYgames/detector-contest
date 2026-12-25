@@ -50,6 +50,8 @@ export interface Session {
   god: boolean;
 }
 
+/** Risposta ai comandi \item e \tutti. */
+type Gift = { list: true } | { key?: string; level: number };
 export interface GameOptions { now?: () => number; timeZone?: string; /** durata della chiazza, ms (per le prove) */ fadeMs?: () => number; random?: () => number; /** durata delle gare */ rankedMinutes?: number; warMinutes?: number; /** nomi utente SeedXY ammessi alla modalità god */ gods?: string[] }
 
 const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 3], ['snow', 1]];
@@ -954,6 +956,16 @@ export class Game {
     s.view.boosts = s.area.match ? {} : { detector: u[r.detector], digger: u[r.digger], pinpointer: u[r.pinpointer], magnet: u[r.magnet] };
     s.instrument.reset();
   }
+  /** Prove: strumenti nello zaino, anche se non comprati, al potenziamento voluto. */
+  private gift(s: Session, keys: string[], level: number): void {
+    this.requireSpace(s.player, keys.filter((k) => !this.owns(s.player, k) || this.stored(s.player, k)).length);
+    for (const key of keys) {
+      if (!this.owns(s.player, key)) this.db.run('INSERT INTO owned VALUES (?, ?)', s.player, key);
+      this.db.run('DELETE FROM stored_tools WHERE player=? AND key=?', s.player, key);
+      if (level) this.db.run('INSERT OR REPLACE INTO upgrades VALUES (?,?,?)', s.player, key, level); else this.db.run('DELETE FROM upgrades WHERE player=? AND key=?', s.player, key);
+    }
+    this.log('debugTools', s.player, { keys, level });
+  }
   private equip(s: Session, key: string): void {
     const slot = this.slotOf(key);
     if (!this.owns(s.player, key)) refuse('notYours');
@@ -1052,7 +1064,7 @@ export class Game {
 
   // ------------------------------------------------------------ comunità
 
-  private chat(s: Session, raw: string, after: (() => void)[], channel:unknown='global', target?:unknown): void | 'help' | 'soldi' {
+  private chat(s: Session, raw: string, after: (() => void)[], channel:unknown='global', target?:unknown): void | 'help' | 'soldi' | Gift {
     const text = clean(raw).slice(0, 200), t = this.now();
     if (!text) refuse('bad');
     // comandi di prova: non finiscono mai in chat, neppure se sbagliati o non permessi
@@ -1065,7 +1077,7 @@ export class Game {
   }
 
   /** \god mostra tutti i pezzi sepolti a chi è autorizzato, \gode torna alla vista normale. */
-  private command(s: Session, text: string, after: (() => void)[]): void | 'help' | 'soldi' {
+  private command(s: Session, text: string, after: (() => void)[]): void | 'help' | 'soldi' | Gift {
     if (!s.trusted) return refuse('command');
     if (text === '\\help') return 'help';
     if (text === '\\teleport') {
@@ -1085,6 +1097,24 @@ export class Game {
       this.db.run('UPDATE players SET money = min(money + 1000000000, 9000000000000) WHERE id = ?', s.player);
       this.log('debugCoins', s.player, { coins: 1_000_000_000 });
       return 'soldi';
+    }
+    // \item gufo 9 regala uno strumento già potenziato e lo equipaggia; \tutti 7 li dà tutti a quel livello
+    const one = /^\\item(?:\s+(.*?))?(?:\s*\+?\s*(\d+))?$/.exec(text), all = /^\\tutti(?:\s*\+?\s*(\d+))?$/.exec(text);
+    if (one) {
+      const said = one[1]?.trim(); if (!said) return { list: true };
+      const names = (o: { key: string; name: { it: string; en: string } }) => [o.key, o.name.it.toLowerCase(), o.name.en.toLowerCase()], every = Object.values(TOOLS).flat();
+      const tool = every.find((o) => names(o).includes(said)) ?? every.find((o) => names(o).some((n) => n.startsWith(said)));
+      if (!tool) return refuse('noItem');
+      const level = one[2] ? Number(one[2]) : this.upgrades(s.player)[tool.key] ?? 0; if (level > 9) return refuse('level');
+      this.gift(s, [tool.key], level); this.equip(s, tool.key);
+      return { key: tool.key, level };
+    }
+    if (all) {
+      // senza numero passa ogni volta al successivo: +7, +8, +9 e da capo
+      const keys = Object.values(TOOLS).flat().map((o) => o.key), have = this.upgrades(s.player), now = Math.min(...keys.map((k) => have[k] ?? 0));
+      const level = all[1] ? Number(all[1]) : now >= 7 && now < 9 ? now + 1 : 7; if (level > 9) return refuse('level');
+      this.gift(s, keys, level); this.refreshBoosts(s);
+      return { level };
     }
     // \testaserver riempie il server di giocatori simulati, \testaservere li toglie
     if (text === '\\testaserver') { after.push(() => this.bots.start(s)); return; }
