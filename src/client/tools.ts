@@ -1,5 +1,5 @@
 // Attrezzi da scavo e pinpointer: la stessa forma in mano al personaggio e nelle miniature dei menu.
-import type { DiggerModel, PinpointerModel } from '../shared/catalog';
+import type { DiggerModel, MagnetModel, PinpointerModel } from '../shared/catalog';
 import { Geo } from './geo';
 
 const GRIP = 0x24343a;
@@ -35,6 +35,18 @@ export function probeParts(probe: PinpointerModel, G = Geo): { geo: Geo; long: n
   p.cyl(0,-0.031,0.066,0.012,0.012,0.009,GRIP);
   if (premium) for (const z of [0.172,0.193,0.214]) p.cyl(0,0,z,0.024,0.024,0.008,color,'z');
   return { geo: p, long };
+}
+
+/** Magnete da pesca: l'occhiello della corda sta nell'origine, il disco lungo +z. */
+export function magnetParts(m: MagnetModel, G = Geo): Geo {
+  const g = new G(1), shell = hex(m.color), steel = 0xc3cccc, i = ['girino', 'polpo', 'kraken'].indexOf(m.key), r = [0.05, 0.06, 0.069][i], h = [0.03, 0.036, 0.044][i], z = 0.062;
+  g.push().tr(0, 0, 0.016).ry(Math.PI / 2).ring(0, 0, 0, 0.0165, 0.0085, steel, 18).pop();
+  g.cyl(0, 0, 0.044, 0.0085, 0.0085, 0.034, steel, 'z', 14).cyl(0, 0, 0.055, 0.017, 0.017, 0.013, GRIP, 'z', 6);
+  g.cyl(0, 0, z + 0.004, r * 0.86, r, 0.012, shell, 'z', 32).cyl(0, 0, z + 0.01 + h / 2, r, r, h, shell, 'z', 32).cyl(0, 0, z + 0.014 + h, r * 0.9, r * 0.9, 0.009, steel, 'z', 32).cyl(0, 0, z + 0.019 + h, r * 0.36, r * 0.36, 0.004, GRIP, 'z', 24);
+  g.cyl(0, 0, z + 0.01 + h * 0.5, r + 0.002, r + 0.002, 0.007, GRIP, 'z', 32);
+  // polpo e kraken: costole a ventosa; il kraken ha anche i ganci
+  if (i) for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); g.beam([c * 0.018, s * 0.018, z - 0.006], [c * r * 0.93, s * r * 0.93, z + 0.008], 0.011, i > 1 ? steel : GRIP); if (i > 1) g.beam([c * (r + 0.002), s * (r + 0.002), z + 0.012], [c * (r + 0.011), s * (r + 0.011), z + 0.014 + h], 0.01, GRIP); }
+  return g;
 }
 
 // ---- solo per le miniature

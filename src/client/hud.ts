@@ -20,6 +20,7 @@ export class Hud {
   private tools = {} as Record<Tool, HTMLElement>;
   private idEl = el('div', { class: 'id' }, '--'); private kind = el('div', { class: 'kind' }); private bars = Array.from({ length: 12 }, () => el('i')); private trace = el('canvas', { width: 280, height: 70 });
   private meter = el('div', { class: 'meter' }); private pinEl = el('div', { class: 'pinm', hidden: true }); private pinFill = el('div', { class: 'fill' });
+  private pinName = el('b', {}, 'PIN');
   private prompts = el('div', { class: 'prompts' });
   readonly log = el('ul', { class: 'log', 'aria-live': 'polite' });
   readonly chat = el('form', { class: 'chat', hidden: true }); readonly chatInput = el('input', { maxlength: 200, autocomplete: 'off' });
@@ -34,9 +35,9 @@ export class Hud {
 
   constructor(onChat: (text: string | null) => void, onTool: (k: Tool) => void) {
     this.meter.append(el('div', { class: 'screen' }, this.idEl, this.kind, el('div', { class: 'bars' }, ...this.bars)), this.trace);
-    this.pinEl.append(el('b', {}, 'PIN'), el('div', { class: 'track' }, this.pinFill));
+    this.pinEl.append(this.pinName, el('div', { class: 'track' }, this.pinFill));
     this.torch.append(icon(ICONS.torch), el('div', { class: 'track' }, this.torchBar), this.spare);
-    const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool', on: { click: () => onTool(k) } }, el('kbd', {}, i + 1), icon(ICONS[k as ToolSlot])))));
+    const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer', 'magnet'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool', on: { click: () => onTool(k) } }, el('kbd', {}, i + 1), icon(ICONS[k as ToolSlot])))));
     this.chat.append(this.chatInput);
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
@@ -77,7 +78,7 @@ export class Hud {
   }
   setTool(k: Tool): void {
     for (const [n, e] of Object.entries(this.tools)) e.classList.toggle('on', n === k);
-    this.meter.hidden = k !== 'detector'; this.pinEl.hidden = k !== 'pinpointer';
+    this.meter.hidden = k !== 'detector'; this.pinEl.hidden = k !== 'pinpointer' && k !== 'magnet'; this.pin(0, false); this.gauge(k === 'magnet' ? 'MAG' : 'PIN', false);
     this.samples = [];
   }
   /** Attesa prima della prossima scavata. */
@@ -103,6 +104,8 @@ export class Hud {
     this.samples.forEach((q, i) => { if (!q.id) return; c.fillStyle = idColor(q.id); c.globalAlpha = 0.4 + 0.6 * Math.min(1, q.s * 1.7); c.beginPath(); c.arc(W - (this.samples.length - i) * 2, H - (q.id / 99) * H, 2 + 3 * q.s, 0, 7); c.fill(); });
     c.globalAlpha = 1;
   }
+  /** Che cosa misura la barra: ferro vicino, oppure sforzo della corda. */
+  gauge(label: string, warn: boolean): void { if (this.pinName.textContent !== label) this.pinName.textContent = label; this.pinEl.classList.toggle('taut', warn); }
   pin(v: number, beat: boolean): void { this.pinFill.style.width = `${v * 100}%`; if (beat) { this.pulse++; this.pinEl.classList.toggle('a', this.pulse % 2 === 0); this.pinEl.classList.toggle('b', this.pulse % 2 === 1); } }
   setPrompts(list: Prompt[]): void {
     const k = list.map((p) => p.key + p.label).join('|');

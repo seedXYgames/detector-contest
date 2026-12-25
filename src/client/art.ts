@@ -49,6 +49,7 @@ export const ICONS = {
   detector: line('<path d="M19 2 9 16"/><ellipse cx="8" cy="18.5" rx="6" ry="3"/><path d="M16 3l4 3"/>'),
   digger: line('<path d="M20 3 11 12M8 10l6 6-5 5-6-1 0-5z"/>'),
   pinpointer: line('<path d="M20 4 12 12M12 12l-6 6-3 3 1-4 6-7z" fill="currentColor"/><path d="M3 13a6 6 0 0 1 0-6"/>'),
+  magnet: line('<path d="M12 2v5"/><path d="M5 7h14v4a7 7 0 0 1-14 0z" fill="currentColor"/><path d="M8 20l-1 2M12 20v2.500M16 20l1 2"/>'),
   torch: line('<path d="M3 9h9l5-3v12l-5-3H3zM20 8l2-1M20.5 12H23M20 16l2 1"/>'),
   coin: line('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h5M9 14h6"/>'),
   sun: line('<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.500M17.5 17.5 19 19M5 19l1.5-1.500M17.5 6.5 19 5"/>'),

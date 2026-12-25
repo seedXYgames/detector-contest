@@ -1,7 +1,7 @@
 // Negozi del villaggio: l'emporio di Ottone e la sartoria. Ognuno ha il suo bottegaio, le sue schede e il conto sempre in vista.
 import {
-  BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, MARKER_PRICE, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS,
-  type DetectorModel, type DiggerModel, type Outfit, type PinpointerModel, type WearSlot,
+  BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, MARKER_PRICE, MAGNETS, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS,
+  type DetectorModel, type DiggerModel, type Outfit, type ToolSlot, type MagnetModel, type PinpointerModel, type WearSlot,
 } from '../shared/catalog';
 import { toolLevel } from '../shared/career';
 import { levelOf } from '../shared/clock';
@@ -27,7 +27,7 @@ export function shopHead(f: Frame, id: 'tools' | 'smith' | 'wear'): HTMLElement 
     el('div', { class: 'pocket' }, money(p.money), id === 'tools' && el('span', { class: full ? 'err' : '' }, icon(ICONS.bag), `${p.bagUsed}/${BAG_CAPACITY}`)));
 }
 
-type Shelf = 'sell' | 'detector' | 'digger' | 'pinpointer' | 'supplies';
+type Shelf = 'sell' | ToolSlot | 'supplies';
 export class Store {
   private shelf: Shelf = 'sell';
   constructor(private f: Frame) {}
@@ -37,7 +37,7 @@ export class Store {
     const { f } = this, p = f.h.profile(), bag = ((await f.h.net.request('bag')).data ?? []) as BagItem[];
     return tidy([shopHead(f, 'tools'),
       p.career && p.career.tutorial !== 8 && tutorial(f, true),
-      f.tabs<Shelf>([['sell', `${t('sellTab')} · ${bag.length}`], ['detector', t('detector')], ['digger', t('digger')], ['pinpointer', t('pinpointer')], ['supplies', t('supplies')]], this.shelf, (v) => { this.shelf = v; }),
+      f.tabs<Shelf>([['sell', `${t('sellTab')} · ${bag.length}`], ['detector', t('detector')], ['digger', t('digger')], ['pinpointer', t('pinpointer')], ['magnet', t('magnet')], ['supplies', t('supplies')]], this.shelf, (v) => { this.shelf = v; }),
       ...(this.shelf === 'sell' ? this.counter(bag) : this.shelf === 'supplies' ? this.supplies() : this.tools(this.shelf))]);
   }
 
@@ -53,9 +53,9 @@ export class Store {
       el('div', { class: 'row' }, low.length > 0 && low.length < bag.length && button(el('span', {}, t('sellLow'), ' · ', num(worth(low))), () => void sell(low)), button(el('span', {}, t('sellAll'), ' · ', num(worth(bag))), () => void sell(bag), { class: 'primary' })))];
   }
 
-  private tools(shelf: 'detector' | 'digger' | 'pinpointer'): Node[] {
+  private tools(shelf: ToolSlot): Node[] {
     const { f } = this, p = f.h.profile(), used = p.equipped[shelf];
-    const up = <T extends DetectorModel | DiggerModel | PinpointerModel>(l: T[]) => l.map((x) => boosted(x, p.upgrades[x.key]));
+    const up = <T extends DetectorModel | DiggerModel | PinpointerModel | MagnetModel>(l: T[]) => l.map((x) => boosted(x, p.upgrades[x.key]));
     const card = (x: { key: string; name: DetectorModel['name']; price: number }, ...bars: Node[]) => {
       const mine = p.tools.includes(x.key), need = toolLevel(x.key), n = p.upgrades[x.key] ?? 0;
       return el('article', { class: `ware b-${toolRarity(x.key)} ${x.key === used ? 'using' : ''}` }, icon(gearIcon(x.key), 'shot'), el('h3', {}, name(x.name), n > 0 && el('em', {}, `+${n}`)), rarity(toolRarity(x.key)), el('div', { class: 'stats' }, ...bars),
@@ -65,6 +65,7 @@ export class Store {
     let cards: HTMLElement[];
     if (shelf === 'detector') { const l = up(DETECTORS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('depth'), d.depth / 0.53, `${Math.round(d.depth * 100)} cm`, m.depth / 0.53), bar(t('stability'), d.stability, `${Math.round(d.stability * 100)}%`, m.stability), bar(t('response'), 1 - d.response / 260, `${d.response} ms`, 1 - m.response / 260))); }
     else if (shelf === 'digger') { const l = up(DIGGERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('width'), d.radius / 0.26, `${Math.round(d.radius * 200)} cm`, m.radius / 0.26), bar(t('bite'), d.bite / 0.16, `${Math.round(d.bite * 100)} cm`, m.bite / 0.16))); }
+    else if (shelf === 'magnet') { const l = up(MAGNETS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('rope'), d.rope / 10.6, `${d.rope.toFixed(1)} m`, m.rope / 10.6), bar(t('grip'), d.grip / 0.76, `${Math.round(d.grip * 100)} cm`, m.grip / 0.76), bar(t('force'), d.force / 196, `${Math.round(d.force)} kg`, m.force / 196))); }
     else { const l = up(PINPOINTERS), m = l.find((d) => d.key === used)!; cards = l.map((d) => card(d, bar(t('range'), d.range / 0.37, `${Math.round(d.range * 100)} cm`, m.range / 0.37), bar(t('focus'), d.focus / 2.4, `×${d.focus.toFixed(1)}`, m.focus / 2.4))); }
     return [el('div', { class: 'wares' }, ...cards), el('p', { class: 'hint' }, el('i'), t('compared'))];
   }

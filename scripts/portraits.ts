@@ -17,8 +17,8 @@ import '@babylonjs/core/Materials/Textures/Loaders/hdrTextureLoader';
 import { Geo, mixHex, rgb, type V3 } from '../src/client/geo';
 import { sculpt } from '../src/client/metalwork';
 import { detectorParts } from '../src/client/detectors';
-import { batteryParts, markerParts, probeParts, questParts, spadeParts, torchParts } from '../src/client/tools';
-import { DEFAULT_OUTFIT, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS } from '../src/shared/catalog';
+import { batteryParts, markerParts, magnetParts, probeParts, questParts, spadeParts, torchParts } from '../src/client/tools';
+import { DEFAULT_OUTFIT, DETECTORS, DIGGERS, FINDS, findType, MAGNETS, PINPOINTERS } from '../src/shared/catalog';
 import { hashString } from '../src/shared/rng';
 import { Figure } from '../src/client/figure';
 
@@ -156,6 +156,7 @@ for (const d of DETECTORS) GEAR[d.key] = () => {
 const single = (g: Geo, x: number, y: number, z: number, r = 0.5): void => { g.fit(0.48); const m = develop(g as FineGeo, 2); m.rotation.set(x, y, z); frame(r); };
 for (const d of DIGGERS) GEAR[d.key] = () => single(fine((G) => spadeParts(d, G)).geo, 0.8, -0.75, 0.2);
 for (const d of PINPOINTERS) GEAR[d.key] = () => single(fine((G) => probeParts(d, G)).geo, 0.7, -0.85, 0.1);
+for (const d of MAGNETS) GEAR[d.key] = () => single(fine((G) => magnetParts(d, G)), -0.62, 0.5, 0.12);
 GEAR.torch = () => single(fine((G) => torchParts(G)), 0.35, 0.75, 0.25);
 GEAR.battery = () => single(fine((G) => batteryParts(G)), 0.3, 0.4, -0.2);
 GEAR.marker = () => single(fine((G) => markerParts(G)), 0.1, -0.35, 0.08);

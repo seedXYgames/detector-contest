@@ -2,7 +2,7 @@
 import type { Text } from './catalog';
 import { Rng } from './rng';
 
-export type QuestWhat = 'good' | 'coin' | 'water' | 'coinWater' | 'night' | 'deep' | 'red' | 'junk' | 'uncommon' | 'rare' | 'bell' | 'sell' | 'museum' | 'cover' | 'treasure';
+export type QuestWhat = 'good' | 'coin' | 'water' | 'coinWater' | 'night' | 'deep' | 'red' | 'junk' | 'uncommon' | 'rare' | 'bell' | 'sell' | 'museum' | 'cover' | 'treasure' | 'magnet';
 export interface Quest { key: string; what: QuestWhat; goal: number; coins: number; xp: number; text: Text }
 /** Entro questa distanza (m) dalla riva un pezzo è «vicino all'acqua»; da questa profondità (m) è «profondo». */
 export const NEAR_WATER = 7, QUEST_DEEP = 0.25;
@@ -21,6 +21,7 @@ export const DAILY: Quest[] = [
   q('d-bell', 'bell', 2, 30, 50, 'Trova 2 targhe', 'Find 2 plaques'),
   q('d-sell', 'sell', 60, 30, 40, 'Guadagna 60 monete all’emporio', 'Earn 60 coins at the shop'),
   q('d-museum', 'museum', 2, 30, 40, 'Esponi 2 pezzi nuovi nella tua collezione', 'Put 2 new pieces in your collection'),
+  q('d-magnet', 'magnet', 3, 40, 60, 'Ripesca 3 pezzi dall’acqua con il magnete', 'Fish 3 pieces out of the water with the magnet'),
   q('d-cover', 'cover', 8, 25, 40, 'Ricopri 8 buche', 'Fill in 8 holes'),
 ];
 export const WEEKLY: Quest[] = [
@@ -32,6 +33,7 @@ export const WEEKLY: Quest[] = [
   q('w-night', 'night', 20, 180, 300, 'Trova 20 pezzi di notte', 'Find 20 pieces at night'),
   q('w-deep', 'deep', 12, 200, 300, 'Trova 12 pezzi a più di 25 cm', 'Find 12 pieces deeper than 25 cm'),
   q('w-junk', 'junk', 30, 150, 250, 'Porta via 30 rottami', 'Clear away 30 pieces of junk'),
+  q('w-magnet', 'magnet', 20, 200, 300, 'Ripesca 20 pezzi dall’acqua con il magnete', 'Fish 20 pieces out of the water with the magnet'),
   q('w-sell', 'sell', 500, 180, 250, 'Guadagna 500 monete all’emporio', 'Earn 500 coins at the shop'),
   q('w-museum', 'museum', 10, 180, 250, 'Esponi 10 pezzi nuovi nella tua collezione', 'Put 10 new pieces in your collection'),
 ];

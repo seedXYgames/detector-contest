@@ -1,4 +1,5 @@
 import {Geo,mixHex} from './geo';
+import {ironwork} from './ironwork';
 import {lathe} from './masonry';
 import {findType, type Art, FINDS} from '../shared/catalog';
 import {hashString} from '../shared/rng';
@@ -156,6 +157,7 @@ export function sculpt(g:Geo,key:string,tone:number,grade:number) {
     }
     case 'nail':g.push().tr(0,0.5,0).rz(0.56).cyl(0,0,0,0.012,0.086,1,c).cyl(0,0.48,0,0.194,0.18,0.087,hi).pop();break;
     case 'cap':round(0,0.5,0,0.403,c,0.13,16);radial(16,()=>g.box(0,0.409,-0.06,0.109,0.108,0.18,lo));star(0,0.5,0.08,0.27,5,hi);break;
+    case 'iron':ironwork(g,key,{c,hi,lo,gem});break;
     case 'scrap':for(let i=0;i<4;i++)g.push().tr(i*0.17-0.25,0.5,0).rz(i*0.41).box(0,0,i*0.055,0.201,0.81-i*0.098,0.064,i%2?c:lo).pop();break;
   }
 }

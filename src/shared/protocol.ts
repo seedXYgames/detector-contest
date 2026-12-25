@@ -6,7 +6,7 @@ import type { Weather } from './signal';
 import type { ArenaSize } from './world';
 
 /** 'none' = mani vuote */
-export type Tool = 'detector' | 'digger' | 'pinpointer' | 'none';
+export type Tool = 'detector' | 'digger' | 'pinpointer' | 'magnet' | 'none';
 
 // ---------------------------------------------------------------- dal browser
 
@@ -21,6 +21,8 @@ export type ClientMessage =
   | { t: 'coil'; manual?:boolean; p: [number, number, number][] }
   /** punta del pinpointer: quota rispetto alla superficie originaria (negativa = dentro la buca) */
   | { t: 'probe'; x: number; y: number; z: number }
+  /** dove si trova il magnete lanciato; `off` = il pezzo si è staccato o la corda è stata ritirata */
+  | { t: 'line'; x: number; z: number; off?: 'slip' | 'in' }
   /** richiesta con risposta; `id` univoco: ripeterla restituisce lo stesso esito */
   | { t: 'req'; id: string; op: string; args: Record<string, unknown> };
 
@@ -29,7 +31,7 @@ export type ClientMessage =
 export interface PlayerView {
   title?: number;
   id: number; name: string; level: number; club: string | null; x: number; z: number; yaw: number; tool: Tool;
-  coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string; digger: string; pinpointer: string; boosts?: Partial<Record<Tool, number>>;
+  coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string; digger: string; pinpointer: string; magnet: string; /** magnete in acqua */ line?: [number, number]; boosts?: Partial<Record<Tool, number>>;
   badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** a mezz'aria per un salto */ up?: boolean; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
 /** Rango sopra il nome; `rank` nullo = in piazzamento. */
@@ -127,6 +129,8 @@ export type ServerMessage =
   /** letture arrivate dallo strumento, in ordine: [ID, intensità, quota buona] */
   | { t: 'signal'; r: [number, number, number][] }
   | { t: 'pin'; v: number }
+  /** magnete in acqua: ferro vicino (0..1); `load` = peso agganciato rispetto alla forza, oltre 1 non si solleva */
+  | { t: 'mag'; v: number; load?: number }
   | { t: 'hole'; hole: HoleView }
   | { t: 'holeGone'; id: number }
   | { t: 'log'; entry: LogEntry }

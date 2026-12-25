@@ -4,9 +4,9 @@ import { findType, REWARD } from '../src/shared/catalog';
 import type { DungeonView, MatchRow, MatchView, ServerMessage, Standing, WarRow, WarSide, WarView } from '../src/shared/protocol';
 import { expected, gatherTen, pairUp, PLACEMENT, rankOf, REPEAT_DAYS, repeatFactor, splitTeams, START_MMR, stepOf, WAR_MAX, winnerOf, type Mode, type Ranked, type Score } from '../src/shared/rank';
 import { arenaStart, generateArena, PLACES, type ArenaSize, type Vec2 } from '../src/shared/world';
-import { arenaStock, bury } from './bury';
+import { arenaStock, arenaWater, bury, sink } from './bury';
 import type { Row } from './db';
-import { Field, memoryStore, refuse } from './field';
+import { Field, memoryStore, refuse, type Item } from './field';
 import type { Area, Game, Session } from './game';
 
 type Later = (() => void)[];
@@ -110,7 +110,7 @@ export class Dungeon {
     });
     const area: Area = { key: `match:${id}`, match: null, field: undefined as unknown as Field };
     area.field = new Field(world, memoryStore(), g.showIn(area), () => g.time());
-    const stock = bury(world, arenaStock(size), `g${id}`, randomBytes(16).toString('hex'));
+    const secret = randomBytes(16).toString('hex'), stock = [...bury(world, arenaStock(size), `g${id}`, secret), ...sink(world, arenaWater(size), `g${id}w`, secret)];
     g.db.tx(() => {
       for (const it of stock) {
         g.db.run('INSERT INTO object_ids(ref) VALUES (?)', 'item:' + it.id);
@@ -170,13 +170,18 @@ export class Dungeon {
 
   take(s: Session, m: Match, id: string, near: (x: number, z: number) => void, after: Later): unknown {
     this.assertLive(m);
-    const p = m.mates.get(s.player)!, { it, hole } = m.area.field.exposed(id), t = this.g.time();
+    const { it, hole } = m.area.field.exposed(id);
     near(hole.x, hole.z);
+    return this.gain(s, m, it, () => m.area.field.remove(it, hole), after);
+  }
+  /** Assegna un pezzo di gara; `lift` lo toglie dal terreno. */
+  gain(s: Session, m: Match, it: Item, lift: () => void, after: Later): unknown {
+    const id = it.id, p = m.mates.get(s.player)!, t = this.g.time();
     const type = findType(it.type), { points } = REWARD[type.rarity];
     this.g.db.run('INSERT INTO match_finds VALUES (?, ?, ?, ?, ?, ?)', m.id, id, s.player, it.type, points, t);
     this.g.log('matchFind', s.player, { match: m.id, item: id, type: it.type, points });
     after.push(() => {
-      m.area.field.remove(it, hole);
+      lift();
       if (type.rarity === 'junk') return;
       p.points += points; p.count++;
       if (!m.best || points > m.best.points) m.best = { player: p.name, type: it.type, points };

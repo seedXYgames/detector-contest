@@ -18,7 +18,7 @@ export const REWARD: Record<Rarity, { xp: number; points: number }> = {
   unique: { xp: 800, points: 250 },
 };
 
-export type Art = 'coin' | 'ring' | 'chain' | 'seal' | 'plate' | 'brooch' | 'key' | 'crown' | 'goblet' | 'dagger' | 'compass' | 'buckle' | 'nail' | 'cap' | 'scrap';
+export type Art = 'coin' | 'ring' | 'chain' | 'seal' | 'plate' | 'brooch' | 'key' | 'crown' | 'goblet' | 'dagger' | 'compass' | 'buckle' | 'nail' | 'cap' | 'scrap' | 'iron';
 
 export interface FindType {
   key: string;
@@ -37,6 +37,8 @@ export interface FindType {
   /** 0 = tondo, 1 = lungo e sottile: più è allungato, più l'ID dipende dalla direzione. */
   elong: number;
   depth: [number, number];
+  /** Peso in kg: ce l'hanno solo i pezzi di ferro sul fondo dell'acqua, che si recuperano soltanto con il magnete. */
+  weight?: number;
 }
 
 type RelicSpec = [string, Art, Rarity, number, number, number, string, string, string];
@@ -131,12 +133,35 @@ export const FINDS: FindType[] = [
     story: { it: 'Potrebbe essere stato qualunque cosa. Ha scelto di non dirlo.', en: 'It could have been anything. It would rather not say.' },
   },
 ];
+type SunkSpec = [string, Rarity, number, number, number, string, string, string, string, string];
+/** Ferro sul fondo di laghi e torrenti: chiave, rarità, quantità, valore, kg, colore, nome e storia. */
+const sunk: SunkSpec[] = [
+  ['tin-can', 'junk', 260, 1, 0.2, '#8a8f8c', 'Barattolo di latta', 'Tin can', 'Pesche sciroppate. Il fondo del lago le ha digerite.', 'Peaches in syrup. The lake bed has digested them.'],
+  ['old-bolt', 'junk', 240, 1, 0.5, '#7d5a44', 'Bullone di ferro', 'Iron bolt', 'Da qualche parte c’è un ponte con un bullone in meno.', 'Somewhere a bridge is one bolt short.'],
+  ['mooring-chain', 'junk', 160, 2, 9, '#6d5a4c', 'Catena d’ormeggio', 'Mooring chain', 'Teneva ferma una barca. Ora la barca dov’è?', 'It kept a boat in place. Where is the boat now?'],
+  ['horseshoe', 'common', 140, 6, 1.2, '#8c7462', 'Ferro di cavallo del guado', 'Ford horseshoe', 'Il cavallo è arrivato all’altra riva. Il ferro no.', 'The horse made it across. The shoe did not.'],
+  ['mill-padlock', 'common', 130, 8, 1.6, '#a58a52', 'Lucchetto del mulino', 'Mill padlock', 'Chiuso. La chiave è sempre stata il problema.', 'Locked. The key was always the problem.'],
+  ['cast-pan', 'common', 130, 7, 3, '#4f5357', 'Padella di ghisa', 'Cast iron pan', 'Un pescatore l’ha persa insieme alla cena.', 'An angler lost it together with dinner.'],
+  ['miner-lamp', 'common', 120, 10, 2.2, '#b18a48', 'Lanterna del barcaiolo', 'Ferryman lantern', 'Ha illuminato la traversata fino a un certo punto.', 'It lit the crossing, up to a point.'],
+  ['mill-cog', 'common', 120, 9, 11, '#776557', 'Ingranaggio del mulino', 'Mill cog', 'Undici denti buoni e uno spezzato, quello che ha fermato la macina.', 'Eleven good teeth and a broken one: the one that stopped the mill.'],
+  ['cannonball', 'uncommon', 70, 26, 14, '#5c6266', 'Palla di cannone', 'Cannonball', 'Mirava al ponte. Ha mancato il ponte.', 'It was aimed at the bridge. It missed the bridge.'],
+  ['ford-helmet', 'uncommon', 60, 32, 4, '#93a0a6', 'Elmo del guado', 'Ford helmet', 'Ammaccato sul lato sinistro, dove si guarda la corrente.', 'Dented on the left, the side that faces the current.'],
+  ['boat-anchor', 'uncommon', 50, 34, 28, '#66717a', 'Ancora della barca', 'Boat anchor', 'Ha fatto il suo lavoro meglio del previsto.', 'It did its job better than expected.'],
+  ['river-sword', 'rare', 18, 135, 3, '#aebcc6', 'Spada del torrente', 'River sword', 'Gettata in acqua di proposito: il nodo sull’elsa è un giuramento.', 'Thrown in on purpose: the knot on the hilt is an oath.'],
+  ['ferry-bell', 'rare', 12, 160, 42, '#c1974e', 'Campana del traghetto', 'Ferry bell', 'Chi abita sulla riva giura di sentirla nelle notti di nebbia.', 'People on the shore swear they hear it on foggy nights.'],
+  ['strongbox', 'exceptional', 5, 460, 85, '#6b7f86', 'Forziere del dazio', 'Toll strongbox', 'Tre serrature, nessuna forzata. Qualcuno voleva tornare a prenderlo.', 'Three locks, none of them forced. Someone meant to come back for it.'],
+  ['king-trident', 'unique', 1, 1600, 24, '#e4b956', 'Tridente del Re Pescatore', 'Trident of the Fisher King', 'Le tre punte segnano i tre laghi più antichi della valle.', 'Its three points mark the three oldest lakes in the valley.'],
+];
+// in fondo all'elenco: l'indice dei reperti già sepolti non cambia
+FINDS.push(...sunk.map(([key, rarity, count, value, weight, color, it, en, sit, sen]): FindType => ({ key, art: 'iron', rarity, count, value, weight, color, name: { it, en }, story: { it: sit, en: sen }, id: 20, size: 1, elong: 0, depth: [0.1, 0.1] })));
+/** Pezzo che sta sul fondo dell'acqua. */
+export const isSunk = (f: FindType): boolean => f.weight !== undefined;
 /** Quota di ogni tipo in un'arena del Dungeon: niente pezzi unici, quelli appartengono alla mappa del mese. */
 export const ARENA_SHARE: Partial<Record<Rarity, number>> = { common: 0.78, uncommon: 0.18, rare: 0.03, exceptional: 0.01 };
 /** Pezzi buoni e rottami sepolti in un'arena. */
-export const ARENA_STOCK = { duel: { good: 240, junk: 100 }, team: { good: 500, junk: 200 } } as const;
+export const ARENA_STOCK = { duel: { good: 240, junk: 100, sunk: 28 }, team: { good: 500, junk: 200, sunk: 44 } } as const;
 /** Nel Dungeon tutti usano la stessa dotazione. */
-export const ARENA_KIT = { detector: 'tasso', digger: 'vanghetta', pinpointer: 'pungiglione' } as const;
+export const ARENA_KIT = { detector: 'tasso', digger: 'vanghetta', pinpointer: 'pungiglione', magnet: 'polpo' } as const;
 export const FIND = new Map(FINDS.map((f) => [f.key, f]));
 export const findType = (key: string): FindType => {
   const f = FIND.get(key);
@@ -163,6 +188,16 @@ export const PINPOINTERS: PinpointerModel[] = [
   { key: 'spillo', name: { it: 'Spillo', en: 'Pin' }, price: 0, range: 0.24, focus: 1, color: '#d9812e' },
   { key: 'pungiglione', name: { it: 'Pungiglione', en: 'Stinger' }, price: 80, range: 0.3, focus: 1.9, color: '#c9a13a' },
 ];
+export interface MagnetModel { key: string; name: Text; price: number; /** m di corda */ rope: number; /** m entro cui il ferro si attacca */ grip: number; /** kg che regge */ force: number; color: string }
+export const MAGNETS: MagnetModel[] = [
+  { key: 'girino', name: { it: 'Girino', en: 'Tadpole' }, price: 0, rope: 5, grip: 0.38, force: 35, color: '#2f7f86' },
+  { key: 'polpo', name: { it: 'Polpo', en: 'Octopus' }, price: 160, rope: 7, grip: 0.5, force: 80, color: '#d9812e' },
+  { key: 'kraken', name: { it: 'Kraken', en: 'Kraken' }, price: 560, rope: 9.5, grip: 0.62, force: 160, color: '#c9a13a' },
+];
+/** m/s a cui il magnete striscia sul fondo quando non regge niente. */
+export const DRAG_SPEED = 2.1;
+/** Velocità a cui si può tirare un pezzo senza che si stacchi: più pesa rispetto alla forza del magnete, più si va piano. */
+export const haulSpeed = (weight: number, force: number): number => 1.5 * (1 - 0.7 * Math.min(1, weight / force));
 /** Marker: si consumano piantandoli e tutti li vedono sulla mappa. Ognuno parte con qualche pezzo di scorta. */
 export const MARKER_PRICE = 5, MARKERS_START = 3, MARKERS_MAX = 10;
 /** Attesa fra una scavata e l'altra, in ms. */
@@ -171,9 +206,9 @@ export const BATTERY_PRICE = 5;
 /** Minuti reali di luce con una batteria. */
 export const BATTERY_MINUTES = 25;
 
-export type ToolSlot = 'detector' | 'digger' | 'pinpointer';
+export type ToolSlot = 'detector' | 'digger' | 'pinpointer' | 'magnet';
 export const BAG_CAPACITY = 40;
-export const TOOLS: Record<ToolSlot, { key: string; name: Text; price: number; color: string }[]> = { detector: DETECTORS, digger: DIGGERS, pinpointer: PINPOINTERS };
+export const TOOLS: Record<ToolSlot, { key: string; name: Text; price: number; color: string }[]> = { detector: DETECTORS, digger: DIGGERS, pinpointer: PINPOINTERS, magnet: MAGNETS };
 
 /** Gli strumenti usano la stessa scala di rarità dei reperti: di serie, di mezzo, il migliore. */
 export const toolRarity = (key: string): Rarity => (['common', 'rare', 'exceptional'] as const)[Object.values(TOOLS).reduce((n, l) => Math.max(n, l.findIndex((x) => x.key === key)), 0)];
@@ -260,10 +295,11 @@ export const DEFAULT_OUTFIT: Outfit = { top: { key: 'tee', color: 0 }, legs: { k
 export const UPGRADE_CHANCES = [100, 100, 100, 85, 70, 55, 40, 25, 10] as const;
 export const upgradePrice = (level: number) => 25 * (level + 1) ** 2;
 
-export function boosted<T extends DetectorModel | DiggerModel | PinpointerModel>(tool: T, level = 0): T {
+export function boosted<T extends DetectorModel | DiggerModel | PinpointerModel | MagnetModel>(tool: T, level = 0): T {
   if (!level) return tool;
   const gain = 1 + level * 0.025;
   if ('depth' in tool) return { ...tool, depth: tool.depth * gain, response: Math.round(tool.response / gain), stability: tool.stability + (1 - tool.stability) * 0.05 * level };
   if ('radius' in tool) return { ...tool, radius: tool.radius * gain, bite: tool.bite * gain };
+  if ('force' in tool) return { ...tool, force: tool.force * gain, grip: tool.grip * gain, rope: tool.rope * (1 + level * 0.012) };
   return { ...tool, range: tool.range * gain, focus: tool.focus * gain };
 }

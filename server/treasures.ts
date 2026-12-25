@@ -1,5 +1,5 @@
 // Mappe del tesoro: alcuni ritrovamenti ne nascondono una. Porta a un pezzo raro in tre tappe, da soli o con il Club.
-import { FINDS, findType, type Rarity } from '../src/shared/catalog';
+import { FINDS, findType, isSunk, type Rarity } from '../src/shared/catalog';
 import type { Clue, MapNote, TreasureView } from '../src/shared/protocol';
 import { BURY_GAP, diggable, shoreAt, soilAt, type Vec2 } from '../src/shared/world';
 import { refuse } from './field';
@@ -36,7 +36,7 @@ export class Treasures {
       if (diggable(w, p.x, p.z, trees, BURY_GAP)) at = p;
     }
     if (!at) return;
-    const { x, z } = at, pool = FINDS.filter((f) => f.rarity === (Math.random() < 0.1 ? 'exceptional' : 'rare')), type = pool[Math.floor(Math.random() * pool.length)].key;
+    const { x, z } = at, pool = FINDS.filter((f) => !isSunk(f) && f.rarity === (Math.random() < 0.1 ? 'exceptional' : 'rare')), type = pool[Math.floor(Math.random() * pool.length)].key;
     const rings = RINGS.map((r): [number, number] => { const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r * 0.7; return [Math.round(x + Math.cos(a) * d), Math.round(z + Math.sin(a) * d)]; });
     const site = w.sites.filter((q) => Math.hypot(q.x - x, q.z - z) < 40).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     const clue: Clue = {

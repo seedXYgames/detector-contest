@@ -1,6 +1,6 @@
 // Un terreno scavabile: reperti, buche e zolle. Lo usano sia la mappa del mese (salvata nell'archivio) sia le arene
 // del Dungeon (temporanee, solo in memoria). Le modifiche in memoria avvengono dopo la conferma del salvataggio.
-import type { DiggerModel } from '../src/shared/catalog';
+import { findType, isSunk, type DiggerModel } from '../src/shared/catalog';
 import { resettle } from './bury';
 import { deepest, dugAt, HOLE_REACH, MAX_DEPTH, type Scoop } from '../src/shared/holes';
 import type { HoleView } from '../src/shared/protocol';
@@ -39,6 +39,8 @@ export class Field {
   readonly items = new Map<string, Item>();
   readonly holes = new Map<number, Hole>();
   private cells = new Map<number, Set<Item>>();
+  /** pezzi sul fondo dell'acqua: detector, vanga e pinpointer non li sentono */
+  private deep = new Map<number, Set<Item>>();
   private holeCells = new Map<number, Set<Hole>>();
 
   constructor(readonly world: World, private store: Store, private show: Show, private now: () => number) { this.trees = new TreeIndex(world); }
@@ -48,7 +50,7 @@ export class Field {
   freeCovered(): number {
     let n = 0;
     for (const it of [...this.items.values()]) {
-      if (it.state !== 'buried' || diggable(this.world, it.x, it.z, this.trees)) continue;
+      if (it.state !== 'buried' || isSunk(findType(it.type)) || diggable(this.world, it.x, it.z, this.trees)) continue;
       const to = resettle(this.world, this.trees, it, (x, z) => this.around(x, z).some((o) => o !== it && Math.hypot(o.x - x, o.z - z) < 1));
       if (!to) continue;
       this.unindex(it);
@@ -57,8 +59,9 @@ export class Field {
     }
     return n;
   }
-  private index(it: Item): void { const k = keyOf(it.x, it.z, 1), c = this.cells.get(k); if (c) c.add(it); else this.cells.set(k, new Set([it])); }
-  private unindex(it: Item): void { this.cells.get(keyOf(it.x, it.z, 1))?.delete(it); }
+  private index(it: Item): void { const at = this.layer(it), k = keyOf(it.x, it.z, 1), c = at.get(k); if (c) c.add(it); else at.set(k, new Set([it])); }
+  private layer(it: Item): Map<number, Set<Item>> { return isSunk(findType(it.type)) ? this.deep : this.cells; }
+  private unindex(it: Item): void { this.layer(it).get(keyOf(it.x, it.z, 1))?.delete(it); }
   setHole(h: Hole): void {
     this.dropHole(h.id);
     this.holes.set(h.id, h);
@@ -72,6 +75,21 @@ export class Field {
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const it of this.cells.get(keyOf(x + i, z + j, 1)) ?? []) out.push(it);
     return out;
   }
+  /** Pezzi sul fondo entro `r` (al massimo 2 m), dal più vicino. */
+  sunkNear(x: number, z: number, r: number): { it: Item; d: number }[] {
+    const out: { it: Item; d: number }[] = [];
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) for (const it of this.deep.get(keyOf(x + i, z + j, 1)) ?? []) { const d = Math.hypot(it.x - x, it.z - z); if (d <= r) out.push({ it, d }); }
+    return out.sort((a, b) => a.d - b.d);
+  }
+  /** Un pezzo sfuggito al magnete resta dove è caduto. */
+  settleSunk(id: string, x: number, z: number): void {
+    const it = this.items.get(id);
+    if (!it) return;
+    const moved: Item = { ...it, x: +x.toFixed(2), z: +z.toFixed(2) };
+    this.store.item(moved); this.unindex(it); this.addItem(moved); this.show.item(moved, moved);
+  }
+  /** Ripescato: esce dal terreno senza buca. */
+  lift(it: Item): void { this.unindex(it); this.items.delete(it.id); this.show.item(it, null); }
   private holesNear(x: number, z: number): Hole[] {
     const out: Hole[] = [];
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const h of this.holeCells.get(keyOf(x + i * CELL, z + j * CELL, CELL)) ?? []) out.push(h);

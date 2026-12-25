@@ -56,7 +56,12 @@ if(cK>-0.5){
 `,
       // controluce morbido: segue la luce che c'è, quindi di notte non brilla
       CUSTOM_FRAGMENT_BEFORE_FOG: `#ifdef DCCOAT
-if(cK>-0.5){float rm=pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0);color.rgb+=(baseColor.rgb*0.5+0.12)*rm*dot(color.rgb,vec3(0.6))*(cK<0.5?vec3(1.15,0.8,0.65):vec3(0.8));}
+if(cK>-0.5){
+  // al sole pieno i colori chiari non devono sbiancare: si comprime la luce, non la tinta
+  float hm=max(color.r,max(color.g,color.b)),hc=cK<0.5?0.4:0.62,ht=hm>hc?hc+0.2*(1.0-exp((hc-hm)/0.3)):hm;
+  // la luce fredda del cielo non deve ingrigire la pelle né accendere di blu le stoffe
+  color.rgb=ht*mix(color.rgb/max(hm,0.001),baseColor.rgb/max(0.001,max(baseColor.r,max(baseColor.g,baseColor.b))),cK<0.5?0.75:0.4);
+  float rm=pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0);color.rgb+=(baseColor.rgb*0.5+0.12)*rm*dot(color.rgb,vec3(0.6))*(cK<0.5?vec3(0.6,0.4,0.32):vec3(0.8));}
 #endif
 `,
     };

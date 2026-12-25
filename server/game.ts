@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, MARKERS_MAX, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
+  BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   WEAR_BY_KEY, WEAR_COLORS, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
@@ -10,14 +10,14 @@ import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindE
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { CADDY, COIL_R, collide, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { CADDY, COIL_R, collide, fishable, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { Bots } from './bots';
-import { bury, monthStock, scatter, type Buried, type Stock } from './bury';
+import { bury, monthStock, scatter, sink, waterStock, type Buried, type Stock } from './bury';
 import { Caddies } from './caddies';
 import { Db, type Row } from './db';
 import { Dungeon, type Match } from './dungeon';
-import { Field, Refusal, refuse, type Hole, type Show, type Store } from './field';
+import { Field, Refusal, refuse, type Hole, type Item, type Show, type Store } from './field';
 import { Market } from './market';
 import { Museum } from './museum';
 import { Social } from './social';
@@ -43,6 +43,8 @@ export interface Session {
   logged: { x: number; z: number; at: number };
   instrument: Instrument;
   seenCoil: number;
+  /** magnete in acqua e pezzo agganciato */
+  line?: { x: number; z: number; at: number; item: string | null; /** pezzo appena sfuggito: serve un attimo per riprenderlo */ lost?: { id: string; until: number } } | null;
   /** connessione autorizzata alla modalità god */
   trusted: boolean;
   god: boolean;
@@ -68,7 +70,7 @@ const str = (v: unknown, max: number): string => (typeof v === 'string' && v.len
 const clean = (s: string): string => s.replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
 
 /** Ciò che non si può fare dal sedile di un caddy. */
-const HANDS = new Set(['dig', 'cover', 'sift', 'take']);
+const HANDS = new Set(['dig', 'cover', 'sift', 'take', 'cast', 'haul']);
 
 export class Game {
   readonly sessions = new Set<Session>();
@@ -138,7 +140,7 @@ export class Game {
   prepare(month: string): void {
     if (this.db.get('SELECT 1 FROM worlds WHERE month = ?', month)) return;
     const seed = randomInt(1, 2 ** 31), secret = randomBytes(16).toString('hex');
-    const items = bury(generateWorld(seed), monthStock(), month, secret);
+    const world = generateWorld(seed), items = [...bury(world, monthStock(), month, secret), ...sink(world, waterStock(), month + '-w', secret)];
     this.db.tx(() => {
       this.db.run('INSERT INTO worlds (month, seed, secret, generator, prepared_at) VALUES (?, ?, ?, ?, ?)', month, seed, secret, GENERATOR_VERSION, this.now());
       for (const t of items) this.db.run('INSERT INTO items (id, month, type, x, z, depth, depth0, angle, salt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', t.id, month, t.type, t.x, t.z, t.depth, t.depth, t.angle, t.salt);
@@ -176,6 +178,14 @@ export class Game {
     if (extra.length) {
       const existing = this.db.all('SELECT type,x,z,depth,angle,salt FROM items WHERE month = ?', month) as unknown as Buried[];
       const items = bury(f.world, extra, month + '-extra-'+randomBytes(4).toString('hex'), randomBytes(16).toString('hex'), existing);
+      this.db.tx(() => {
+        for (const t of items) this.db.run('INSERT INTO items (id,month,type,x,z,depth,depth0,angle,salt) VALUES (?,?,?,?,?,?,?,?,?)', t.id, month, t.type, t.x, t.z, t.depth, t.depth, t.angle, t.salt);
+      });
+    }
+    // mappe preparate prima del magnete: il ferro finisce in acqua adesso
+    const wet: Stock = waterStock().map(([type, n]): [typeof type, number] => [type, n - (counts.get(type.key) ?? 0)]).filter(([, n]) => n > 0);
+    if (wet.length) {
+      const items = sink(f.world, wet, `${month}-w${randomBytes(4).toString('hex')}`, randomBytes(16).toString('hex'));
       this.db.tx(() => {
         for (const t of items) this.db.run('INSERT INTO items (id,month,type,x,z,depth,depth0,angle,salt) VALUES (?,?,?,?,?,?,?,?,?)', t.id, month, t.type, t.x, t.z, t.depth, t.depth, t.angle, t.salt);
       });
@@ -308,9 +318,9 @@ export class Game {
       const key = this.db.get('SELECT 1 FROM players WHERE token = ?', token) ? `uid:${account!.uid}` : token;
       const id = this.db.tx(() => {
         if (fixed) this.freeName(fixed, 0);
-        const { id } = this.db.run('INSERT INTO players (token, uid, name, created_at, body, detector, digger, pinpointer, outfit, x, z) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          key, account?.uid ?? null, name, this.now(), JSON.stringify(body), DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, JSON.stringify(DEFAULT_OUTFIT), SPAWN.x, SPAWN.z);
-        for (const k of [DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, ...FREE_WEAR]) this.db.run('INSERT INTO owned VALUES (?, ?)', id, k);
+        const { id } = this.db.run('INSERT INTO players (token, uid, name, created_at, body, detector, digger, pinpointer, magnet, outfit, x, z) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          key, account?.uid ?? null, name, this.now(), JSON.stringify(body), DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, JSON.stringify(DEFAULT_OUTFIT), SPAWN.x, SPAWN.z);
+        for (const k of [DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, ...FREE_WEAR]) this.db.run('INSERT INTO owned VALUES (?, ?)', id, k);
         this.log('register', id, { name });
         return id;
       });
@@ -328,7 +338,7 @@ export class Game {
       ...link, tutorial: this.careers.view(row.id,row.xp).tutorial, player: row.id, lastMove: t, lastDig: 0, lastChat: 0, logged: { x: row.x, z: row.z, at: t }, instrument: new Instrument(), seenCoil: 0, trusted: trusted || (!!row.uid && this.gods.has(row.name.toLowerCase())), god: false,
       view: {
         id: row.id, name: row.name, level: levelOf(row.xp), club: this.clubOf(row.id)?.name ?? null, x: row.x, z: row.z, yaw: 0, tool: 'detector', coil: null,
-        torch: false, outfit: JSON.parse(row.outfit), body: JSON.parse(row.body), detector: row.detector, digger: row.digger, pinpointer: row.pinpointer, badge: null,
+        torch: false, outfit: JSON.parse(row.outfit), body: JSON.parse(row.body), detector: row.detector, digger: row.digger, pinpointer: row.pinpointer, magnet: row.magnet, badge: null,
       },
       area: this.main,
     };
@@ -371,7 +381,7 @@ export class Game {
   }
   /** Teletrasporto fra la mappa del mese e un'arena. */
   enter(s: Session, area: Area, at: Vec2): void {
-    this.getOff(s);
+    this.getOff(s); this.reelIn(s);
     s.area = area;
     s.view.x = at.x; s.view.z = at.z; s.view.coil = null; s.instrument.reset(); s.lastMove = this.now();
     if (area.match) {
@@ -399,7 +409,7 @@ export class Game {
     if (!this.sessions.delete(s)) return;
     this.social.leave(s.player);
     if (this.byPlayer.get(s.player) === s) this.byPlayer.delete(s.player);
-    this.getOff(s);
+    this.getOff(s); this.reelIn(s);
     this.db.tx(() => {
       if (!s.area.match) this.db.run('UPDATE players SET x = ?, z = ? WHERE id = ?', s.view.x, s.view.z, s.player);
       this.db.run('UPDATE players SET torch = 0 WHERE id = ?', s.player);
@@ -504,6 +514,7 @@ export class Game {
       if (m.t === 'move') this.move(s, m);
       else if (m.t === 'coil') this.coil(s, m);
       else if (m.t === 'probe') this.probe(s, m);
+      else if (m.t === 'line') this.line(s, m);
       else if (m.t === 'ready' && m.area === s.area.key) this.dungeon.ready(s);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
@@ -516,8 +527,9 @@ export class Game {
     const dt = Math.min(1000, t - s.lastMove);
     s.lastMove = t;
     v.yaw = num(m.yaw);
-    if (m.tool === 'detector' || m.tool === 'digger' || m.tool === 'pinpointer' || m.tool === 'none') v.tool = m.tool satisfies Tool;
+    if (m.tool === 'detector' || m.tool === 'digger' || m.tool === 'pinpointer' || m.tool === 'magnet' || m.tool === 'none') v.tool = m.tool satisfies Tool;
     if (v.tool !== 'detector') v.coil = null;
+    if (s.line && v.tool !== 'magnet') this.reelIn(s);
     if (m.up === true && v.ride === undefined) v.up = true; else delete v.up;
     const f = s.area.field, match = s.area.match, top = v.ride === undefined ? MAX_SPEED : CADDY.top * 1.2;
     const ok = v.ride === undefined ? collide(f.world, f.trees, x, z) : rollCaddy(f.world, f.trees, x, z, v.yaw);
@@ -525,6 +537,7 @@ export class Game {
     v.x = x; v.z = z;
     // di corsa il detector è in spalla: la piastra non resta indietro
     if (v.coil && Math.hypot(v.coil[0] - x, v.coil[1] - z) > REACH.coil) v.coil = null;
+    if (s.line && (v.ride !== undefined || Math.hypot(s.line.x - x, s.line.z - z) > this.magnet(s).rope + 2)) this.reelIn(s);
     if (v.ride !== undefined) this.caddies.drive(v.ride, v);
     if (t - s.logged.at > 5000 && Math.hypot(x - s.logged.x, z - s.logged.z) > 3) {
       s.logged = { x, z, at: t };
@@ -570,6 +583,55 @@ export class Game {
     s.send({ t: 'pin', v: +pinpoint(d, model.range, model.focus).toFixed(3) });
   }
 
+  // ------------------------------------------------------------ pesca con il magnete
+
+  private magnet(s: Session) { return boosted(MAGNETS.find((m) => m.key === this.tool(s, 'magnet'))!, s.view.boosts?.magnet); }
+  /** Magnete lanciato: cade in un punto d'acqua entro la corda. */
+  private cast(s: Session, x: number, z: number): void {
+    this.inPlay(s);
+    if (s.view.tool !== 'magnet') refuse('bad');
+    this.near(s, x, z, this.magnet(s).rope + 0.6);
+    if (!fishable(s.area.field.world, x, z)) refuse('noWater');
+    this.reelIn(s);
+    s.line = { x, z, at: this.now(), item: null }; s.view.line = [+x.toFixed(2), +z.toFixed(2)];
+  }
+  /** La corda torna a riva: ciò che era agganciato resta sul fondo, dove è arrivato. */
+  private reelIn(s: Session): void {
+    const l = s.line;
+    delete s.view.line; s.line = null;
+    if (l?.item) this.db.tx(() => s.area.field.settleSunk(l.item!, l.x, l.z));
+  }
+  private line(s: Session, m: Extract<ClientMessage, { t: 'line' }>): void {
+    const l = s.line, v = s.view, f = s.area.field, t = this.now();
+    if (!l) return;
+    if (m.off === 'in') return this.reelIn(s);
+    const x = num(m.x), z = num(m.z), magnet = this.magnet(s), it = l.item ? f.items.get(l.item) : undefined, load = it ? findType(it.type).weight! : 0;
+    if (l.item && !it) l.item = null;
+    // si avvicina a chi tira, non più in fretta di quanto permette il peso
+    const top = it ? haulSpeed(load, magnet.force) : DRAG_SPEED, dt = Math.min(500, t - l.at) / 1000;
+    if (Math.hypot(x - l.x, z - l.z) > top * dt * 1.3 + 0.2 || Math.hypot(x - v.x, z - v.z) > magnet.rope + 1 || !(fishable(f.world, x, z) || Math.hypot(x - v.x, z - v.z) < 2.6)) return;
+    l.x = x; l.z = z; l.at = t; v.line = [+x.toFixed(2), +z.toFixed(2)];
+    if (it) {
+      if (m.off === 'slip') { this.db.tx(() => f.settleSunk(it.id, x, z)); l.item = null; l.lost = { id: it.id, until: t + 1500 }; }
+      return;
+    }
+    if (s.area.match && !this.dungeon.live(s.area.match)) return;
+    const busy = new Set([...this.sessions].filter((o) => o !== s && o.area === s.area && o.line?.item).map((o) => o.line!.item!)), found = f.sunkNear(x, z, magnet.grip * 3).find((o) => !busy.has(o.it.id));
+    if (!found) return s.send({ t: 'mag', v: 0 });
+    const near = Math.min(1, 1 - (found.d - magnet.grip) / (magnet.grip * 2)), ratio = findType(found.it.type).weight! / magnet.force;
+    if (found.d <= magnet.grip && !(l.lost?.id === found.it.id && t < l.lost.until)) { if (ratio <= 1) l.item = found.it.id; s.send({ t: 'mag', v: 1, load: +ratio.toFixed(3) }); } else s.send({ t: 'mag', v: +near.toFixed(3) });
+  }
+  /** Magnete tornato ai piedi del giocatore: se regge un pezzo, è suo. */
+  private haul(s: Session, after: (() => void)[]): unknown {
+    this.inPlay(s);
+    const l = s.line ?? refuse('noLine');
+    this.near(s, l.x, l.z, 2.8);
+    const it = l.item ? s.area.field.items.get(l.item) : undefined, done = () => { s.line = null; delete s.view.line; };
+    if (!it) { after.push(done); return { type: null }; }
+    const lift = () => { done(); s.area.field.lift(it); };
+    return s.area.match ? this.dungeon.gain(s, s.area.match, it, lift, after) : this.gain(s, it, { x: l.x, z: l.z }, lift, after);
+  }
+
   // ------------------------------------------------------------ richieste
 
   /** Le operazioni che cambiano qualcosa sono salvate con il loro esito: ripetere la richiesta restituisce lo stesso. */
@@ -610,6 +672,8 @@ export class Game {
     dig: (s, a, after) => this.dig(s, num(a.x), num(a.z), after),
     cover: (s, a, after) => this.cover(s, num(a.hole), after),
     sift: (s, a, after) => this.sift(s, num(a.hole), after),
+    cast: (s, a) => this.cast(s, num(a.x), num(a.z)),
+    haul: (s, _a, after) => this.haul(s, after),
     take: (s, a, after) => this.take(s, str(a.item, 32), str(a.month, 7), after),
     sell: (s, a, after) => this.sell(s, a.items, after),
     buyTool: (s, a) => this.buyTool(s, str(a.key, 40)),
@@ -785,8 +849,13 @@ export class Game {
   private take(s: Session, id: string, month: string, after: (() => void)[]): unknown {
     if (s.area.match) return this.dungeon.take(s, s.area.match, id, (x, z) => this.near(s, x, z, REACH.hand), after);
     if (month !== this.month) refuse('oldMonth');
-    const { it, hole: h } = this.main.field.exposed(id), t = this.now();
+    const { it, hole: h } = this.main.field.exposed(id);
     this.near(s, h.x, h.z, REACH.hand);
+    return this.gain(s, it, h, () => this.main.field.remove(it, h), after);
+  }
+  /** Assegna un pezzo trovato in `h`, dallo scavo o dall'acqua; `lift` lo toglie dal terreno. */
+  private gain(s: Session, it: Item, h: { id?: number; x: number; z: number }, lift: () => void, after: (() => void)[]): unknown {
+    const id = it.id, month = this.month, t = this.now();
     const { src, depth0 } = this.db.get('SELECT src, depth0 FROM items WHERE id = ?', id) ?? refuse('taken'), map = typeof src === 'string' && src.startsWith('t') ? Number(src.slice(1)) : null;
     if (map !== null) this.treasures.check(s.player, map);
     this.requireSpace(s.player);
@@ -795,17 +864,17 @@ export class Game {
     const type = findType(it.type), gain = REWARD[type.rarity], hour = gameHour(t), night = hour < 5 || hour >= 21, depth: number = depth0 ?? it.depth;
     this.db.run('INSERT INTO finds (item, month, player, type, at, points, xp, night, depth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, month, s.player, it.type, t, gain.points, gain.xp, night ? 1 : 0, depth);
     this.db.run('UPDATE players SET xp = xp + ? WHERE id = ?', gain.xp, s.player);
-    this.careers.advance(s,4);
+    if (h.id !== undefined) this.careers.advance(s,4);
     this.db.run('INSERT OR REPLACE INTO find_clubs(item,club) VALUES (?,?)',id,this.clubOf(s.player)?.id ?? null);
-    this.log('find', s.player, { item: id, type: it.type, rarity: type.rarity, x: it.x, z: it.z, hole: h.id, ...gain });
-    const w = this.world, one = (yes: boolean): number => (yes ? 1 : 0), good = type.rarity !== 'junk', coin = type.art === 'coin', water = shoreAt(w, h.x, h.z) < NEAR_WATER;
+    this.log('find', s.player, { item: id, type: it.type, rarity: type.rarity, x: it.x, z: it.z, hole: h.id ?? null, ...gain });
+    const w = this.world, one = (yes: boolean): number => (yes ? 1 : 0), good = type.rarity !== 'junk', sunk = isSunk(type), coin = type.art === 'coin', water = shoreAt(w, h.x, h.z) < NEAR_WATER;
     this.quests.hit(s.player, {
       good: one(good), junk: one(!good), uncommon: one(isNotable(type.rarity)), rare: one(isCelebrated(type.rarity)), coin: one(coin), bell: one(type.art === 'plate'),
-      water: one(good && water), coinWater: one(coin && water), night: one(good && night), deep: one(good && depth >= QUEST_DEEP), red: one(good && soilAt(w, h.x, h.z) === 'red'),
+      water: one(good && water), coinWater: one(coin && water), night: one(good && night), deep: one(good && depth >= QUEST_DEEP), magnet: one(sunk), red: one(good && soilAt(w, h.x, h.z) === 'red'),
     }, after);
     if (map !== null) this.treasures.found(s, map, after); else this.treasures.luck(s, type.rarity, after);
     after.push(() => {
-      this.main.field.remove(it, h);
+      lift();
       s.view.level = levelOf(this.row(s.player).xp);
       if (type.rarity === 'junk') return;
       // chi è in gara vede solo i ritrovamenti della sua gara
@@ -853,7 +922,7 @@ export class Game {
     const finds = this.db.get("SELECT count(*) AS n FROM items WHERE owner=? AND place='bag' AND sold_at IS NULL", player)!.n;
     const tools = this.db.all(`SELECT o.key FROM owned o JOIN players p ON p.id=o.player
       LEFT JOIN stored_tools st ON st.player=o.player AND st.key=o.key
-      WHERE o.player=? AND st.key IS NULL AND o.key NOT IN (p.detector,p.digger,p.pinpointer)`, player);
+      WHERE o.player=? AND st.key IS NULL AND o.key NOT IN (p.detector,p.digger,p.pinpointer,p.magnet)`, player);
     return { reserved, bagUsed: reserved + finds + tools.filter(o => !WEAR_BY_KEY.has(o.key)).length };
   }
   requireSpace(player: number, count = 1): void {
@@ -881,7 +950,8 @@ export class Game {
     const r = this.row(s.player), u = this.upgrades(s.player);
     s.view.digger = s.area.match ? ARENA_KIT.digger : r.digger;
     s.view.pinpointer = s.area.match ? ARENA_KIT.pinpointer : r.pinpointer;
-    s.view.boosts = s.area.match ? {} : { detector: u[r.detector], digger: u[r.digger], pinpointer: u[r.pinpointer] };
+    s.view.magnet = s.area.match ? ARENA_KIT.magnet : r.magnet;
+    s.view.boosts = s.area.match ? {} : { detector: u[r.detector], digger: u[r.digger], pinpointer: u[r.pinpointer], magnet: u[r.magnet] };
     s.instrument.reset();
   }
   private equip(s: Session, key: string): void {
@@ -1216,7 +1286,7 @@ export class Game {
       id: r.id, name: r.name, account: !!r.uid, ranks: { r1: this.dungeon.standing(player, 'r1'), r5: this.dungeon.standing(player, 'r5') }, shown: r.shown, money: r.money, xp: r.xp, points: this.db.get('SELECT coalesce(sum(points), 0) AS n FROM finds WHERE player = ?', player)!.n,
       club: club ? { id: club.id, name: club.name, leader: club.leader === player, vice: !!club.vice } : null,
       career, ...this.capacity(player), storedTools: this.db.all('SELECT key FROM stored_tools WHERE player=?', player).map(o => o.key),
-      serials, batteryIds, upgrades: this.upgrades(player), equipped: { detector: r.detector, digger: r.digger, pinpointer: r.pinpointer },
+      serials, batteryIds, upgrades: this.upgrades(player), equipped: { detector: r.detector, digger: r.digger, pinpointer: r.pinpointer, magnet: r.magnet },
       tools: owned.filter((k) => !WEAR_BY_KEY.has(k)), wear: owned.filter((k) => WEAR_BY_KEY.has(k)),
       batteries: r.batteries, markers: r.markers, charge: r.charge, torch: !!r.torch, outfit: JSON.parse(r.outfit), body: JSON.parse(r.body),
     };

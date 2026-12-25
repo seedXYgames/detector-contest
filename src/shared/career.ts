@@ -1,5 +1,5 @@
 import type { Body, Outfit, Text } from './catalog';
-export const toolLevel = (key: string) => key === 'gufo' || key === 'vanga' ? 5 : ['tasso','vanghetta','pungiglione'].includes(key) ? 2 : 1;
+export const toolLevel = (key: string) => ['gufo','vanga','kraken'].includes(key) ? 5 : ['tasso','vanghetta','pungiglione','polpo'].includes(key) ? 2 : 1;
 export const endurance = (level: number) => Math.min(25, 5*Math.floor(level/5));
 export const levelPrize = (level: number) => level === 5 ? 'trail' : level === 10 ? 'summit' : null;
 export const medal = (rank: number) => ['','gold','silver','bronze'][rank] ?? (rank <= 10 ? 'ten' : 'hundred');

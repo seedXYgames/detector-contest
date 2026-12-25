@@ -275,7 +275,7 @@ export class Panels {
       pointerdown: (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) stage.setPointerCapture(e.pointerId); },
       pointermove: (e: PointerEvent) => { if (stage.hasPointerCapture(e.pointerId)) this.h.turn(e.movementX); },
     } },
-      worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'),
+      worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'), worn('magnet', 'ml'),
       el('div', { class: 'br' },
         el('div', { class: 'slot small' }, el('b', { class: 'tag' }, t('markers')), icon(gearIcon('marker')), el('span', {}, t('spareN', { n: p.markers }))),
         el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), el('small', { class: 'dim' }, p.serials?.torch), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))),

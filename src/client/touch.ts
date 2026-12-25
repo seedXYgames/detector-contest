@@ -7,7 +7,7 @@ export interface TouchHost {
   look(dx: number, dy: number): void;
   coil(dx: number, dy: number): void;
   hold(on: boolean): void;
-  dig(): void; marker(): void; menu(): void; chat(): void; torch(): void; battery(): void; zoom(): void; jump(): void;
+  dig(): void; /** magnete: lancia */ cast(): void; marker(): void; menu(): void; chat(): void; torch(): void; battery(): void; zoom(): void; jump(): void;
 }
 const R = 52;
 
@@ -36,7 +36,7 @@ export class Touch {
     let px = 0, py = 0;
     this.drag(this.pad, (e, start) => {
       if (this.pad.dataset.tool === 'digger') { if (start) { this.h.dig(); this.digs = window.setInterval(() => this.h.dig(), 420); } return; }
-      if (start) this.h.hold(true); else this.h.coil(e.clientX - px, e.clientY - py);
+      if (this.pad.dataset.tool === 'magnet' && start) this.h.cast(); else if (start) this.h.hold(true); else this.h.coil(e.clientX - px, e.clientY - py);
       px = e.clientX; py = e.clientY;
     }, () => { clearInterval(this.digs); this.h.hold(false); });
   }
@@ -58,5 +58,5 @@ export class Touch {
     this.setTool(this.pad.dataset.tool ?? 'detector');
   }
   /** La zona sotto il pollice destro guida la piastra o la sonda, oppure scava. */
-  setTool(k: string): void { this.pad.dataset.tool = k; this.pad.hidden = k === 'none'; this.pad.replaceChildren(icon(k === 'digger' ? ICONS.dig : k === 'pinpointer' ? ICONS.pinpointer : ICONS.detector), el('span', {}, t(k === 'digger' ? 'dig' : k === 'pinpointer' ? 'padProbe' : 'padCoil'))); }
+  setTool(k: string): void { this.pad.dataset.tool = k; this.pad.hidden = k === 'none'; this.pad.replaceChildren(icon(k === 'digger' ? ICONS.dig : k === 'pinpointer' ? ICONS.pinpointer : k === 'magnet' ? ICONS.magnet : ICONS.detector), el('span', {}, t(k === 'digger' ? 'dig' : k === 'pinpointer' ? 'padProbe' : k === 'magnet' ? 'padMagnet' : 'padCoil'))); }
 }

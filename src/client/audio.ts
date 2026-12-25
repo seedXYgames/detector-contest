@@ -101,6 +101,13 @@ export class Sound {
     s.connect(b).connect(g).connect(this.world); s.start(t, Math.random()); s.stop(t + dur);
   }
   dig(): void { this.burst(900, 0.16, 0.5); this.burst(2600, 0.22, 0.14, 0.09); }
+  /** Corda che fischia, tonfo in acqua, ferro contro ferro, corda che scorre, scricchiola e molla. */
+  throwLine(): void { this.burst(1800, 0.3, 0.16, 0.24); this.burst(3200, 0.24, 0.07, 0.34); }
+  splash(k = 1): void { this.burst(420, 0.3, 0.6 * k); this.burst(2600, 0.42, 0.3 * k, 0.03); for (let i = 0; i < 4; i++) this.blip(500 + Math.random() * 700, 0.07, 0.03 * k, 'sine', 0.2 + i * 0.09); }
+  clank(k: number): void { this.burst(3800, 0.05, 0.5 * k); [1, 2.31, 3.9].forEach((m, i) => this.blip((k < 1 ? 210 : 640) * m, 0.4 - i * 0.1, 0.12 / (i + 1), i ? 'sine' : 'triangle')); }
+  reel(): void { this.burst(1500, 0.06, 0.07); }
+  creak(k: number): void { this.blip(120 + 90 * k, 0.09, 0.035 + 0.04 * k, 'sawtooth'); }
+  slip(): void { this.blip(520, 0.12, 0.1, 'triangle'); this.blip(260, 0.24, 0.1, 'triangle', 0.08); this.burst(600, 0.25, 0.3, 0.05); }
   cover(): void { for (let i = 0; i < 3; i++) this.burst(700, 0.2, 0.35, i * 0.14); }
   step(): void { this.burst(500, 0.07, 0.07); }
   /** Ronzio del caddy secondo la velocità, 0..1; null = a piedi. */

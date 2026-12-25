@@ -1,5 +1,5 @@
 // Archivio persistente: SQLite, con ogni transazione scritta su disco prima della conferma.
-import { MARKERS_START } from '../src/shared/catalog';
+import { MAGNETS, MARKERS_START } from '../src/shared/catalog';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -91,6 +91,7 @@ const COLUMNS: [string, string, string][] = [
   ['players', 'markers', `INTEGER NOT NULL DEFAULT ${MARKERS_START}`],
   ['clubs', 'rating', 'REAL NOT NULL DEFAULT 1000'], ['clubs', 'wars', 'INTEGER NOT NULL DEFAULT 0'],
   ['members', 'vice', 'INTEGER NOT NULL DEFAULT 0'],
+  ['players', 'magnet', `TEXT NOT NULL DEFAULT '${MAGNETS[0].key}'`],
   // place: zaino, collezione o asta. src: sepolto da una mappa del tesoro («t5»)
   ['items', 'depth0', 'REAL'], ['items', 'place', "TEXT NOT NULL DEFAULT 'bag'"], ['items', 'src', 'TEXT'],
   ['finds', 'night', 'INTEGER NOT NULL DEFAULT 0'], ['finds', 'depth', 'REAL NOT NULL DEFAULT 0'],
@@ -115,7 +116,11 @@ export class Db {
       if (!this.sql.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_uid ON players (uid) WHERE uid IS NOT NULL');
     this.sql.exec('CREATE INDEX IF NOT EXISTS items_src ON items (src) WHERE src IS NOT NULL;');
-    this.tx(() => this.registerObjects());
+    this.tx(() => {
+      this.registerObjects();
+      // chi giocava prima del magnete riceve quello di serie
+      this.run('INSERT OR IGNORE INTO owned (player, key) SELECT id, ? FROM players', MAGNETS[0].key);
+    });
   }
   private registerObjects(): void {
     this.sql.exec(`

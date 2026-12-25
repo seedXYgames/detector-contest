@@ -47,17 +47,18 @@ import { MatchHud } from './client/matchHud';
 import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
 import { rankName, rankSvg } from './client/rank';
+import { Fishing } from './client/fishing';
 import { Flags } from './client/flags';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARENA_KIT, DEFAULT_OUTFIT, DIG_COOLDOWN, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit } from './shared/catalog';
+import { ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { CADDY, clearLine, collide, floorAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, WAREHOUSE, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { CADDY, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, WAREHOUSE, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -126,7 +127,7 @@ const tracks = new Tracks(scene, { height: (x, z) => ground!.height(x, z), snowy
 const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 const figure = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m, true); });
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
-interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
+interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; line?: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
 const others = new Map<number, Other>();
 /** Salto: altezza da terra e velocità verticale. */
 interface Hop { y: number; v: number; up: boolean }
@@ -335,7 +336,7 @@ async function act(op: string, args: Record<string, unknown> = {}): Promise<Repl
   if (!r.ok && r.err !== 'slow') hud.toast(errorText(r.err));
   return r;
 }
-function dressMe(): void { if (profile) figure.dress(profile.body, tryOutfit ?? profile.outfit, kit()?.detector ?? 'grillo', kit()?.digger, kit()?.pinpointer); }
+function dressMe(): void { if (profile) figure.dress(profile.body, tryOutfit ?? profile.outfit, kit()?.detector ?? 'grillo', kit()?.digger, kit()?.pinpointer, kit()?.magnet); }
 /** Strumenti in mano: in gara sono uguali per tutti. */
 const kit = () => (world.arena ? ARENA_KIT : profile?.equipped);
 
@@ -438,6 +439,7 @@ function receive(m: ServerMessage): void {
     case 'caddies': syncCaddies(m.list, !!m.all); break;
     case 'signal': playSignal(m.r); break;
     case 'pin': pinValue = m.v; break;
+    case 'mag': fishing.sense(m.v, m.load); break;
     case 'hole': showHole(m.hole); watchDig(m.hole); break;
     case 'holeGone': ground!.remove(m.id); for (const k of clods.get(m.id) ?? []) k.dispose(); clods.delete(m.id); break;
     case 'log': {
@@ -549,7 +551,7 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
     if (!o) { o = { f: new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m); }, true), label: el('div', { class: 'tagname' }), view: v, x: v.x, z: v.z, yaw: v.yaw, speed: 0, coil: null, hop: { y: 0, v: 0, up: false }, up: false }; others.set(v.id, o); spills(o.f); labels.append(o.label); }
     o.view = v;
     o.f.levels = v.boosts ?? {};
-    o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer);
+    o.f.dress(v.body, v.outfit, v.detector, v.digger, v.pinpointer, v.magnet);
     // sopra il nome il rango del formato mostrato; durante una guerra quello del Club
     const mate=party.includes(v.id);
     const rank = v.clubRank ?? v.badge?.rank ?? null, k = JSON.stringify([mate,v.title,v.name, v.level, v.club, v.badge, v.clubRank, v.side]);
@@ -562,11 +564,23 @@ function syncPlayers(list: PlayerView[], all: boolean): void {
   if (all) for (const id of [...others.keys()]) if (!seen.has(id)) forget(id);
 }
 
+// ---------------------------------------------------------------- pesca con il magnete
+
+const fishing: Fishing = new Fishing(scene, figureMat, {
+  figure, sound, me, world: () => world, floor: (x, z) => ground!.height(x, z), magnet: () => lure(), act, send: (m) => net.send(m), toast: (k) => hud.toast(t(k)),
+  caught(h) {
+    const f = findType(h.type!);
+    if (isNotable(f.rarity)) figure.cheer(); else { if (f.rarity === 'junk') figure.sigh(); sound.celebrate(f.rarity); }
+    hud.toast(`${name(f.name)}${h.serial ? ` ${h.serial}` : ''}`);
+  },
+});
+
 // ---------------------------------------------------------------- comandi
 
 const touch: Touch = new Touch(canvas, {
   look: (dx, dy) => { if (selfView) orbit += dx * 0.01; else look(dx * 2.2, dy * 2.2); },
-  coil: (dx, dy) => { if (me.tool === 'detector') guide(dx * 3.4, dy * 3.4); else look(dx * 1.1, dy * 1.1); },
+  cast: () => { if (steady() && drive.id === null && !fishing.out) throwMagnet(); },
+  coil: (dx, dy) => { if (me.tool === 'magnet' && fishing.out) fishing.pull(dx * 2.2, dy * 2.2); else if (me.tool === 'detector') guide(dx * 3.4, dy * 3.4); else look(dx * 1.1, dy * 1.1); },
   hold: (on) => { holding = on && drive.id === null && me.tool === 'detector' && playing; },
   dig: () => { if (steady()) void dig(); }, marker: () => { if (steady() && drive.id === null) mark(); }, menu: () => openPanel('menu'), chat: () => (hud.chat.hidden ? openChat() : hud.openChat(false)),
   torch: toggleTorch, battery: changeBattery, zoom: () => { zooming = !zooming && steady(); }, jump,
@@ -581,8 +595,12 @@ const searching = () => holding && !touch.on && !selfView && drive.id === null &
 const probing = () => me.tool === 'pinpointer' && !touch.on && !selfView && !orbiting && drive.id === null && !hop.up && steady() && figure.kneeling > (peer ? 0.5 : 0.93);
 /** Scavo in prima persona: comincia al primo clic e dura fino al tasto destro, o finché non si cambia strumento. */
 const spading = () => me.tool === 'digger' && !touch.on && !selfView && drive.id === null && !hop.up && steady() && delving;
+/** Pesca in prima persona: dal primo lancio fino al tasto destro. */
+const angling = () => me.tool === 'magnet' && !touch.on && !selfView && drive.id === null && !hop.up && steady() && delving;
+/** Magnete equipaggiato, con i potenziamenti (nelle gare no). */
+const lure = () => { const key = kit()?.magnet; return boosted(MAGNETS.find((m) => m.key === key) ?? MAGNETS[0], world.arena ? 0 : profile?.upgrades[key ?? ''] ?? 0); };
 /** Uno strumento guidato a mano in prima persona: il mouse lo sposta, il puntatore non c'è. */
-const handling = () => probing() || spading();
+const handling = () => probing() || spading() || angling();
 
 const pointer={x:0,y:0};
 let orbiting=false, range=4.8, delving=false;
@@ -622,12 +640,13 @@ canvas.addEventListener('pointerdown', (e) => {
   if(!document.pointerLockElement)canvas.setPointerCapture(e.pointerId);
   track(e);
   if(e.button===2 || (e.ctrlKey && e.button===0)){
-    orbiting=true; delving=false; document.body.classList.add('orbiting');return;
+    orbiting=true; delving=false; fishing.drop(); document.body.classList.add('orbiting');return;
   }
   if(e.button===0 && drive.id===null){
     holding=true; still={x:e.clientX,y:e.clientY};
-    if(me.tool==='digger'){
-      plantSpade(); delving=true;
+    if(me.tool==='digger' || (me.tool==='magnet' && (fishing.out || throwMagnet()))){
+      if(me.tool==='digger')plantSpade();
+      delving=true;
       // il mouse non si ferma al bordo dello schermo mentre si spinge
       if(!document.pointerLockElement)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{});
     }
@@ -648,7 +667,7 @@ addEventListener('pointermove', (e) => {
   if(!steady()||touch.on)return;
   track(e);
   if(still && Math.hypot(e.clientX-still.x,e.clientY-still.y)>3)still=null;
-  if(orbiting)look(e.movementX*1.6,e.movementY*1.6); else if(thrust)pushSpade(e.movementY); else if(tip.on)moveTip(e.movementX,e.movementY);
+  if(orbiting)look(e.movementX*1.6,e.movementY*1.6); else if(thrust)pushSpade(e.movementY); else if(me.tool==='magnet' && fishing.out){if(holding)fishing.pull(e.movementX,e.movementY);} else if(tip.on)moveTip(e.movementX,e.movementY);
 });
 function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
 function changeBattery(): void { if (profile?.charge) return hud.toast(t('e_charged')); void act('battery').then((r) => { if (r.ok) sound.click(); }); }
@@ -664,7 +683,7 @@ addEventListener('keydown', (e) => {
   if (panels.current || e.repeat || e.ctrlKey || e.metaKey) return;
   if (e.code === 'Space') { e.preventDefault(); jump(); return; }
   keys.add(e.code);
-  if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer');
+  if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer'); if (e.code === 'Digit4') setTool('magnet');
   if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) mark();
   if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact();
@@ -677,7 +696,10 @@ addEventListener('blur', () => { keys.clear(); releaseMouse(); zooming=false; })
 addEventListener('resize', resize);
 
 /** Ripremere lo strumento che si ha in mano lo ripone. */
-function setTool(k: Tool): void { if (drive.id !== null) return; delving = false; if (me.tool === k) k = 'none'; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
+function setTool(k: Tool): void { if (drive.id !== null) return; delving = false; fishing.drop(); if (me.tool === k) k = 'none'; me.tool = k; touch.setTool(k); sound.quiet(); pinValue = 0; hud.setTool(k); sound.click(); if (k === 'detector') restCoil(); }
+
+/** Lancia dove si punta; se lì non c'è acqua lo dice e basta. */
+function throwMagnet(): boolean { if (!matchHud.live(Date.now() + clockSkew)) return false; updateAim(); return fishing.cast(aim.x, aim.z); }
 
 let digging = false;
 /** Vanga puntata in un punto: si affonda spingendo il mouse in avanti, con il tasto premuto. */
@@ -795,8 +817,8 @@ function updateMe(dt: number): void {
   // prima del via e a tempo scaduto si resta fermi al proprio posto
   const free = steady() && matchHud.live(Date.now() + clockSkew);
   let fx = 0, fz = 0;
-  if (free) { if (keys.has('KeyW') || keys.has('ArrowUp')) fz++; if (keys.has('KeyS') || keys.has('ArrowDown')) fz--; if (keys.has('KeyD') || keys.has('ArrowRight')) fx++; if (keys.has('KeyA') || keys.has('ArrowLeft')) fx--; }
-  if (free && touch.on && (touch.x || touch.y)) { fx = touch.x; fz = touch.y; }
+  if (free && !fishing.out) { if (keys.has('KeyW') || keys.has('ArrowUp')) fz++; if (keys.has('KeyS') || keys.has('ArrowDown')) fz--; if (keys.has('KeyD') || keys.has('ArrowRight')) fx++; if (keys.has('KeyA') || keys.has('ArrowLeft')) fx--; }
+  if (free && touch.on && !fishing.out && (touch.x || touch.y)) { fx = touch.x; fz = touch.y; }
   if (drive.id !== null) return driveMe(dt, clamp(fz, -1, 1), clamp(fx, -1, 1));
   const run = touch.run || keys.has('ShiftLeft') || keys.has('ShiftRight'), l = Math.max(1, Math.hypot(fx, fz));
   // con il detector in mano si cammina piano: la piastra deve coprire il terreno
@@ -812,7 +834,8 @@ function updateMe(dt: number): void {
   // con la piastra in mano il busto resta fermo e accompagna solo le passate larghe
   const face=holding && me.tool==='detector' && !figure.shouldered?side-clamp(twist,-0.75,0.75)
     :thrust?Math.atan2(thrust.at.x-me.x,thrust.at.z-me.z)
-    :delving&&spading()?me.yaw+tip.w
+    :fishing.spot?Math.atan2(fishing.spot.x-me.x,fishing.spot.z-me.z)
+    :delving&&(spading()||angling())?me.yaw+tip.w
     :moving?Math.atan2(me.vx,me.vz)
     :me.tool!=='detector'&&me.tool!=='none'&&!orbiting?Math.atan2(aim.x-me.x,aim.z-me.z):me.body;
   me.body += Math.atan2(Math.sin(face - me.body), Math.cos(face - me.body)) * (1 - Math.exp(-dt * 11));
@@ -848,12 +871,15 @@ const pivot = new Vector3(), want = new Vector3(), ray = new Vector3();
 let dist = 4.8;
 function updateCamera(dt: number): void {
   const y = floorAt(world, me.x, me.z);
-  const pin = probing(), spade = spading(), near = pin || spade || searching();
+  const pin = probing(), spade = spading(), rod = angling(), near = pin || spade || rod || searching();
   if (drive.id !== null) delving = false;
-  guideTip(dt, near && !searching());
-  if (document.pointerLockElement && !spade) document.exitPointerLock();
+  guideTip(dt, near && !searching() && !(rod && fishing.out));
+  // con la corda in acqua lo sguardo la segue
+  const spot = rod ? fishing.spot : null;
+  if (spot) { const a = Math.atan2(spot.x - me.x, spot.z - me.z) - me.yaw; me.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 6)); }
+  if (document.pointerLockElement && !spade && !rod) document.exitPointerLock();
   if (near) {
-    const [f, h, p, turn] = pin ? [0.18, 0.85, 1.14, 0] : spade ? [0.3, 1.12, 1.08, 0] : [0.2, 1.18, 1.06, 0], k = peer ? 1 - Math.exp(-dt * 10) : 1;
+    const [f, h, p, turn] = pin ? [0.18, 0.85, 1.14, 0] : spade ? [0.3, 1.12, 1.08, 0] : rod ? [0.16, 1.36, fishing.out && !spot ? 0.12 : clamp(Math.atan2(1.4, Math.hypot((spot ?? aim).x - me.x, (spot ?? aim).z - me.z)) + 0.06, 0.24, 0.8), 0] : [0.2, 1.18, 1.06, 0], k = peer ? 1 - Math.exp(-dt * 10) : 1;
     eye.f += (f - eye.f) * k; eye.h += (h - eye.h) * k; eye.p += (p - eye.p) * k; eye.a += (turn - eye.a) * k;
   }
   // in prima persona la mano guida l'asta: il puntatore sparisce
@@ -907,10 +933,10 @@ function updateCamera(dt: number): void {
 }
 
 /** Quanto si può spostare di lato lo strumento prima che si giri anche lo sguardo, e fin dove arriva il braccio. */
-const bounds = () => me.tool === 'pinpointer' ? { w: 0.6, near: 0.4, far: 0.66 } : { w: 0.45, near: 0.45, far: 1.1 };
+const bounds = () => me.tool === 'pinpointer' ? { w: 0.6, near: 0.4, far: 0.66 } : me.tool === 'magnet' ? { w: 0.4, near: 1.3, far: lure().rope } : { w: 0.45, near: 0.45, far: 1.1 };
 /** La punta segue la mano. */
 function moveTip(mx: number, my: number): void {
-  const k = 0.0019 * settings.sensitivity, b = bounds(), x = Math.sin(tip.w) * tip.r + mx * k, z = Math.max(0.15, Math.cos(tip.w) * tip.r - my * k);
+  const k = (me.tool === 'magnet' ? 0.0085 : 0.0019) * settings.sensitivity, b = bounds(), x = Math.sin(tip.w) * tip.r + mx * k, z = Math.max(0.15, Math.cos(tip.w) * tip.r - my * k);
   tip.w = clamp(Math.atan2(x, z), -1.2, 1.2); tip.r = clamp(Math.hypot(x, z), b.near, b.far);
 }
 /** Entra ed esce dalla guida a mano; oltre il limite laterale si gira lo sguardo, e la punta resta dov'è nel mondo. */
@@ -926,10 +952,12 @@ function guideTip(dt: number, on: boolean): void {
   me.yaw += over; tip.w -= over;
 }
 
+/** Terreno, oppure pelo dell'acqua per chi lancia il magnete. */
+const surface = (x: number, z: number): number => { const y = ground!.height(x, z); return me.tool === 'magnet' ? Math.max(y, waterAt(world, x, z) ?? -99) : y; };
 /** Punto del suolo sotto il mirino, dentro la portata del braccio. */
 function updateAim(): void {
   if (tip.on) {
-    aim.set(me.x + Math.sin(me.yaw + tip.w) * tip.r, 0, me.z + Math.cos(me.yaw + tip.w) * tip.r); aim.y = ground!.height(aim.x, aim.z); onClod = false;
+    aim.set(me.x + Math.sin(me.yaw + tip.w) * tip.r, 0, me.z + Math.cos(me.yaw + tip.w) * tip.r); aim.y = surface(aim.x, aim.z); onClod = false;
     if (me.tool === 'pinpointer') for (const h of ground!.holes.values()) if (h.open && Math.hypot(h.clod.x - aim.x, h.clod.z - aim.z) < 0.24) { onClod = true; aim.y = heightAt(world, aim.x, aim.z) + 0.1; }
     return;
   }
@@ -937,10 +965,11 @@ function updateAim(): void {
   const lens=touch.on||orbiting?0:Math.tan(camera.fov/2),right=pointer.x*lens,up=pointer.y*lens;
   const dx=s*(cp+up*sp)+right*c, dz=c*(cp+up*sp)-right*s, dy=-sp+up*cp;
   let hit = false; onClod = false;
-  for (let k = 0.5; k < dist+4; k += 0.025) {
+  const cast = me.tool === 'magnet';
+  for (let k = 0.5; k < dist+(cast?16:4); k += cast?0.06:0.025) {
     const x = p.x + dx * k, y = p.y + dy * k, z = p.z + dz * k;
     if (me.tool === 'pinpointer') for (const h of ground!.holes.values()) if (h.open && Math.hypot(h.clod.x - x, h.clod.z - z) < 0.24 && y < heightAt(world, x, z) + 0.16) onClod = true;
-    if (onClod || y <= ground!.height(x, z)) { aim.set(x, y, z); hit = true; break; }
+    if (onClod || y <= surface(x, z)) { aim.set(x, y, z); hit = true; break; }
   }
   if (!hit) aim.set(me.x + Math.sin(me.yaw) * 1.6, 0, me.z + Math.cos(me.yaw) * 1.6);
   let ax = aim.x - me.x, az = aim.z - me.z, d = Math.hypot(ax, az);
@@ -951,9 +980,9 @@ function updateAim(): void {
   }
   // camminando il pinpointer sta davanti al corpo
   if (me.tool === 'pinpointer' && me.speed > 0.35) { d = 0.6; ax = Math.sin(me.body) * d; az = Math.cos(me.body) * d; aim.x = me.x + ax; aim.z = me.z + az; hit = false; }
-  const r = clamp(d, 0.4, me.tool === 'pinpointer' ? 0.66 : me.tool === 'digger' ? 1.1 : 2.2);
+  const r = clamp(d, 0.4, me.tool === 'pinpointer' ? 0.66 : me.tool === 'digger' ? 1.1 : cast ? lure().rope : 2.2);
   if (Math.abs(d - r) > 0.001) { aim.x = me.x + (ax / (d || 1)) * r; aim.z = me.z + (az / (d || 1)) * r; hit = false; }
-  if (!hit) aim.y = ground!.height(aim.x, aim.z);
+  if (!hit) aim.y = surface(aim.x, aim.z);
 }
 
 /** Promemoria a schermo: le due mappe più vicine. */
@@ -985,7 +1014,7 @@ function frame(): void {
   const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !thrust && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
-  figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer] } : {};
+  figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer], magnet: levels[held.magnet] } : {};
   figure.town = playing && inVillage(world, me.x, me.z);
   if (selfView) figure.slopeX=figure.slopeZ=0;
   figure.eyes = peer > 0.45; figure.bare = figure.eyes && me.tool === 'pinpointer' && probing();
@@ -993,19 +1022,23 @@ function frame(): void {
   if (selfView) figure.pose(dt, me.x, y, me.z, me.body, 0, 'detector', target);
   else if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day);
+  if (fishing.out && (!steady() || riding || me.tool !== 'magnet') && !panels.current) fishing.drop();
+  fishing.update(dt, me.yaw);
   figure.setVisible(playing && (selfView || peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
   // l'inventario ha un personaggio suo: quello nel mondo resta com'è
   const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null, gear = kit();
   if (panels.current !== 'inventory') { portrait.hide(); portrait.turn = 0; } else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
   const digger = kit()?.digger;
-  ring.setEnabled(playing && !riding && me.tool === 'digger' && !selfView);
-  if (ring.isEnabled()) { ring.position.set(aim.x, ground.height(aim.x, aim.z) + 0.025, aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; const radius = r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
+  const wetAim = me.tool === 'magnet' && !fishing.out && fishable(world, aim.x, aim.z);
+  ring.setEnabled(playing && !riding && (me.tool === 'digger' || wetAim) && !selfView);
+  if (ring.isEnabled()) { ring.position.set(aim.x, surface(aim.x, aim.z) + (wetAim ? 0.05 : 0.025), aim.z); const r = digger === 'vanga' ? 0.21 : digger === 'vanghetta' ? 0.17 : 0.13; const radius = wetAim ? 0.3 + 0.03 * Math.sin(now / 260) : r * (1 + 0.025 * (levels[digger ?? ""] ?? 0)); ring.scaling.set(radius, 1, radius); }
 
   if (playing) {
     if (now - lastMove > 66) { lastMove = now; net.send({ t: 'move', x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.body.toFixed(3), tool: me.tool, ...(hop.up ? { up: true } : {}) }); }
     if (riding) sound.quiet(); else if (me.tool === 'detector' && (figure.shouldered || hop.up)) { sound.quiet(); coil.lastX = coil.x; coil.lastZ = coil.z; } else if (me.tool === 'detector' && !panels.current) sendCoil(now); else if (me.tool === 'detector') sound.quiet();
     if (!riding && me.tool === 'pinpointer' && now - lastProbe > 66 && !panels.current) { lastProbe = now; net.send({ t: 'probe', x: aim.x, y: aim.y - heightAt(world, aim.x, aim.z), z: aim.z }); }
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
+    if (me.tool === 'magnet') { const g = fishing.meter; hud.gauge(g.hooked ? t('gaugePull') : 'MAG', g.hooked); hud.pin(g.v, !g.hooked && fishing.wet && sound.pin(g.v)); }
     if (!riding && !hop.up && me.speed > 0.3 && figure.steps !== stepAt) { stepAt = figure.steps; sound.step(); }
     journal.hidden = mapButton.hidden = !!panels.current || !hud.chat.hidden;
     if (!mapButton.hidden && now - lastMap > 100) {
@@ -1025,6 +1058,11 @@ function frame(): void {
     else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn'), icon: ICONS.caddy, run: go });
     if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
+    if (!riding && me.tool === 'magnet' && !touch.on) {
+      const click = getLang() === 'it' ? 'Clic' : 'Click';
+      if (!fishing.out) { if (wetAim) list.push({ key: click, label: t('cast'), icon: ICONS.magnet }); }
+      else if (fishing.wet) { list.push({ key: click, label: t('dragIt'), icon: ICONS.magnet }); list.push({ key: getLang() === 'it' ? 'Destro' : 'Right', label: t('reelIn') }); }
+    }
     hud.setPrompts(panels.current ? [] : list);
   }
 
@@ -1045,12 +1083,12 @@ function frame(): void {
     const oy = floorAt(world, o.x, o.z);
     if (v.up && !o.up) leap(o.hop); o.up = !!v.up; fly(o.hop, dt);
     if (v.coil) { const c = plateAt(v.coil[0],v.coil[1],o.f); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
-    o.f.town = inVillage(world, o.x, o.z); 
+    o.f.town = inVillage(world, o.x, o.z);
     if (v.ride !== undefined && fleet.carts.has(v.ride)) {
       const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, o.speed * dt);
       seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
     } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
-    else o.f.torch = v.torch, o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);
+    else o.f.torch = v.torch, o.f.cord = lineOf(o), o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);
     const s = Vector3.Project(new Vector3(o.x, oy + o.hop.y + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     const on = playing && !selfView && s.z > 0 && s.z < 1 && far < 60;
     o.label.style.display = on ? '' : 'none';
@@ -1150,11 +1188,19 @@ function project(x: number, y: number, z: number): { x: number; y: number } | nu
   const p = Vector3.Project(new Vector3(x, y, z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight));
   return p.z > 0 && p.z < 1 ? p : null;
 }
-const hudTalking = () => pinValue > 0 && me.tool === 'pinpointer';
+const hudTalking = () => (pinValue > 0 && me.tool === 'pinpointer') || fishing.wet;
+/** Magnete in acqua di un altro giocatore: si muove liscio fra un aggiornamento e l'altro. */
+function lineOf(o: Other): Vector3 | null {
+  const l = o.view.line;
+  if (!l || o.view.tool !== 'magnet') { o.line = null; return null; }
+  if (!o.line) o.f.cast();
+  const to = new Vector3(l[0], ground!.height(l[0], l[1]) + 0.13, l[1]);
+  return (o.line = o.line ? Vector3.Lerp(o.line, to, 0.12) : to);
+}
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.quiet(); keys.clear(); } });
 engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });

@@ -461,7 +461,7 @@ export function waterAt(w: World, x: number, z: number): number | null {
   return level;
 }
 /** Il magnete può stare qui: in acqua, non sotto un ponte e dentro la mappa. */
-export const fishable = (w: World, x: number, z: number): boolean => shoreAt(w, x, z) < -0.05 && Math.max(Math.abs(x), Math.abs(z)) < w.half - 0.5 && !bridgeAt(w, x, z, 0.2);
+export const fishable = (w: World, x: number, z: number): boolean => shoreAt(w, x, z) < -0.3 && Math.max(Math.abs(x), Math.abs(z)) < w.half - 0.5 && !bridgeAt(w, x, z, 0.2);
 
 /** Ponte sotto i piedi, se c'è. */
 export function bridgeAt(w: World, x: number, z: number, margin = 0): Bridge | null {

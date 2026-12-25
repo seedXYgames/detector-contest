@@ -14,7 +14,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Body, Outfit } from '../shared/catalog';
 import { Figure } from './figure';
 
-export interface Look { body: Body; outfit: Outfit; kit: { detector: string; digger: string; pinpointer: string }; levels: Figure['levels'] }
+export interface Look { body: Body; outfit: Outfit; kit: { detector: string; digger: string; pinpointer: string; magnet: string }; levels: Figure['levels'] }
 /** Lontano da luci, ombre e case del villaggio. */
 const AWAY = 500, FOV = 0.42, SIZE = 1.95, WIDTH = 1.3;
 
@@ -37,7 +37,7 @@ export class Portrait {
   show(dt: number, box: DOMRect, look: Look, sharp: number): void {
     const f = (this.figure ??= new Figure(this.scene, this.mat, (m) => { m.receiveShadows = false; }));
     f.town = true; f.levels = look.levels;
-    f.dress(look.body, look.outfit, look.kit.detector, look.kit.digger, look.kit.pinpointer);
+    f.dress(look.body, look.outfit, look.kit.detector, look.kit.digger, look.kit.pinpointer, look.kit.magnet);
     f.pose(dt, 0, AWAY, 0, 0, 0, 'detector', new Vector3(0.3, AWAY, 0.8));
     const w = Math.max(64, Math.round(box.width * sharp)), h = Math.max(64, Math.round(box.height * sharp));
     let map = this.map;

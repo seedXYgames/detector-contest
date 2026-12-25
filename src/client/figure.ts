@@ -3,9 +3,10 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { DIGGERS, PINPOINTERS, type Body, type Outfit } from '../shared/catalog';
+import { DIGGERS, MAGNETS, PINPOINTERS, type Body, type Outfit } from '../shared/catalog';
 import type { Tool } from '../shared/protocol';
 import { Doll } from './doll';
 import { Geo, type V3 } from './geo';
@@ -58,7 +59,7 @@ export class Figure {
   readonly root: TransformNode;
   readonly meshes: Mesh[] = [];
   private parts: Partial<Record<PartName, Mesh>> = {};
-  private shaft!: Mesh; private coil!: Mesh; private spade!: Mesh; private pin!: Mesh;
+  private shaft!: Mesh; private coil!: Mesh; private spade!: Mesh; private pin!: Mesh; private mag!: Mesh;
   /** potenziamento di ogni strumento: colore e scintille valgono in mano e appesi alla cintura */
   levels: Partial<Record<Tool, number>> = {};
   private shine: Partial<Record<Tool, StandardMaterial>> = {};
@@ -73,7 +74,7 @@ export class Figure {
   private glint = 0;
 
   private polish(): void {
-    for (const [tool, mesh, long, wide] of [['detector', this.shaft, 1, 0.055], ['digger', this.spade, this.shovelLength, 0.085], ['pinpointer', this.pin, this.probeLength, 0.05]] as const) {
+    for (const [tool, mesh, long, wide] of [['detector', this.shaft, 1, 0.055], ['digger', this.spade, this.shovelLength, 0.085], ['pinpointer', this.pin, this.probeLength, 0.05], ['magnet', this.mag, 0.12, 0.06]] as const) {
       const n = this.levels[tool] ?? 0, stars = (this.stars[tool] ??= []);
       if(stars.length && stars[0].metadata!==n) {
         for(const m of stars)m.dispose();
@@ -117,7 +118,7 @@ export class Figure {
         if(around)stars[i].position.set(Math.sin(a)*0.15,0.028,Math.cos(a)*0.15);
         else stars[i].position.set(Math.sin(a)*wide,Math.cos(a)*wide,u*long);
         stars[i].rotation.set(a,a*0.56,a*1.6);
-        stars[i].scaling.setAll((0.15+1.12*Math.sin(u*Math.PI)**4) * (tool === 'pinpointer' ? 0.7 : 1));
+        stars[i].scaling.setAll((0.15+1.12*Math.sin(u*Math.PI)**4) * (tool === 'pinpointer' || tool === 'magnet' ? 0.7 : 1));
       }
     }
   }
@@ -153,14 +154,14 @@ export class Figure {
   constructor(private scene: Scene, private mat: Material, private onMesh: (m: Mesh, caster: boolean) => void, /** gli altri giocatori: pezzi fini solo da vicino */ private other = false) {
     this.fine = !other;
     this.root = new TransformNode('figure', scene); this.group = new TransformNode('parts', scene); this.group.parent = this.root;
-    this.doll = new Doll(scene, mat, this.root, () => [...PIECES.map((k) => { const m = this.parts[k]; return m && (k.startsWith('hand') || k.startsWith('grip')) && !m.isEnabled(false) ? null : m ?? null; }), ...this.tools.map((m) => (m && this.shown.has(m) && !(this.apart && this.glows(m)) ? m : null))], PIECES.length + 4);
+    this.doll = new Doll(scene, mat, this.root, () => [...PIECES.map((k) => { const m = this.parts[k]; return m && (k.startsWith('hand') || k.startsWith('grip')) && !m.isEnabled(false) ? null : m ?? null; }), ...this.tools.map((m) => (m && this.shown.has(m) && !(this.apart && this.glows(m)) ? m : null))], PIECES.length + 5);
     onMesh(this.doll.mesh, true);
   }
-  private get tools(): Mesh[] { return [this.shaft, this.coil, this.spade, this.pin]; }
+  private get tools(): Mesh[] { return [this.shaft, this.coil, this.spade, this.pin, this.mag]; }
   /** Il modello leggero è quello che si vede. */
   private apart = false;
   /** Dal +5 in su lo strumento brilla: resta un oggetto a sé anche da lontano. */
-  private glows(m: Mesh): boolean { return (this.levels[m === this.spade ? 'digger' : m === this.pin ? 'pinpointer' : 'detector'] ?? 0) >= 5; }
+  private glows(m: Mesh): boolean { return (this.levels[m === this.spade ? 'digger' : m === this.pin ? 'pinpointer' : m === this.mag ? 'magnet' : 'detector'] ?? 0) >= 5; }
   /** Sceglie fra pezzi fini e modello leggero: mai un personaggio vestito a metà. */
   settle(): void {
     const near = !this.other || (this.fine && [...PIECES.map((k) => this.parts[k]!), ...this.tools].every(fits));
@@ -173,13 +174,13 @@ export class Figure {
     }
   }
 
-  dress(body: Body, outfit: Outfit, detector: string, digger?: string, pinpointer?: string): void {
+  dress(body: Body, outfit: Outfit, detector: string, digger?: string, pinpointer?: string, magnet?: string): void {
     this.equipped = !!digger && !!pinpointer;
     this.hips = (0.246 + (body.build - 1) * 0.022) * BUILD.girth;
     const look = JSON.stringify([body, outfit, this.equipped]);
     if (look !== this.look) { this.look = look; this.buildBody(body, outfit); }
-    const kit = [detector, digger, pinpointer].join('/');
-    if (kit !== this.equipment) { this.equipment = kit; this.buildTools(detector, digger, pinpointer); }
+    const kit = [detector, digger, pinpointer, magnet].join('/');
+    if (kit !== this.equipment) { this.equipment = kit; this.buildTools(detector, digger, pinpointer, magnet); }
   }
 
   /** I pezzi si creano una volta; cambiando abito cambia solo la geometria, condivisa fra chi è vestito uguale. */
@@ -205,7 +206,7 @@ export class Figure {
     this.fit();
   }
   private worn: { b: Body; o: Outfit } | null = null;
-  private kit = { detector: 'grillo', digger: '', pinpointer: '' };
+  private kit = { detector: 'grillo', digger: '', pinpointer: '', magnet: '' };
   /** Abbastanza vicino da meritare i pezzi fini. */
   private fine = true;
   get close(): boolean { return this.fine; }
@@ -216,24 +217,24 @@ export class Figure {
     if (!this.worn || !this.shaft) return;
     const person = (part: PartName, low: boolean): PartJob => ({ kind: 'person', part, body: this.worn!.b, outfit: this.worn!.o, equipped: this.equipped, low });
     const gear = (part: ToolPart, key: string, low: boolean): PartJob => ({ kind: 'tool', part, key, low }), k = this.kit;
-    const kits: [ToolPart, string][] = [['shaft', k.detector], ['coil', k.detector], ['spade', k.digger], ['pin', k.pinpointer]];
+    const kits: [ToolPart, string][] = [['shaft', k.detector], ['coil', k.detector], ['spade', k.digger], ['pin', k.pinpointer], ['mag', k.magnet]];
     this.doll.wear({ kind: 'doll', of: [...PIECES.map((n) => person(n, true)), ...kits.map(([n, key]) => gear(n, key, true))] }, this.other ? 0 : 2);
     kits.forEach(([n, key], i) => { if (!this.other || this.fine || this.glows(this.tools[i])) wearShape(this.tools[i], gear(n, key, this.other), 1); });
     if (this.fine) for (const n of Object.keys(this.parts) as PartName[]) wearShape(this.parts[n]!, person(n, false), this.other ? 1 : 0);
   }
 
-  private buildTools(key: string, digger?: string, pinpointer?: string): void {
+  private buildTools(key: string, digger?: string, pinpointer?: string, magnet?: string): void {
     if (!this.lamp) {
       const make = (name: string) => { const m = new Mesh(name, this.scene); m.material = this.mat; m.isPickable = false; m.receiveShadows = true; m.setEnabled(false); this.meshes.push(m); this.onMesh(m, false); return m; };
       this.lamp = make('torch'); this.lamp.parent = this.root; this.lamp.scaling.setAll(0.44); wearShape(this.lamp, { kind: 'tool', part: 'torch', key: '', low: this.other }, 2);
       const glass = new StandardMaterial('glass', this.scene); glass.disableLighting = true; glass.emissiveColor.set(1, 0.94, 0.74);
       const g = new Geo(1); g.jit = 0; g.cyl(0, 0, 0.358, 0.14, 0.14, 0.012, 0xffffff, 'z', 20);
       this.meshes.push(g.build('lens', this.scene, glass, this.lamp));
-      this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin');
+      this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin'); this.mag = make('mag');
     }
     const shovel = DIGGERS.find(d => d.key === digger) ?? DIGGERS[0], probe = PINPOINTERS.find(d => d.key === pinpointer) ?? PINPOINTERS[0];
     this.shovelLength = lengthOf(shovel.key, () => spadeParts(shovel)); this.probeLength = lengthOf(probe.key, () => probeParts(probe));
-    this.kit = { detector: key, digger: shovel.key, pinpointer: probe.key };
+    this.kit = { detector: key, digger: shovel.key, pinpointer: probe.key, magnet: (MAGNETS.find((d) => d.key === magnet) ?? MAGNETS[0]).key };
     this.fit();
   }
 
@@ -263,7 +264,7 @@ export class Figure {
   town = false;
 
   /** Troppo lontano per vederlo: non si disegna. */
-  hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of this.tools) m?.setEnabled(false); } }
+  hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of this.tools) m?.setEnabled(false); this.rope?.setEnabled(false); } }
   /** Vista dai suoi occhi: la testa non si disegna, corpo, piedi e strumento sì. */
   eyes = false;
   /** Visto dai propri occhi in ginocchio: restano solo le mani e lo strumento, niente gambe o petto davanti. */
@@ -304,7 +305,7 @@ export class Figure {
     if (!dir) return;
     const v = dir.normalizeToNew().applyRotationQuaternion(Quaternion.Inverse(lower.rotationQuaternion!));
     // il polso si piega, ma non si spezza
-    v.z = Math.max(v.z, Math.hypot(v.x, v.y) * 0.25); arc(shut, v);
+    v.z = Math.max(v.z, Math.hypot(v.x, v.y) * 0.6); arc(shut, v);
   }
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
   pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false, air = 0): void {
@@ -405,16 +406,16 @@ export class Figure {
     }
     this.shown.clear();
     if (this.equipped && !seated) {
-      for (const m of [this.spade, this.pin]) {
-        const shovel = m === this.spade;
-        if (target && !cheer && !sad && tool === (shovel ? 'digger' : 'pinpointer')) {
+      for (const m of [this.spade, this.pin, this.mag]) {
+        const shovel = m === this.spade, back = m === this.mag;
+        if (target && (back || (!cheer && !sad)) && tool === (shovel ? 'digger' : back ? 'magnet' : 'pinpointer')) {
           m.parent = null;
           m.scaling.setAll(1);
           m.rotation.setAll(0);
         } else {
           m.parent = this.apart ? this.root : p.body;
-          const h = (shovel ? 0.588 : 0.532) + BUILD.rise, d = -0.249 * BUILD.depth, b = p.body.position;
-          if (this.apart) { const X = (shovel ? -1 : 1)*this.hips, Z = h * ls + d * lc; m.position.set(b.x + X * tc + Z * ts, b.y + h * lc - d * ls, b.z - X * ts + Z * tc); } else m.position.set((shovel ? -1 : 1)*this.hips, h, d);
+          const h = (shovel ? 0.588 : back ? 0.5 : 0.532) + BUILD.rise, d = (back ? -0.455 : -0.249) * BUILD.depth, X = back ? 0 : (shovel ? -1 : 1) * this.hips, b = p.body.position;
+          if (this.apart) { const Z = h * ls + d * lc; m.position.set(b.x + X * tc + Z * ts, b.y + h * lc - d * ls, b.z - X * ts + Z * tc); } else m.position.set(X, h, d);
           m.rotation.set(Math.PI/2 + (this.apart ? lean : 0),this.apart ? tw : 0,0);
           m.scaling.setAll(shovel ? 0.81 : 1);
           this.shown.add(m);
@@ -422,8 +423,58 @@ export class Figure {
       }
     }
     this.polish();
-    if (target && !stop) this.aim(x, y, z, yaw, tool, target, bob);
+    if (this.rope && (tool !== 'magnet' || !target)) this.rope.setEnabled(false);
+    if (target && tool === 'magnet') this.angle(dt, x, y, z, yaw, bob, stop);
+    else if (target && !stop) this.aim(x, y, z, yaw, tool, target, bob);
     this.settle();
+  }
+  // ---- pesca con il magnete
+  /** Occhiello del magnete lanciato, in coordinate mondo; null = penzola dalla mano. */
+  cord: Vector3 | null = null;
+  /** 0 = corda molle, 1 = tesa al limite: si raddrizza e si scalda di colore */
+  tension = 0;
+  /** metri di corda recuperati: le mani si danno il cambio */
+  tug = 0;
+  private castT = 9; private rope: Mesh | null = null; private ropeMat: StandardMaterial | null = null; private swing = 0;
+  /** Il braccio carica dietro la spalla e lancia. */
+  cast(): void { this.castT = 0; }
+  /** Dove si trova il magnete quando è in mano. */
+  get bait(): Vector3 { return this.mag.position.clone(); }
+  private angle(dt: number, x: number, y: number, z: number, yaw: number, bob: number, busy: boolean): void {
+    const c = Math.cos(yaw), s = Math.sin(yaw), world = (v: Vector3) => new Vector3(x + v.x * c + v.z * s, y + v.y, z - v.x * s + v.z * c), inner = (v: Vector3) => new Vector3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
+    this.castT += dt;
+    const u = this.castT / 0.62, high = this.eyes ? 0.2 : 0, h = bob + UP;
+    let grip = this.parts.wristR!.position.add(new Vector3(0, 0, RIG.arm).applyRotationQuaternion(this.parts.wristR!.rotationQuaternion!)), front = grip;
+    if (!busy) {
+      if (this.cord) {
+        // tira con le due mani: una va avanti mentre l'altra torna
+        const d = inner(this.cord.subtract(new Vector3(x, y, z))), a = Math.atan2(d.x, Math.max(0.3, d.z)) * 0.6, w = Math.sin(this.tug * 9) * 0.075;
+        const at = (sx: number, sy: number, sz: number) => new Vector3(sx * Math.cos(a) + sz * Math.sin(a), h + sy + high, sz * Math.cos(a) - sx * Math.sin(a));
+        grip = this.arm(1, bob, at(0.09, 0.72, 0.25 - w)); front = this.arm(-1, bob, at(-0.03, 0.76, 0.4 + w));
+        this.hold(1, front.subtract(grip)); this.hold(-1, d.subtract(front));
+      } else {
+        const back = u < 1 ? along([[0, 0], [0.42, 1], [0.62, 0.15], [1, 0]], u) : 0, fwd = u < 1 ? along([[0.42, 0], [0.66, 1], [1, 0]], u) : 0;
+        grip = front = this.arm(1, bob, new Vector3(this.hips + 0.07 + back * 0.08 - fwd * 0.1, h + 0.7 + high + back * 0.5 + fwd * 0.28, 0.25 - back * 0.32 + fwd * 0.2));
+        this.hold(1, new Vector3(0, 0.15, 1));
+      }
+    }
+    // in mano penzola e dondola con il passo
+    this.swing += ((this.pace ? Math.cos(this.phase) * 0.2 : Math.sin(this.calm * 0.4) * 0.04) - this.swing) * (1 - Math.exp(-dt * 6));
+    const from = world(front), hang = 0.3, m = this.mag, end = this.cord ?? from.add(new Vector3(Math.sin(yaw) * this.swing * hang, -hang * Math.cos(this.swing), Math.cos(yaw) * this.swing * hang));
+    this.shown.add(m); m.position.copyFrom(end);
+    if (this.cord) { const d = from.subtract(end).normalize(); d.y = Math.max(0.35, d.y); m.lookAt(end.subtract(d)); } else m.rotation.set(Math.PI / 2 - this.swing, yaw, 0);
+    this.string([...(front === grip ? [] : [world(grip.add(new Vector3(0.05, -0.3, 0.02))), world(grip)]), from], end, this.cord ? Math.min(0.5, Vector3.Distance(from, end) * 0.07) * (1 - this.tension) : 0);
+  }
+  /** La corda: passa per le mani e pende fino al magnete. */
+  private string(first: Vector3[], end: Vector3, sag: number): void {
+    const from = first[first.length - 1], n = 16, path = [...first];
+    while (path.length < 3) path.unshift(path[0].add(new Vector3(0, -0.004, 0)));
+    for (let i = 1; i <= n; i++) { const t = i / n, p = Vector3.Lerp(from, end, t); p.y -= sag * 4 * t * (1 - t); path.push(p); }
+    if (!this.ropeMat) { const k = (this.ropeMat = new StandardMaterial('rope', this.scene)); k.specularColor.set(0.05, 0.05, 0.05); k.maxSimultaneousLights = 4; }
+    const hot = this.tension; this.ropeMat.diffuseColor.set(0.86 + 0.1 * hot, 0.72 - 0.42 * hot, 0.46 - 0.3 * hot); this.ropeMat.emissiveColor.set(0.1 + 0.45 * hot * hot, 0.08, 0.05);
+    if (this.rope) CreateTube('rope', { path, radius: 0.0075, instance: this.rope });
+    else { this.rope = CreateTube('rope', { path, radius: 0.0075, tessellation: 6, updatable: true, cap: 3 }, this.scene); this.rope.material = this.ropeMat; this.rope.isPickable = false; this.rope.alwaysSelectAsActiveMesh = true; }
+    if (!this.rope.isEnabled(false)) this.rope.setEnabled(true);
   }
   /** Strumento in mano, puntato verso `target`. */
   private aim(x: number, y: number, z: number, yaw: number, tool: Tool, target: Vector3, bob: number): void {
@@ -490,7 +541,7 @@ export class Figure {
     if (this.lump) { this.lump.setEnabled(full); if (full) { this.lump.position.set(0, 0.03, len * 0.9); this.lump.scaling.z = 1 / Math.max(0.3, this.spade.scaling.z); } }
   }
   /** Tutto ciò che si vede da vicino, attrezzi e scintillii compresi. */
-  meshList(): Mesh[] { return [...this.root.getChildMeshes(), ...this.tools.flatMap((m) => (m && m.parent === null ? [m, ...m.getChildMeshes()] : []))].filter((m) => m !== this.doll.mesh) as Mesh[]; }
-  setVisible(v: boolean): void { this.root.setEnabled(v); if (!v) for (const m of this.tools) m?.setEnabled(false); }
-  dispose(): void { this.doll.dispose(); for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
+  meshList(): Mesh[] { return [...this.root.getChildMeshes(), ...this.tools.flatMap((m) => (m && m.parent === null ? [m, ...m.getChildMeshes()] : [])), ...(this.rope ? [this.rope] : [])].filter((m) => m !== this.doll.mesh) as Mesh[]; }
+  setVisible(v: boolean): void { this.root.setEnabled(v); if (!v) { for (const m of this.tools) m?.setEnabled(false); this.rope?.setEnabled(false); } }
+  dispose(): void { this.rope?.dispose(); this.ropeMat?.dispose(); this.doll.dispose(); for (const m of this.meshes) m.dispose(); this.root.dispose(); for (const m of Object.values(this.shine)) m.dispose(); }
 }

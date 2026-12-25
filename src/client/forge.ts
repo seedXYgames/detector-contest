@@ -1,5 +1,5 @@
 // L'incudine dell'Aggiustatutto: si sceglie lo strumento, si batte, e si vede e si sente com'è andata.
-import { boosted, DETECTORS, DIGGERS, PINPOINTERS, toolRarity, upgradePrice, UPGRADE_CHANCES, type DetectorModel, type DiggerModel, type PinpointerModel } from '../shared/catalog';
+import { boosted, DETECTORS, DIGGERS, MAGNETS, PINPOINTERS, toolRarity, upgradePrice, UPGRADE_CHANCES, type DetectorModel, type DiggerModel, type MagnetModel, type PinpointerModel } from '../shared/catalog';
 import type { Frame } from './activities';
 import { gearIcon, ICONS } from './art';
 import { money } from './bits';
@@ -7,7 +7,7 @@ import { button, el, icon } from './dom';
 import { name, t } from './i18n';
 import { shopHead } from './shops';
 
-type Tool = DetectorModel | DiggerModel | PinpointerModel;
+type Tool = DetectorModel | DiggerModel | PinpointerModel | MagnetModel;
 interface Result { key: string; success: boolean; level: number; previous: number }
 const MAX = UPGRADE_CHANCES.length;
 /** ms: durata della forgiatura e istanti dei colpi di martello */
@@ -64,7 +64,7 @@ export class Forge {
   nodes(): Node[] {
     const p = this.f.h.profile();
     if (!p.serials) return [el('p', { class: 'lead' }, t('restartServer'))];
-    const mine = [...DETECTORS, ...DIGGERS, ...PINPOINTERS].filter((x) => p.tools.includes(x.key) && !p.storedTools?.includes(x.key));
+    const mine = [...DETECTORS, ...DIGGERS, ...PINPOINTERS, ...MAGNETS].filter((x) => p.tools.includes(x.key) && !p.storedTools?.includes(x.key));
     const x = mine.find((o) => o.key === this.chosen) ?? mine[0], r = this.result?.key === x.key ? this.result : null;
     const levelOfTool = (key: string): number => (this.result?.fresh && this.result.key === key ? this.result.level : p.upgrades[key] ?? 0);
     return [shopHead(this.f, 'smith'), el('div', { class: 'smithy' },
@@ -128,6 +128,7 @@ function gains(x: Tool, level: number): [string, string, string, string][] {
   const a = boosted(x, level), b = boosted(x, Math.min(MAX, level + 1)), cm = (v: number) => `${(v * 100).toFixed(1)} cm`, plus = (v: number, unit: string) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(unit === ' ms' ? 0 : unit ? 1 : 2)}${unit}`;
   if ('depth' in a && 'depth' in b) return [[t('depth'), cm(a.depth), cm(b.depth), plus((b.depth - a.depth) * 100, ' cm')], [t('stability'), `${(a.stability * 100).toFixed(1)}%`, `${(b.stability * 100).toFixed(1)}%`, plus((b.stability - a.stability) * 100, '%')], [t('response'), `${a.response} ms`, `${b.response} ms`, plus(b.response - a.response, ' ms')]];
   if ('bite' in a && 'bite' in b) return [[t('width'), cm(2 * a.radius), cm(2 * b.radius), plus((b.radius - a.radius) * 200, ' cm')], [t('bite'), cm(a.bite), cm(b.bite), plus((b.bite - a.bite) * 100, ' cm')]];
+  if ('force' in a && 'force' in b) return [[t('rope'), `${a.rope.toFixed(2)} m`, `${b.rope.toFixed(2)} m`, `+${(b.rope - a.rope).toFixed(2)} m`], [t('grip'), cm(a.grip), cm(b.grip), plus((b.grip - a.grip) * 100, ' cm')], [t('force'), `${a.force.toFixed(1)} kg`, `${b.force.toFixed(1)} kg`, plus(b.force - a.force, ' kg')]];
   const p = a as PinpointerModel, q = b as PinpointerModel;
   return [[t('range'), cm(p.range), cm(q.range), plus((q.range - p.range) * 100, ' cm')], [t('focus'), `×${p.focus.toFixed(2)}`, `×${q.focus.toFixed(2)}`, plus(q.focus - p.focus, '')]];
 }

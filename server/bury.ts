@@ -1,9 +1,9 @@
 // Distribuzione sotterranea. Parte da un segreto del server: dal seme della mappa non si ricava nulla.
 import { randomBytes } from 'node:crypto';
-import { ARENA_SHARE, ARENA_STOCK, DETECTORS, FIND, FINDS, type FindType } from '../src/shared/catalog';
+import { ARENA_SHARE, ARENA_STOCK, DETECTORS, FIND, FINDS, isSunk, type FindType } from '../src/shared/catalog';
 import { Rng } from '../src/shared/rng';
 import { findGoodPass, IRON_MAX, reachOf, type Target } from '../src/shared/signal';
-import { arenaStart, BURY_GAP, diggable, mineralAt, TreeIndex, type ArenaSize, type World } from '../src/shared/world';
+import { arenaStart, BURY_GAP, diggable, fishable, mineralAt, shoreAt, TreeIndex, type ArenaSize, type World } from '../src/shared/world';
 
 export interface Buried extends Target { id: string }
 export type Stock = [FindType, number][];
@@ -15,10 +15,45 @@ const ZONE = 28;
 const NAIL_BESIDE = 0.12;
 const nail = FIND.get('iron-nail')!;
 
-export const monthStock = (): Stock => FINDS.map((f) => [f, f.count]);
+export const monthStock = (): Stock => FINDS.filter((f) => !isSunk(f)).map((f) => [f, f.count]);
+/** Ferro sul fondo di laghi e torrenti: si recupera solo con il magnete. */
+export const waterStock = (): Stock => FINDS.filter(isSunk).map((f) => [f, f.count]);
+/** Per un'arena, sempre pari fra i due laghetti. */
+export const arenaWater = (size: ArenaSize): Stock => {
+  const list = FINDS.filter((f) => isSunk(f) && ['junk', 'common', 'uncommon'].includes(f.rarity)), all = list.reduce((a, f) => a + f.count, 0);
+  return list.map((f) => [f, 2 * Math.max(1, Math.round((ARENA_STOCK[size].sunk * f.count) / all / 2))]);
+};
+/** Sparge i pezzi sul fondo, dove da una riva o da un ponte ci si arriva con la corda. */
+export function sink(world: World, stock: Stock, prefix: string, secret: string, existing: Target[] = []): Buried[] {
+  const r = new Rng(`dc:sink:${secret}`), cells: [number, number][] = [], out: Target[] = [], { n, grid, half } = world, GAP = 0.8;
+  const dry = (x: number, z: number, d: number): boolean => { for (let a = 0; a < 16; a++) { const i = Math.round(x + Math.cos(a / 16 * 6.2832) * d) + grid, j = Math.round(z + Math.sin(a / 16 * 6.2832) * d) + grid; if (world.walkable[j * n + i]) return true; } return false; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (world.shore[j * n + i] > -4) continue;
+    const x = i - grid, z = j - grid, s = -shoreAt(world, x, z);
+    if (Math.max(Math.abs(x), Math.abs(z)) < half - 2 && s < 7.5 && (dry(x, z, s + 1) || dry(x, z, s + 2))) cells.push([x, z]);
+  }
+  if (!cells.length) return [];
+  const taken = new Map<string, Target[]>(), key = (x: number, z: number) => `${Math.floor(x)},${Math.floor(z)}`;
+  const add = (t: Target) => { const k = key(t.x, t.z), l = taken.get(k); if (l) l.push(t); else taken.set(k, [t]); };
+  const crowded = (x: number, z: number): boolean => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) for (const o of taken.get(key(x + a, z + b)) ?? []) if (Math.hypot(o.x - x, o.z - z) < GAP) return true; return false; };
+  existing.forEach(add);
+  // nelle arene un pezzo per lato, a turno
+  const sides = world.arena ? [cells.filter((c) => c[1] < 0), cells.filter((c) => c[1] >= 0)] : [cells];
+  let turn = 0;
+  for (const [type, count] of stock) for (let c = 0; c < count; c++) {
+    const pool = sides[turn++ % sides.length];
+    for (let k = 0; k < 60 && pool.length; k++) {
+      const [i, j] = r.pick(pool), x = i + r.range(-0.5, 0.5), z = j + r.range(-0.5, 0.5);
+      if (!fishable(world, x, z) || (k < 40 && crowded(x, z))) continue;
+      const t = { type: type.key, x, z, depth: type.depth[0], angle: r.range(0, Math.PI), salt: r.int(1, 2 ** 30) };
+      add(t); out.push(t); break;
+    }
+  }
+  return r.shuffle(out).map((t, i) => ({ ...t, id: `${prefix}-${String(i + 1).padStart(5, '0')}` }));
+}
 /** Scorta di un'arena, sempre divisibile fra le due metà del campo. */
 export function arenaStock(size: ArenaSize): Stock {
-  const { good, junk } = ARENA_STOCK[size], pool = (r: FindType['rarity']) => FINDS.filter((f) => f.rarity === r), out: Stock = [];
+  const { good, junk } = ARENA_STOCK[size], pool = (r: FindType['rarity']) => FINDS.filter((f) => f.rarity === r && !isSunk(f)), out: Stock = [];
   const share = (list: FindType[], n: number) => { const all = list.reduce((a, f) => a + f.count, 0); for (const f of list) out.push([f, 2 * Math.max(1, Math.round((n * f.count) / all / 2))]); };
   for (const [r, q] of Object.entries(ARENA_SHARE)) share(pool(r as FindType['rarity']), good * q!);
   share(pool('junk'), junk);
