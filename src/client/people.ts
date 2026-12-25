@@ -367,7 +367,7 @@ function model(name: PartName, b: Body, o: Outfit, equipped: boolean, low: boole
 export function neck(g: Soft, skin: number): void { g.of(Stuff.Skin).cyl(0, -0.05, -0.012, 0.122, 0.108, 0.24, skin); }
 
 /** Anello sul fondo dello zaino, da cui pende il filo del magnete. */
-export const HOOK: V3 = [0, 0.452, -0.424];
+export const HOOK: V3 = [0, 0.43, -0.426];
 function drawPack(g: Soft, kind: string): void {
   const canvas = 0x8f7043, c = new Clay().box(0, 0.6, -0.248, 0.31, 0.36, 0.2, 0.075).ell(0, 0.55, -0.27, 0.165, 0.14, 0.13, 0.05).warp(folds(0.56, 0.16, 58, 0.0045));
   g.of(Stuff.Cloth).clay(c, canvas, 0.0135);
@@ -377,11 +377,12 @@ function drawPack(g: Soft, kind: string): void {
     g.of(Stuff.Cloth).clay(new Clay().box(s * 0.172, 0.545, -0.25, 0.075, 0.16, 0.14, 0.032).warp(folds(0.54, 0.1, 70, 0.003)), 0x7d6138, 0.0125).box(s * 0.176, 0.61, -0.25, 0.08, 0.035, 0.15, 0x5d4527);
   }
   g.clay(new Clay().box(0, 0.52, -0.378, 0.17, 0.12, 0.06, 0.026), 0x7d6138, 0.012).box(0, 0.572, -0.386, 0.18, 0.028, 0.062, 0x5d4527);
-  // coperta arrotolata con le spirali ai lati, tazza e corda
-  g.of(Stuff.Knit).clay(new Clay().cap([-0.15, 0.825, -0.262], [0.15, 0.825, -0.262], 0.062).slice((x) => 0.178 - Math.abs(x), 0.012).warp((x) => -0.007 * Math.max(0, 1 - Math.abs(Math.abs(x) - 0.09) / 0.02)), 0x2f7f86, 0.0125);
-  for (const s of [-1, 1]) { g.of(Stuff.Plain).tube(Array.from({ length: 26 }, (_, i): V3 => { const a = i * 0.55, r = 0.008 + i * 0.0018; return [s * 0.178, 0.825 + Math.sin(a) * r, -0.262 + Math.cos(a) * r]; }), 0.004, 0xd8efe6); g.of(Stuff.Leather).push().tr(s * 0.09, 0.825, -0.262).rz(Math.PI / 2).lathe([[0.056, -0.012], [0.064, -0.01], [0.064, 0.01], [0.056, 0.012]], LEATHER).pop(); }
-  g.of(Stuff.Metal).push().tr(0.232, 0.45, -0.25).lathe([[0, -0.035], [0.034, -0.035], [0.037, 0], [0.039, 0.035], [0.034, 0.035], [0.031, -0.028]], 0xe5533d).ring(0.048, 0, 0, 0.02, 0.009, 0xe5533d, 10).pop();
-  for (let i = 0; i < 3; i++) g.of(Stuff.Hair).push().tr(-0.222, 0.5, -0.25).ry(Math.PI / 2 + i * 0.05).ring(0, 0, -0.012 * i, 0.055 - i * 0.004, 0.015, 0xd8b777, 14).pop();
-  g.of(Stuff.Leather).box(0, 0.51, -0.414, 0.034, 0.085, 0.012, LEATHER).of(Stuff.Metal).ring(HOOK[0], HOOK[1] + 0.018, HOOK[2], 0.02, 0.0075, 0xc3cccc, 14);
+  // passante da cui esce l'asta del metal detector riposto
+  g.of(Stuff.Leather).push().tr(0.113, 0.787, -0.27).rz(-0.3).lathe([[0.022, -0.02], [0.05, -0.016], [0.053, 0], [0.047, 0.012], [0.03, 0.013], [0.024, 0]], LEATHER).pop();
+  // corda del magnete arrotolata e legata, con il capo che scende all'anello
+  const [hx, hy, hz] = HOOK, mid: V3 = [0, 0.551, -0.437], turns = 5, rope = 0xd8b777;
+  g.of(Stuff.Hair).tube(Array.from({ length: turns * 14 + 1 }, (_, i): V3 => { const a = Math.PI / 2 + (i / 14) * Math.PI * 2, k = i / 14, r = 0.046 + 0.0045 * Math.sin(k * 2.6); return [mid[0] + Math.cos(a) * r * 1.02, mid[1] + Math.sin(a) * r, mid[2] + 0.013 - k * 0.0062]; }), 0.0072, rope);
+  g.tube([[0.044, 0.553, -0.452], [0.047, 0.523, -0.452], [0.034, 0.499, -0.446], [0.014, 0.487, -0.436], [hx + 0.004, hy + 0.038, hz]], 0.0065, rope);
+  g.of(Stuff.Leather).box(0, 0.6, -0.432, 0.024, 0.05, 0.05, LEATHER).box(0, 0.478, -0.412, 0.03, 0.05, 0.012, LEATHER).of(Stuff.Metal).sphere(0, 0.606, -0.458, 0.0075, 0.0075, 0.005, GOLD, 8, 5).ring(hx, hy + 0.018, hz, 0.019, 0.007, 0xc3cccc, 14);
   if (kind === 'swallows') for (const s of [-1, 1]) g.of(Stuff.Metal).tube([[s * 0.13, 0.735, -0.374], [s * 0.05, 0.725, -0.38], [0, 0.69, -0.384]], 0.009, GOLD);
 }

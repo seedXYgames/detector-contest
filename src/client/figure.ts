@@ -8,13 +8,14 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { DIGGERS, MAGNETS, PINPOINTERS, type Body, type Outfit } from '../shared/catalog';
 import type { Tool } from '../shared/protocol';
+import { GRIP_UP } from './detectors';
 import { Dangle, hung } from './dangle';
 import { Doll } from './doll';
 import { Geo, type V3 } from './geo';
 import { fits, strip, wearShape } from './models';
 import { BUILD, HOOK, hipX, KNEE, RIG, shoulderX, wide, type PartName } from './people';
 import type { PartJob, ToolPart } from './shapes';
-import { probeParts, spadeParts } from './tools';
+import { holsterParts, probeParts, spadeParts } from './tools';
 
 /** Metal detector in spalla: mano davanti al petto e punta alta dietro la schiena, nelle coordinate del personaggio. */
 /** Una scavata: l'attrezzo si alza, affonda, fa leva con il busto chino e rovescia la terra di lato. */
@@ -240,6 +241,7 @@ export class Figure {
       this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin'); this.mag = make('mag');
       const cord = new Geo(1); cord.cyl(0, 0, CORD / 2, 0.0065, 0.0065, CORD, 0xd8b777, 'z', 8);
       for (const [at, r] of [[0.012, 0.0125], [0.024, 0.0105], [CORD - 0.014, 0.0125]]) cord.sphere(0, 0, at, r, r, 0.008, 0xc09a58, 8, 6);
+      this.holster = holsterParts().build('holster', this.scene, this.mat, this.group); this.holster.isPickable = false; this.holster.receiveShadows = true; this.meshes.push(this.holster); this.onMesh(this.holster, false);
       this.thread = cord.build('thread', this.scene, this.mat, this.group); this.thread.isPickable = false; this.thread.receiveShadows = true; this.meshes.push(this.thread); this.onMesh(this.thread, false);
     }
     const shovel = DIGGERS.find(d => d.key === digger) ?? DIGGERS[0], probe = PINPOINTERS.find(d => d.key === pinpointer) ?? PINPOINTERS[0];
@@ -303,12 +305,12 @@ export class Figure {
     lower.position.copyFrom(shoulder).addInPlace(reach(upper));
     return lower.position.add(reach(lower));
   }
-  private arm(side:number,bob:number,goal:Vector3):Vector3 {
+  /** `pole`: da che parte sta il gomito. */
+  private arm(side:number,bob:number,goal:Vector3,pole=new Vector3(side*0.73,-1,-0.65)):Vector3 {
     const upper=this.parts[side<0?'armL':'armR']!, lower=this.parts[side<0?'wristL':'wristR']!;
     const shoulder=this.socket(side,bob);
     const axis=goal.subtract(shoulder), d=Math.min(RIG.arm*1.983,axis.length());
     axis.normalize();
-    const pole=new Vector3(side*0.73,-1,-0.65);
     const bend=pole.subtract(axis.scale(Vector3.Dot(pole,axis))).normalize();
     const joint=shoulder.add(axis.scale(d/2)).add(bend.scale(Math.sqrt(RIG.arm**2-d*d/4)));
     const hand=shoulder.add(axis.scale(d));
@@ -426,10 +428,13 @@ export class Figure {
           m.parent = null; m.rotationQuaternion = null;
           m.scaling.setAll(1);
           m.rotation.setAll(0);
-          this.loose[shovel ? 0 : back ? 2 : 1].drop();
+          if (shovel || back) this.loose[shovel ? 0 : 2].drop();
+          // la fondina resta al suo posto anche vuota
+          else this.dangle(dt, null, 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
         } else this.dangle(dt, m, shovel ? 0 : back ? 2 : 1, x, y + cheer, z, yaw, lc, ls, tc, ts, tw);
       }
     } else for (const l of this.loose) l.drop();
+    this.holster.setEnabled(this.equipped && !seated && !this.bare);
     this.stow(!seated && (!target || tool !== 'detector' || stop));
     this.thread.setEnabled(this.shown.has(this.mag) && this.mag.parent === this.root);
     this.polish();
@@ -439,8 +444,8 @@ export class Figure {
     this.settle();
   }
   // ---- attrezzi appesi allo zaino
-  private loose = [new Dangle([0.4], 3.2, 0.65), new Dangle([0.22], 4.5, 0.7), new Dangle([CORD, 0.09], 2, 1.05)] as const;
-  private thread!: Mesh;
+  private loose = [new Dangle([0.4], 3.2, 0.65), new Dangle([0.22], 7, 0.2), new Dangle([CORD, 0.09], 2, 1.05)] as const;
+  private thread!: Mesh; private holster!: Mesh;
   /** Metal detector riposto: impugnatura dentro lo zaino, asta accorciata e piastra che spunta di lato alla testa. */
   private stow(on: boolean): void {
     for (const m of [this.shaft, this.coil]) {
@@ -457,7 +462,7 @@ export class Figure {
     }
   }
   /** Un attrezzo appeso: il gancio segue il busto, il resto lo fa il peso. */
-  private dangle(dt: number, m: Mesh, which: 0 | 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
+  private dangle(dt: number, m: Mesh | null, which: 0 | 1 | 2, x: number, y: number, z: number, yaw: number, lc: number, ls: number, tc: number, ts: number, tw: number): void {
     const back = which === 2, side = back ? 0 : which ? 1 : -1, b = this.parts.body!.position, c = Math.cos(yaw), s = Math.sin(yaw);
     const X = side * this.hips, h = [0.588, 0.532, HOOK[1]][which] + BUILD.rise, d = (back ? HOOK[2] : -0.249) * BUILD.depth, Z = h * ls + d * lc;
     const hx = b.x + X * tc + Z * ts, hy = b.y + h * lc - d * ls, hz = b.z - X * ts + Z * tc, chain = this.loose[which];
@@ -471,6 +476,8 @@ export class Figure {
       if (hit) p.copyFrom(world(q));
     });
     const top = new Vector3(hx, hy, hz), low = inner(chain.end(0));
+    if (which === 1) { this.holster.position.copyFrom(top); hung(top, low, tw, (this.holster.rotationQuaternion ??= new Quaternion())); }
+    if (!m) return;
     m.parent = this.root; m.scaling.setAll(which ? 1 : 0.81);
     if (back) {
       m.position.copyFrom(low); hung(low, inner(chain.end(1)), tw, (m.rotationQuaternion ??= new Quaternion()));
@@ -544,7 +551,18 @@ export class Figure {
       const at=new Vector3(lx,target.y-y,lz),from=new Vector3(this.parts.armR!.position.x,HIP+bob+TORSO*Math.cos(this.lean),TORSO*Math.sin(this.lean));
       Vector3.LerpToRef(goal,at.add(from.subtract(at).normalize().scale(this.probeLength)),this.low,goal);
     }
-    const grip=this.arm(1,bob,goal),hand=world(grip.x,grip.y,grip.z);
+    // il metal detector si porta come una stampella: gomito nel bracciolo, avambraccio lungo l'asta, mano sul manico
+    let pole: Vector3 | undefined;
+    if (tool === 'detector') {
+      const far = Math.hypot(lx, lz), across = Math.max(0, -Math.sin(swing)), root = this.socket(1, bob), up = new Vector3(0, 1, 0);
+      const reach = Math.max(-0.12, Math.min(0.75, (far - 0.72) * 1.1)) + across * 0.55, spot = new Vector3(lx, target.y - y + 0.035, lz);
+      const out = new Vector3(0.3 + 0.22 * Math.max(0, Math.sin(swing)) - 0.1 * across, -1, reach).normalize(), elbow = root.add(out.scale(RIG.arm));
+      let way = spot.subtract(elbow).normalize();
+      for (let i = 0; i < 3; i++) way = spot.subtract(elbow).add(up.subtract(way.scale(way.y)).normalize().scale(GRIP_UP)).normalize();
+      Vector3.LerpToRef(elbow.add(way.scale(RIG.arm)), goal, k, goal);
+      pole = Vector3.Lerp(out, new Vector3(0.52, -0.71, -0.46), k);
+    }
+    const grip=this.arm(1,bob,goal,pole),hand=world(grip.x,grip.y,grip.z);
     const inner=(v:Vector3)=>new Vector3(v.x*c-v.z*s,v.y,v.x*s+v.z*c);
     if (tool === 'detector') {
       this.shown.add(this.shaft).add(this.coil);
@@ -554,8 +572,10 @@ export class Figure {
         const turn=mix(Math.atan2(ay,az),Math.atan2(uy-gy,uz-gz)),len=mix(Math.hypot(ay,az),Math.hypot(uy-gy,uz-gz));
         tip=world(mix(lx,ux),grip.y+Math.sin(turn)*len,grip.z+Math.cos(turn)*len);
       }
-      this.hold(1, inner(tip.subtract(hand)));
-      this.shaft.position.copyFrom(hand); this.shaft.lookAt(tip); this.shaft.scaling.z = Vector3.Distance(hand, tip);
+      // l'asta passa sotto la mano; in spalla la si stringe direttamente
+      const lie = tip.subtract(hand).normalize(), above = new Vector3(-lie.x * lie.y, 1 - lie.y * lie.y, -lie.z * lie.y).normalize(), stem = hand.subtract(above.scale(GRIP_UP * (1 - k)));
+      this.hold(1, inner(Vector3.Lerp(above.scale(0.85).add(lie.scale(0.52)), lie, k)));
+      this.shaft.position.copyFrom(stem); this.shaft.lookAt(tip); this.shaft.scaling.z = Vector3.Distance(stem, tip);
       // la piastra è piatta sul terreno; in spalla segue l'asta
       const along = tip.subtract(hand).normalize();
       this.coil.position.copyFrom(tip); this.coil.lookAt(tip.add(new Vector3(mix(s, along.x), mix(this.slopeX*s+this.slopeZ*c, along.y), mix(c, along.z))));

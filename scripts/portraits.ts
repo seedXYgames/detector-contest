@@ -151,7 +151,7 @@ for (const d of DETECTORS) GEAR[d.key] = () => {
   const { shaft, coil } = fine((G) => detectorParts(d.key, G)), a = develop(shaft as FineGeo, 2), b = develop(coil as FineGeo, 2);
   a.rotation.set(0.86, -0.98, 0.12);
   const delta = Vector3.TransformNormal(new Vector3(0, 0, 1), a.computeWorldMatrix(true));
-  a.position.copyFrom(delta.scale(-0.49)); b.position.copyFrom(delta.scale(0.51)); b.rotation.set(-0.64, -0.4, 0.35); frame(0.59);
+  a.position.copyFrom(delta.scale(-0.4)); b.position.copyFrom(delta.scale(0.6)); b.rotation.set(-0.64, -0.4, 0.35); frame(0.68);
 };
 const single = (g: Geo, x: number, y: number, z: number, r = 0.5): void => { g.fit(0.48); const m = develop(g as FineGeo, 2); m.rotation.set(x, y, z); frame(r); };
 for (const d of DIGGERS) GEAR[d.key] = () => single(fine((G) => spadeParts(d, G)).geo, 0.8, -0.75, 0.2);

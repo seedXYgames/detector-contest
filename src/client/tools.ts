@@ -37,6 +37,18 @@ export function probeParts(probe: PinpointerModel, G = Geo): { geo: Geo; long: n
   return { geo: p, long };
 }
 
+/** Fondina di cuoio del pinpointer: stesse coordinate dello strumento, aperta in alto e in punta; `-x` è il lato dello zaino. */
+export function holsterParts(G = Geo): Geo {
+  const g = new G(7), hide = 0x7a4a28, edge = 0x5a3419, brass = 0xe3b448;
+  g.cyl(0, 0, 0.14, 0.044, 0.031, 0.15, hide, 'z', 20).cyl(0, 0, 0.0655, 0.037, 0.037, 0.003, 0x24170e, 'z', 20);
+  g.ring(0, 0, 0.068, 0.0415, 0.009, edge, 24).ring(0, 0, 0.214, 0.0295, 0.008, edge, 20);
+  // cuciture sul fianco e passante che la regge allo zaino
+  for (let i = 0; i < 6; i++) g.sphere(0.0425 - i * 0.0021, 0.008, 0.088 + i * 0.021, 0.0028, 0.0028, 0.006, 0xe8cf9a, 6, 4);
+  g.box(-0.042, 0, 0.055, 0.011, 0.046, 0.19, hide).box(-0.052, 0, -0.03, 0.03, 0.05, 0.016, edge).box(-0.052, 0, 0.012, 0.03, 0.05, 0.016, edge);
+  for (const s of [-1, 1]) g.sphere(-0.035, s * 0.014, 0.03, 0.005, 0.006, 0.006, brass, 8, 5);
+  return g;
+}
+
 /** Magnete da pesca: l'occhiello della corda sta nell'origine, il disco lungo +z. */
 export function magnetParts(m: MagnetModel, G = Geo): Geo {
   const g = new G(1), shell = hex(m.color), steel = 0xc3cccc, i = ['girino', 'polpo', 'kraken'].indexOf(m.key), r = [0.05, 0.06, 0.069][i], h = [0.03, 0.036, 0.044][i], z = 0.062;
