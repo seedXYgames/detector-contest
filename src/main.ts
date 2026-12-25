@@ -653,9 +653,9 @@ canvas.addEventListener('pointerdown', (e) => {
   if(e.button===0 && drive.id===null){
     holding=true; still={x:e.clientX,y:e.clientY};
     if(me.tool==='digger' || (me.tool==='magnet' && (fishing.out || throwMagnet()))){
-      if(me.tool==='digger')plantSpade();
+      if(me.tool==='digger')strike();
       delving=true;
-      // il mouse non si ferma al bordo dello schermo mentre si spinge
+      // il mouse non si ferma al bordo dello schermo mentre si guida lo strumento
       if(!document.pointerLockElement)void Promise.resolve(canvas.requestPointerLock?.()).catch(()=>{});
     }
   }
@@ -675,7 +675,7 @@ addEventListener('pointermove', (e) => {
   if(!steady()||touch.on)return;
   track(e);
   if(still && Math.hypot(e.clientX-still.x,e.clientY-still.y)>3)still=null;
-  if(orbiting)look(e.movementX*1.6,e.movementY*1.6); else if(thrust)pushSpade(e.movementY); else if(me.tool==='magnet' && fishing.out){if(holding)fishing.pull(e.movementX,e.movementY);} else if(tip.on)moveTip(e.movementX,e.movementY);
+  if(orbiting)look(e.movementX*1.6,e.movementY*1.6); else if(me.tool==='magnet' && fishing.out){if(holding)fishing.pull(e.movementX,e.movementY);} else if(tip.on)moveTip(e.movementX,e.movementY);
 });
 function toggleTorch(): void { void act('torch', { on: !profile?.torch }).then((r) => { if (r.ok) sound.torch(); }); }
 function changeBattery(): void { if (profile?.charge) return hud.toast(t('e_charged')); void act('battery').then((r) => { if (r.ok) sound.click(); }); }
@@ -710,36 +710,26 @@ function setTool(k: Tool): void { if (drive.id !== null) return; delving = false
 function throwMagnet(): boolean { if (!matchHud.live(Date.now() + clockSkew)) return false; updateAim(); return fishing.cast(aim.x, aim.z); }
 
 let digging = false;
-/** Vanga puntata in un punto: si affonda spingendo il mouse in avanti, con il tasto premuto. */
-let thrust: { at: Vector3; d: number; dug: boolean } | null = null, hinted = 0;
-/** Pixel di spinta per affondare la lama. */
-const THRUST = 95;
-function plantSpade(): void { updateAim(); thrust = { at: aim.clone(), d: 0, dug: false }; }
-function pushSpade(dy: number): void {
-  if (!thrust || digging) return;
-  thrust.d = clamp(thrust.d - dy / THRUST, 0, 1);
-  if (thrust.d < 1) return;
-  const t = thrust; aim.copyFrom(t.at); t.d = 0; t.dug = true;
-  void dig(true).then((ok) => { if (!ok && thrust === t) { thrust = null; holding = false; } });
+/** Dove affonda la vanga: finché lavora la lama resta lì, anche se la mano si sposta. */
+let bite: Vector3 | null = null, again = false;
+/** Un clic, una scavata; quello dato mentre la vanga lavora parte appena è pronta. */
+function strike(): void {
+  if (digging) { again = true; return; }
+  updateAim(); bite = aim.clone(); void dig();
 }
-/** Tiene la vanga dov'è stata puntata; lasciando il tasto, o allontanandosi, la si ritira. */
 function keepSpade(): void {
-  if (thrust && (!holding || me.tool !== 'digger' || !steady() || Math.hypot(thrust.at.x - me.x, thrust.at.z - me.z) > 2.4)) {
-    if (!thrust.dug && !holding && steady() && me.tool === 'digger' && performance.now() - hinted > 8000) { hinted = performance.now(); hud.toast(t('digPush')); }
-    thrust = null;
-  }
-  if (thrust) aim.copyFrom(thrust.at);
-  figure.press = thrust && !digging ? thrust.d : null;
+  if (bite && (!digging || me.tool !== 'digger' || !steady() || Math.hypot(bite.x - me.x, bite.z - me.z) > 2.4)) bite = null;
+  if (bite) aim.copyFrom(bite);
 }
-async function dig(pushed = false): Promise<boolean> {
+async function dig(): Promise<boolean> {
   if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return false;
   const start = performance.now(), { x, z } = aim, rest = () => Math.max(0, DIG_COOLDOWN - (performance.now() - start));
-  digging = true; figure.dig(pushed); hud.cool(DIG_COOLDOWN);
+  digging = true; figure.dig(); hud.cool(DIG_COOLDOWN);
   // la buca si apre quando la pala affonda, non quando si alza
-  await new Promise((ok) => setTimeout(ok, pushed ? 30 : 300));
+  await new Promise((ok) => setTimeout(ok, 300));
   sound.dig();
   const r = await act('dig', { x, z });
-  setTimeout(() => { digging = false; }, r.ok ? rest() : 330);
+  setTimeout(() => { digging = false; bite = null; const more = again; again = false; if (more && spading()) strike(); }, r.ok ? rest() : 330);
   return r.ok;
 }
 function nearHole(): HoleView | null {
@@ -841,7 +831,7 @@ function updateMe(dt: number): void {
   const side=Math.atan2(coil.x-me.x,coil.z-me.z), ahead=moving?me.yaw:me.body, twist=Math.atan2(Math.sin(side-ahead),Math.cos(side-ahead));
   // con la piastra in mano il busto resta fermo e accompagna solo le passate larghe
   const face=holding && me.tool==='detector' && !figure.shouldered?side-clamp(twist,-0.75,0.75)
-    :thrust?Math.atan2(thrust.at.x-me.x,thrust.at.z-me.z)
+    :bite?Math.atan2(bite.x-me.x,bite.z-me.z)
     :fishing.spot?Math.atan2(fishing.spot.x-me.x,fishing.spot.z-me.z)
     :delving&&(spading()||angling())?me.yaw+tip.w
     :moving?Math.atan2(me.vx,me.vz)
@@ -887,7 +877,7 @@ function updateCamera(dt: number): void {
   if (spot) { const a = Math.atan2(spot.x - me.x, spot.z - me.z) - me.yaw; me.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 6)); }
   if (document.pointerLockElement && !spade && !rod) document.exitPointerLock();
   if (near) {
-    const [f, h, p, turn] = pin ? [0.18, 0.85, 1.14, 0] : spade ? [0.3, 1.12, 1.08, 0] : rod ? [0.16, 1.36, fishing.out && !spot ? 0.12 : clamp(Math.atan2(1.4, Math.hypot((spot ?? aim).x - me.x, (spot ?? aim).z - me.z)) + 0.06, 0.24, 0.8), 0] : [0.2, 1.18, 1.06, 0], k = peer ? 1 - Math.exp(-dt * 10) : 1;
+    const [f, h, p, turn] = pin ? [0.26, 1.08, 1.06, 0] : spade ? [0.3, 1.12, 1.08, 0] : rod ? [0.16, 1.36, fishing.out && !spot ? 0.12 : clamp(Math.atan2(1.4, Math.hypot((spot ?? aim).x - me.x, (spot ?? aim).z - me.z)) + 0.06, 0.24, 0.8), 0] : [0.2, 1.18, 1.06, 0], k = peer ? 1 - Math.exp(-dt * 10) : 1;
     eye.f += (f - eye.f) * k; eye.h += (h - eye.h) * k; eye.p += (p - eye.p) * k; eye.a += (turn - eye.a) * k;
   }
   // in prima persona la mano guida l'asta: il puntatore sparisce
@@ -941,7 +931,7 @@ function updateCamera(dt: number): void {
 }
 
 /** Quanto si può spostare di lato lo strumento prima che si giri anche lo sguardo, e fin dove arriva il braccio. */
-const bounds = () => me.tool === 'pinpointer' ? { w: 0.6, near: 0.4, far: 0.66 } : me.tool === 'magnet' ? { w: 0.4, near: 1.3, far: lure().rope } : { w: 0.45, near: 0.45, far: 1.1 };
+const bounds = () => me.tool === 'pinpointer' ? { w: 0.85, near: 0.3, far: 1.3 } : me.tool === 'magnet' ? { w: 0.4, near: 1.3, far: lure().rope } : { w: 0.45, near: 0.45, far: 1.1 };
 /** La punta segue la mano. */
 function moveTip(mx: number, my: number): void {
   const k = (me.tool === 'magnet' ? 0.0085 : 0.0019) * settings.sensitivity, b = bounds(), x = Math.sin(tip.w) * tip.r + mx * k, z = Math.max(0.15, Math.cos(tip.w) * tip.r - my * k);
@@ -955,7 +945,7 @@ function guideTip(dt: number, on: boolean): void {
   if (!on) return;
   // senza il blocco del mouse il puntatore nascosto può arrivare al bordo dello schermo: lì si continua a girare
   const wide = innerWidth / innerHeight, side = Math.abs(pointer.x) > wide * 0.95 ? Math.sign(pointer.x) : 0;
-  if (side && !thrust && !document.pointerLockElement && tip.w * side > b.w * 0.9) tip.w += side * dt * 1.6;
+  if (side && !bite && !document.pointerLockElement && tip.w * side > b.w * 0.9) tip.w += side * dt * 1.6;
   const over = (tip.w - clamp(tip.w, -b.w, b.w)) * (1 - Math.exp(-dt * 9));
   me.yaw += over; tip.w -= over;
 }
@@ -1019,7 +1009,7 @@ function frame(): void {
   keepSpade();
 
   ground.update(me.x, me.z);
-  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !thrust && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
+  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, drive.v * dt) : floorAt(world, me.x, me.z), target = !playing || (riding && !selfView) ? null : selfView ? new Vector3(me.x + 0.78*Math.cos(me.body) + 0.48*Math.sin(me.body), y+0.12, me.z - 0.78*Math.sin(me.body) + 0.48*Math.cos(me.body)) : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   figure.levels = held ? { detector: levels[held.detector], digger: levels[held.digger], pinpointer: levels[held.pinpointer], magnet: levels[held.magnet] } : {};

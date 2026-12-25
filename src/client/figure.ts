@@ -248,18 +248,9 @@ export class Figure {
     this.fit();
   }
 
-  /** `pushed`: la lama è già stata spinta a fondo, restano la leva e il rovescio. */
-  dig(pushed = false): void { this.digT = pushed ? BITE - 0.01 : 0; this.before = 0; }
-  /** Vanga puntata a terra: quanto è affondata, 0..1; null = non puntata. */
-  press: number | null = null;
-  private plant = 0; private sunk = 0;
-  /** Valore di una curva dello scavo, oppure della vanga puntata e spinta con la mano. */
-  private stroke(k: keyof typeof DIG): number {
-    if (this.digT < 1) return along(DIG[k], this.digT);
-    const p = this.sunk;
-    return this.plant * { reach: 1, both: 1, side: 0, tip: 0.02 - 0.07 * p, lean: 0.12 + 0.38 * p, hand: -0.1 * p }[k];
-  }
-  private get digs(): boolean { return this.digT < 1 || this.plant > 0.01; }
+  dig(): void { this.digT = 0; this.before = 0; }
+  private stroke(k: keyof typeof DIG): number { return this.digT < 1 ? along(DIG[k], this.digT) : 0; }
+  private get digs(): boolean { return this.digT < 1; }
   /** La terra salta: `toss` quando la pala la rovescia, altrimenti quando affonda. Punto e direzione in coordinate mondo. */
   onDirt: ((at: Vector3, right: Vector3, toss: boolean) => void) | null = null;
   /** 1 = in ginocchio, chino verso terra */
@@ -277,7 +268,7 @@ export class Figure {
   hide(): void { if (this.root.isEnabled()) { this.root.setEnabled(false); for (const m of this.tools) m?.setEnabled(false); this.rope?.setEnabled(false); } }
   /** Vista dai suoi occhi: la testa non si disegna, corpo, piedi e strumento sì. */
   eyes = false;
-  /** Visto dai propri occhi in ginocchio: restano solo le mani e lo strumento, niente gambe o petto davanti. */
+  /** Visto dai propri occhi in ginocchio: resta solo lo strumento, niente braccio, gambe o petto davanti. */
   bare = false;
   /** Il metal detector è in spalla, o ci sta andando: la piastra non cerca. */
   get shouldered(): boolean { return this.running || this.carry > 0.4; }
@@ -358,9 +349,6 @@ export class Figure {
     const ride = go ? Math.max(left.low, right.low) - RIG.hip + 0.05 * run * Math.max(0, Math.cos(2 * this.phase)) : 0;
     const p = this.parts;
     if (!p.body) return;
-    const planted = tool === 'digger' && !!target && this.press !== null;
-    this.plant = this.digT < 1 ? 0 : this.plant + ((planted ? 1 : 0) - this.plant) * (1 - Math.exp(-dt * 13));
-    this.sunk += ((this.press ?? 0) - this.sunk) * (1 - Math.exp(-dt * 20));
     const digs = tool === 'digger' && !!target && this.digs;
     // con il pinpointer, da fermi, un ginocchio a terra
     const kneels = tool === 'pinpointer' && !!target && !this.town && !air && speed < 0.35 && this.cheerT >= 1.6 && !sad;
@@ -396,7 +384,7 @@ export class Figure {
     for (const m of seated ? [p.body] : [p.body, p.pack!]) { m.position.x = m.position.z * ts; m.position.z *= tc; }
     const see = (m: Mesh, on: boolean) => { if (m.isEnabled(false) !== on) m.setEnabled(on); };
     see(p.head!, !this.eyes); for (const m of [p.body, p.pack!, p.legL!, p.legR!]) see(m, !this.bare);
-    for (const m of [p.armL!, p.wristL!]) see(m, !this.bare || this.torch);
+    for (const m of [p.armL!, p.wristL!]) see(m, !this.bare || this.torch); for (const m of [p.armR!, p.wristR!]) see(m, !this.bare);
     p.head!.rotation.x = tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += (lean - gait) * 0.45; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.calm * 0.35) * 0.025;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
     const lift=cheer?Math.min(1,this.cheerT*8,(1.6-this.cheerT)*6):wave;
@@ -575,6 +563,12 @@ export class Figure {
     } else {
       const m = tool === 'digger' ? this.spade : this.pin, len = tool === 'digger' ? this.shovelLength : this.probeLength;
       this.shown.add(m);
+      if (this.bare && m === this.pin) {
+        // dai propri occhi la sonda arriva dove guarda chi la tiene, anche oltre il braccio
+        const from = world(this.hips + 0.1, target.y - y + 0.42, Math.min(0.1, lz - 0.35));
+        m.position.copyFrom(target).addInPlace(from.subtract(target).normalize().scale(len)); m.scaling.z = 1; m.lookAt(target);
+        return;
+      }
       const back = target.subtract(hand).normalize();
       const reach = digs ? this.stroke('reach') : 0, side = digs ? this.stroke('side') : 0;
       const goal = target.add(new Vector3(c * side, digs ? this.stroke('tip') : 0, -s * side));
