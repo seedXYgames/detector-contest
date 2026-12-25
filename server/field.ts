@@ -2,7 +2,7 @@
 // del Dungeon (temporanee, solo in memoria). Le modifiche in memoria avvengono dopo la conferma del salvataggio.
 import { findType, isSunk, type DiggerModel } from '../src/shared/catalog';
 import { resettle } from './bury';
-import { deepest, dugAt, HOLE_REACH, MAX_DEPTH, type Scoop } from '../src/shared/holes';
+import { deepest, dugAt, heapRide, HOLE_REACH, MAX_DEPTH, type Scoop } from '../src/shared/holes';
 import type { HoleView } from '../src/shared/protocol';
 import type { Target } from '../src/shared/signal';
 import {coilPlane} from '../src/shared/coil';
@@ -104,7 +104,9 @@ export class Field {
   /** Bersagli come li sente lo strumento adesso: terra già tolta e pezzi finiti nella zolla. */
   targetsAround(x: number, z: number): Target[] {
     const nearby=this.holesNear(x,z).filter(h=>h.closedAt===null);
-    const sink=nearby.length?Math.max(0,heightAt(this.world,x,z)-coilPlane(x,z,(a,b)=>heightAt(this.world,a,b)-nearby.reduce((d,h)=>Math.max(d,dugAt(h,a,b)),0)).y):0;
+    // dentro una buca la piastra è più vicina ai pezzi, sopra un mucchio più lontana
+    const most=(f:(h:Hole)=>number)=>nearby.reduce((d,h)=>Math.max(d,f(h)),0);
+    const sink=nearby.length?heightAt(this.world,x,z)-coilPlane(x,z,(a,b)=>heightAt(this.world,a,b)-most(h=>dugAt(h,a,b))+most(h=>heapRide(h,a,b))).y:0;
     return this.around(x, z).map((it) => {
       if (it.hole !== null && it.state !== 'buried' && it.state !== 'wall') {
         const c = this.holes.get(it.hole)!.clod;

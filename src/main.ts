@@ -40,7 +40,8 @@ import { newPage, thumb } from './client/thumbs';
 import { drawMap,questMark,questPin } from './client/mapView';
 import { Lobby, logo, waiting } from './client/lobby';
 import { beams as torches, torchLit } from './client/torch';
-import { Ground, heap } from './client/ground';
+import { Ground } from './client/ground';
+import { DOME, heapAt, heapSize, LUMP, LUMPS } from './shared/holes';
 import { air, sheltered } from './client/matter';
 import { Driving } from './client/driving';
 import { Underfoot } from './client/underfoot';
@@ -184,10 +185,10 @@ function showHole(h: HoleView): void {
   for (const m of clods.get(h.id) ?? []) m.dispose();
   clods.delete(h.id);
   if (h.open) {
-    const list: Mesh[] = [], g = new Geo(h.id), vol = heap(h), y = heightAt(world, h.clod.x, h.clod.z);
+    const list: Mesh[] = [], g = new Geo(h.id), vol = heapSize(h), y = heightAt(world, h.clod.x, h.clod.z);
     g.jit = 0.12;
-    g.sphere(0, 0.02, 0, 0.25 * vol, 0.15 * vol, 0.23 * vol, 0x5a3a26, 9, 6);
-    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.14 + (i % 4) * 0.045; g.sphere(Math.cos(a) * r * vol, 0.03 + (i % 3) * 0.02, Math.sin(a) * r * vol, 0.06, 0.05, 0.055, i % 2 ? 0x6b4730 : 0x49301f, 5, 4); }
+    g.sphere(0, 0.02, 0, DOME[0] * vol, DOME[1] * vol, DOME[2] * vol, 0x5a3a26, 9, 6);
+    LUMPS.forEach(([x, up, z], i) => g.sphere(x * vol, up, z * vol, ...LUMP, i % 2 ? 0x6b4730 : 0x49301f, 5, 4));
     const m = g.build('clod', scene, figureMat); m.position.set(h.clod.x, y, h.clod.z); m.receiveShadows = true; env.cast(m); list.push(m);
     h.seen.forEach((s, i) => {
       const key=s.type??'copper-coin', {tone,grade}=finish(key,s.serial), k=model(key,tone,grade);
@@ -198,7 +199,7 @@ function showHole(h: HoleView): void {
   env.refreshGrass();
 }
 function seenPos(h: HoleView, s: SeenItem, i: number): Vector3 {
-  if (s.depth === null) { const a = i * 1.9 + 0.6; return new Vector3(h.clod.x + Math.cos(a) * 0.1, heightAt(world, h.clod.x, h.clod.z) + 0.15, h.clod.z + Math.sin(a) * 0.1); }
+  if (s.depth === null) { const a = i * 1.9 + 0.6, x = h.clod.x + Math.cos(a) * 0.1, z = h.clod.z + Math.sin(a) * 0.1; return new Vector3(x, heightAt(world, h.clod.x, h.clod.z) + heapAt(h, x, z) + 0.015, z); }
   const a = Math.atan2(h.z - s.z, h.x - s.x);
   return new Vector3(s.x + Math.cos(a) * 0.05, heightAt(world, s.x, s.z) - s.depth, s.z + Math.sin(a) * 0.05);
 }
@@ -772,7 +773,7 @@ async function coverHole(): Promise<void> { if (drive.id !== null) return; const
 // ---------------------------------------------------------------- ciclo
 
 function plateAt(x:number,z:number,actor:Figure){
-  const q=coilPlane(x,z,(a,b)=>ground!.height(a,b));
+  const q=coilPlane(x,z,(a,b)=>ground!.ride(a,b));
   actor.slopeX=q.sx;actor.slopeZ=q.sz;
   return new Vector3(x,q.y,z);
 }

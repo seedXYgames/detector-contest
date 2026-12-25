@@ -3,7 +3,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
-import { dugAt, extent } from '../shared/holes';
+import { dugAt, extent, heapAt, heapRide } from '../shared/holes';
 import type { HoleView } from '../shared/protocol';
 import { clamp, lerp, smoothstep, valueNoise2 } from '../shared/rng';
 import { heightAt, mineralAt, type World } from '../shared/world';
@@ -29,8 +29,6 @@ class Patch {
   }
 }
 
-/** Quanto è grande la zolla, secondo la terra tolta. */
-export const heap = (h: HoleView): number => Math.min(1, 0.45 + h.scoops.reduce((a, s) => a + s.r * s.r * s.d, 0) * 45);
 export class Ground {
   readonly holes = new Map<number, HoleView & { until: number }>();
   readonly material: StandardMaterial;
@@ -86,8 +84,14 @@ export class Ground {
   /** Mucchio di terra accanto alla buca: quanto si alza in un punto. */
   mound(x: number, z: number): number {
     let y = 0;
-    if (this.holes.size) for (const h of this.near(x, z)) if (h.open) { const v = heap(h), d = Math.hypot(x - h.clod.x, z - h.clod.z) / (0.255 * v); if (d < 1) y = Math.max(y, 0.02 + 0.15 * v * Math.sqrt(1 - d * d)); }
+    if (this.holes.size) for (const h of this.near(x, z)) if (h.open) y = Math.max(y, heapAt(h, x, z));
     return y;
+  }
+  /** Superficie su cui poggia la piastra: terreno, buche e mucchi, compresi i pezzi appoggiati sopra. */
+  ride(x: number, z: number): number {
+    let y = 0;
+    if (this.holes.size) for (const h of this.near(x, z)) if (h.open) y = Math.max(y, heapRide(h, x, z, h.seen.some((s) => s.depth === null) ? 0.05 : 0));
+    return this.height(x, z) + y;
   }
   height(x: number, z: number): number { return heightAt(this.world, x, z) - this.dug(x, z); }
 
