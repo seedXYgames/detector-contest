@@ -119,6 +119,13 @@ export class Sound {
     this.motor.o.frequency.setTargetAtTime(58 + 190 * (v ?? 0), t, 0.08); this.motor.g.gain.setTargetAtTime(v === null ? 0 : 0.012 + 0.07 * v, t, 0.08);
   }
   bump(k = 1): void { this.burst(260, 0.18, 0.5 * k); this.burst(1900, 0.09, 0.3 * k, 0.01); this.blip(92, 0.16, 0.2 * k, 'triangle', 0, this.world); }
+  /** Fiasco: singhiozzo, tonfo e russata, più piano da lontano. */
+  drunk(what: 'hic' | 'thud' | 'snore', k: number): void {
+    if (k < 0.02) return;
+    if (what === 'thud') { this.burst(210, 0.26, 0.75 * k); this.burst(1200, 0.12, 0.22 * k, 0.02); this.blip(74, 0.2, 0.26 * k, 'triangle', 0, this.world); this.blip(1900, 0.12, 0.03 * k, 'sine', 0.05, this.world); }
+    else if (what === 'hic') { this.blip(250, 0.06, 0.11 * k, 'triangle', 0, this.world); this.blip(410, 0.09, 0.13 * k, 'triangle', 0.045, this.world); this.burst(1500, 0.05, 0.1 * k, 0.04); }
+    else { this.burst(300, 0.85, 0.3 * k); this.blip(82, 0.7, 0.07 * k, 'sawtooth', 0, this.world); this.burst(900, 0.5, 0.06 * k, 1.1); }
+  }
   /** Gomme che strisciano sulla terra, 0..1. */
   skid(k: number): void { if (this.ctx) this.scrub.gain.setTargetAtTime(0.42 * k, this.ctx.currentTime, k ? 0.03 : 0.09); }
   /** Clacson a due note, più piano da lontano. */

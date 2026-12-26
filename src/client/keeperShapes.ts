@@ -57,7 +57,7 @@ export const LOOKS: Record<FolkId, Look> = {
     head(g) { g.of(Stuff.Hair); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) g.sphere(s * (0.2 + (i % 2) * 0.05), 0.34 - i * 0.065, -0.05 - i * 0.02, 0.085, 0.075, 0.09, 0xf1efe8, 8, 6); g.sphere(0, 0.3, -0.13, 0.19, 0.17, 0.13, 0xf1efe8, 10, 7); g.of(Stuff.Metal).push().tr(0.08, 0.217, 0.258); g.ring(0, 0, 0, 0.056, 0.014, GOLD, 16); g.pop(); g.beam([0.13, 0.22, 0.2], [0.17, -0.02, 0.1], 0.009, GOLD); },
     hold(g) { g.of(Stuff.Metal); g.beam([0, 0.1, 0.03], [0, -0.78, 0.03], 0.028, 0x3a2418); g.sphere(0, 0.12, 0.03, 0.045, 0.045, 0.045, GOLD, 10, 7); } },
   // per il villaggio: l'ubriacone, naso rosso, cappello ammaccato, sciarpa, toppe e bottiglia
-  drunk: { name: 'Fiasco', scale: 1, skin: 0xe2a07c, hair: 0x7c7268, top: 0x5f6a45, legs: 0x4d4238, girth: 1.14, arms: [-0.5, -0.12], face: { beard: 5, cut: 0, nose: 2, hat: true, line: 0.35 },
+  drunk: { name: 'Fiasco', scale: 1, skin: 0xe2a07c, hair: 0x7c7268, top: 0x5f6a45, legs: 0x4d4238, girth: 1.14, arms: [-1, -0.3], face: { beard: 5, cut: 0, nose: 2, hat: true, line: 0.35 },
     body(g) { g.of(Stuff.Cloth); g.push().sc(1.14, 1, 1.1); for (const s of [-1, 1]) g.beam([s * 0.09, 1.34, 0.17], [s * 0.05, 0.92, 0.215], 0.05, 0x4c5537, 0.018); g.pop(); g.lathe([[0.1, 1.36], [0.165, 1.365], [0.178, 1.4], [0.15, 1.435], [0.1, 1.44]], 0xa8402f); g.beam([0.07, 1.37, 0.17], [0.12, 1.08, 0.255], 0.075, 0xa8402f, 0.022); g.beam([0.112, 1.14, 0.245], [0.118, 1.11, 0.25], 0.08, 0xe0c070, 0.026);
       g.box(-0.15, 1.08, 0.2, 0.1, 0.095, 0.018, 0x8a5a35); g.box(0.17, 0.9, 0.18, 0.09, 0.08, 0.02, 0x3f5a68); g.cyl(0, 0.9, 0, 0.24, 0.24, 0.028, 0x9a7a48); },
     head(g) { g.of(Stuff.Skin).sphere(0, 0.168, 0.262, 0.052, 0.046, 0.044, 0xd0523f, 12, 8); for (const s of [-1, 1]) g.sphere(s * 0.125, 0.135, 0.178, 0.042, 0.032, 0.02, 0xd9745a, 10, 6);
@@ -65,8 +65,12 @@ export const LOOKS: Record<FolkId, Look> = {
     hold(g) { g.of(Stuff.Gloss); g.cyl(0, 0.0, 0.03, 0.05, 0.052, 0.2, 0x2f6a3c); g.cyl(0, 0.125, 0.03, 0.02, 0.05, 0.05, 0x2f6a3c); g.cyl(0, 0.19, 0.03, 0.018, 0.02, 0.09, 0x2f6a3c); g.cyl(0, 0.232, 0.03, 0.024, 0.024, 0.018, 0x24522e); g.of(Stuff.Cloth).cyl(0, -0.045, 0.03, 0.054, 0.054, 0.08, CREAM); } },
 };
 
-export type KeeperPart = 'body' | 'head' | 'lids' | 'armR' | 'armL' | 'legR' | 'legL';
+export type KeeperPart = 'body' | 'head' | 'lids' | 'armR' | 'armL' | 'legR' | 'legL' | 'shinR' | 'shinL' | 'foreR' | 'foreL';
 export const KEEPER_PARTS: KeeperPart[] = ['body', 'head', 'lids', 'armR', 'armL', 'legR', 'legL'];
+/** Chi si muove davvero ha anche ginocchia e gomiti. */
+export const WALKER_PARTS: KeeperPart[] = [...KEEPER_PARTS, 'shinR', 'shinL', 'foreR', 'foreL'];
+/** Ginocchio sotto l'anca; gomito rispetto alla spalla, in fuori e in basso. */
+export const KNEE_AT = -0.36, ELBOW = [0.05, -0.27] as const;
 
 export function sculptKeeper(id: FolkId, part: KeeperPart, low: boolean): Soft {
   const l = LOOKS[id], w = l.girth, g = new Soft(3, low), s = part.endsWith('L') ? -1 : 1, dark = mixHex(l.legs, 0, 0.3);
@@ -76,10 +80,14 @@ export function sculptKeeper(id: FolkId, part: KeeperPart, low: boolean): Soft {
     if (part === 'lids') { const e = lids(face, low); e.pos.forEach((v, i) => { e.pos[i] = v * [0.92, 0.95, 0.93][i % 3]; }); return e; }
     drawFace(g, face); g.pop(); l.head(g); return g.shade();
   }
-  if (part === 'legL' || part === 'legR') {
-    g.of(Stuff.Denim).clay(new Clay().cap([0, 0, 0], [0, -0.68, 0], 0.112 * w, 0.082 * w).warp((x, y, z) => { const k = Math.max(0, 1 - Math.abs(y + 0.62) / 0.14); return 0.006 * k * Math.sin(y * 90 + 2 * Math.sin(Math.atan2(x, z) * 2)); }), l.legs, 0.017);
+  const joints = id === 'drunk';
+  if (joints && (part === 'legL' || part === 'legR')) return g.of(Stuff.Denim).clay(new Clay().cap([0, 0, 0], [0, KNEE_AT, 0], 0.112 * w, 0.094 * w), l.legs, 0.017).shade();
+  if (part === 'legL' || part === 'legR' || part === 'shinL' || part === 'shinR') {
+    if (joints) g.push().tr(0, -KNEE_AT, 0);
+    g.of(Stuff.Denim).clay(new Clay().cap([0, joints ? KNEE_AT : 0, 0], [0, -0.68, 0], (joints ? 0.094 : 0.112) * w, 0.082 * w).warp((x, y, z) => { const k = Math.max(0, 1 - Math.abs(y + 0.62) / 0.14); return 0.006 * k * Math.sin(y * 90 + 2 * Math.sin(Math.atan2(x, z) * 2)); }), l.legs, 0.017);
     const shoe = new Clay().ell(s * 0.005, -0.765, 0.05, 0.095, 0.075, 0.165).cap([0, -0.68, 0], [0, -0.76, 0], 0.08, 0.085, 0.04).above(-0.82);
     g.of(Stuff.Leather).clay(shoe, dark, 0.0135).clay(new Clay().ell(s * 0.005, -0.8, 0.052, 0.102, 0.09, 0.174).above(-0.84).below(-0.808), 0x1d1a18, 0.0125);
+    if (joints) g.pop();
     return g.shade();
   }
   if (part === 'body') {
@@ -91,7 +99,9 @@ export function sculptKeeper(id: FolkId, part: KeeperPart, low: boolean): Soft {
     g.of(Stuff.Skin).cyl(0, 1.41, 0, 0.078, 0.074, 0.14, l.skin).of(Stuff.Cloth).lathe([[0.1, 1.375], [0.118, 1.38], [0.112, 1.42], [0.096, 1.425]], mixHex(l.top, 0xffffff, 0.2));
     l.body(g); return g.shade();
   }
-  const bare = id === 'smith', sleeve = new Clay().ell(0, 0, 0, 0.1, 0.1, 0.1).path(bare ? [[0, 0, 0], [s * 0.032, -0.17, 0]] : [[0, 0, 0], [s * 0.05, -0.27, 0], [s * 0.022, -0.46, 0.062]], bare ? 0.098 : 0.085, bare ? 0.092 : 0.062, 0.04).warp((x, y, z) => 0.0042 * Math.sin(y * 78 + 2 * Math.sin(Math.atan2(x, z) * 2)));
+  if (joints && part.startsWith('arm')) return g.of(Stuff.Cloth).clay(new Clay().ell(0, 0, 0, 0.1, 0.1, 0.1).cap([0, 0, 0], [s * ELBOW[0], ELBOW[1], 0], 0.085, 0.075, 0.04).warp((x, y, z) => 0.0042 * Math.sin(y * 78 + 2 * Math.sin(Math.atan2(x, z) * 2))), l.top, 0.0145).shade();
+  if (joints) g.push().tr(-s * ELBOW[0], -ELBOW[1], 0);
+  const bare = id === 'smith', sleeve = (joints ? new Clay().cap([s * ELBOW[0], ELBOW[1], 0], [s * 0.022, -0.46, 0.062], 0.075, 0.062) : new Clay().ell(0, 0, 0, 0.1, 0.1, 0.1).path(bare ? [[0, 0, 0], [s * 0.032, -0.17, 0]] : [[0, 0, 0], [s * 0.05, -0.27, 0], [s * 0.022, -0.46, 0.062]], bare ? 0.098 : 0.085, bare ? 0.092 : 0.062, 0.04)).warp((x, y, z) => 0.0042 * Math.sin(y * 78 + 2 * Math.sin(Math.atan2(x, z) * 2)));
   if (bare) g.of(Stuff.Skin).clay(new Clay().path([[s * 0.02, -0.1, 0], [s * 0.05, -0.27, 0], [s * 0.02, -0.5, 0.075]], 0.08, 0.052, 0.05).ell(s * 0.04, -0.33, 0.03, 0.07, 0.1, 0.068, 0.05), l.skin, 0.0135);
   g.of(Stuff.Cloth).clay(sleeve, l.top, 0.0145);
   // il polso, poi la mano chiusa: l'attrezzo si disegna dritto, compensando l'inclinazione del braccio
@@ -103,5 +113,6 @@ export function sculptKeeper(id: FolkId, part: KeeperPart, low: boolean): Soft {
   g.of(Stuff.Skin).clay(h, l.skin, 0.0085);
   if (l.hold && s > 0) l.hold(g);
   g.pop();
+  if (joints) g.pop();
   return g.shade();
 }

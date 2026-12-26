@@ -72,7 +72,7 @@ import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage,
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { ARCH, CADDY, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, MUSEUM, WAREHOUSE, WING, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { ARCH, CADDY, caddyEnds, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, MUSEUM, WAREHOUSE, WING, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -143,7 +143,7 @@ const fire = hearthFire(scene), bonfire = campFire(scene);
 const tracks = new Tracks(scene, { height: (x, z) => ground!.height(x, z), snowy: (x, z) => !(sheltered(x, z) && !world.arena) && shoreAt(world, x, z) > 0.1 && floorAt(world, x, z) - heightAt(world, x, z) < 0.01 && ground!.height(x, z) > heightAt(world, x, z) - 0.02 });
 const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 /** L'ubriacone e il suo giro, che dipende dalla mappa del mese. */
-const drunk = { k: new Drunkard(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }), map: null as World | null, stroll: null as Stroll | null };
+const drunk = { k: new Drunkard(scene, figureMat, (m) => env.cast(m), (n) => sound.drunk(n, Math.max(0, 1 - Math.hypot(drunk.k.x - me.x, drunk.k.z - me.z) / 24) ** 2)), said: '', bumped: 0, label: el('div', { class: 'tagname keeper' }), map: null as World | null, stroll: null as Stroll | null };
 const figure = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m, true); });
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; line?: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
@@ -357,7 +357,7 @@ async function sendChat(text: string): Promise<void> {
   if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
   if (text.trim() === '\\colori') { hud.toast(t(rainbow() ? 'rainbowOn' : 'rainbowOff')); return; }
   if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
-  if (text.trim() === '\\ubriacone' || text.trim() === '\\drunk') { if (world.arena || !drunk.stroll?.call(Date.now() + clockSkew, me.x, me.z, me.yaw)) hud.toast(t('noDrunk')); return; }
+  if (text.trim() === '\\ubriacone' || text.trim() === '\\drunk') { if (world.arena || !drunk.stroll?.call(Date.now() + clockSkew, me.x, me.z, me.yaw)) hud.toast(t('noDrunk')); else drunk.k.reset(); return; }
   const beast = /^\\(?:(coniglio|rabbit)|(volpe|fox)|(cinghiale|boar)|(cervo|deer))$/.exec(text.trim());
   if (beast) { if (!wildlife.call(beast.findIndex((v, i) => i > 0 && !!v) - 1, world, trees, me.x, me.z, me.yaw)) hud.toast(t('noBeast')); return; }
   const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
@@ -527,6 +527,7 @@ function receive(m: ServerMessage): void {
       party=m.party;
       if(m.note && m.name) hud.toast(t(`social_${m.note}`,{n:m.name}));
       panels.refresh('social'); break;
+    case 'shove': if (!drunk.stroll?.mine) drunk.k.knock(m.x, m.z); break;
     case 'honk': sound.horn(Math.max(0, 1 - Math.hypot(m.x - me.x, m.z - me.z) / 130) ** 2 * 0.9); break;
     case 'emote': {
       const f=m.player===profile?.id?figure:others.get(m.player)?.f;
@@ -907,6 +908,25 @@ function driveMe(dt: number, gas: number, steer: number): void {
   sound.drive(me.speed / CADDY.top); hud.ride(Math.round(me.speed * 3.6));
 }
 
+/** Fiasco è solido: camminando ci si ferma contro, di corsa lo si manda a terra. Da sdraiato si scavalca saltando. */
+function bumpDrunk(p: { x: number; z: number }): { x: number; z: number } {
+  const { k } = drunk, R = 0.5; let { x, z } = p, hit = false;
+  if (world.arena || !k.shown || (k.low && hop.y > 0.25)) return p;
+  for (const b of k.solid) {
+    const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz) || 1e-6; if (d >= R) continue;
+    const into = -(me.vx * dx + me.vz * dz) / d; hit = true;
+    if (into > 2.8) shoveDrunk(-dx, -dz); else if (into > 0.7 && !k.low && performance.now() - drunk.bumped > 2500) { drunk.bumped = performance.now(); k.nudge(); }
+    x = b.x + (dx / d) * R; z = b.z + (dz / d) * R;
+  }
+  return hit ? collide(world, trees, x, z) : p;
+}
+function shoveDrunk(x: number, z: number, far?: number): void {
+  if (!drunk.k.knock(x, z, far)) return;
+  sound.bump(0.7); drunkSays('drunkOuch'); if (!drunk.stroll?.mine) net.send({ t: 'shove', x, z });
+}
+function drunkSays(key: 'drunkOuch' | 'drunkSlip' | 'drunkToast' | 'drunkWake'): void {
+  drunk.label.querySelector('.say')?.remove(); const say = el('div', { class: 'say' }, t(key)); drunk.label.prepend(say); setTimeout(() => say.remove(), 3500);
+}
 function updateMe(dt: number): void {
   // prima del via e a tempo scaduto si resta fermi al proprio posto
   const free = steady() && matchHud.live(Date.now() + clockSkew);
@@ -920,7 +940,7 @@ function updateMe(dt: number): void {
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), tx = ((fx * c + fz * s) / l) * max, tz = ((-fx * s + fz * c) / l) * max, k = 1 - Math.exp(-dt * 10);
   me.vx += (tx - me.vx) * k; me.vz += (tz - me.vz) * k;
   const px = me.x, pz = me.z, p = collide(world, trees, me.x + me.vx * dt, me.z + me.vz * dt);
-  me.x = p.x; me.z = p.z;
+  const q = bumpDrunk(p); me.x = q.x; me.z = q.z;
   me.speed = dt > 0 ? Math.hypot(me.x - px, me.z - pz) / dt : 0;
   const moving = me.speed > 0.15;
   // il corpo si gira verso dove si va e cammina sempre dritto; solo guidando la piastra in prima persona si può andare di lato
@@ -1260,30 +1280,41 @@ function gaze(): Vector3 {
   for (; k < 90; k += 0.08 + k * 0.02) if (p.y + dy * k <= heightAt(world, p.x + dx * k, p.z + dz * k)) break;
   return new Vector3(p.x + dx * k, p.y + dy * k, p.z + dz * k);
 }
+/** Fuori da muri e caddy; se va addosso a qualcuno fermo gli gira attorno. Chi guida lo travolge. */
+function clearOfPeople(x: number, z: number): { x: number; z: number } {
+  const out = (p: { x: number; z: number }, r: number): boolean => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1e-6; if (d >= r) return false; x = p.x + (dx / d) * r; z = p.z + (dz / d) * r; return true; };
+  if (drive.id !== null) { for (const e of caddyEnds({ x: me.x, z: me.z, yaw: me.body })) if (out(e, CADDY.r + 0.26) && me.speed > 1.5) shoveDrunk(Math.sin(me.body), Math.cos(me.body), 1.6); }
+  else if (!drunk.k.low) out(me, 0.47);
+  if (!drunk.k.low) for (const o of others.values()) if (o.view.ride === undefined) out(o, 0.47);
+  return collide(world, trees, x, z, 0.25);
+}
 /** L'ubriacone in giro: con il buio accende la torcia e, passando accanto a un caddy, lo aggira. */
 function rove(dt: number): void {
   const { k, label } = drunk;
   if (!world.arena && drunk.map !== world) { drunk.map = world; drunk.stroll = new Stroll(world); }
-  const at = !world.arena && Math.hypot(me.x, me.z) < ROAM + 90 ? drunk.stroll!.where(Date.now() + clockSkew) : null, far = at ? Math.hypot(at.x - me.x, at.z - me.z) : Infinity;
+  const at = !world.arena && Math.hypot(me.x, me.z) < ROAM + 90 ? drunk.stroll!.where(Date.now() + clockSkew - k.lag * 1000) : null, far = at ? Math.hypot(at.x - me.x, at.z - me.z) : Infinity;
   if (at && far < 110) {
     k.torch = k.torch ? env.day < 0.5 : env.day < 0.4;
-    k.update(dt, { ...at, ...collide(world, trees, at.x, at.z, 0.25) }, (x, z) => floorAt(world, x, z), far < 6 ? me : null); k.near(far < 10);
+    k.update(dt, at, (x, z) => floorAt(world, x, z), far < 6 ? me : null, clearOfPeople); k.near(far < 10);
+    // le battute vanno con le mosse del giro
+    const line = at.act === 'fallF' && at.q > 1.4 ? 'drunkSlip' : at.act === 'toast' && at.q > 0.6 ? 'drunkToast' : at.act === 'doze' && at.q > 9.2 ? 'drunkWake' : '';
+    if (line !== drunk.said) { drunk.said = line; if (line && far < 14) drunkSays(line); }
   } else { k.hide(); k.torch = false; }
-  const p = far < 14 && playing ? project(k.x, floorAt(world, k.x, k.z) + k.top, k.z) : null;
+  const p = far < 14 && playing ? project(k.x, floorAt(world, k.x, k.z) + k.tall, k.z) : null;
   label.style.display = p ? '' : 'none';
   if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
 }
 /** Le torce e i fari dei tre più vicini, ubriacone compreso. */
 function otherTorches(): void {
   const night = 1 - env.day, away = (p: { x: number; z: number }) => Math.hypot(p.x - me.x, p.z - me.z);
-  const near = [...others.values()].filter((o) => o.view.ride !== undefined ? env.day < 0.45 : o.view.torch).map((o) => ({ x: o.x, z: o.z, yaw: o.yaw, front: o.view.ride !== undefined ? 1.1 : 0.32, lens: () => o.f.lens }));
-  if (drunk.k.torch) near.push({ x: drunk.k.x, z: drunk.k.z, yaw: drunk.k.yaw, front: 0.32, lens: () => drunk.k.lens });
+  const near = [...others.values()].filter((o) => o.view.ride !== undefined ? env.day < 0.45 : o.view.torch).map((o) => ({ x: o.x, z: o.z, yaw: o.yaw, front: o.view.ride !== undefined ? 1.1 : 0.32, lens: () => o.f.lens, way: null as Vector3 | null }));
+  if (drunk.k.torch) near.push({ x: drunk.k.x, z: drunk.k.z, yaw: drunk.k.yaw, front: 0.32, lens: () => drunk.k.lens, way: drunk.k.way });
   const shown = near.filter((o) => away(o) < 120).sort((a, b) => away(a) - away(b));
   torches.slice(1).forEach((b, i) => {
     const o = shown[i];
     if (!o) { b.p.w = 0; return; }
     const s = Math.sin(o.yaw), c = Math.cos(o.yaw), at = o.lens();
-    if (at) b.p.set(at.x, at.y, at.z, night); else b.p.set(o.x + s * o.front, floorAt(world, o.x, o.z) + 1, o.z + c * o.front, night); b.d.set(s * 0.97, -0.2, c * 0.97, 0);
+    if (at) b.p.set(at.x, at.y, at.z, night); else b.p.set(o.x + s * o.front, floorAt(world, o.x, o.z) + 1, o.z + c * o.front, night); if (o.way) b.d.set(o.way.x, o.way.y, o.way.z, 0); else b.d.set(s * 0.97, -0.2, c * 0.97, 0);
   });
 }
 /** Personaggio seduto al volante. */

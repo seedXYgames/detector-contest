@@ -64,6 +64,7 @@ const S = {
   inBag: ['Nello zaino', 'In the backpack'], sold: ['Venduto', 'Sold'],
   value: ['Valore', 'Value'], allPlayers: ['Tutti i giocatori', 'All players'], allRarities: ['Tutte le rarità', 'All rarities'],
 
+  drunkOuch: ['Ehi! Guarda dove… hic!… vai!', 'Oi! Watch where… hic!… you’re going!'], drunkSlip: ['Chi ha messo lì il pavimento?', 'Who put the floor there?'], drunkToast: ['Alla vostra! …hic!', 'Cheers! …hic!'], drunkWake: ['Eh? Non dormivo!', 'Huh? I wasn’t asleep!'],
   drunk: ['Ubriacone', 'Town drunk'], noDrunk: ['Fiasco gira solo nel villaggio e nei dintorni: avvicinati e riprova.', 'Fiasco only wanders in and around the village: get closer and try again.'],
   tools: ['Strumenti da ricerca', 'Search tools'], smith: ['Aggiustatutto', 'Tinkerer'], wear: ['Abiti e accessori', 'Clothes and accessories'],
   ledger: ['Catalogo del mese', 'Catalogue of the month'], uniquePieces: ['Pezzi unici', 'Unique pieces'],
