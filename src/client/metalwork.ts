@@ -1,6 +1,7 @@
 import {Geo,mixHex} from './geo';
 import {ironwork} from './ironwork';
 import {lathe} from './masonry';
+import {Stuff} from './clay';
 import {findType, type Art, FINDS} from '../shared/catalog';
 import {aged,natural} from '../shared/finish';
 import {hashString} from '../shared/rng';
@@ -11,11 +12,17 @@ const SHAPES: Partial<Record<Art, (g: Geo, c: number) => void>> = {
   brooch(g, c) { const light = mixHex(c, 0xffffff, 0.3); g.beam([-0.62, 0.2, 0], [0.62, 0.2, 0], 0.04, c); g.push().tr(-0.62, 0.24, 0); g.ring(0, 0, 0, 0.06, 0.03, c, 14); g.pop(); for (const [x, y, k] of [[-0.42, 0.42, 0.8], [0, 0.62, 1.1], [0.42, 0.42, 0.8]]) { g.push().tr(x, y, 0.02).sc(k, k, k); g.beam([0, -0.36, -0.01], [0, -0.1, 0], 0.025, c); g.sphere(0, 0, 0, 0.06, 0.13, 0.045, c, 12, 8); g.sphere(0, 0.15, 0, 0.045, 0.05, 0.04, light, 10, 7); g.tri([0, 0.24, 0], [-0.02, 0.18, 0], [0.02, 0.18, 0], DARK, [0, 0, 1]); for (const s of [-1, 1]) { for (const f of [1, -1]) { g.tri([s * 0.03, 0.09, f * 0.02], [s * 0.36, 0.16, f * 0.012], [s * 0.04, -0.04, f * 0.02], light, [0, 0, f]); g.tri([s * 0.01, -0.1, f * 0.015], [s * 0.1, -0.34, f * 0.01], [0, -0.16, f * 0.015], c, [0, 0, f]); } } g.sphere(0, 0.02, 0.045, 0.025, 0.035, 0.015, 0x2f6fa5, 8, 6); g.pop(); } },
 };
 const tau=2*Math.PI;
+/** Il metallo di un ritrovamento porta con sé quanto è conservato: `Coat` ne ricava la lucentezza. */
+class Relic extends Geo {
+  constructor(seed:number,private grade:number){super(seed);}
+  override iron(...hexes:number[]):this{return this.paint(Stuff.Iron+[-.38,-.16,.12,.38][this.grade],...hexes);}
+}
 /** `tint` = colore RGB del pezzo; null per il disegno di catalogo, col colore naturale del tipo. */
 export function sculpt(g:Geo,key:string,tint:number|null,grade:number) {
   const f=findType(key), seed=hashString(key), tier=['junk','common','uncommon','rare','exceptional','unique'].indexOf(f.rarity);
   const c=aged(tint??natural(key),grade);
   const hi=mixHex(c,0xfff5cf,[0.15,0.26,0.42,0.61][grade]),lo=mixHex(c,0x241d2c,0.67);
+  g.iron(c,hi,lo);
   if(key==='copper-tablet'){
     g.box(0,.5,0,.8,1,.08,c);
     for(const x of [-.35,.35])for(const y of [.05,.95])g.sphere(x,y,.04,.027,.027,.025,hi,8,6);
@@ -169,7 +176,7 @@ export function sculpt(g:Geo,key:string,tint:number|null,grade:number) {
   }
 }
 export function model(key:string,tint:number|null,grade:number,mark?:import('../shared/lore').Mark) {
-  const g=new Geo(hashString(key));sculpt(g,key,tint,grade);
+  const g=new Relic(hashString(key),grade);sculpt(g,key,tint,grade);
   if(mark){
     const art=findType(key).art;
     const disc=art==='coin'||art==='seal';

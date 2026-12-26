@@ -5,6 +5,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { on } from './effects';
+import { metalGlsl } from './lustre';
 
 /** Tempo dei luccichii, in secondi: scorre sempre uguale, da fermi e di corsa. */
 export const gleam = { t: 0 };
@@ -12,8 +13,8 @@ export class Coat extends MaterialPluginBase {
   constructor(m: StandardMaterial) { super(m, 'DcCoat', 190, { DCCOAT: false }); this._enable(true); }
   override getClassName(): string { return 'DcCoat'; }
   override prepareDefines(d: object, _s: Scene, mesh: AbstractMesh): void { (d as Record<string, boolean>).DCCOAT = mesh.useVertexColors; }
-  override getUniforms() { return { ubo: [{ name: 'dcGleam', size: 1, type: 'float' }, { name: 'dcWorn', size: 1, type: 'float' }], fragment: '#ifdef DCCOAT\nuniform float dcGleam;\nuniform float dcWorn;\n#endif\n' }; }
-  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat('dcGleam', gleam.t); u.updateFloat('dcWorn', on.relief); }
+  override getUniforms() { return { ubo: [{ name: 'dcGleam', size: 1, type: 'float' }, { name: 'dcWorn', size: 1, type: 'float' }, { name: 'dcMetal', size: 1, type: 'float' }], fragment: '#ifdef DCCOAT\nuniform float dcGleam;\nuniform float dcWorn;\nuniform float dcMetal;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat('dcGleam', gleam.t); u.updateFloat('dcWorn', on.relief); u.updateFloat('dcMetal', on.gloss); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: '#ifdef DCCOAT\nvarying vec4 vCp;\n#endif\n', CUSTOM_VERTEX_MAIN_END: '#ifdef DCCOAT\nvCp=vec4(position,color.a);\n#endif\n' };
     if (type !== 'fragment') return null;
@@ -22,11 +23,13 @@ export class Coat extends MaterialPluginBase {
 varying vec4 vCp;
 float cH(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float cN(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);return mix(mix(mix(cH(i),cH(i+vec3(1,0,0)),f.x),mix(cH(i+vec3(0,1,0)),cH(i+vec3(1,1,0)),f.x),f.y),mix(mix(cH(i+vec3(0,0,1)),cH(i+vec3(1,0,1)),f.x),mix(cH(i+vec3(0,1,1)),cH(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float cK;
+float cK,cS;
 #endif
 `,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `#ifdef DCCOAT
 cK=vCp.w>0.97?-1.0:floor(vCp.w*16.0-0.5);
+// quanto è conservato il metallo: 0 = opaco e rovinato, 1 = lucido. I graffi restano opachi
+cS=clamp((vCp.w*16.0-14.6)/0.8,0.0,1.0);
 if(cK>-0.5){
   vec3 q=vCp.xyz,gn=normalize(cross(dFdx(q),dFdy(q)));gn=abs(gn);
   vec2 uv=gn.y>0.75?q.xz:vec2(gn.x>gn.z?q.z:q.x,q.y);
@@ -42,7 +45,7 @@ if(cK>-0.5){
   // metallo: graffi sottili in due direzioni e qualche ammaccatura
   else if(dcWorn>0.5&&(cK<7.5&&cK>6.5||cK>13.5)){
     float s=smoothstep(0.7,0.9,cN(vec3((uv.x+uv.y*0.35)*620.0,(uv.y-uv.x*0.35)*24.0,3.0)))+smoothstep(0.74,0.92,cN(vec3((uv.x-uv.y*0.9)*30.0,(uv.y+uv.x*0.9)*560.0,8.0)));
-    float w=smoothstep(0.6,0.95,cN(q*44.0));h=-0.0003*s-0.0022*w;c=0.2*s-0.14*w;
+    float w=smoothstep(0.6,0.95,cN(q*44.0));h=-0.0003*s-0.0022*w;c=0.2*s-0.14*w;cS*=1.0-0.5*min(s,1.0);
   }
   else if(cK>7.5&&cK<8.5){h=0.004*cN(q*vec3(170.0,90.0,170.0));c=0.4*(cN(q*150.0)-0.5);}
   }
@@ -63,12 +66,13 @@ if(cK>-0.5){
   else if(cK<6.5){specularColor=vec3(0.6);glossiness=90.0;}
   else if(cK<7.5){specularColor=baseColor.rgb*0.9+0.15;glossiness=46.0;}
   else if(cK>8.5&&cK<13.5){specularColor=baseColor.rgb*0.8+0.35;glossiness=cK>12.5?110.0:64.0;}
+  else if(cK>13.5&&dcMetal>0.5){specularColor=mix(vec3(0.05),baseColor.rgb*0.9+0.25,cS);glossiness=mix(10.0,60.0,cS);}
 }
 #endif
 `,
       // controluce morbido: segue la luce che c'è, quindi di notte non brilla
       CUSTOM_FRAGMENT_BEFORE_FOG: `#ifdef DCCOAT
-if(cK>-0.5&&cK<13.5){
+if(cK>13.5&&dcMetal>0.5)${metalGlsl('0.25+0.75*cS')}if(cK>-0.5&&cK<13.5){
   // al sole pieno i colori chiari non devono sbiancare: si comprime la luce, non la tinta
   float hm=max(color.r,max(color.g,color.b)),hc=cK<0.5?0.4:0.62,ht=hm>hc?hc+0.2*(1.0-exp((hc-hm)/0.3)):hm;
   // la luce fredda del cielo non deve ingrigire la pelle né accendere di blu le stoffe

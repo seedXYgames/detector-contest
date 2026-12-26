@@ -7,6 +7,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { airy } from './matter';
 import { realAssets } from './realAssets';
 import { embossed } from './relief';
+import { LustrePlugin } from './lustre';
 
 /** Modello, punto d'appoggio, rotazione e scala (unica o per asse). I modelli di `assets/town` guardano +z. */
 export interface Prop { model: string; variant?: number; x: number; y: number; z: number; yaw?: number; scale?: number | [number, number, number]; pitch?: number; /** luminosità del colore, 1 = come gli altri */ tone?: number }
@@ -25,6 +26,10 @@ export function modelMaterial(scene: Scene, name: string, sway = 0, threshold = 
   return m;
 }
 
+const done = new WeakSet<StandardMaterial>();
+/** Come `modelMaterial`, con la lucentezza propria dell'oggetto. */
+function furnished(scene: Scene, name: string): StandardMaterial { const m = modelMaterial(scene, name); if (!done.has(m)) { done.add(m); new LustrePlugin(m, name); } return m; }
+
 export class Props {
   readonly meshes: Mesh[] = [];
   constructor(scene: Scene, list: Prop[], private gain = 1.7) {
@@ -39,7 +44,7 @@ export class Props {
       for (const q of v.prims) {
         if (realAssets().mats[q.mat].a === 'B') continue; // vetri: non si vedono
         const m = new Mesh(`prop.${name}`, scene);
-        q.vd.applyToMesh(m); m.material = modelMaterial(scene, q.mat); m.isPickable = false; m.receiveShadows = true;
+        q.vd.applyToMesh(m); m.material = furnished(scene, q.mat); m.isPickable = false; m.receiveShadows = true;
         m.thinInstanceSetBuffer('matrix', buf, 16, true);
         const col = new Float32Array(l.length * 4).fill(1); for (let i = 0; i < l.length; i++) col.fill(this.gain * (l[i].tone ?? 1), i * 4, i * 4 + 3);
         m.thinInstanceSetBuffer('color', col, 4, true); m.hasVertexAlpha = false;

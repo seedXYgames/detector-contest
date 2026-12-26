@@ -7,6 +7,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { on } from './effects';
 import { realAssets } from './realAssets';
+import { wetGlsl } from './lustre';
 
 /** Il materiale di ogni vertice viaggia nel canale alfa del colore: (indice + 1) / 16, 1 = nessuna texture. */
 
@@ -16,9 +17,9 @@ export class SurfacePlugin extends MaterialPluginBase {
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCSURF = true; }
   override getSamplers(samplers: string[]): void { samplers.push('bAlb', 'bNor'); }
   override getAttributes(attributes: string[], _s: Scene, _m: AbstractMesh): void { if (!attributes.includes('color')) attributes.push('color'); }
-  override getUniforms() { return { ubo: [{ name: 'dcGloss', size: 1, type: 'float' }, { name: 'dcRelief', size: 1, type: 'float' }], fragment: '#ifdef DCSURF\nuniform float dcGloss;\nuniform float dcRelief;\n#endif\n' }; }
+  override getUniforms() { return { ubo: [{ name: 'dcGloss', size: 1, type: 'float' }, { name: 'dcRelief', size: 1, type: 'float' }, { name: 'dcWet', size: 1, type: 'float' }], fragment: '#ifdef DCSURF\nuniform float dcGloss;\nuniform float dcRelief;\nuniform float dcWet;\n#endif\n' }; }
   override isReadyForSubMesh(): boolean { return realAssets().build.isReady() && realAssets().buildN.isReady(); }
-  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat('dcGloss', on.noise); ubo.updateFloat('dcRelief', on.relief); ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
+  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat('dcGloss', on.noise); ubo.updateFloat('dcRelief', on.relief); ubo.updateFloat('dcWet', on.gloss); ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vLp;\nvarying vec3 vLn;\nvarying float vSkin;\n',
@@ -37,10 +38,12 @@ float sVn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(mix(sH(i),sH(i+vec3(1,0,0)),f.x),mix(sH(i+vec3(0,1,0)),sH(i+vec3(1,1,0)),f.x),f.y),mix(mix(sH(i+vec3(0,0,1)),sH(i+vec3(1,0,1)),f.x),mix(sH(i+vec3(0,1,1)),sH(i+vec3(1,1,1)),f.x),f.y),f.z);}
 // quanto è lucido ogni materiale quando è liscio e pulito: tronco, assi, intonaco, scandole, ruggine, cemento, pavimento, coppi, pietra, stoffa, porta, mattoni, conci, parquet, cornici
 const float sSheen[15]=float[15](0.5,1.0,0.3,1.3,1.8,0.4,1.6,1.4,0.8,0.15,1.2,0.6,0.7,2.0,1.4);
-float sGloss,sSheenK;`,
+// quanto si vede l'acqua su ognuno: tanto su pietra, cotto e ferro, poco su legno e intonaco, nulla sulla stoffa
+const float sWater[15]=float[15](0.35,0.45,0.25,0.9,0.7,0.8,0.7,0.9,1.0,0.05,0.5,0.6,1.0,0.6,0.5);
+float sGloss,sSheenK,sWaterK;`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 {
-  sGloss=-1.0;
+  sGloss=-1.0;sWaterK=0.4;
   float grime=sVn(vLp*1.7)*0.6+sVn(vLp*6.0)*0.4;
   int id=int(floor(vSkin*16.0+0.5))-1;
   if(id>=0&&id<15){
@@ -68,7 +71,7 @@ float sGloss,sSheenK;`,
     normalW=normalize(normalW+(T*d.x+B*d.y)*k);
     // liscio e pulito riflette, fughe, venature e sporco no
     sGloss=clamp((n.z-0.55)*2.4,0.0,1.0)*(1.0-0.6*grime);
-    sSheenK=sSheen[id];
+    sSheenK=sSheen[id];sWaterK=sWater[id]*(0.45+0.55*max(sGloss,0.0));
   }
   // sporco che sale da terra, colature, polvere
   baseColor.rgb*=(id==2||id>=11?0.9+0.16*grime:0.74+0.42*grime)*((id==0||id==1||id==2||id==5||id==8)&&vLp.y>-0.2?0.62+0.38*smoothstep(0.0,0.9,vLp.y+0.35*grime):1.0);
@@ -76,7 +79,7 @@ float sGloss,sSheenK;`,
       '!vec3 specularColor\\s*=\\s*vSpecularColor\\.rgb;': `vec3 specularColor=vSpecularColor.rgb;
 if(dcGloss>0.5&&sGloss>=0.0){specularColor*=sSheenK*mix(0.2,8.0,sGloss*sGloss);glossiness=mix(8.0,52.0,sGloss);}`,
       // guardate di striscio, le superfici lisce rimandano la luce che ricevono: vale anche di notte e al chiuso
-      CUSTOM_FRAGMENT_BEFORE_FOG: 'if(dcGloss>0.5&&sGloss>0.0)color.rgb+=min(diffuseBase,vec3(1.2))*(0.13*sSheenK*sGloss*pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0));\n',
+      CUSTOM_FRAGMENT_BEFORE_FOG: 'if(dcGloss>0.5&&sGloss>0.0)color.rgb+=min(diffuseBase,vec3(1.2))*(0.13*sSheenK*sGloss*pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0));\n' + `if(dcWet>0.5)${wetGlsl('sWaterK')}`,
     };
   }
 }
