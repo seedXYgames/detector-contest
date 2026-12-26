@@ -11,6 +11,7 @@ import { Wildlife } from './client/wildlife';
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -431,7 +432,9 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'pick' | 'signIn', say = ():
     const watch = scene.onAfterRenderObservable.add(() => {
       const waited = performance.now() - from;
       if (turn !== gateTurn) { scene.onAfterRenderObservable.remove(watch); return; }
-      frames = scene.isReady() ? frames + 1 : 0;
+      // le scritte del museo si disegnano quando arrivano i dati dal server: non devono tenere coperto lo sfondo
+      const late = (x: unknown) => x instanceof DynamicTexture && !x.isReady();
+      frames = scene.meshes.every((m) => !m.isEnabled() || !m.subMeshes?.length || late((m.material as StandardMaterial | null)?.diffuseTexture) || m.isReady(true)) ? frames + 1 : 0;
       if ((frames >= 10 && waited > 1000) || waited > 10000) { scene.onAfterRenderObservable.remove(watch); gate.classList.remove('solid'); }
     });
   }
