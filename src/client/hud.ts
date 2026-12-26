@@ -89,11 +89,11 @@ export class Hud {
   }
   /** Attesa prima della prossima scavata. */
   cool(ms: number): void { this.tools.digger.append(el('i', { class: 'cool', style: `animation-duration:${ms}ms`, on: { animationend: (e: Event) => (e.target as HTMLElement).remove() } })); }
-  /** Senza un caddy nello zaino il pulsante è spento e barrato; acceso = il caddy è fuori. */
-  setCart(n: number, out: boolean): void {
-    const k = `${n > 0}${out}`; if (this.cart.dataset.k === k) return;
-    this.cart.dataset.k = k; this.cart.disabled = !n && !out; this.cart.classList.toggle('none', !n && !out); this.cart.classList.toggle('on', out);
-    const label = t(out ? 'cartAway' : n ? 'cartCall' : 'e_noCaddy'); this.cart.title = label; this.cart.setAttribute('aria-label', label);
+  /** Senza un caddy nello zaino, e in città, il pulsante è spento e barrato; acceso = il caddy è fuori. */
+  setCart(n: number, out: boolean, town = false): void {
+    const k = `${n > 0}${out}${town}`, off = !out && (!n || town); if (this.cart.dataset.k === k) return;
+    this.cart.dataset.k = k; this.cart.disabled = off; this.cart.classList.toggle('none', off); this.cart.classList.toggle('on', out);
+    const label = t(out ? 'cartAway' : !n ? 'e_noCaddy' : town ? 'e_caddyTown' : 'cartCall'); this.cart.title = label; this.cart.setAttribute('aria-label', label);
   }
   /** Alla guida gli strumenti si ripongono: resta la velocità, con il tempo di noleggio. */
   ride(kmh: number | null, left = ''): void {

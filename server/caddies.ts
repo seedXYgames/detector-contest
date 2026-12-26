@@ -96,6 +96,8 @@ export class Caddies {
     this.list.delete(id); this.field.trees.caddies.delete(id);
     if (c.until) this.db.run('DELETE FROM rentals WHERE player = ?', c.owner);
   }
+  /** Un caddy della valle torna di colpo dove sta di solito. */
+  sendHome(id: number, now: number): CaddyView { const c = this.list.get(id)!; this.settle({ ...c, ...c.home, by: null, left: now }); return this.view(id); }
   /** C'è posto per un caddy: fuori da muri, acqua, ponti e altri ostacoli. */
   private fits(p: Pose): boolean {
     const { world: w, trees } = this.field, q = rollCaddy(w, trees, p.x, p.z, p.yaw);

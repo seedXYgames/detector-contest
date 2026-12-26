@@ -8,7 +8,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { HALLS, hallGap, heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
+import { HALLS, hallGap, heightAt, logEnds, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
 import { hash3, mix, sstep } from './envMath';
 import { writeMatrix } from './geo';
 import { ImpostorPlugin, kindOf, toVertexData, treeKit } from './impostors';
@@ -17,7 +17,12 @@ import { modelMaterial } from './props';
 import { LOOKS, type Look } from './quality';
 import { realAssets } from './realAssets';
 import { paintAt, woodAt, type C3 } from './terrain';
+<<<<<<< HEAD
 import { growBush, growGrass, growMeadow, INDIVIDUALS, SPECIES } from './treeGen';
+=======
+import { FUNGI, growBranchlet, growCone, growCyclamen, growFungus, growShelves } from './forestFloor';
+import { growBush, growGrass, INDIVIDUALS, SPECIES } from './treeGen';
+>>>>>>> origin/main
 import { embossed } from './relief';
 
 /** Gruppo di istanze che si riempie quando il giocatore si sposta. */
@@ -60,8 +65,10 @@ export class Vegetation {
   private wetMats: StandardMaterial[] = [];
   private fades: { p: FoliagePlugin; reach: 'plants' | 'grass' | 'near' }[] = [];
   private treePools: Pool[] = []; private rockPools: Pool[] = []; private stumps: Pool[] = []; private bushes: Pool[] = [];
-  private scatter: Pool[] = [];
-  private trees!: Stand; private stones!: Stand; private shoots!: Stand;
+  private scatter: Pool[] = []; private logPools: Pool[] = [];
+  /** Primo gruppo del sottobosco minuto fra quelli di `scatter`. */
+  private floor = 0;
+  private trees!: Stand; private stones!: Stand; private shoots!: Stand; private logs!: Stand;
   private far: Mesh[] = [];
   private tiles = new Map<number, Tile>();
   private world: World | null = null; private side = 0;
@@ -82,6 +89,7 @@ export class Vegetation {
     this.rockVars = [...A.models.get('rock_moss_set_01')!, ...A.models.get('rock_moss_set_02')!, ...A.models.get('namaqualand_boulder_02')!].filter((v) => v.dim[1] > 0.3 * v.size && Math.min(v.dim[0], v.dim[2]) > 0.55 * v.size);
     this.rockVars.forEach((v, i) => this.rockPools.push(pool(`rock${i}`, v.prims[0].vd, solid(v.prims[0].mat, true), true)));
     for (const n of ['tree_stump_01', 'tree_stump_02']) { const p = A.models.get(n)![0].prims[0]; this.stumps.push(pool(n, p.vd, solid(p.mat), true)); }
+    for (const n of ['dead_tree_trunk', 'dead_tree_trunk_02', 'root_cluster_01']) { const p = A.models.get(n)![0].prims[0]; const m = solid(p.mat, true); if (n === 'root_cluster_01') /* zolla: il retro è un guscio aperto */ m.backFaceCulling = false; this.logPools.push(pool(n, p.vd, m, true)); }
     for (let k = 0; k < 3; k++) this.bushes.push(pool(`bush${k}`, toVertexData(growBush(k)), bushMat, true));
     // sottobosco: l'ordine dei tipi è quello di `tile`
     this.meadow = skin(airy('meadow',scene,0.75,0.08),'grass',0.19);
@@ -94,6 +102,13 @@ export class Vegetation {
       const m = modelMaterial(scene, name, sway, 0.6); this.wetMats.push(m); this.fades.push({ p: new FoliagePlugin(m, 1.6, false, true), reach: 'plants' });
       for (const v of A.models.get(name)!.slice(0, n)) this.scatter.push(pool(`${name}-${this.scatter.length}`, v.prims[0].vd, m, false));
     }
+    // sottobosco minuto: funghi, pigne, ciclamini e rami secchi. Pochi triangoli, niente ombre, sfuma con le felci
+    this.floor = this.scatter.length;
+    const small = airy('forest-floor', scene); this.wetMats.push(small); this.fades.push({ p: new FoliagePlugin(small, 1.2, false, false), reach: 'plants' });
+    for (let k = 0; k < FUNGI; k++) this.scatter.push(pool(`fungus${k}`, toVertexData(growFungus(k)), small, false));
+    for (const [n, a] of [['shelves', growShelves()], ['cone', growCone()], ['cyclamen', growCyclamen()], ['twig', growBranchlet()]] as const) this.scatter.push(pool(n, toVertexData(a), small, false));
+    const twigs = modelMaterial(scene, 'dry_branches_medium_01', 0, 0.3); this.wetMats.push(twigs); this.fades.push({ p: new FoliagePlugin(twigs, 1.2, false, false), reach: 'plants' });
+    for (const v of A.models.get('dry_branches_medium_01')!) this.scatter.push(pool(`branch${this.scatter.length}`, v.prims[0].vd, twigs, false));
   }
   setLook(l: Look): void { this.look = l; for (const f of this.fades) f.p.end = f.reach === 'near' ? l.near : l[f.reach]; this.refresh(); }
   refresh(): void { this.at.x = 1e9; }
@@ -151,6 +166,14 @@ export class Vegetation {
       if (stump) { const c = (2 * t.s) / 1.5; R.kind[k] = this.rockPools.length + (k % 2); writeMatrix(R.m, k * 16, t.x, y - 0.05, t.z, t.rot, c, c * 1.25, c); return; }
       const i = k % this.rockVars.length, v = this.rockVars[i], c = (2 * t.s) / Math.max(v.dim[0], v.dim[2]);
       R.kind[k] = i; writeMatrix(R.m, k * 16, t.x, y - 0.1 * t.s, t.z, t.rot, c, c * (0.95 + 0.35 * hash3(k, 6, 3)), c);
+    });
+    // ---- tronchi caduti e ceppaie: stesso ingombro dell'ostacolo, coricati sul pendio
+    const L = (this.logs = this.stand(w.logs.length, this.logPools)), sink = [0.03, 0.3, 0.07];
+    w.logs.forEach((l, k) => {
+      const [a, e] = logEnds(l), ya = heightAt(w, a.x, a.z), ye = heightAt(w, e.x, e.z), b = 1.5 * (0.75 + 0.35 * hash3(k, 5, 9));
+      L.kind[k] = l.kind; L.cells[this.cell(l.x, l.z)].push(k); L.c.set([b, b, b, 1], k * 4);
+      writeMatrix(L.m, k * 16, l.x, (ya + ye) / 2 - sink[l.kind] * l.thick, l.z, l.rot, l.s, l.thick, l.thick);
+      L.m[k * 16 + 1] = ((ye - ya) / (2 * l.half)) * l.s;
     });
     if (!w.arena) {
       for (let i=-w.grid;i<w.grid;i+=4) for (let j=-w.grid;j<w.grid;j+=4) {
@@ -224,10 +247,46 @@ export class Vegetation {
       const u = hash3(i, j, 7103), t = 1.6 * (0.8 + 0.35 * hash3(i, j, 7104)), q = hash3(i, j, 7105), k = u < 0.48 + 0.32 * wood ? 2 + Math.floor(q * 4) : u < 0.88 ? 6 + Math.floor(q * 4) : 10 + Math.floor(q * 3);
       put(k, x, z, hash3(i, j, 7106) * 6.28, (k < 6 ? 0.86 : k < 10 ? 1.0 : 2.2) * (0.75 + 0.6 * hash3(i, j, 7107)), [t * 1.05, t, t * 0.85]);
     });
+    this.litter(ti, tj, w, free, put, grid);
     const tile = { mats: mats.map((m) => new Float32Array(m)), cols: cols.map((c) => new Float32Array(c)) };
     if (this.tiles.size > 600) this.tiles.delete(this.tiles.keys().next().value!);
     this.tiles.set(key, tile);
     return tile;
+  }
+
+  /** Funghi, pigne, ciclamini e rami secchi di un riquadro; attorno ai tronchi caduti crescono più fitti. */
+  private litter(ti: number, tj: number, w: World, free: (x: number, z: number, pad: number) => boolean, put: (kind: number, x: number, z: number, rot: number, s: number, t: C3) => void,
+    grid: (size: number, salt: number, fn: (i: number, j: number, x: number, z: number, h: number, wood: number) => void) => void): void {
+    if (w.arena) return;
+    const F = this.floor, SHELVES = F + FUNGI, CONE = SHELVES + 1, CYCLAMEN = SHELVES + 2, TWIG = SHELVES + 3, BRANCH = SHELVES + 4, HONEY = F + 5;
+    const near = w.logs.filter((l) => Math.abs(l.x - (ti + 0.5) * TILE) < TILE / 2 + 4 && Math.abs(l.z - (tj + 0.5) * TILE) < TILE / 2 + 4);
+    const open = (x: number, z: number) => free(x, z, 0.6) && !near.some((l) => { const c = Math.cos(l.rot), s = -Math.sin(l.rot), u = (x - l.x) * c + (z - l.z) * s; return Math.abs(u) < l.half + l.r + 0.2 && Math.abs((z - l.z) * c - (x - l.x) * s) < l.r + 0.2; });
+    const tone = (i: number, j: number, n: number): C3 => { const b = 1.12 * (0.84 + 0.32 * hash3(i, j, n)), q = 0.1 * (hash3(i, j, n + 1) - 0.5); return [b * (1 + q), b, b * (1 - q)]; };
+    // funghi: ogni specie forma piccole colonie, sparse nel bosco e rare nelle radure
+    grid(4, 7201, (i, j, x, z, h, wood) => {
+      if (h > 0.025 + 0.15 * sstep(0.2, 0.6, wood) || !open(x, z)) return;
+      const kind = F + Math.floor(hash3(i, j, 7204) * FUNGI), n = 1 + Math.floor(hash3(i, j, 7205) * 2.6);
+      for (let k = 0; k < n; k++) {
+        const a = hash3(i, j, 7210 + k) * 6.28, d = k ? 0.45 + 0.7 * hash3(i, j, 7220 + k) : 0, u = x + Math.cos(a) * d, v = z + Math.sin(a) * d;
+        if (!k || open(u, v)) put(kind, u, v, a, 0.75 + 0.6 * hash3(i, j, 7230 + k), tone(i, j, 7240 + k * 2));
+      }
+    });
+    grid(2, 7301, (i, j, x, z, h, wood) => { if (h < 0.13 * sstep(0.25, 0.6, wood) && open(x, z)) put(hash3(i, j, 7304) < 0.6 ? CONE : TWIG, x, z, hash3(i, j, 7305) * 6.28, 0.8 + 0.5 * hash3(i, j, 7306), tone(i, j, 7307)); });
+    grid(4, 7401, (i, j, x, z, h, wood) => { if (h < 0.1 * sstep(0.2, 0.55, wood) && open(x, z)) put(BRANCH + Math.floor(hash3(i, j, 7404) * 3), x, z, hash3(i, j, 7405) * 6.28, 1.1 + 0.9 * hash3(i, j, 7406), [1.5, 1.5, 1.5]); });
+    // ciclamini: a chiazze, dove l'ombra si apre
+    grid(2, 7501, (i, j, x, z, h, wood) => { const p = 0.5 + 0.5 * Math.sin(x * 0.07 + 1.1) * Math.sin(z * 0.083 + 4 + Math.sin(x * 0.05)); if (h < 0.5 * sstep(0.8, 1, p) * sstep(0.15, 0.4, wood) && open(x, z)) put(CYCLAMEN, x, z, hash3(i, j, 7504) * 6.28, 0.8 + 0.5 * hash3(i, j, 7505), tone(i, j, 7506)); });
+    for (const l of near) {
+      if (Math.floor(l.x / TILE) !== ti || Math.floor(l.z / TILE) !== tj) continue;
+      const a = Math.round(l.x * 10), b = Math.round(l.z * 10), c = Math.cos(l.rot), s = -Math.sin(l.rot);
+      for (let k = 0; k < 4; k++) {
+        const u = (hash3(a, b, 7601 + k) - 0.5) * 1.7 * l.half, side = hash3(a, b, 7611 + k) < 0.5 ? -1 : 1, q = hash3(a, b, 7621 + k), shelf = l.kind === 0 && q < 0.5;
+        if (q > 0.8) continue;
+        const d = side * (shelf ? l.r * 0.86 : l.r + 0.22), x = l.x + c * u - s * d, z = l.z + s * u + c * d;
+        if (!shelf && !free(x, z, 0.4)) continue;
+        // le mensole guardano verso l'esterno del tronco
+        put(shelf ? SHELVES : q < 0.68 ? HONEY : F + Math.floor(hash3(a, b, 7631 + k) * FUNGI), x, z, side > 0 ? l.rot - Math.PI / 2 : l.rot + Math.PI / 2, shelf ? l.r * 3.2 : 0.8 + 0.4 * hash3(a, b, 7641 + k), tone(a, b, 7651 + k * 2));
+      }
+    }
   }
 
   /** Riempie i gruppi attorno al giocatore. `clear` = punto da tenere sgombro (buche e zolle). */
@@ -236,7 +295,7 @@ export class Vegetation {
     if (!this.world || Math.hypot(x - this.at.x, z - this.at.z) < 4) return;
     this.at = { x, z };
     const L = this.look, reach = L.near;
-    const pools = [...this.treePools, this.tufts, ...this.rockPools, ...this.stumps, ...this.bushes, ...this.scatter];
+    const pools = [...this.treePools, this.tufts, ...this.rockPools, ...this.stumps, ...this.logPools, ...this.bushes, ...this.scatter];
     for (const p of pools) p.n = 0;
     const g = this.world.grid;
     const each = (s: Stand, R: number, fn: (k: number, d: number) => void) => {
@@ -248,6 +307,7 @@ export class Vegetation {
     each(T, reach + 10, (k) => this.treePools[T.kind[k]].add(T.m, k, T.c));
     // un masso è un ostacolo: si vede da più lontano dell'erba
     each(R, Math.max(reach, 190), (k) => R.pools[R.kind[k]].add(R.m, k, R.c));
+    each(this.logs, Math.max(reach, 190), (k) => this.logPools[this.logs.kind[k]].add(this.logs.m, k, this.logs.c));
     each(B, reach + 4, (k,d) => {
       if (d>=24 || !clear(B.m[k*16+12],B.m[k*16+14])) this.bushes[B.kind[k]].add(B.m,k,B.c);
     });

@@ -543,7 +543,7 @@ function receive(m: ServerMessage): void {
       syncCaddies(m.list, !!m.all); for (const v of fresh) { fleet.appear(v.id); puff(v.x, v.z); }
       break;
     }
-    case 'caddyGone': fleet.remove(m.id); syncCaddies([], false); puff(m.x, m.z); break;
+    case 'caddyGone': fleet.remove(m.id); syncCaddies([], false); puff(m.x, m.z); if (m.town && Math.hypot(m.x - me.x, m.z - me.z) < 5) hud.toast(t(m.town === 'own' ? 'townOwn' : m.town === 'rent' ? 'townRent' : 'townFree')); break;
     case 'rental': hud.note(findArt(caddyKey(1)), t('rentTitle'), m.left ? t('rentSoon', { t: remains(m.left) }) : t('rentOver'), '', 9000); sound.click(); panels.refresh('rental'); break;
     case 'signal': playSignal(m.r); break;
     case 'pin': pinValue = m.v; break;
@@ -644,7 +644,8 @@ function syncCaddies(list: CaddyView[], all: boolean): void {
 }
 /** Nuvolette e botto, più piano da lontano. */
 function puff(x: number, z: number): void { const d = Math.hypot(x - me.x, z - me.z); if (d > 120) return; clouds.puff(x, floorAt(world, x, z), z); sound.puff(Math.max(0, 1 - d / 60) ** 2); }
-function callCaddy(): void { if (!playing || world.arena) return; if (!profile?.caddies && !fleet.mine(profile?.id ?? 0)) return hud.toast(t('e_noCaddy')); void act('callCaddy'); }
+function callCaddy(): void { if (!playing || world.arena) return; if (!profile?.caddies && !fleet.mine(profile?.id ?? 0)) return hud.toast(t('e_noCaddy')); if (inTown() && !fleet.mine(profile?.id ?? 0)) return hud.toast(t('e_caddyTown')); void act('callCaddy'); }
+const inTown = (): boolean => inVillage(world, me.x, me.z);
 /** Di chi è un caddy privato, e quanto manca alla fine del proprio noleggio. */
 const cartTags = new Map<number, HTMLElement>();
 function tagCaddies(): void {
