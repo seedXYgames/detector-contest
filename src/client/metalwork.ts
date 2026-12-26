@@ -19,7 +19,7 @@ class Relic extends Geo {
 }
 /** `tint` = colore RGB del pezzo; null per il disegno di catalogo, col colore naturale del tipo. */
 export function sculpt(g:Geo,key:string,tint:number|null,grade:number) {
-  const f=findType(key), seed=hashString(key), tier=['junk','common','uncommon','rare','exceptional','unique'].indexOf(f.rarity);
+  const f=findType(key), seed=hashString(key), tier=['junk','common','uncommon','rare','exceptional','unique','lore'].indexOf(f.rarity);
   const c=aged(tint??natural(key),grade);
   const hi=mixHex(c,0xfff5cf,[0.15,0.26,0.42,0.61][grade]),lo=mixHex(c,0x241d2c,0.67);
   g.iron(c,hi,lo);

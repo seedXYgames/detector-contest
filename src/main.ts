@@ -575,7 +575,7 @@ function receive(m: ServerMessage): void {
     }
     case 'copper':
       // una tavola non entra nello zaino: l'annuncio dice dove ritrovarla
-      launchBeam(m.x,m.z,true);hud.celebrate(m.by,'copper-tablet','unique',settings.softFlash,undefined,roman[m.n-1]);sound.celebrate('unique');
+      launchBeam(m.x,m.z,true);hud.celebrate(m.by,'copper-tablet','lore',settings.softFlash,undefined,roman[m.n-1]);sound.celebrate('lore');
       hud.toast(m.by+' · '+(getLang()==='it'?'Tavola di rame ':'Copper tablet ')+roman[m.n-1]);
       void antiquity.wall(net);void hall.load(net);panels.refresh('museum');panels.refresh('lore');break;
     case 'sky': clockSkew = m.sky.now - Date.now(); weather = m.sky.weather; break;

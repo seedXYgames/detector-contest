@@ -9,7 +9,7 @@ type Later = (() => void)[];
 /** Raggio (m) del cerchio di ricerca a ogni tappa. Il tesoro si seppellisce solo all'ultima. */
 const RINGS = [90, 35, 12];
 /** Probabilità di trovare una mappa insieme a un pezzo. */
-const CHANCE: Record<Rarity, number> = { junk: 0, common: 0.05, uncommon: 0.12, rare: 0.5, exceptional: 0.5, unique: 0.5 };
+const CHANCE: Record<Rarity, number> = { junk: 0, common: 0.05, uncommon: 0.12, rare: 0.5, exceptional: 0.5, unique: 0.5, lore: 0 };
 const MOST = 3;
 /** Premio a chi del Club è nei paraggi (m) quando il tesoro condiviso viene alla luce. */
 const HELP = { coins: 60, xp: 50, near: 60 };

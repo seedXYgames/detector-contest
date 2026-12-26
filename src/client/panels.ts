@@ -352,12 +352,12 @@ export class Panels {
     const p = this.h.profile(), r = await this.h.net.request('stats');
     if (!r.ok) return [el('p', { class: 'lead' }, t('restartServer'))];
     const d = r.data as LifeStats, c = d.count, box = (label: string, value: Node | string) => el('div', { class: 'fact' }, el('b', {}, value), el('small', {}, label));
-    const share: Record<Rarity, number> = { junk: c.junk, common: c.good - c.uncommon - c.rare - c.exceptional - c.unique, uncommon: c.uncommon, rare: c.rare, exceptional: c.exceptional, unique: c.unique }, most = Math.max(1, ...Object.values(share));
+    const share: Record<Exclude<Rarity, 'lore'>, number> = { junk: c.junk, common: c.good - c.uncommon - c.rare - c.exceptional - c.unique, uncommon: c.uncommon, rare: c.rare, exceptional: c.exceptional, unique: c.unique }, most = Math.max(1, ...Object.values(share));
     return [
       el('h3', {}, t('career'), el('small', { class: 'dim' }, t('st_since', { d: when(d.since) }))),
       el('div', { class: 'facts' }, box(t('st_month'), d.rank ? `${d.rank}°` : '—'), box(t('st_holes'), num(d.holes)), box(t('st_types'), `${c.types}/${FINDS.filter((f) => f.rarity !== 'junk').length}`), box(t('st_value'), money(d.value)), box(t('st_earned'), money(c.earned)), box(t('st_deep'), num(c.deep)), box(t('st_night'), num(c.night)), box(t('st_quests'), num(c.quests)), box(t('st_treasures'), num(c.treasures))),
       el('h3', {}, t('findsBy'), el('small', { class: 'dim' }, num(c.good + c.junk))),
-      el('div', { class: 'shares' }, ...RARITIES.map((k) => el('div', { class: `share b-${k}` }, el('span', {}, t(`r_${k}`)), el('i', { class: 'gauge' }, el('i', { style: `width:${share[k] ? Math.max(3, (share[k] / most) * 100) : 0}%` })), el('b', {}, num(share[k]))))),
+      el('div', { class: 'shares' }, ...(Object.keys(share) as (keyof typeof share)[]).map((k) => el('div', { class: `share b-${k}` }, el('span', {}, t(`r_${k}`)), el('i', { class: 'gauge' }, el('i', { style: `width:${share[k] ? Math.max(3, (share[k] / most) * 100) : 0}%` })), el('b', {}, num(share[k]))))),
       ...(d.best ? [el('h3', {}, t('bestFind')), this.card(d.best.type, d.best.serial, el('small', { class: 'dim' }, `${d.best.serial} · ${when(d.best.at)}`))] : []),
       el('h3', {}, t('challenges')),
       el('div', { class: 'facts' }, ...(['r1', 'r5'] as Ranked[]).map((m) => { const s = p.ranks[m]; return el('div', { class: 'fact' }, el('b', {}, t(m === 'r1' ? 'm1' : 'm5'), ' ', rankChip(s.rank, s.rank ? '' : `${s.games}/${PLACEMENT}`)), el('small', {}, t('tally', { w: s.wins, l: s.losses, d: s.draws })), s.games > 0 && el('small', {}, t('st_wins', { n: Math.round((s.wins / s.games) * 100) }))); }), box(t('st_wars'), num(c.warWon))),
@@ -393,7 +393,7 @@ export class Panels {
     };
     return [
       tabs,
-      !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
+      !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).filter((r) => r !== 'lore').map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
       shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, pic(x.type,x.serial), el('div', {}, el('b', {}, itemLabel(x.type,x.serial)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity), hue(x.type, x.serial)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
     ].filter(Boolean) as Node[];
   }
@@ -556,12 +556,12 @@ export class Panels {
     });
     for (const k of ['pointerup', 'pointercancel'] as const) c.addEventListener(k, (e) => fingers.delete(e.pointerId));
     change();
-    const left = this.h.left(), total = left.reduce((n, v, i) => n + (i ? v : 0), 0);
+    const left = this.h.left();
     return [el('div', { class: 'atlas' },
       el('div', { class: 'mapbox' }, c, pin, el('div', { class: 'zoomer' }, button('+', () => zoom(0.62), { title: t('zoomIn'), 'aria-label': t('zoomIn') }), button('−', () => zoom(1 / 0.62), { title: t('zoomOut'), 'aria-label': t('zoomOut') }))),
       el('aside', { class: 'mapside' },
         !w.arena && mapLegend(),
-        ...(left.length ? [el('b', {}, t('leftHere', { n: total })), leftLegend(left)] : [])),
+        ...(left.length ? [el('b', {}, t('leftHere')), leftLegend(left)] : [])),
     )];
   }
 

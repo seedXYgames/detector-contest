@@ -5,7 +5,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { ARCH, BEDS, BENCHES, CANOPY, CANOPY_POSTS, CLUB_TABLE, KIOSK, TYRES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, LOUNGE, MUSEUM, PODIUM, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, WING, type KeeperId } from '../shared/world';
+import { ARCH, BEDS, BENCHES, CANOPY, CANOPY_POSTS, CLUB_TABLE, KIOSK, TYRES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, LOUNGE, MANHOLES, MUSEUM, PODIUM, PLANTERS, PARKING, PORCH, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, WING, type KeeperId } from '../shared/world';
 import { detectorParts } from './detectors';
 import { probeParts } from './tools';
 import { DETECTORS, PINPOINTERS } from '../shared/catalog';
@@ -450,7 +450,7 @@ export class Village {
     for (const s of [-1, 1]) g.beam([x1 + 0.2, 4.55, cz + s * 1.2], [x1 + 0.32, 4.1, cz + s * 1.2], 0.03, 0x2f2c2c);
   }
 
-  /** Piazza: lampioni con filari di luci, aiuole ad arco, panchine, fioriere, pozzo, bancarella e posteggio dei caddy. */
+  /** Piazza: lampioni con filari di luci, aiuole ad arco, panchine, fioriere, pozzo, tombini e posteggio dei caddy. */
   private square(g: Geo, lit: Geo, props: Prop[]): void {
     for (const [x, z] of LAMPS) { props.push({ model: 'street_lamp_01', x, y: 0, z, yaw: Math.atan2(-x, -z), scale: 0.9 }); lit.box(x, 3.02, z, 0.19, 0.24, 0.19, 0xffdf9a); }
     const festoon = (a: V3, b: V3) => {
@@ -464,7 +464,7 @@ export class Village {
       props.push({ model: 'planter_box_02', x, y: 0, z, scale: [0.82, 0.95, 1.1] });
       for (let i = 0; i < 5; i++) { const s = i % 2 ? 'fern_02' : 'periwinkle_plant'; props.push({ model: s, variant: i % 2 ? i % 4 : 0, x: x - 0.34 + i * 0.17, y: 0.36, z: z + ((i * 7) % 3 - 1) * 0.06, yaw: i * 1.9 + x, scale: i % 2 ? 0.42 : 1 }); }
     }
-    this.well(g); this.stall(g, props); this.parking(g, lit); this.junk(g);
+    this.well(g); this.parking(g, lit); this.junk(g);
     // aiuole attorno al monumento
     const rad = Math.PI / 180, { r, half } = BEDS;
     for (const [a, b] of BEDS.arcs) {
@@ -478,7 +478,7 @@ export class Village {
       for (const e of [a, b]) { const t = e * rad; g.push().tr(Math.cos(t) * r, 0.18, Math.sin(t) * r).ry(-t); g.box(0, 0, 0, half * 2 + 0.06, 0.38, 0.16, MARBLE); g.pop(); }
     }
     for (const [model, x, z, yaw, , scale] of FURNITURE) props.push({ model, x, y: Math.hypot((x - LOUNGE.x) / LOUNGE.rx, (z - LOUNGE.z) / LOUNGE.rz) < 1.15 ? 0.075 : (Math.abs(x) < 9 && z > 8) || (z < -15.5) || (x > 5 && z < -10.5) ? 0.05 : 0, z, yaw, scale });
-    props.push({ model: 'water_manhole_cover', x: 0, y: -0.02, z: -8.8, scale: 1.1 });
+    for (const [x, z, yaw] of MANHOLES) props.push({ model: 'water_manhole_cover', x, y: -0.02, z, yaw, scale: 1.1 });
   }
 
   /** Pozzo di pietra con tettoia, argano e secchio. */
@@ -495,26 +495,6 @@ export class Village {
     for (const s of [-1, 1]) { g.push().tr(0, 2.36, s * 0.42).rx(s * 0.62); g.box(0, 0, 0, r * 2 + 0.3, 0.07, 1.08, ROOF); g.box(0, -0.05, 0, r * 2 + 0.2, 0.04, 1, WOOD); g.pop(); }
     g.beam([-r - 0.17, 2.66, 0], [r + 0.17, 2.66, 0], 0.12, DARK);
     g.pop();
-  }
-  /** Bancarella dell'antiquario: tenda a righe e curiosità sul banco, aperta verso il monumento. */
-  private stall(g: Geo, props: Prop[]): void {
-    const { x0, x1, z0, z1 } = STALL, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, L = z1 - z0, D = 0.92;
-    g.box(x0 + 0.42, D - 0.03, cz, 0.84, 0.06, L, WOOD); g.box(x0 + 0.1, D / 2 - 0.03, cz, 0.06, D - 0.06, L - 0.1, TEAL); for (const z of [z0 + 0.05, z1 - 0.05]) g.box(x0 + 0.42, D / 2 - 0.03, z, 0.7, D - 0.06, 0.06, TEAL);
-    for (let i = 0; i < 6; i++) g.box(x0 + 0.06, 0.47, z0 + 0.25 + (i * (L - 0.5)) / 5, 0.03, 0.8, 0.07, WHITE);
-    for (const x of [x0 + 0.08, x1 - 0.08]) for (const z of [z0 + 0.08, z1 - 0.08]) g.box(x, x < cx ? 1.16 : 1.31, z, 0.09, x < cx ? 2.32 : 2.62, 0.09, DARK);
-    g.box(x1 - 0.18, 1.32, cz, 0.3, 0.05, L - 0.2, WOOD); g.box(x1 - 0.06, 0.8, cz, 0.04, 1.6, L - 0.16, PLANK);
-    // tenda: teli alternati con la mantovana smerlata
-    const n = 10, w = (L + 0.5) / n, edge = x0 - 0.42, back = x1 + 0.12, y = (x: number) => 2.26 + ((x - edge) / (back - edge)) * 0.46;
-    for (let i = 0; i < n; i++) {
-      const a = z0 - 0.25 + i * w, b = a + w, hex = i % 2 ? 0xf0e4c8 : 0x8c3b3b, u = 0.03;
-      g.quad([edge, y(edge) + u, a], [edge, y(edge) + u, b], [back, y(back) + u, b], [back, y(back) + u, a], hex, [0, 1, 0]); g.quad([edge, y(edge), a], [edge, y(edge), b], [back, y(back), b], [back, y(back), a], hex, [0, -1, 0]);
-      for (const s of [-1, 1]) { const x = edge + s * 0.008; g.quad([x, y(edge) + u, a], [x, y(edge) + u, b], [x, 2.08, b], [x, 2.08, a], hex, [s, 0, 0]); for (let k = 0; k < 6; k++) { const p = (t: number): V3 => [x, 2.08 - 0.09 * Math.sin(t * Math.PI), a + t * w]; g.tri([x, 2.08, (a + b) / 2], p(k / 6), p((k + 1) / 6), hex, [s, 0, 0]); } }
-    }
-    const put = (model: string, x: number, h: number, z: number, yaw = 0, scale = 1) => props.push({ model, x, y: h, z, yaw, scale });
-    put('treasure_chest', x0 + 0.44, D, cz - 0.95, -Math.PI / 2, 0.62); put('brass_vase_01', x0 + 0.4, D, cz - 0.4, 0.4, 0.62); put('brass_vase_01', x0 + 0.62, D, cz - 0.18, 1.4, 0.45); put('vintage_binocular', x0 + 0.3, D, cz + 0.05, -1.2, 1.3);
-    put('seadogs_compass', x0 + 0.3, D, cz + 0.38, -1.4, 1.7); put('wicker_basket_01', x0 + 0.48, D, cz + 0.72, 1.3, 1); put('vintage_oil_lamp', x0 + 0.42, D, cz + 1.2, 0.5, 0.75); put('magnifying_glass_01', x0 + 0.2, D, cz - 0.55, 0.4, 1.2);
-    put('mantel_clock_01', x1 - 0.2, 1.345, cz - 0.9, -Math.PI / 2, 0.8); put('book_encyclopedia_set_01', x1 - 0.2, 1.345, cz, -Math.PI / 2, 0.9); put('bronze_whale_statue', x1 - 0.2, 1.345, cz + 0.85, -Math.PI / 2, 0.5);
-    put('wooden_crate_01', x1 - 0.32, 0, cz - 0.8, 0.2, 0.8); put('vintage_suitcase', x1 - 0.35, 0, cz + 0.6, Math.PI / 2, 0.6);
   }
   /** Banco di Bullone: metal detector e pinpointer smontati o spezzati, ingranaggi, molle, schede e viti. */
   private junk(g: Geo): void {

@@ -1,7 +1,7 @@
 // Musiche dei ritrovamenti, generate dal codice: più il pezzo è raro, più l'orchestra cresce.
 import type { Rarity } from '../shared/catalog';
 
-type Tune = Exclude<Rarity, 'junk' | 'common'>;
+type Tune = Exclude<Rarity, 'junk' | 'common' | 'lore'>;
 /** [nota MIDI, battuta d'inizio, durata in battute] */
 type Note = [number, number, number];
 interface Score {

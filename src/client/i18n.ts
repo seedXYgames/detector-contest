@@ -46,7 +46,7 @@ const S = {
   emptyClod: ['Nella zolla non c’è niente.', 'Nothing in the soil heap.'],
   clodFound: ['C’è qualcosa nella zolla!', 'There is something in the soil heap!'],
   batterySwapped: ['Batteria della torcia cambiata. Di scorta: {n}', 'Torch battery changed. Spares left: {n}'], zoom: ['Zoom', 'Zoom'],
-  leftToFind: ['rimasti', 'left'], leftTitle: ['Pezzi ancora da trovare, rottami esclusi', 'Pieces still to be found, scrap excluded'], leftHere: ['Ancora da trovare: {n} {n|pezzo|pezzi}', 'Still to be found: {n} {n|piece|pieces}'], leftOf: ['{n} da trovare su {m}', '{n} left of {m}'],
+  leftToFind: ['rimasti', 'left'], leftTitle: ['Pezzi ancora da trovare, rottami esclusi', 'Pieces still to be found, scrap excluded'], leftHere: ['Ancora da trovare:', 'Still to be found:'], leftOf: ['{n} da trovare su {m}', '{n} left of {m}'],
   torchLow: ['La batteria della torcia sta per finire.', 'The torch battery is almost flat.'],
   marked: ['Marker piantato. Lo vedi solo tu.', 'Marker placed. Only you can see it.'],
 
@@ -213,8 +213,8 @@ const S = {
   noNail: ['Togli il chiodo', 'Remove the nail'],
 
   w_sun: ['Sereno', 'Clear'], w_cloudy: ['Coperto', 'Cloudy'], w_wind: ['Vento', 'Windy'], w_fog: ['Foschia', 'Misty'], w_rain: ['Pioggia', 'Rain'], w_snow: ['Neve', 'Snow'],
-  r_junk: ['Rottame', 'Junk'], r_common: ['Comune', 'Common'], r_uncommon: ['Non comune', 'Uncommon'], r_rare: ['Raro', 'Rare'], r_exceptional: ['Eccezionale', 'Exceptional'], r_unique: ['Unico', 'Unique'],
-  c_common: ['Nuovo ritrovamento', 'New find'], c_rare: ['Reperto raro ritrovato', 'Rare piece found'], c_exceptional: ['Reperto eccezionale ritrovato', 'Exceptional piece found'], c_unique: ['Pezzo unico ritrovato', 'Unique piece found'],
+  r_junk: ['Rottame', 'Junk'], r_common: ['Comune', 'Common'], r_uncommon: ['Non comune', 'Uncommon'], r_rare: ['Raro', 'Rare'], r_exceptional: ['Eccezionale', 'Exceptional'], r_unique: ['Unico', 'Unique'], r_lore: ['Lore', 'Lore'],
+  c_common: ['Nuovo ritrovamento', 'New find'], c_rare: ['Reperto raro ritrovato', 'Rare piece found'], c_exceptional: ['Reperto eccezionale ritrovato', 'Exceptional piece found'], c_unique: ['Pezzo unico ritrovato', 'Unique piece found'], c_lore: ['Tavola della Lore ritrovata', 'Lore tablet found'],
 
   e_noWater: ['Qui non c’è acqua in cui pescare.', 'There is no water to fish here.'], e_noLine: ['Il magnete non è in acqua.', 'The magnet is not in the water.'],
   e_bad: ['Richiesta non valida.', 'Invalid request.'], e_far: ['È troppo lontano.', 'Too far away.'], e_slow: ['Un attimo…', 'One moment…'],

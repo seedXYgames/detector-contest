@@ -180,7 +180,7 @@ export class Sound {
   /** Rottami e comuni: due note appena raccolti. Dal non comune in su una musica sempre più grande. */
   celebrate(r: Rarity, level = 1): void {
     if (r === 'junk' || r === 'common') (r === 'junk' ? [180, 150] : [523, 659]).forEach((f, i) => this.blip(f, 0.3, 0.08, 'triangle', i * 0.09));
-    else this.music?.play(r, level);
+    else this.music?.play(r === 'lore' ? 'unique' : r, level);
   }
 
   ambience(w: Wilds, talking: boolean): void {

@@ -2,7 +2,7 @@
 export type Lang = 'it' | 'en';
 export type Text = Record<Lang, string>;
 
-export const RARITIES = ['junk', 'common', 'uncommon', 'rare', 'exceptional', 'unique'] as const;
+export const RARITIES = ['junk', 'common', 'uncommon', 'rare', 'exceptional', 'unique', 'lore'] as const;
 export type Rarity = (typeof RARITIES)[number];
 /** Da Raro in su parte l'evento globale con il fascio di luce. */
 /** Abbastanza raro da avere una notifica e una musica. */
@@ -16,6 +16,8 @@ export const REWARD: Record<Rarity, { xp: number; points: number }> = {
   rare: { xp: 80, points: 40 },
   exceptional: { xp: 250, points: 100 },
   unique: { xp: 800, points: 250 },
+  /** le tavole di rame: si raccontano, non danno punti */
+  lore: { xp: 0, points: 0 },
 };
 
 export type Art = 'coin' | 'ring' | 'chain' | 'seal' | 'plate' | 'brooch' | 'key' | 'crown' | 'goblet' | 'dagger' | 'compass' | 'buckle' | 'nail' | 'cap' | 'scrap' | 'iron';
@@ -163,7 +165,7 @@ export const ARENA_STOCK = { duel: { good: 240, junk: 100, sunk: 28 }, team: { g
 /** Nel Dungeon tutti usano la stessa dotazione. */
 export const ARENA_KIT = { detector: 'tasso', digger: 'vanghetta', pinpointer: 'pungiglione', magnet: 'polpo' } as const;
 export const FIND = new Map(FINDS.map((f) => [f.key, f]));
-export const TABLET:FindType={key:'copper-tablet',art:'plate',rarity:'unique',name:{it:'Tavola di rame',en:'Copper tablet'},story:{it:'Conservata nella Hall of Fame',en:'Kept in the Hall of Fame'},count:20,color:'#c07e50',id:69,value:0,depth:[0.05,0.2],size:1.15,elong:0};
+export const TABLET:FindType={key:'copper-tablet',art:'plate',rarity:'lore',name:{it:'Tavola di rame',en:'Copper tablet'},story:{it:'Conservata nella Hall of Fame',en:'Kept in the Hall of Fame'},count:20,color:'#c07e50',id:69,value:0,depth:[0.05,0.2],size:1.15,elong:0};
 FIND.set(TABLET.key,TABLET);
 export const TARGETS=[...FINDS,TABLET];
 /** Caddy: colori fra cui scegliere comprandolo, prezzi in monete, ore vere di noleggio. */

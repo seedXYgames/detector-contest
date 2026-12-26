@@ -48,7 +48,7 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .log li { background: #12313ac9; padding: 3px 9px; border-radius: 8px; width: fit-content; max-width: 100%; overflow-wrap: anywhere; transition: opacity 1s; }
 .log li.old { opacity: 0; } .log.all { overflow: auto; pointer-events: auto; max-height: 45vh; } .log.all li { opacity: 1; }
 .log .j { font-size: 13px; color: #b9d6d2; } .log em { font-style: normal; font-weight: 700; color: var(--rc, #fff); }
-.log .r-uncommon { --rc: #8fe0b0; } .log .r-rare { --rc: #8ec9ff; } .log .r-exceptional { --rc: #e0b0ff; } .log .r-unique { --rc: #ffcf5c; }
+.log .r-uncommon { --rc: #8fe0b0; } .log .r-rare { --rc: #8ec9ff; } .log .r-exceptional { --rc: #e0b0ff; } .log .r-unique { --rc: #ffcf5c; } .log .r-lore { --rc: #ffab7d; }
 .chat { pointer-events: auto; margin-top: 6px; } .chat input { width: 100%; color: var(--ink); }
 .bottom { position: absolute; right: 14px; bottom: 14px; display: grid; justify-items: end; gap: 8px; }
 .prompts { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 8px; } .prompt { font-size: 16px; } .prompt svg { width: 24px; height: 24px; }
@@ -68,7 +68,7 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .net { position: absolute; top: 60px; right: 14px; background: #8c3b2bee; } .locknote { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); }
 .tagname { position: absolute; left: 0; top: 0; font-weight: 800; color: #fff; text-shadow: 0 0 4px #000, 0 1px 3px #000; white-space: nowrap; }
 .rarity { display: inline-block; font-size: 12px; font-weight: 800; border-radius: 6px; padding: 1px 7px; margin-left: 7px; background: #ddd0b4; color: #4a4436; }
-.rarity.r-uncommon { background: #cfe8d3; color: #1f5f3a; } .rarity.r-rare { background: #cde2f5; color: #1c4f7d; } .rarity.r-exceptional { background: #e7d3f3; color: #5d2c80; } .rarity.r-unique { background: #f7d77c; color: #6a4300; }
+.rarity.r-uncommon { background: #cfe8d3; color: #1f5f3a; } .rarity.r-rare { background: #cde2f5; color: #1c4f7d; } .rarity.r-exceptional { background: #e7d3f3; color: #5d2c80; } .rarity.r-unique { background: #f7d77c; color: #6a4300; } .rarity.r-lore { background: #f3c7a8; color: #7a3210; }
 
 /* schermate */
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; background: #0d222899; padding: 18px; } .overlay.side { background: linear-gradient(90deg, #0d222800 35%, #0d2228aa); justify-items: end; }
@@ -186,7 +186,7 @@ body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(
 .stockTile small { font-variant-numeric: tabular-nums; color: var(--dim); }
 .stockTile strong { color: #155950; }
 .stockTile:enabled:hover { background: #fff0c9; } .stockTile[aria-pressed=true] { background: #fbe3a6; color: var(--ink); }
-.b-junk { --rim: #8b8f92; } .b-common { --rim: #b9a57c; } .b-uncommon { --rim: #45ad6b; } .b-rare { --rim: #4f94d4; } .b-exceptional { --rim: #a355d6; } .b-unique { --rim: #e0a81a; }
+.b-junk { --rim: #8b8f92; } .b-common { --rim: #b9a57c; } .b-uncommon { --rim: #45ad6b; } .b-rare { --rim: #4f94d4; } .b-exceptional { --rim: #a355d6; } .b-unique { --rim: #e0a81a; } .b-lore { --rim: #d2652f; }
 .slot[class*=b-] { border: 3px solid var(--rim); }
 .p-inventory .tabs button, .p-warehouse .tabs button { padding: 5px 9px; font-size: 13px; } .p-inventory .who { padding: 9px 12px; } .p-inventory .who dl { margin: 4px 0; } .p-inventory h3 { margin: 10px 0 6px; }
 .rim { border: 2.5px solid var(--rim); border-radius: 10px; } .pic.rim { background: #fffaf0; padding: 2px; flex: none; } .card[class*=b-] { border-color: var(--rim); }

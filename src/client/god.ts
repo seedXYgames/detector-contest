@@ -10,9 +10,9 @@ import { el } from './dom';
 import { Geo, writeMatrix } from './geo';
 import { name, num, t } from './i18n';
 
-export const RARITY_COLOR: Record<Rarity, string> = { junk: '#8b8f92', common: '#f4efe0', uncommon: '#43d17c', rare: '#3fa2ff', exceptional: '#c45cff', unique: '#ffc21f' };
+export const RARITY_COLOR: Record<Rarity, string> = { junk: '#8b8f92', common: '#f4efe0', uncommon: '#43d17c', rare: '#3fa2ff', exceptional: '#c45cff', unique: '#ffc21f', lore: '#e8743b' };
 /** Distanza (m) a cui si vede il puntatore e sua altezza: i pezzi rari si vedono da tutta la mappa. */
-const LOOK: Record<Rarity, [number, number]> = { junk: [35, 0.7], common: [70, 1.1], uncommon: [130, 1.6], rare: [2000, 5], exceptional: [2000, 9], unique: [2000, 14] };
+const LOOK: Record<Rarity, [number, number]> = { junk: [35, 0.7], common: [70, 1.1], uncommon: [130, 1.6], rare: [2000, 5], exceptional: [2000, 9], unique: [2000, 14], lore: [2000, 14] };
 const MAX = 6000, LABELS = 10;
 
 /** Quanti pezzi restano per rarità: lo vedono tutti; i colori servono anche da legenda in modalità god. */
@@ -88,7 +88,7 @@ export class God {
   draw(g: CanvasRenderingContext2D, P: (x: number, z: number) => [number, number], zoom: number): void {
     if (!this.on) return;
     for (const r of RARITIES) {
-      const s = { junk: 1, common: 1.4, uncommon: 2.2, rare: 4, exceptional: 6, unique: 8 }[r] * (r === 'junk' || r === 'common' || r === 'uncommon' ? zoom : 1);
+      const s = { junk: 1, common: 1.4, uncommon: 2.2, rare: 4, exceptional: 6, unique: 8, lore: 8 }[r] * (r === 'junk' || r === 'common' || r === 'uncommon' ? zoom : 1);
       g.fillStyle = r === 'common' ? '#ffffff' : RARITY_COLOR[r]; g.strokeStyle = '#102a30'; g.lineWidth = 1.5;
       for (const i of this.items.values()) {
         if (God.rarity(i) !== r) continue;

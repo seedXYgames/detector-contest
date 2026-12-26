@@ -37,10 +37,11 @@ export const HALLS = [WAREHOUSE, MUSEUM, WING];
 /** Distanza dalle due sale della Hall of Fame, 0 sotto il loro tetto. */
 export const hallGap = (x: number, z: number): number => Math.min(...[MUSEUM, WING].map((b) => Math.hypot(Math.max(0, b.x0 - x, x - b.x1), Math.max(0, b.z0 - z, z - b.z1))));
 const PEDESTRIAN_BUILDINGS = [STATION, ...HALLS];
-/** Monumento al centro della piazza, pozzo e bancarella dell'antiquario ai suoi lati. */
+/** Monumento al centro della piazza, con il pozzo di fianco. */
 export const MONUMENT = { x: 0, z: 0, r: 1.62 };
 export const WELL = { x: -6.7, z: -0.7, r: 0.92 };
-export const STALL: Box = { x0: 6.1, x1: 7.4, z0: -2.1, z1: 0.9 };
+/** Tombini della piazza e del piazzale del magazzino: [x, z, rotazione]. */
+export const MANHOLES: [number, number, number][] = [[0, -8.8, 0], [-9, 3.4, 0.7], [8.7, -1.4, 2.1], [-8, -11.4, 1.3]];
 /** Posteggio dei caddy: contro il fianco sinistro della stazione, per chi ne esce. */
 export const PARKING = { x: 11.1, rows: [9.7, 11.9, 14.1, 16.3] };
 /** Tettoia sopra le piazzole e il chiosco di chi affitta e vende i caddy. */
@@ -153,7 +154,7 @@ export const COLLIDERS: Box[] = [
   { x0: -1.2, x1: 1.2, z0: 17, z1: 17.7 }, // inventario pubblico
   { x0: -8.75, x1: HEARTH.x + 0.1, z0: HEARTH.z - HEARTH.half, z1: HEARTH.z + HEARTH.half }, // camino
   { x0: -9.75, x1: -9, z0: HEARTH.z - 0.75, z1: HEARTH.z + 0.75 }, // canna fumaria
-  DUNGEON, STORE_DESK, STALL, KIOSK, CLUB_SHELF, ...HALLS.flatMap(hallWalls),
+  DUNGEON, STORE_DESK, KIOSK, CLUB_SHELF, ...HALLS.flatMap(hallWalls),
   ...PLANTERS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.25, z1: z + 0.25 })),
 ];
 /** Uscite del villaggio da cui partono i sentieri. */

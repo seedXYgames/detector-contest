@@ -11,7 +11,7 @@ vi.mock('../src/client/surface',()=>({encodeSkin:()=>1}));
 it('distribuisce le monete su cinque rarità e cinque unici distinti senza aumentare la scorta',()=>{
   const land=FINDS.filter(f=>!isSunk(f));
   const counts=RARITIES.map(r=>land.filter(f=>f.rarity===r).reduce((sum,f)=>sum+f.count,0));
-  expect(counts).toEqual([30000,16000,3600,380,20,5]);
+  expect(counts).toEqual([30000,16000,3600,380,20,5,0]);
   expect(land.filter(f=>f.rarity==='unique').map(f=>f.count)).toEqual([1,1,1,1,1]);
   expect(new Set(FINDS.filter(f=>f.art==='coin').map(f=>f.rarity)).size).toBe(5);
   expect(new Set(WEAR.map(w=>w.key)).size).toBe(WEAR.length);
