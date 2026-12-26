@@ -174,5 +174,7 @@ export class SkyRenderer {
     this.uC.set(this.offX, this.offZ, pal.night, cam.y);
   }
 
+  /** Il punto da cui si guarda: chi disegna un riflesso lo sposta. */
+  get eye(): Vector3 { return this.u.uCam; }
   dispose(): void { this.mesh.dispose(); this.mat.dispose(); }
 }

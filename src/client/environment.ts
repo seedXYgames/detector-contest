@@ -19,6 +19,7 @@ import { air, airy, WaterPlugin } from './matter';
 import { Places } from './places';
 import { LOOKS, type Quality } from './quality';
 import { SkyRenderer } from './sky';
+import { PondMirror } from './reflection';
 import { aimRim } from './rim';
 import { castWalls, holdBack, raiseWalls, reach } from './shade';
 import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchTexture } from './torch';
@@ -55,7 +56,7 @@ export class Environment {
   private green: Vegetation;
   private windPhase = 0; private mistY: number | null = null;
   private water: Mesh[] = [];
-  private waterMat: StandardMaterial;
+  private waterMat: StandardMaterial; private mirror: PondMirror;
   private world: World | null = null;
   private torchPos = new Vector3();
   private torchDir = new Vector3(0, 0, 1);
@@ -78,7 +79,7 @@ export class Environment {
     this.spill = new PointLight('spill', new Vector3(), scene);
     this.spill.range = 4.5; this.spill.diffuse.set(...TORCH_COLOR); this.spill.specular.set(0, 0, 0); this.spill.intensity = 0;
     this.haze = new BeamHaze(scene);
-    this.sky = new SkyRenderer(scene);
+    this.sky = new SkyRenderer(scene); this.mirror = new PondMirror(scene, this.sky.eye);
     this.fx = new WeatherFx(scene, LOOKS.high.fx);
     for (const [x, y, z] of [[-5, 2.9, 12.5], [5, 2.9, 12.5], [0, 3.4, 3], [-12, 2.6, -6]]) {
       const l = new PointLight('lamp', new Vector3(x, y, z), scene);
@@ -216,6 +217,7 @@ export class Environment {
     const glow = 1 - this.day, lit = this.world && !this.world.arena && Math.hypot(focus.x, focus.z) < 160;
     this.places.update(glow); indoors.power = 0.75 + 0.25 * glow;
     this.breathe(dt, focus, p.zenith, p.night);
+    this.mirror.update(dt, this.world?.ponds ?? [], cam, this.quality !== 'low');
     this.green.update(focus.x, focus.z, cam, clear); this.green.setWet(air.wet * (1 - air.snow));
     this.lamps.forEach((l, i) => { l.intensity = i === 3 && this.fireside ? this.fireside * (0.35 + 0.95 * glow) : !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : i === this.lent ? (this.lentPower + 0.25 * glow) : glow * 1.1; });
   }

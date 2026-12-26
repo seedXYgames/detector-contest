@@ -5,6 +5,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Scene } from '@babylonjs/core/scene';
 import { CANOPY, MUSEUM, STATION, WAREHOUSE, WING } from '../shared/world';
 import { on } from './effects';
+import { mirror, mirrorMap } from './reflection';
 import { torchLit } from './torch';
 
 /** Stato dell'aria, aggiornato una volta per fotogramma. `mist`: intensità, quota del suolo, deriva dei banchi. */
@@ -175,8 +176,12 @@ export class WaterPlugin extends MaterialPluginBase {
   constructor(m: StandardMaterial) { super(m, 'DcWater', 205, { DCWATER: false }); this._enable(true); }
   override getClassName(): string { return 'DcWater'; }
   override prepareDefines(d: object): void { (d as Flags).DCWATER = true; }
-  override getUniforms() { return { ubo: [{ name: 'dcWat', size: 4, type: 'vec4' }], vertex: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n', fragment: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n' }; }
-  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcWat', air.sky[0], air.sky[1], air.sky[2], air.time); }
+  override getSamplers(samplers: string[]): void { samplers.push('dcMirror'); }
+  override getUniforms() { return { ubo: [{ name: 'dcWat', size: 4, type: 'vec4' }, { name: 'dcMir', size: 4, type: 'vec4' }], vertex: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n', fragment: '#ifdef DCWATER\nuniform vec4 dcWat;\nuniform vec4 dcMir;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer, scene: Scene): void {
+    u.updateFloat4('dcWat', air.sky[0], air.sky[1], air.sky[2], air.time);
+    u.updateFloat4('dcMir', mirror.x, mirror.z, mirror.r, mirror.power); u.setTexture('dcMirror', mirrorMap(scene));
+  }
   override getCustomCode(type: string): { [k: string]: string } | null {
     // `color.a` del vertice = profondità in metri: vicino alla riva l'onda si spegne e l'acqua si fa sottile
     if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying float vWDep;\n', CUSTOM_VERTEX_MAIN_END: '#ifdef VERTEXCOLOR\nvWDep=color.a;\n#else\nvWDep=9.0;\n#endif\n', CUSTOM_VERTEX_UPDATE_WORLDPOS: `
@@ -186,7 +191,7 @@ export class WaterPlugin extends MaterialPluginBase {
 #endif
 #endif` };
     return type !== 'fragment' ? null : {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCWATER\n${NOISE_GLSL.replace(/aH\(/g, 'wH(').replace(/aVn\(/g, 'wVn(')}\nvarying float vWDep;\nfloat wFres,wDep,wFoam;\n#endif\n`,
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCWATER\n${NOISE_GLSL.replace(/aH\(/g, 'wH(').replace(/aVn\(/g, 'wVn(')}\nuniform sampler2D dcMirror;\nvarying float vWDep;\nfloat wFres,wDep,wFoam;\n#endif\n`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
 #ifdef DCWATER
 {
@@ -225,9 +230,19 @@ export class WaterPlugin extends MaterialPluginBase {
 #ifdef DCWATER
 {
   vec3 wR=reflect(-viewDirectionW,normalW);
-  color.rgb=mix(color.rgb,mix(vFogColor*1.1,dcWat.rgb,pow(max(wR.y,0.0),0.5)),clamp(wFres,0.0,1.0));
+  vec3 wSky=mix(vFogColor*1.1,dcWat.rgb,pow(max(wR.y,0.0),0.5));
+  // riflesso vero: un punto a pelo d'acqua sta nello stesso posto sullo schermo e nello specchio, le onde lo spostano
+  float wM=dcMir.w*(1.0-smoothstep(dcMir.z,dcMir.z+1.0,distance(vPositionW.xz,dcMir.xy)));
+  if(wM>0.003){
+    vec2 ahead=normalize(-viewDirectionW.xz+vec2(1e-5,0.0)),push=vec2(dot(normalW.xz,vec2(ahead.y,-ahead.x)),dot(normalW.xz,ahead));
+    vec2 at=gl_FragCoord.xy*0.5/vec2(textureSize(dcMirror,0))+push*vec2(0.055,0.1)/(1.0+0.05*distance(vPositionW,vEyePosition.xyz));
+    wSky=mix(wSky,texture2D(dcMirror,clamp(at,vec2(0.002),vec2(0.998))).rgb,wM);
+    // di taglio forte, dall'alto debole: il fondo resta visibile
+    wFres=mix(wFres,0.1+0.88*pow(1.0-max(dot(viewDirectionW,normalW),0.0),2.6),wM);
+  }
+  color.rgb=mix(color.rgb,wSky,clamp(wFres,0.0,1.0));
   float banks=wVn(wR.xz*4.0+vPositionW.xz*0.055);
-  color.rgb=mix(color.rgb,dcWat.rgb*vec3(0.16,0.29,0.26),smoothstep(0.12,0.65,wFres)*banks*0.64);
+  color.rgb=mix(color.rgb,dcWat.rgb*vec3(0.16,0.29,0.26),smoothstep(0.12,0.65,wFres)*banks*0.64*(1.0-0.8*wM));
   color.a=mix(0.72,0.98,clamp(wFres*1.6,0.0,1.0));
 #ifdef VERTEXCOLOR
   color.a*=mix(0.35,1.0,smoothstep(0.02,0.5,wDep));
