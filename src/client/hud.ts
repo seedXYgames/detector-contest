@@ -2,6 +2,7 @@
 import { ACHIEVEMENT } from '../shared/achievements';
 import { findType, isCelebrated, isNotable, type Rarity } from '../shared/catalog';
 import type { ToolSlot } from '../shared/catalog';
+import { levelOf, xpForLevel } from '../shared/clock';
 import type { LogEntry, Profile, Tool, TestView } from '../shared/protocol';
 import { IRON_MAX, type Weather } from '../shared/signal';
 import { findArt, ICONS, MEDAL, weatherIcon } from './art';
@@ -21,6 +22,9 @@ export class Hud {
   private tools = {} as Record<Tool, HTMLElement>;
   private idEl = el('div', { class: 'id' }, '--'); private kind = el('div', { class: 'kind' }); private bars = Array.from({ length: 12 }, () => el('i')); private trace = el('canvas', { width: 280, height: 70 });
   private meter = el('div', { class: 'meter' }); private pinEl = el('div', { class: 'pinm', hidden: true }); private pinFill = el('div', { class: 'fill' });
+  /** esperienza verso il prossimo livello, sopra il quadrante */
+  private lvNum = el('b'); private xpFill = el('div', { class: 'fill' }); private xpText = el('span'); private lv = 0;
+  private xpBar = el('div', { class: 'xpbar' }, el('div', { class: 'track' }, this.xpFill, this.xpText), el('div', { class: 'star' }, this.lvNum));
   private pinName = el('b', {}, 'PIN');
   private prompts = el('div', { class: 'prompts' });
   readonly log = el('ul', { class: 'log', 'aria-live': 'polite' });
@@ -48,7 +52,7 @@ export class Hud {
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
     this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), this.left, el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch), this.goals,
-      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, el('div', { class: 'deck' }, slots, this.meter, this.pinEl), this.speed), this.toasts, this.banner, this.net, this.test);
+      el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, el('div', { class: 'deck' }, slots, el('div', { class: 'mainframe' }, this.xpBar, this.meter, this.pinEl)), this.speed), this.toasts, this.banner, this.net, this.test);
   }
 
   setClock(hour: number, w: Weather, day: boolean): void {
@@ -59,6 +63,10 @@ export class Hud {
   }
   setProfile(p: Profile): void {
     this.coins.textContent = num(p.money);
+    const lv = levelOf(p.xp), from = xpForLevel(lv), span = xpForLevel(lv + 1) - from, got = Math.floor(p.xp - from);
+    this.lvNum.textContent = String(lv); this.xpFill.style.width = `${Math.min(100, (got / span) * 100)}%`; this.xpText.textContent = `${num(got)} / ${num(span)}`; this.xpBar.title = `${t('level')} ${lv}`;
+    if (this.lv && lv > this.lv) { this.xpBar.classList.remove('up'); void this.xpBar.offsetWidth; this.xpBar.classList.add('up'); }
+    this.lv = lv;
     this.torchBar.style.width = `${p.charge * 100}%`; this.torch.classList.toggle('on', p.torch); this.torch.classList.toggle('low', p.charge < 0.15); this.spare.textContent = `+${p.batteries}`;
   }
   /** Pezzi ancora da trovare: quanti, non dove. */

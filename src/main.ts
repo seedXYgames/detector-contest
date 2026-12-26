@@ -865,6 +865,8 @@ function keepSpade(): void {
   if (bite) aim.copyFrom(bite);
 }
 async function dig(): Promise<boolean> {
+  // in città la vanga resta ferma, senza spiegazioni
+  if (inTown() || inVillage(world, aim.x, aim.z)) return false;
   if (digging || drive.id !== null || !matchHud.live(Date.now() + clockSkew)) return false;
   const start = performance.now(), { x, z } = aim, rest = () => Math.max(0, DIG_COOLDOWN - (performance.now() - start));
   digging = true; figure.dig(); hud.cool(DIG_COOLDOWN);
