@@ -1,54 +1,124 @@
-// Resa finale: bagliore selettivo a un quarto di risoluzione, curva ACES, colore e vignettatura leggera.
-import type { Camera } from '@babylonjs/core/Cameras/camera';
+// Resa finale. La scena arriva in HDR lineare, con la distanza dalla telecamera nel canale alfa; da lì, a risoluzione ridotta:
+// occlusione nelle fessure, nebbia volumetrica con i raggi di sole, bagliore delle sole luci. ACES una volta, in fondo.
+import type { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { Effect } from '@babylonjs/core/Materials/effect';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import '@babylonjs/core/PostProcesses/postProcessManager';
 import '@babylonjs/core/Engines/Extensions/engine.renderTarget';
+import { on } from './effects';
+import type { Environment } from './environment';
+import { LOOKS, type Look } from './quality';
+import { heaven, WHITE } from './skin';
 
-Effect.ShadersStore.dcBrightFragmentShader = `
-precision highp float;varying vec2 vUV;uniform sampler2D textureSampler;uniform vec2 uTexel;
-vec3 b(vec2 o){vec3 c=min(texture2D(textureSampler,vUV+o*uTexel).rgb,vec3(4.0));float l=max(c.r,max(c.g,c.b));return c*smoothstep(0.85,1.4,l)/(1.0+0.25*l);}
-void main(void){gl_FragColor=vec4((b(vec2(-1.0,-1.0))+b(vec2(1.0,-1.0))+b(vec2(-1.0,1.0))+b(vec2(1.0,1.0)))*0.25,1.0);}`;
-Effect.ShadersStore.dcBlurFragmentShader = `
-precision highp float;varying vec2 vUV;uniform sampler2D textureSampler;uniform vec2 uStep;
-void main(void){
-  vec3 c=texture2D(textureSampler,vUV).rgb*0.16;
-  for(int i=1;i<=6;i++){float f=float(i),w=0.14*exp(-f*f*0.085);c+=(texture2D(textureSampler,vUV+uStep*(f*1.5-0.5)).rgb+texture2D(textureSampler,vUV-uStep*(f*1.5-0.5)).rgb)*w;}
-  gl_FragColor=vec4(c,1.0);
-}`;
-Effect.ShadersStore.dcFinalFragmentShader = `
-precision highp float;varying vec2 vUV;uniform sampler2D textureSampler,uScene;uniform vec4 uP; // tempo, bagliore, vignettatura, grana
+const HEAD = 'precision highp float;precision highp int;varying vec2 vUV;uniform sampler2D textureSampler;\n';
+const RAY = 'uniform vec4 uRight,uUp,uFwd;\nvec3 ray(vec2 uv){vec2 p=uv*2.0-1.0;return normalize(uFwd.xyz+uRight.xyz*p.x+uUp.xyz*p.y);}\n';
+const DITHER = 'float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715))));}\n';
+/** Un'immagine ridotta si ingrandisce guardando la distanza: niente aloni attorno a ciò che sta davanti. */
+const RAISE = `
+vec4 raise(sampler2D t,vec2 uv,float d){
+  vec2 s=vec2(textureSize(t,0)),p=uv*s-0.5,f=fract(p),b=(floor(p)+0.5)/s;vec4 c=vec4(0.0);float w=0.0;
+  for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+    vec2 o=vec2(float(i),float(j)),q=b+o/s;float e=texture2D(uScene,q).a,k=(i==0?1.0-f.x:f.x)*(j==0?1.0-f.y:f.y)+0.02;
+    k/=0.02+abs(d-e)/max(min(d,e),0.1);c+=texture2D(t,q)*k;w+=k;}
+  return c/w;
+}
+`;
+
+Effect.ShadersStore.dcFinalFragmentShader = `${HEAD}
+#ifndef FIRST
+uniform sampler2D uScene;
+#else
+#define uScene textureSampler
+#endif
+#ifdef AO
+uniform sampler2D uAoTex;
+#endif
+#ifdef FOG
+uniform sampler2D uFogTex;
+#endif
+#ifdef BLOOM
+uniform sampler2D uBloomTex;
+#endif
+uniform vec4 uP,uQ; // tempo, esposizione, vignettatura, grana | ACES, bagliore, occlusione
+${RAISE}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
+// ACES (Stephen Hill): matrice d'ingresso, curva RRT+ODT, matrice d'uscita
+vec3 aces(vec3 c){
+  c=mat3(0.59719,0.076,0.0284,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777)*c;
+  c=(c*(c+0.0245786)-0.000090537)/(c*(0.983729*c+0.4329510)+0.238081);
+  return clamp(mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602)*c,0.0,1.0);
+}
 void main(void){
-  vec3 c=max(texture2D(uScene,vUV).rgb,vec3(0.0))+texture2D(textureSampler,vUV).rgb*uP.y;
-  // penombra leggibile: pioggia, sera e notte non si chiudono nel nero
-  c*=1.0+0.42*(1.0-smoothstep(0.0,0.42,dot(c,vec3(0.3,0.59,0.11))));
-  // le alte luci si piegano invece di tagliarsi; sotto una soglia vince l'originale, così la notte resta leggibile
-  vec3 t=pow(aces(pow(c,vec3(2.2))*0.95),vec3(1.0/2.2));
-  float l=dot(c,vec3(0.3,0.59,0.11));
-  c=mix(c,t,0.3+0.5*smoothstep(0.02,0.3,l));
-  l=dot(c,vec3(0.3,0.59,0.11));
-  c=max(mix(vec3(l),c,mix(0.86,0.93,smoothstep(0.03,0.4,l))),vec3(0.0))*mix(vec3(0.96,1.0,1.05),vec3(1.025,1.0,0.97),smoothstep(0.05,0.55,l));
+  vec4 s=texture2D(uScene,vUV);vec3 c=max(s.rgb,vec3(0.0));float d=s.a;
+#ifdef AO
+  float o=mix(1.0,raise(uAoTex,vUV,d).r,uQ.z);
+  // chi brilla o prende luce piena non si sporca
+  c*=mix(o,1.0,smoothstep(0.7,${WHITE.toFixed(2)},max(c.r,max(c.g,c.b))));
+#endif
+#ifdef FOG
+  vec4 f=raise(uFogTex,vUV,d);c=c*f.a+f.rgb;
+#endif
+#ifdef BLOOM
+  c+=texture2D(uBloomTex,vUV).rgb*uQ.y;
+#endif
+  // ACES accende i colori più dello stile del gioco: un filo di saturazione in meno, prima della curva
+  c*=uP.y;c=mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,mix(1.0,0.88,uQ.x));
+  c=pow(uQ.x>0.5?aces(c*1.55):clamp(c,0.0,1.0),vec3(1.0/2.2));
   vec2 q=vUV-0.5;c*=1.0-uP.z*dot(q,q)*1.5;
   c+=(h21(vUV*917.0+fract(uP.x)*31.0)-0.5)*uP.w*(0.35+c);
   gl_FragColor=vec4(c,1.0);
 }`;
 
+interface Step { name: string; out: number; uniforms: string[]; samplers: string[]; defines?: string; apply: (e: Effect, p: PostProcess) => void }
+
 export class Film {
-  private chain: PostProcess[] = [];
+  private chain: PostProcess[] = []; private built = ''; private look: Look = LOOKS.high;
+  private right = new Vector3(); private up = new Vector3(); private fwd = new Vector3();
   time = 0;
-  constructor(camera: Camera) {
-    const engine = camera.getEngine(), half = engine.getCaps().textureHalfFloatRender ? 2 : 0;
-    const mk = (name: string, uniforms: string[], samplers: string[] | null, ratio: number) => new PostProcess(name, name, uniforms, samplers, ratio, camera, Texture.BILINEAR_SAMPLINGMODE, engine, false, null, half);
-    // la dimensione di ogni passo è quella dell'immagine in ingresso: la scena si disegna intera, i due passi di sfocatura a un quarto
-    const bright = mk('dcBright', ['uTexel'], null, 1), h = mk('dcBlur', ['uStep'], null, 0.25), v = mk('dcBlur', ['uStep'], null, 0.25), final = mk('dcFinal', ['uP'], ['uScene'], 0.25);
-    bright.onApply = (e) => { e.setFloat2('uTexel', 1 / bright.width, 1 / bright.height); };
-    h.onApply = (e) => { e.setFloat2('uStep', 1 / h.width, 0); };
-    v.onApply = (e) => { e.setFloat2('uStep', 0, 1 / v.height); };
-    final.onApply = (e) => { e.setTextureFromPostProcess('uScene', bright); e.setFloat4('uP', this.time, 0.5, 0.26, 0.01); };
-    this.chain = [bright, h, v, final];
+  /** Senza immagini a virgola mobile non c'è HDR: restano curva e colori, niente distanza da leggere. */
+  readonly able: boolean;
+  constructor(private camera: TargetCamera, private env: Environment) { this.able = camera.getEngine().getCaps().textureHalfFloatRender; }
+
+  /** Cosa gira davvero adesso: qualità scelta e interruttori di \grafica. */
+  get ao(): boolean { return false && this.able && this.look.ssao > 0 && on.ao > 0; }
+  get fog(): boolean { return false && this.able && this.look.fog > 0 && on.nebbia > 0; }
+  setLook(l: Look): void { this.look = l; this.built = ''; this.tune(); }
+
+  /** Una volta per fotogramma, prima di disegnare. La catena si ricostruisce solo quando cambia ciò che è acceso. */
+  tune(): void {
+    const { camera: cam } = this, w = cam.getWorldMatrix().m, engine = cam.getEngine(), ty = Math.tan(cam.fov / 2), tx = ty * engine.getAspectRatio(cam);
+    this.right.set(w[0] * tx, w[1] * tx, w[2] * tx); this.up.set(w[4] * ty, w[5] * ty, w[6] * ty); this.fwd.set(w[8], w[9], w[10]);
+    this.tx = tx; this.ty = ty;
+    const shafts = this.fog && !!this.env.shadows && on.ombre > 0 && this.env.sun.shadowEnabled;
+    const key = [this.ao, this.fog, shafts, false, this.look.samples, this.look.fog].join();
+    if (key !== this.built) { this.built = key; this.build(this.ao, this.fog, shafts, false); }
   }
-  set samples(n: number) { this.chain[0].samples = n; }
+  private tx = 1; private ty = 1;
+
+  private build(ao: boolean, fog: boolean, shafts: boolean, bloom: boolean): void {
+    for (const p of this.chain) p.dispose(this.camera);
+    const L = this.look, engine = this.camera.getEngine(), steps: Step[] = [], at: Record<string, number> = {}, g = this.env;
+    const add = (s: Step, tag = s.name) => { at[tag] = steps.length + 1; steps.push(s); };
+    const scene = (e: Effect) => e.setTextureFromPostProcess('uScene', this.chain[0]), v4 = (e: Effect, n: string, v: Vector3, k = 0) => e.setFloat4(n, v.x, v.y, v.z, k);
+    const texel = (e: Effect, n: number) => e.setFloat2('uTexel', 1 / (engine.getRenderWidth() * n), 1 / (engine.getRenderHeight() * n));
+    const from = (e: Effect, name: string, tag: string) => e.setTextureFromPostProcess(name, this.chain[at[tag]]);
+    add({ name: 'dcFinal', out: 1, uniforms: ['uP', 'uQ'], samplers: ['uScene', 'uAoTex', 'uFogTex', 'uBloomTex'], defines: `${steps.length ? '' : '#define FIRST\n'}${ao ? '#define AO\n' : ''}${fog ? '#define FOG\n' : ''}${bloom ? '#define BLOOM\n' : ''}`, apply: (e) => {
+      if (steps.length > 1) scene(e);
+      if (ao) from(e, 'uAoTex', 'dcAoBlur');
+      if (fog) from(e, 'uFogTex', 'dcFogBlur');
+      if (bloom) from(e, 'uBloomTex', 'v');
+      e.setFloat4('uP', this.time, g.exposure, 0.2, 0.01); e.setFloat4('uQ', on.aces, 0.55, 0.65, 0);
+    } });
+    // ogni passo legge un'immagine grande quanto ciò che ha scritto quello prima; il primo legge la scena, intera
+    const type = this.able ? 2 : 0;
+    this.chain = steps.map((s, i) => { const p = new PostProcess(s.name, s.name, s.uniforms, s.samplers, i ? steps[i - 1].out : 1, this.camera, Texture.BILINEAR_SAMPLINGMODE, engine, false, s.defines ?? null, type); p.onApply = (e) => s.apply(e, p); return p; });
+    this.chain[0].samples = L.samples;
+  }
+  /** Fin dove arriva una cascata, in metri davanti alla telecamera. */
+  private edge(k: number, n: number): number {
+    const s = this.env.shadows!, a = this.camera.minZ, b = Math.min(s.shadowMaxZ, this.camera.maxZ), p = (k + 1) / n, log = a * (b / a) ** p, uni = a + (b - a) * p;
+    return s.lambda * (log - uni) + uni;
+  }
 }

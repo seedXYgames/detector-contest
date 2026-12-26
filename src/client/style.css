@@ -19,6 +19,9 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .dim { color: var(--dim); } .err { color: #a5341f; font-weight: 700; }
 .logo { display: block; width: min(430px, 86vw); height: auto; max-height: 34vh; }
 
+.fxpanel { position: absolute; left: 14px; top: 90px; width: 190px; padding: 10px 12px; display: grid; gap: 4px; pointer-events: auto; background: #12292fe6; border: 1.5px solid #ffffff2e; border-radius: 12px; font-size: 14px; }
+.fxpanel label { display: flex; gap: 8px; align-items: center; cursor: pointer; } .fxpanel label:has(:disabled) { opacity: .45; } .fxpanel p { color: var(--brass); font-variant-numeric: tabular-nums; margin-top: 4px; } .fxpanel .row { display: flex; gap: 6px; margin-top: 4px; } .fxpanel button { color: var(--ink); }
+
 /* ingresso */
 .gate { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto; padding: 20px; background: radial-gradient(circle at 50% 45%, #17383f88, #0d2228dd); }
 .gatebox { width: min(430px, 100%); display: grid; gap: 16px; justify-items: center; text-align: center; color: var(--cream); }

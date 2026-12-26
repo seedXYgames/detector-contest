@@ -23,6 +23,9 @@ import { Film } from './client/film';
 import { prepareTrees } from './client/impostors';
 import { LOOKS } from './client/quality';
 import { RealAssets, setRealAssets } from './client/realAssets';
+import { Graphics } from './client/graphics';
+import { openHdr } from './client/out';
+import { Skin } from './client/skin';
 import { Sharpness } from './client/sharpness';
 import { Coat, gleam } from './client/coat';
 import { Figure, LEAP, type Hop } from './client/figure';
@@ -82,6 +85,7 @@ setLang(localStorage.getItem(LANG) === 'en' ? 'en' : 'it');
 
 const engine = new Engine(canvas, true, { stencil: false, powerPreference: 'high-performance' });
 const scene = new Scene(engine);
+openHdr(engine, scene);
 scene.skipPointerMovePicking = true;
 const camera = new TargetCamera('cam', new Vector3(-1, 3.2, -8), scene);
 camera.minZ = 0.06; camera.maxZ = 1400; camera.rotation.set(0.1, -0.1, 0); camera.inputs?.clear();
@@ -104,12 +108,11 @@ let still: { x: number; y: number } | null = null;
   const assets = await RealAssets.load(engine);
   setRealAssets(assets); await prepareTrees(assets); box.remove();
 }
-const film = new Film(camera), sharpness = new Sharpness();
-const env = new Environment(scene);
+const env = new Environment(scene, camera), film = new Film(camera, env), sharpness = new Sharpness();
 const village = new Village(scene);
 for (const m of village.meshes) env.cast(m);
-const figureMat = new StandardMaterial('figure', scene);
-figureMat.specularColor.set(0.06, 0.06, 0.05); figureMat.maxSimultaneousLights = 8;
+const figureMat = new Skin('figure', scene);
+figureMat.roughness = 0.72; figureMat.moves = true; figureMat.grain = 0.4; figureMat.rim = 0.5;
 torchLit(figureMat); new Coat(figureMat);
 const sound = new Sound();
 const god = new God(scene);
@@ -241,6 +244,7 @@ function launchBeam(x: number, z: number, unique: boolean): void {
 const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void sendChat(text); }, (k) => setTool(k));
 const matchHud = new MatchHud(() => void act('matchQuit'), (go) => (go ? sound.celebrate('uncommon') : sound.click()));
 hud.root.append(matchHud.root);
+const graphics = new Graphics(hud.root, engine, () => LOOKS[settings.quality], (text) => hud.add({ kind: 'chat', name: '\\grafica', text, at: Date.now() }));
 const host: Host = {
   changeCharacter: () => changeCharacter(),
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
@@ -277,7 +281,7 @@ const portrait = new Portrait(scene, figureMat, camera, env.hemi, env.sun);
 const panels = new Panels(host, () => { screenName(); });
 const gate = el('div', { class: 'gate' }), lobby = new Lobby();
 const labels = el('div', { class: 'labels' }), mouth = el('div', { class: 'tagname' });
-const champions: {statue:Figure; tag:HTMLElement; mat:StandardMaterial; rank:number}[]=[];
+const champions: {statue:Figure; tag:HTMLElement; mat:Skin; rank:number}[]=[];
 async function podium(season:string) {
   for(const x of champions.splice(0)){x.statue.dispose();x.mat.dispose();x.tag.remove();}
   if(world.arena) return;
@@ -287,9 +291,9 @@ async function podium(season:string) {
   previous.setUTCMonth(previous.getUTCMonth()-1);
   if(r.data.month!==previous.toISOString().slice(0,7)) return;
   for(const w of r.data.winners.slice(0,3) as Winner[]) {
-    const {x,z,h}=PODIUM[w.rank-1],mat=new StandardMaterial('medal',scene);
+    const {x,z,h}=PODIUM[w.rank-1],mat=new Skin('medal',scene);
     mat.diffuseColor.set(...([[0.94,0.57,0.11],[0.68,0.79,0.88],[0.74,0.32,0.14]][w.rank-1] as [number,number,number]));
-    mat.specularPower=48;mat.specularColor.setAll(0.85);
+    mat.moves=true;mat.metallic=0.9;mat.roughness=0.36;mat.rim=0.4;
     const statue=new Figure(scene,mat,m=>{m.useVertexColors=false;},true);
     statue.dress(w.body,w.outfit,'grillo');
     if(w.rank===1) statue.cheer(); else statue.wave();
@@ -319,7 +323,7 @@ ui.lang = getLang();
 function screenName(): void { if (!gate.hidden || panels.current === 'menu' || panels.current === 'settings') ui.dataset.screen = 'menu'; else delete ui.dataset.screen; }
 
 let appliedQuality = '';
-function applyQuality(): void { appliedQuality = settings.quality; env.setQuality(settings.quality); ground?.setQuality(settings.quality); film.samples = LOOKS[settings.quality].samples; sharpness.cap = LOOKS[settings.quality].pixels; sharpness.reset(); sharpen(); }
+function applyQuality(): void { appliedQuality = settings.quality; env.setQuality(settings.quality); ground?.setQuality(settings.quality); film.setLook(LOOKS[settings.quality]); sharpness.cap = LOOKS[settings.quality].pixels; sharpness.reset(); sharpen(); }
 function sharpen(): void { engine.setHardwareScalingLevel(1 / sharpness.ratio); }
 applyQuality();
 
@@ -337,6 +341,8 @@ function rainbow(): boolean {
 async function sendChat(text: string): Promise<void> {
   // solo sullo schermo di chi lo scrive: serve a vedere il passaggio senza aspettare
   // prove visive: cambiano solo ciò che vede chi scrive
+  const fx = /^\\(?:grafica|graphics)(?:\s+(.*))?$/.exec(text.trim());
+  if (fx) { graphics.command(fx[1] ?? ''); return; }
   if (text.trim() === '\\neve') { trial.snow = !trial.snow; return; }
   const at = /^\\ora(?:\s+(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text.trim());
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
@@ -367,6 +373,7 @@ async function sendChat(text: string): Promise<void> {
       ['teleport', 'Torna in città', 'Return to town'],
       ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
+      ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica acqua ne accende o spegne uno, \\grafica prova misura quanto costa ognuno', 'Graphics effects panel, only for you; \\graphics water toggles one, \\graphics test measures the cost of each'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
@@ -1061,10 +1068,10 @@ let last = performance.now(), lastMove = 0, lastProbe = 0, stepAt = 0;
 function frame(): void {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
   last = now; film.time = (now / 1000) % 1000;
-  if (sharpness.frame(dt)) sharpen();
+  if (!graphics.busy && sharpness.frame(dt)) sharpen();
   // le gare si giocano sempre di giorno e con il sereno
   const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow + trial.shift), sky: Weather = world.arena ? 'sun' : trial.snow ? 'snow' : weather;
-  if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
+  if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); film.tune(); scene.render(); return; }
   if (playing){updateMe(dt);antiquity.update(net,world,trees,me,sky==='snow'||air.snow>.3)}
   if (drive.id !== null) { hop.y = hop.v = 0; hop.up = false; } else if (hop.up) { fly(hop, dt); if (!hop.up) sound.step(); }
   updateCamera(dt);
@@ -1090,7 +1097,7 @@ function frame(): void {
   // l'inventario ha un personaggio suo: quello nel mondo resta com'è
   const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null, gear = kit();
   if (framed !== panels.current) { framed = panels.current; portrait.turn = behind && framed === 'wear' ? BEHIND : 0; }
-  if (panels.current !== 'inventory' && panels.current !== 'wear') portrait.hide(); else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: tryOutfit ?? profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
+  if (panels.current !== 'inventory' && panels.current !== 'wear') portrait.hide(); else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: tryOutfit ?? profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio, env.exposure);
   const digger = kit()?.digger;
   const wetAim = me.tool === 'magnet' && !fishing.out && fishable(world, aim.x, aim.z);
   ring.setEnabled(playing && !riding && (me.tool === 'digger' || wetAim));
@@ -1215,7 +1222,7 @@ function frame(): void {
   if (ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena)) sound.switchOff();
   const { wind, precip, precipType } = env.weather;
   sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
-  scene.render();
+  film.tune(); graphics.draw(() => scene.render(), dt);
 }
 /** Metri dallo stagno o dal ruscello più vicino. */
 function bankAt(x: number, z: number): number {
@@ -1271,4 +1278,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { rainbow, sendChat, graphics, film, tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
