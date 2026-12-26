@@ -26,6 +26,32 @@ vec4 raise(sampler2D t,vec2 uv,float d){
 }
 `;
 
+// ---- occlusione: punti vicini nello spazio, a spirale. Conta solo ciò che è davvero accostato, così non nascono aloni scuri
+Effect.ShadersStore.dcAoFragmentShader = `${HEAD}uniform sampler2D uScene;uniform vec4 uAo;uniform vec2 uTexel; // campioni, raggio (m), tangenti del campo visivo
+${DITHER}
+vec3 at(vec2 uv){vec2 p=(uv*2.0-1.0)*uAo.zw;return normalize(vec3(p,1.0))*texture2D(uScene,uv).a;}
+void main(void){
+  vec3 P=at(vUV);float d=length(P);
+  if(d<0.35||d>70.0){gl_FragColor=vec4(1.0);return;}
+  vec3 a=at(vUV+vec2(uTexel.x,0.0))-P,b=P-at(vUV-vec2(uTexel.x,0.0)),c=at(vUV+vec2(0.0,uTexel.y))-P,e=P-at(vUV-vec2(0.0,uTexel.y));
+  vec3 N=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(e.z)?c:e));if(dot(N,P)>0.0)N=-N;
+  float R=uAo.y*(1.0+0.03*d),turn=ign(gl_FragCoord.xy)*6.2832,s=0.0;
+  vec2 k=min(R/(P.z*uAo.zw),vec2(0.12))*0.5;
+  int n=int(uAo.x);
+  for(int i=0;i<n;i++){
+    float t=(float(i)+0.5)/uAo.x,g=turn+t*14.6;vec3 v=at(vUV+vec2(cos(g),sin(g))*k*t)-P;float l=dot(v,v);
+    s+=max(0.0,dot(v,N)-0.012*d*0.35-0.012)/(l+0.02)*max(0.0,1.0-l/(R*R));
+  }
+  float o=clamp(1.0-s*uAo.y*2.6/uAo.x,0.0,1.0);
+  gl_FragColor=vec4(mix(o,1.0,smoothstep(35.0,70.0,d)));
+}`;
+Effect.ShadersStore.dcAoBlurFragmentShader = `${HEAD}uniform sampler2D uScene;uniform vec2 uTexel;
+void main(void){
+  float d=texture2D(uScene,vUV).a,s=0.0,w=0.0;
+  for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){vec2 q=vUV+(vec2(float(i),float(j))-0.5)*uTexel;float k=1.0/(0.03+abs(d-texture2D(uScene,q).a)/max(d,0.1));s+=texture2D(textureSampler,q).r*k;w+=k;}
+  gl_FragColor=vec4(s/w);
+}`;
+
 Effect.ShadersStore.dcFinalFragmentShader = `${HEAD}
 #ifndef FIRST
 uniform sampler2D uScene;
@@ -82,7 +108,7 @@ export class Film {
   constructor(private camera: TargetCamera, private env: Environment) { this.able = camera.getEngine().getCaps().textureHalfFloatRender; }
 
   /** Cosa gira davvero adesso: qualità scelta e interruttori di \grafica. */
-  get ao(): boolean { return false && this.able && this.look.ssao > 0 && on.ao > 0; }
+  get ao(): boolean { return this.able && this.look.ssao > 0 && on.ao > 0; }
   get fog(): boolean { return false && this.able && this.look.fog > 0 && on.nebbia > 0; }
   setLook(l: Look): void { this.look = l; this.built = ''; this.tune(); }
 
@@ -103,6 +129,10 @@ export class Film {
     const add = (s: Step, tag = s.name) => { at[tag] = steps.length + 1; steps.push(s); };
     const scene = (e: Effect) => e.setTextureFromPostProcess('uScene', this.chain[0]), v4 = (e: Effect, n: string, v: Vector3, k = 0) => e.setFloat4(n, v.x, v.y, v.z, k);
     const texel = (e: Effect, n: number) => e.setFloat2('uTexel', 1 / (engine.getRenderWidth() * n), 1 / (engine.getRenderHeight() * n));
+    if (ao) {
+      add({ name: 'dcAo', out: 0.5, uniforms: ['uAo', 'uTexel'], samplers: ['uScene'], apply: (e) => { scene(e); texel(e, 0.5); e.setFloat4('uAo', L.ssao, 0.55, this.tx, this.ty); } });
+      add({ name: 'dcAoBlur', out: 0.5, uniforms: ['uTexel'], samplers: ['uScene'], apply: (e) => { scene(e); texel(e, 0.5); } });
+    }
     const from = (e: Effect, name: string, tag: string) => e.setTextureFromPostProcess(name, this.chain[at[tag]]);
     add({ name: 'dcFinal', out: 1, uniforms: ['uP', 'uQ'], samplers: ['uScene', 'uAoTex', 'uFogTex', 'uBloomTex'], defines: `${steps.length ? '' : '#define FIRST\n'}${ao ? '#define AO\n' : ''}${fog ? '#define FOG\n' : ''}${bloom ? '#define BLOOM\n' : ''}`, apply: (e) => {
       if (steps.length > 1) scene(e);
