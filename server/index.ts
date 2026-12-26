@@ -101,6 +101,6 @@ const openPage = (url: string): void => {
 };
 http.listen(PORT, () => {
   const url = `http://localhost:${PORT}`;
-  console.log(`Detector Contest: ${url} · mondo ${game.month}`);
+  console.log(`Detector Mania: ${url} · mondo ${game.month}`);
   if (process.argv.includes('--open')) openPage(url);
 });

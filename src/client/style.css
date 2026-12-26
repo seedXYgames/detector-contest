@@ -331,7 +331,8 @@ body.orbiting > canvas { cursor:grabbing!important; }
 body.steering canvas#game-canvas#game-canvas, body.steering #ui-root#ui-root, body.steering #ui-root#ui-root * { cursor: none !important; }
 .spots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .spots button { padding: 5px 4px; background: #fffaf0; border: 2px solid #d3b987; border-radius: 11px; color: var(--ink); } .spots button[aria-pressed=true] { background: #ffe9b8; border-color: var(--orange); color: var(--ink); } .spots button[aria-pressed=true]:hover:not(:disabled) { background: #ffe2a0; } .spots span { display: grid; justify-items: center; gap: 2px; } .spots .thumb, .spots .nothing { width: 38px; height: 38px; } .spots small { font-size: 11px; line-height: 1.15; }
 /* scelta del personaggio */
-.gatebox:has(.cast) { gap: 14px; } .gatebox:has(.cast) .logo { max-height: 15vh; }
+/* Sotto il logo c'è uno spazio di altezza costante: passando dal pulsante ai personaggi, logo e marchio SeedXY restano fermi. */
+.gatebox .step { width: 100%; min-height: 244px; display: grid; gap: 16px; justify-items: center; align-content: start; } .gatebox:has(.newcomer) .step { min-height: 0; gap: 8px; }
 /* stesso stile dei riquadri accanto: giocatori collegati e Top 10 */
 .gatebox .form:has(.cast) { gap: 8px; background: #0f2a32e6; color: var(--cream); border: 2px solid #b8733a; border-radius: 16px; padding: 12px 16px 8px; font-size: 14px; } .form:has(.cast) .err { margin: 0; color: #f0a08c; }
 .cast { display: grid; text-align: left; } .cast h2 { margin: 0 0 4px; font-size: 15px; color: #f0c25a; }

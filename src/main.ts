@@ -109,7 +109,7 @@ const eye = { f: 0.2, h: 1.18, p: 1.06, a: 0 };
 let still: { x: number; y: number } | null = null;
 // i materiali fotografici servono a tutto ciò che si disegna: si caricano prima della scena
 {
-  const box = el('div', { class: 'gate solid' }, el('div', { class: 'gatebox' }, logo(), waiting()));
+  const box = el('div', { class: 'gate solid' }, el('div', { class: 'gatebox' }, logo(), el('div', { class: 'step' }, waiting())));
   ui.append(box);
   const assets = await RealAssets.load(engine);
   setRealAssets(assets); await prepareTrees(assets); box.remove();
@@ -455,9 +455,9 @@ function showGate(kind: 'wait' | 'name' | 'ready' | 'pick' | 'signIn', say = ():
   } else if (kind === 'signIn') form = el('div', { class: 'form' }, el('p', {}, t('signInFirst')), button(t('newGuest'), () => net.newGuest()));
   else if (kind === 'pick' && cast) form = el('div', { class: 'form' }, note && el('p', { class: 'err', role: 'alert' }, note), picker.draw(cast));
   else if (kind === 'ready') form = button(t('play'), () => { entered = true; sound.start(); sound.setVolume(settings.volume); showGate('pick'); }, { class: 'primary big' });
-  const access = kind === 'wait' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
+  const access = kind === 'wait' || kind === 'pick' || !account.available ? null : account.user ? el('p', { class: 'note' }, t('signedAs', { n: account.user })) : button(t('signIn'), () => account.open(), { class: 'access' });
   lobby.draw();
-  gate.replaceChildren(el('div', { class: 'entry' }, lobby.world, el('div', { class: 'gatebox' }, logo(), form, access, studio), lobby.tops));
+  gate.replaceChildren(el('div', { class: 'entry' }, lobby.world, el('div', { class: 'gatebox' }, logo(), el('div', { class: 'step' }, form, access), studio), lobby.tops));
 }
 function start(): void { sound.start(); sound.setVolume(settings.volume); gate.hidden = true; screenName(); hud.root.hidden = false; playing = true; if(drive.id===null)me.pitch=0.61; }
 

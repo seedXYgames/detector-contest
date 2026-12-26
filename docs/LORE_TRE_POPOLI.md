@@ -1,4 +1,4 @@
-# Detector Contest — La guerra sotto i nostri piedi
+# Detector Mania — La guerra sotto i nostri piedi
 
 **Documento di design condivisibile · Sintesi delle proposte di Codex e Claude · Gioco di riferimento 0.22.0**
 
@@ -175,4 +175,4 @@ Se una risposta richiede di conoscere la trama segreta, va migliorato l'indizio.
 
 ---
 
-**Provenienza delle idee.** Confronto tra [La guerra sotto i nostri piedi, proposta A](LORE_STAGIONALE.md) e *Detector Contest: la storia del mese e i tre popoli* di Claude (`lore-tre-popoli-claude.md`). La struttura 4/12/4, il finale condizionato dalle prove pubbliche e il caso della porta sono proposte di sintesi. I riferimenti al gioco attuale derivano dal [catalogo](../src/shared/catalog.ts), dalla [distribuzione sotterranea](../server/bury.ts), dal [mondo](../src/shared/world.ts) e dalla [gestione del reset](../server/game.ts).
+**Provenienza delle idee.** Confronto tra [La guerra sotto i nostri piedi, proposta A](LORE_STAGIONALE.md) e *Detector Mania: la storia del mese e i tre popoli* di Claude (`lore-tre-popoli-claude.md`). La struttura 4/12/4, il finale condizionato dalle prove pubbliche e il caso della porta sono proposte di sintesi. I riferimenti al gioco attuale derivano dal [catalogo](../src/shared/catalog.ts), dalla [distribuzione sotterranea](../server/bury.ts), dal [mondo](../src/shared/world.ts) e dalla [gestione del reset](../server/game.ts).

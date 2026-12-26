@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 415" role="img" aria-label="Detector Contest">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 415" role="img" aria-label="Detector Mania">
 <defs>
  <linearGradient id="ivory" x2="0" y2="1"><stop stop-color="#fffdec"/><stop offset=".54" stop-color="#fff1cd"/><stop offset="1" stop-color="#eeb578"/></linearGradient>
  <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#ffe57e"/><stop offset=".48" stop-color="#ffb331"/><stop offset="1" stop-color="#ed6329"/></linearGradient>
@@ -10,9 +10,11 @@
  <path id="O" fill-rule="evenodd" d="M18 0H61L79 18V92L61 110H18L0 92V18ZM32 23L27 28V82L32 87H47L52 82V28L47 23Z"/>
  <path id="R" fill-rule="evenodd" d="M0 0H61L78 17V54L63 68L83 110H53L37 73H27V110H0ZM27 22V51H46L52 45V28L46 22Z"/>
  <path id="N" d="M0 0H26L54 57V0H80V110H55L26 54V110H0Z"/>
- <path id="S" d="M18 0H60L77 17V34H51V27L46 22H32L27 27V38L66 52L78 66V92L60 110H17L0 93V75H27V83L32 88H46L51 83V72L12 57L0 44V18Z"/>
+ <path id="M" d="M0 110V0H30L52 42 74 0H104V110H78V52L60 86H44L26 52V110Z"/>
+ <path id="A" fill-rule="evenodd" d="M28 0H60L88 110H60L55 88H33L28 110H0ZM44 30 38 66H50Z"/>
+ <path id="I" d="M0 0H27V110H0Z"/>
  <g id="first"><use href="#D"/><use href="#E" x="90"/><use href="#T" x="172"/><use href="#E" x="262"/><use href="#C" x="346"/><use href="#T" x="434"/><use href="#O" x="524"/><use href="#R" x="615"/></g>
- <g id="second"><use href="#C"/><use href="#O" x="90"/><use href="#N" x="181"/><use href="#T" x="271"/><use href="#E" x="362"/><use href="#S" x="446"/><use href="#T" x="535"/></g>
+ <g id="second"><use href="#M"/><use href="#A" x="117"/><use href="#N" x="218"/><use href="#I" x="313"/><use href="#A" x="353"/></g>
 </defs>
 <g stroke="#0a2229" stroke-linejoin="round">
  <circle cx="410" cy="147" r="134" fill="#e99c43" stroke-width="15"/>
@@ -30,7 +32,7 @@
  <g transform="translate(72 165) skewX(-5)" stroke-width="10" paint-order="stroke">
   <use href="#first" y="8" fill="#905337"/><use href="#first" fill="url(#ivory)"/>
  </g>
- <g transform="translate(156 288) scale(.84 .72) skewX(-5)" stroke-width="9" paint-order="stroke">
+ <g transform="translate(190 288) scale(1.02 .72) skewX(-5)" stroke-width="9" paint-order="stroke">
   <use href="#second" y="8" fill="#a94126"/><use href="#second" fill="url(#gold)"/>
  </g>
  <path fill="#fff2bc" stroke-width="4" d="M136 44 143 65 164 72 143 79 136 101 129 79 108 72 129 65ZM683 18 690 42 714 49 690 56 683 80 676 56 652 49 676 42Z"/>

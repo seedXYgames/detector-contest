@@ -1,4 +1,4 @@
-# Detector Contest — La guerra sotto i nostri piedi
+# Detector Mania — La guerra sotto i nostri piedi
 
 **Proposta A · Brainstorming sulla lore stagionale · Base di gioco 0.22.0**
 

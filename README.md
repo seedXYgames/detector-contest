@@ -1,6 +1,6 @@
-# DETECTOR CONTEST
+# DETECTOR MANIA
 
-<img src="public/logo.svg" alt="Detector Contest" width="420">
+<img src="public/logo.svg" alt="Detector Mania" width="420">
 
 <a href="https://seedxygames.github.io/"><img src="https://seedxygames.github.io/assets/images/seedxy-card.png" alt="SeedXY Games" width="360"></a>
 
@@ -56,8 +56,8 @@ A differenza degli altri giochi SeedXY, **GitHub Pages non basta**: il mondo è 
 Serve quindi un servizio che esegua un container (o Node.js) con un volume permanente. Un solo processo serve sia la pagina sia la partita.
 
 ```
-docker build -t detector-contest .
-docker run -p 8080:8080 -v detector-data:/data detector-contest
+docker build -t detector-mania .
+docker run -p 8080:8080 -v detector-data:/data detector-mania
 ```
 
 Va avviata **una sola copia** del server per mondo: il file del database è bloccato in esclusiva, così un reperto non può essere raccolto due volte.

@@ -1,4 +1,4 @@
-# Detector Contest: stato del progetto
+# Detector Mania: stato del progetto
 
 Cerchi con il metal detector su una mappa condivisa da tutti. Il primo del mese il paesaggio e i tesori cambiano, il villaggio resta.
 Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10 realizza davvero.

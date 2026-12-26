@@ -1,4 +1,4 @@
 Rabbit, fox, wild boar and deer: original models, textures and animations by Wildfire Games (http://www.wildfiregames.com/), from the game 0 A.D.
 Licensed under Creative Commons Attribution-ShareAlike 3.0: http://creativecommons.org/licenses/by-sa/3.0/
-Changes made for Detector Contest: meshes subdivided and rescaled, textures enlarged with added fur grain, animations resampled and repacked.
+Changes made for Detector Mania: meshes subdivided and rescaled, textures enlarged with added fur grain, animations resampled and repacked.
 The files in this folder (wild.bin, wild.json and the images) are released under the same licence. It does not cover the rest of the game.
