@@ -29,7 +29,7 @@ export class Keeper {
     const l = (this.look = LOOKS[id]), at = KEEPER_AT[id];
     this.name = l.name; this.x = at.x; this.z = at.z; this.yaw = at.yaw; this.t = at.x * 1.7 + at.z;
     const size = SIZE * (1 + (l.scale - 1) * 0.5);
-    this.top = (2.12 + (id === 'club' || id === 'wear' ? 0.2 : 0)) * size;
+    this.top = (2.12 + (id === 'wear' ? 0.2 : 0)) * size;
     this.root = new TransformNode(`keeper-${id}`, scene); this.root.scaling.setAll(size);
     this.group = new TransformNode('parts', scene); this.group.parent = this.root;
     const p = Object.fromEntries(KEEPER_PARTS.map((part) => {

@@ -22,7 +22,7 @@ import { keeperFace, newPage, thumb } from './thumbs';
 const tidy = (l: (Node | false | null | undefined)[]): Node[] => l.filter(Boolean) as Node[];
 
 /** Insegna: chi c'è dietro al banco, che cosa fa, quanto hai in tasca. */
-export function shopHead(f: Frame, id: 'tools' | 'smith' | 'wear'): HTMLElement {
+export function shopHead(f: Frame, id: 'tools' | 'smith' | 'wear' | 'caddy'): HTMLElement {
   const p = f.h.profile(), full = p.bagUsed >= BAG_CAPACITY;
   return el('div', { class: 'shopHead' }, keeperFace(id), el('div', { class: 'says' }, el('b', {}, LOOKS[id].name), el('p', {}, t(`${id}Hello`))),
     el('div', { class: 'pocket' }, money(p.money), id === 'tools' && el('span', { class: full ? 'err' : '' }, icon(ICONS.bag), `${p.bagUsed}/${BAG_CAPACITY}`)));

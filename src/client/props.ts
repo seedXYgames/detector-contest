@@ -4,6 +4,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { homely } from './indoor';
 import { airy } from './matter';
 import { realAssets } from './realAssets';
 import { embossed } from './relief';
@@ -28,7 +29,7 @@ export function modelMaterial(scene: Scene, name: string, sway = 0, threshold = 
 
 const done = new WeakSet<StandardMaterial>();
 /** Come `modelMaterial`, con la lucentezza propria dell'oggetto. */
-function furnished(scene: Scene, name: string): StandardMaterial { const m = modelMaterial(scene, name); if (!done.has(m)) { done.add(m); new LustrePlugin(m, name); } return m; }
+function furnished(scene: Scene, name: string): StandardMaterial { const m = modelMaterial(scene, name); if (!done.has(m)) { done.add(m); new LustrePlugin(m, name); homely(m); } return m; }
 
 export class Props {
   readonly meshes: Mesh[] = [];

@@ -29,11 +29,13 @@ export const STATION: Box = { x0: -9, x1: 9, z0: 8, z1: 18 };
 export const DUNGEON: Box = { x0: -21, x1: -14, z0: -9, z1: -3 };
 /** Magazzino a sinistra, Hall of Fame a destra: edifici in cui si entra, con la porta verso la piazza (+z). */
 export const WAREHOUSE: Box = { x0: -11.5, x1: -4.5, z0: -21.5, z1: -15.5 };
-export const MUSEUM: Box = { x0: 5, x1: 17.5, z0: -20.5, z1: -10.5 };
+export const MUSEUM: Box = { x0: 5, x1: 17.5, z0: -25.5, z1: -10.5 };
 /** Ala della season in corso: attaccata al fianco destro della Hall of Fame, con una porta sulla piazza e un arco verso la sala del passato. */
-export const WING: Box = { x0: 17.5, x1: 24, z0: -16, z1: -7 };
+export const WING: Box = { x0: 17.5, x1: 26, z0: -19, z1: -7 };
 export const ARCH = { z: -11.85, half: 0.95, h: 2.9 };
 export const HALLS = [WAREHOUSE, MUSEUM, WING];
+/** Distanza dalle due sale della Hall of Fame, 0 sotto il loro tetto. */
+export const hallGap = (x: number, z: number): number => Math.min(...[MUSEUM, WING].map((b) => Math.hypot(Math.max(0, b.x0 - x, x - b.x1), Math.max(0, b.z0 - z, z - b.z1))));
 const PEDESTRIAN_BUILDINGS = [STATION, ...HALLS];
 /** Monumento al centro della piazza, pozzo e bancarella dell'antiquario ai suoi lati. */
 export const MONUMENT = { x: 0, z: 0, r: 1.62 };
@@ -41,6 +43,10 @@ export const WELL = { x: -6.7, z: -0.7, r: 0.92 };
 export const STALL: Box = { x0: 6.1, x1: 7.4, z0: -2.1, z1: 0.9 };
 /** Posteggio dei caddy: contro il fianco sinistro della stazione, per chi ne esce. */
 export const PARKING = { x: 11.1, rows: [9.7, 11.9, 14.1, 16.3] };
+/** Tettoia sopra le piazzole e il chiosco di chi affitta e vende i caddy. */
+export const CANOPY: Box = { x0: 9.85, x1: 13.8, z0: 6.2, z1: 17.8 };
+export const CANOPY_POSTS: [number, number][] = [6.5, 8.6, 13, 17.4].flatMap((z): [number, number][] => [[9.95, z], [13.4, z]]);
+export const KIOSK: Box = { x0: 11.15, x1: 11.9, z0: 6.55, z1: 8.15 };
 /** Vicino al posteggio si affitta e si compra. */
 export const atParking = (p: Vec2, slack = 0): boolean => Math.hypot(p.x - PARKING.x - 1, p.z - 13) < 6.5 + slack;
 export type PlaceId = 'warehouse' | 'museum' | 'tools' | 'smith' | 'wear' | 'club' | 'ledger' | 'dungeon';
@@ -54,11 +60,12 @@ export const PLACES: Record<PlaceId, Vec2> = {
   ledger: { x: 0, z: 16 },
   dungeon: { x: -13.2, z: -6 },
 };
-export type KeeperId = Exclude<PlaceId, 'ledger'>;
+export type KeeperId = Exclude<PlaceId, 'ledger'> | 'caddy';
 /** Chi sta dietro ai banconi e negli edifici, e da che parte guarda. */
 export const KEEPER_AT: Record<KeeperId, Vec2 & { yaw: number }> = {
   tools: { x: -5.4, z: 16.45, yaw: Math.PI }, wear: { x: 5.4, z: 16.45, yaw: Math.PI }, club: { x: 7.6, z: 11.85, yaw: -2.35 }, smith: { x: -8.2, z: 11.75, yaw: Math.PI },
   dungeon: { x: -13.1, z: -3.9, yaw: 1.9 }, warehouse: { x: -5.6, z: -17.2, yaw: -1.21 }, museum: { x: 13.6, z: -11.9, yaw: -2.6 },
+  caddy: { x: 10.62, z: 7.35, yaw: Math.PI / 2 },
 };
 export const PLACE_REACH = 2.4;
 export function atPlace(p: PlaceId, pos: Vec2, tolerance = 0): boolean {
@@ -80,12 +87,12 @@ export function hallWalls(b: Box): Box[] {
 }
 /** Bancone del magazzino. */
 export const STORE_DESK: Box = { x0: -10.4, x1: -5.6, z0: -21, z1: -20.1 };
-/** Sala del passato: le teche delle season occupano le due pareti lunghe fra `z0` e `z1`. */
-export const SEASON_WALL = { z0: -19.9, z1: -13.1, depth: 0.95 };
+/** Sala del passato: le teche delle season stanno sulla parete dell'arco fra `z0` e `z1`, sopra un unico zoccolo. */
+export const SEASON_WALL = { z0: -23.9, z1: -13.3, depth: 0.95 };
 /** Sala della season in corso: una teca per ogni pezzo unico del mese. */
-export const UNIQUE_CASES: [number, number][] = [-9.8, -11.4, -13].flatMap((z): [number, number][] => [[19.6, z], [21.9, z]]);
-/** Podio della season precedente, al centro della sala del passato. */
-export const PODIUM = [{x:11.25,z:-16.3,h:1.04},{x:10.07,z:-16.3,h:0.74},{x:12.43,z:-16.3,h:0.52}];
+export const UNIQUE_CASES: [number, number][] = [-10.2, -12.9, -15.6].flatMap((z): [number, number][] => [[20, z], [23.5, z]]);
+/** Podio della season precedente, in fondo alla sala del passato. */
+export const PODIUM = [{x:11.25,z:-23.2,h:1.04},{x:10.07,z:-23.2,h:0.74},{x:12.43,z:-23.2,h:0.52}];
 /** Camino della stazione, contro il muro di sinistra. */
 export const HEARTH = { x: -8.2, z: 13.35, half: 0.95 };
 /** Salotto davanti al camino: tappeto ovale e lampada a stelo. */
@@ -100,6 +107,10 @@ export const PORCH: [number, number][] = [[-3, 6.5], [3, 6.5]];
 export const COLUMNS: [number, number][] = [[6, -9.1], [8.9, -9.1], [13.6, -9.1], [16.5, -9.1]];
 /** Torri del Dungeon: ai lati del portone. */
 export const TOWERS: [number, number, number][] = [[-14.2, -9.5, 1.45], [-14.2, -2.5, 1.45]];
+/** Salotto dei Club: tavolo tondo con le poltrone attorno e credenza dei trofei sotto le finestre. */
+export const CLUB_TABLE = { x: 4.85, z: 10.9, r: 0.56 };
+const CLUB_SHELF: Box = { x0: 5.3, x1: 6.36, z0: 8.3, z1: 8.78 };
+export const TYRES = { x: 10.6, z: 8.27, r: 0.27 };
 /** Aiuole: archi attorno al monumento, dal grado al grado. */
 export const BEDS = { r: 5.05, half: 0.42, arcs: [[22, 68], [112, 158]] as [number, number][] };
 /** Oggetti a terra del villaggio, tondi per gli ostacoli: [modello, x, z, rotazione, raggio, scala, punti lungo il lato]. */
@@ -109,24 +120,27 @@ export const FURNITURE: [string, number, number, number, number, number?, number
   ['wine_barrel_01', -11, -14.95, 0.4, 0.38], ['wine_barrel_01', -11.75, -14.6, 1.9, 0.38], ['hand_truck', -5, -14.95, 0.3, 0.32],
   ['steel_frame_shelves_01', -10.85, -18.2, 1.57, 0.35, 0.1, [-0.5, 0, 0.5]], ['wooden_military_crate', -5.35, -19, -1.57, 0.4], ['Barrel_01', -10.8, -16.4, 0, 0.3],
   // Hall of Fame
-  ['potted_plant_02', 5.8, -20, 0, 0.35], ['potted_plant_02', 16.7, -20, 2, 0.35],
+  ['potted_plant_02', 5.85, -24.6, 0, 0.35], ['potted_plant_02', 16.65, -24.6, 2, 0.35],
+  // salotto dei Club e chiosco dei caddy
+  ['ArmChair_01', CLUB_TABLE.x - 1.2, CLUB_TABLE.z, Math.PI / 2, 0.42, 0.88], ['ArmChair_01', CLUB_TABLE.x, CLUB_TABLE.z - 1.2, 0, 0.42, 0.88], ['ArmChair_01', CLUB_TABLE.x, CLUB_TABLE.z + 1.2, Math.PI, 0.42, 0.88], ['potted_plant_02', 3.3, 8.78, 0.6, 0.3, 0.85],
+  ['metal_jerrycan', 10.1, 7.05, 1.57, 0.2], ['metal_jerrycan', 10.1, 7.55, 1.4, 0.2],
   // stazione
   ['wooden_bookshelf_worn', 8.36, 13.45, -1.57, 0.32, 0.95, [-0.35, 0.35]], ['spinning_wheel_01', 8.35, 16.75, 0.5, 0.35, 0.9], ['Rockingchair_01', -6.25, 11.85, -0.75, 0.42], ['Sofa_01', -3.6, 12.85, -1.57, 0.36, 1.1, [-0.5, 0, 0.5]], ['ArmChair_01', -4.85, 11.35, 0.12, 0.42, 0.92], ['CoffeeTable_01', -5.1, 12.85, 1.57, 0.36, 0.8, [-0.3, 0.3]],
   ['side_table_01', -3.78, 11.62, 0.2, 0.24], ['Ottoman_01', -6.2, 13.45, 0.5, 0.3, 0.75], ['potted_plant_02', -2.75, 11.5, 1, 0.3, 0.85], ['vintage_grandfather_clock_01', 2.45, 17.45, 3.14, 0.3],
 ];
 const POSTS: { x: number; z: number; r: number }[] = [
   ...FURNITURE.flatMap(([, x, z, a, r, , row]) => (row ?? [0]).map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r }))),
-  { x: LOUNGE.lamp[0], z: LOUNGE.lamp[1], r: 0.16 }, ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })),
+  { x: LOUNGE.lamp[0], z: LOUNGE.lamp[1], r: 0.16 }, ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })), ...CANOPY_POSTS.map(([x, z]) => ({ x, z, r: 0.12 })), CLUB_TABLE, TYRES,
   ...PODIUM.map(({x,z})=>({x,z,r:0.46})),
   ...UNIQUE_CASES.map(([x, z]) => ({ x, z, r: 0.5 })),
   ...BEDS.arcs.flatMap(([a, b]) => Array.from({ length: 7 }, (_, i) => { const t = ((a + ((b - a) * i) / 6) * Math.PI) / 180; return { x: Math.cos(t) * BEDS.r, z: Math.sin(t) * BEDS.r, r: BEDS.half }; })),
-  ...(['warehouse', 'museum'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),
+  ...(['warehouse', 'museum', 'caddy'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),
   ...BENCHES.flatMap(([x, z, a]) => [-0.5, 0, 0.5].map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r: 0.3 }))),
 ];
 const WALL = 0.3;
 /** Muri e banconi del villaggio. */
 export const COLLIDERS: Box[] = [
-  { x0: MUSEUM.x0, x1: MUSEUM.x0 + 0.3 + SEASON_WALL.depth, z0: SEASON_WALL.z0, z1: SEASON_WALL.z1 }, { x0: MUSEUM.x1 - 0.3 - SEASON_WALL.depth, x1: MUSEUM.x1, z0: SEASON_WALL.z0, z1: SEASON_WALL.z1 },
+  { x0: MUSEUM.x1 - 0.3 - SEASON_WALL.depth, x1: MUSEUM.x1, z0: SEASON_WALL.z0, z1: SEASON_WALL.z1 },
   { x0: STATION.x0, x1: STATION.x0 + WALL, z0: STATION.z0, z1: STATION.z1 },
   { x0: STATION.x1 - WALL, x1: STATION.x1, z0: STATION.z0, z1: STATION.z1 },
   { x0: STATION.x0, x1: STATION.x1, z0: STATION.z1 - WALL, z1: STATION.z1 },
@@ -139,7 +153,7 @@ export const COLLIDERS: Box[] = [
   { x0: -1.2, x1: 1.2, z0: 17, z1: 17.7 }, // inventario pubblico
   { x0: -8.75, x1: HEARTH.x + 0.1, z0: HEARTH.z - HEARTH.half, z1: HEARTH.z + HEARTH.half }, // camino
   { x0: -9.75, x1: -9, z0: HEARTH.z - 0.75, z1: HEARTH.z + 0.75 }, // canna fumaria
-  DUNGEON, STORE_DESK, STALL, ...HALLS.flatMap(hallWalls),
+  DUNGEON, STORE_DESK, STALL, KIOSK, CLUB_SHELF, ...HALLS.flatMap(hallWalls),
   ...PLANTERS.map(([x, z]) => ({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.25, z1: z + 0.25 })),
 ];
 /** Uscite del villaggio da cui partono i sentieri. */
@@ -409,9 +423,9 @@ function build(seed: number, size: Size, arena: boolean): World {
       strokes(n, grid, { x, z }, { x: x + 0.001, z }, 4.5, (k, d) => { if (shoreF[k] > 0.2) heights[k] = lerp(heights[k], b.y, smoothstep(4.5, 1.2, d)); });
     }
 
-  // l'ala della Hall of Fame arriva dove il terreno comincia a ondulare: sotto il pavimento resta piano
-  if (!arena) for (let j = Math.floor(WING.z0) - 3; j <= WING.z1; j++) for (let i = Math.floor(WING.x0); i <= WING.x1 + 3; i++)
-    heights[(j + grid) * n + i + grid] *= smoothstep(1, 3, Math.hypot(Math.max(0, i - WING.x1), Math.max(0, WING.z0 - j)));
+  // la Hall of Fame arriva dove il terreno comincia a ondulare: sotto i pavimenti resta piano
+  if (!arena) for (let j = Math.floor(MUSEUM.z0) - 3; j <= WING.z1; j++) for (let i = Math.floor(MUSEUM.x0) - 3; i <= WING.x1 + 3; i++)
+    heights[(j + grid) * n + i + grid] *= smoothstep(1, 3, hallGap(i, j));
   const w: World = {
     seed, half, grid, n, arena, heights, path, shore, paths, ponds, streams, bridges, sites, trees: [], rocks: [],
     colliders: [...(arena ? [] : COLLIDERS), ...sites.flatMap((s) => SITE_BOXES[s.kind].map(([x, z, a, b]) => turnBox(s, x, z, a, b)))], walkable: new Uint8Array(n * n),
@@ -422,7 +436,7 @@ function build(seed: number, size: Size, arena: boolean): World {
   const zone = (x: number, z: number) => (arena ? 0 : (valueNoise2(x / 170 + 3.3, z / 170 - 8.2, salt + 23) - 0.5) * 0.68);
   const plant = (x: number, z: number): void => {
     const roll = veg.next(), s = veg.range(0.6, 1.05), rot = veg.range(0, 6.283), v = veg.next();
-    if (arena ? Math.min(Math.hypot(x, z - half + 9), Math.hypot(x, z + half - 9)) < 9 : Math.hypot(x, z) < VILLAGE_R + 5) return;
+    if (arena ? Math.min(Math.hypot(x, z - half + 9), Math.hypot(x, z + half - 9)) < 9 : Math.hypot(x, z) < VILLAGE_R + 5 || hallGap(x, z) < 3.5) return;
     if (path[at(w, x, z)] < 48 || shore[at(w, x, z)] < 24) return;
     if (sites.some((o) => Math.abs(o.x - x) < 7.5 && Math.abs(o.z - z) < 7.5)) return;
     const e = Math.max(Math.abs(x), Math.abs(z)), k = Math.max(smoothstep(0.42, 0.62, wood(x, z) + zone(x, z)) * 0.72, smoothstep(half - 8, half + 4, e)) + 0.03;
@@ -513,7 +527,7 @@ export function sameVillage(a: World, b: World): boolean {
   const built = (w: World) => JSON.stringify(w.colliders.filter((c) => Math.hypot((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2) < VILLAGE_R + 5)), bare = (w: World) => ![...w.trees, ...w.rocks].some((t) => inVillage(w, t.x, t.z));
   return built(a) === built(b) && bare(a) && bare(b);
 }
-export const inVillage = (w: World, x: number, z: number): boolean => !w.arena && (Math.hypot(x, z) < VILLAGE_R + 1 || (x > WING.x0 && x < WING.x1 && z > WING.z0 && z < WING.z1));
+export const inVillage = (w: World, x: number, z: number): boolean => !w.arena && (Math.hypot(x, z) < VILLAGE_R + 1 || hallGap(x, z) === 0);
 
 function floodWalkable(w: World): void {
   const { n, grid, half, walkable } = w, open = new Uint8Array(n * n);
@@ -548,7 +562,7 @@ export const DIG_GAP = 0.2, BURY_GAP = 0.6;
 export function solidGap(w: World, trees: TreeIndex, x: number, z: number): number {
   let g = 1;
   for (const t of trees.near(x, z, 5.5)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 3) for (const p of [MONUMENT, WELL, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 8) for (const p of [MONUMENT, WELL, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
   for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) g = Math.min(g, Math.hypot(e.x - x, e.z - z) - CADDY.r);
   for (const b of trees.boxes(x, z)) {
     const dx = Math.max(b.x0 - x, x - b.x1), dz = Math.max(b.z0 - z, z - b.z1);
@@ -691,7 +705,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     if (l < 1e-3) break;
     x += (gx / l) * (0.04 - s); z += (gz / l) * (0.04 - s);
   }
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 3) for (const p of [MONUMENT, WELL, ...POSTS]) round(p.x, p.z, p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 8) for (const p of [MONUMENT, WELL, ...POSTS]) round(p.x, p.z, p.r);
   for (const b of trees.boxes(x, z)) {
     const px = clamp(x, b.x0, b.x1), pz = clamp(z, b.z0, b.z1);
     if (px === x && pz === z) {

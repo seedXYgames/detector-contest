@@ -6,6 +6,7 @@ import { findArt, ICONS } from './art';
 import { countdown, money } from './bits';
 import { button, el, icon } from './dom';
 import { name, t } from './i18n';
+import { shopHead } from './shops';
 
 export class Rental {
   private hours = 1; private color = 3;
@@ -19,7 +20,7 @@ export class Rental {
       const short = p.money < price, no = why || (short && t('e_money'));
       return button(el('span', { class: 'tag' }, no && icon(ICONS.lock), no || label, money(price)), () => void go().then((r) => { if (r.ok) { h.sound.coins(); h.leave(); } }), { class: 'primary', disabled: !!no });
     };
-    return [el('div', { class: 'purse' }, money(p.money)), el('div', { class: 'wares two rental' },
+    return [shopHead(this.f, 'caddy'), el('div', { class: 'wares two rental' },
       el('article', { class: 'ware flat' }, el('h3', {}, t('rentIt')), icon(findArt(caddyKey(1)), 'shot'), el('p', {}, t('rentNote', { n: CADDY_RENT })),
         mine && el('b', { class: 'have' }, t('rentLeft'), ' ', countdown(() => h.now(), mine.until)),
         el('span', { class: 'stepper' }, button('−', () => step(-1), { 'aria-label': t('less'), disabled: this.hours <= 1 }), el('b', {}, t('hoursN', { n: this.hours })), button('+', () => step(1), { 'aria-label': t('more'), disabled: this.hours >= most })),

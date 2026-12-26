@@ -1,4 +1,4 @@
-// Allestimento della Hall of Fame: teche delle season, pezzi unici, tabelloni. Tutto viene dal server; dove i dati mancano si vede il cantiere o un posto vuoto.
+// Allestimento della Hall of Fame: teche delle season, pezzi unici, tabelloni. Tutto viene dal server; dove i dati mancano si vede il cantiere o una teca vuota.
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -57,12 +57,6 @@ function stand(g: Geo): Geo {
   for (let i = 0; i < g.pos.length; i++) g.pos[i] = (g.pos[i] - off[i % 3]) * k;
   return g;
 }
-/** Sagoma scura di un pezzo mai trovato: si riconosce la forma, non sembra un ritrovamento. */
-function shadow(type: string): Geo {
-  const g = model(type, null, 2);
-  for (let i = 0; i < g.col.length; i++) if (i % 4 < 3) g.col[i] = 0.09 + 0.05 * g.col[i];
-  return stand(g);
-}
 const shape = (t: Trophy): Geo => { const f = finish(t.type, t.serial); return stand(model(t.type, f.rgb, f.grade, t.mark)); };
 
 const DARK = '#122b28', INK = '#fff3d2', GILT = '#e3b95a', AMBER = '#f2b632', NIGHT = '#17181a';
@@ -81,8 +75,8 @@ class Print {
 }
 /** Tabelloni: [centro x, y, z, larghezza, altezza, verso]. */
 const BOARDS: [number, number, number, number, number, Face][] = [
-  [7.75, 2.15, MUSEUM.z0 + 0.45, 3.0, 2.2, [0, 1]], [14.75, 2.15, MUSEUM.z0 + 0.45, 3.0, 2.2, [0, 1]],
-  [WING.x0 + 0.45, 2.3, -9.05, 2.7, 1.98, [1, 0]], [WING.x0 + 0.15, 2.3, -14.3, 2.6, 1.907, [1, 0]],
+  [MUSEUM.x0 + 0.45, 2.15, -15.2, 4.6, 3.374, [1, 0]], [MUSEUM.x0 + 0.45, 2.15, -20.8, 4.6, 3.374, [1, 0]],
+  [WING.x0 + 0.45, 2.3, -8.92, 2.7, 1.98, [1, 0]], [WING.x0 + 0.15, 2.3, -15.8, 3.8, 2.788, [1, 0]],
 ];
 /** Riquadri del foglio del podio: titolo in alto, sotto i tre gradini. */
 const TITLE: Rect = [0, 0, 1280, 170], step = (i: number): Rect => [i * 427, 180, 420, 210], plaque = (i: number): Rect => [(i % 2) * 640, Math.floor(i / 2) * 260, 630, 250];
@@ -94,13 +88,12 @@ export class Hall {
   private meshes: Mesh[] = []; private spin: Mesh[] = []; private props: Props | null = null;
   private fixed: Mesh[] = [];
   private boards: Print[] = []; private steps: Print; private plaques: Print; private bays: Bay[] = [];
-  private metal: StandardMaterial; private dark: StandardMaterial;
+  private metal: StandardMaterial;
   /** Vetro sempre limpido e schienale retroilluminato: di sera le finestre del villaggio si scaldano, le teche no. */
   private clear: StandardMaterial; private back: StandardMaterial;
 
   constructor(private scene: Scene, private village: Village) {
     const metal = (this.metal = new StandardMaterial('relic', scene)); metal.specularColor.set(0.85, 0.8, 0.7); metal.specularPower = 42; metal.emissiveColor.set(0.24, 0.22, 0.18); metal.maxSimultaneousLights = 8; metal.backFaceCulling = false;
-    const dark = (this.dark = new StandardMaterial('shadow', scene)); dark.specularColor.set(0.1, 0.1, 0.1); dark.maxSimultaneousLights = 8; dark.backFaceCulling = false;
     const clear = (this.clear = new StandardMaterial('caseGlass', scene)); clear.alpha = 0.17; clear.specularColor.set(0.5, 0.5, 0.48); clear.specularPower = 90; clear.maxSimultaneousLights = 8; clear.backFaceCulling = false;
     const back = (this.back = new StandardMaterial('caseBack', scene)); back.emissiveColor.set(0.5, 0.43, 0.31); back.diffuseColor.set(0.5, 0.5, 0.5); back.specularColor.set(0, 0, 0); back.maxSimultaneousLights = 8;
     const frames = coated(new Geo(41)); frames.jit = 0.02;
@@ -111,7 +104,7 @@ export class Hall {
       for (const s of [-1, 1]) { flat(0, s * (h / 2 + 0.05), 0.01, w + 0.2, 0.09, GOLD); flat(s * (w / 2 + 0.05), 0, 0.01, 0.09, h + 0.2, GOLD); }
     }
     const cx = PODIUM[0].x;
-    const steps = (this.steps = new Print(scene, 1280, 400)); steps.hang(cx, 3.5, MUSEUM.z0 + 0.42, 3.9, 0.518, [0, 1], TITLE); frames.box(cx, 3.5, MUSEUM.z0 + 0.38, 4.04, 0.64, 0.05, GOLD);
+    const steps = (this.steps = new Print(scene, 1280, 400)); steps.hang(cx, 3.58, MUSEUM.z0 + 0.42, 4.7, 0.624, [0, 1], TITLE); frames.box(cx, 3.58, MUSEUM.z0 + 0.38, 4.82, 0.74, 0.05, GOLD);
     PODIUM.forEach(({ x, z, h }, i) => steps.hang(x, h / 2 + 0.03, z + 0.475, 0.8, 0.4, [0, 1], step(i)));
     this.fixed.push(steps.build(scene));
     // leggii davanti alle teche dei pezzi unici
@@ -134,7 +127,7 @@ export class Hall {
   }
   /** Da lontano l'interno non si disegna; entrando i numeri si aggiornano. */
   update(net: Net, me: Vec2, arena: boolean, dt: number): void {
-    const near = !arena && Math.hypot(me.x - 14, me.z + 13) < 34;
+    const near = !arena && Math.hypot(me.x - 15, me.z + 16) < 37;
     if (near !== this.seen) { this.seen = near; for (const m of [...this.fixed, ...this.meshes, ...this.spin, ...(this.props?.meshes ?? [])]) m.setEnabled(near); }
     if (!near) { this.inside = false; return; }
     for (const m of this.spin) m.rotation.y += dt * 0.5;
@@ -149,23 +142,25 @@ export class Hall {
     for (const m of [...this.meshes, ...this.spin]) m.dispose();
     for (const { print } of this.bays) print.tex.dispose();
     this.props?.dispose(); this.meshes = []; this.spin = []; this.bays = [];
-    const g = coated(new Geo(17)), glass = new Geo(5), lit = new Geo(7), relics = new Geo(1), dark = new Geo(1), back = new Geo(9), props: Prop[] = []; g.jit = 0.03;
-    // in senso orario dall'arco: parete di sinistra verso il fondo, poi quella di destra verso l'ingresso
-    const row = Math.ceil(cases.length / 2), room = SEASON_WALL.z1 - SEASON_WALL.z0;
-    cases.forEach((c, i) => {
-      const left = i < row, n = left ? row : cases.length - row, k = left ? i : i - row, w = room / n, side = left ? -1 : 1;
-      this.bay(g, back, glass, lit, relics, dark, props, left ? MUSEUM.x1 - 0.32 : MUSEUM.x0 + 0.32, left ? SEASON_WALL.z1 - (k + 0.5) * w : SEASON_WALL.z0 + (k + 0.5) * w, side, w - 0.2, c, c.n - (this.view?.now.n ?? 0));
-    });
+    const g = coated(new Geo(17)), glass = new Geo(5), lit = new Geo(7), relics = new Geo(1), back = new Geo(9), props: Prop[] = []; g.jit = 0.03;
+    // una parete sola, dall'arco verso il fondo: zoccolo continuo, le teche al centro
+    const room = SEASON_WALL.z1 - SEASON_WALL.z0, zm = (SEASON_WALL.z0 + SEASON_WALL.z1) / 2, wall = MUSEUM.x1 - 0.32, D = 0.84, w = Math.min(3.6, room / cases.length), rest = (room - w * cases.length) / 2;
+    g.box(wall - D / 2, 0.1, zm, D + 0.08, 0.12, room, PALE); g.box(wall - D / 2, 0.36, zm, D, 0.42, room - 0.04, BEAM); g.box(wall - D / 2, 0.6, zm, D + 0.06, 0.07, room, PALE);
+    cases.forEach((c, i) => this.bay(g, back, glass, lit, relics, props, wall, SEASON_WALL.z1 - rest - (i + 0.5) * w, -1, w - 0.16, c, c.state === 'next'));
+    // finché le teche sono poche, ai loro lati stanno due vasi
+    if (rest > 0.9) for (const s of [-1, 1]) props.push({ model: 'brass_vase_01', x: wall - D / 2, y: 0.635, z: zm + s * (room / 2 - rest / 2), yaw: s, scale: 1.5 });
     UNIQUE_CASES.forEach(([x, z], i) => {
       const u = UNIQUES[i], won = mine.find((t) => t.type === u?.key);
       g.cyl(x, 0.09, z, 0.5, 0.5, 0.1, PALE, 'y', 28); g.cyl(x, 0.41, z, 0.4, 0.43, 0.6, BEAM, 'y', 28); g.cyl(x, 0.74, z, 0.49, 0.47, 0.08, PALE, 'y', 28); g.cyl(x, 0.795, z, 0.42, 0.42, 0.03, GOLD, 'y', 28); g.cyl(x, 0.82, z, 0.39, 0.39, 0.03, GREEN, 'y', 28);
       glass.cyl(x, 1.24, z, 0.41, 0.41, 0.84, 0xd8ecee, 'y', 28); g.cyl(x, 1.68, z, 0.43, 0.43, 0.05, GOLD, 'y', 28); lit.cyl(x, 1.65, z, 0.36, 0.36, 0.02, 0xfff0cc, 'y', 24); g.sphere(x, 1.73, z, 0.06, 0.06, 0.06, GOLD, 10, 8);
       for (let k = 0; k < 4; k++) { const a = (k + 0.5) * (Math.PI / 2); g.cyl(x + Math.cos(a) * 0.405, 1.24, z + Math.sin(a) * 0.405, 0.012, 0.012, 0.86, GOLD, 'y', 6); }
-      if (!u) return;
-      const m = (won ? shape(won) : shadow(u.key)).build(`relic.${u.key}`, this.scene, won ? this.metal : this.dark); m.position.set(x, 0.9, z); m.scaling.setAll(0.64); this.spin.push(m);
+      // mai trovato: resta il cuscino vuoto
+      g.sphere(x, 0.85, z, 0.27, 0.05, 0.27, VELVET, 24, 8);
+      if (!won) return;
+      const m = shape(won).build(`relic.${won.type}`, this.scene, this.metal); m.position.set(x, 0.9, z); m.scaling.setAll(0.64); this.spin.push(m);
     });
-    const { stone, lit: glow } = this.village;
-    for (const [n, geo, mat] of [['cases', g, stone], ['caseGlass', glass, this.clear], ['caseBack', back, this.back], ['caseLight', lit, glow], ['relics', relics, this.metal], ['shadows', dark, this.dark]] as const) {
+    const { stone, on: glow } = this.village;
+    for (const [n, geo, mat] of [['cases', g, stone], ['caseGlass', glass, this.clear], ['caseBack', back, this.back], ['caseLight', lit, glow], ['relics', relics, this.metal]] as const) {
       if (geo.empty) continue;
       const m = geo.build(n, this.scene, mat); m.freezeWorldMatrix(); m.receiveShadows = n === 'cases'; this.meshes.push(m);
     }
@@ -175,60 +170,41 @@ export class Hall {
   }
   /**
    * Grande teca a parete, larga `w`, contro il muro in `x` con il centro in `z`; `s` = verso in cui guarda.
-   * `ahead`: 0 o meno = finita, 1 = quasi pronta, 2 = ossatura, 3 = ancora sul disegno.
+   * `next` = della season che verrà: ancora senza vetro, con gli attrezzi dentro.
    */
-  private bay(g: Geo, back: Geo, glass: Geo, lit: Geo, relics: Geo, dark: Geo, props: Prop[], x: number, z: number, s: 1 | -1, w: number, c: Showcase, ahead: number): void {
+  private bay(g: Geo, back: Geo, glass: Geo, lit: Geo, relics: Geo, props: Prop[], x: number, z: number, s: 1 | -1, w: number, c: Showcase, next: boolean): void {
     // u = verso destra di chi guarda, d = distanza dal muro
     const box = (to: Geo, u: number, y: number, d: number, su: number, sy: number, sd: number, hex: number) => to.box(x + s * d, y, z + s * u, sd, sy, su, hex);
     const tool = (model: string, u: number, y: number, d: number, yaw: number, scale = 1, pitch = 0) => props.push({ model, x: x + s * d, y, z: z + s * u, yaw: yaw + (s * Math.PI) / 2, scale, pitch });
-    const D = 0.84, done = ahead <= 0, col = (w - 0.4) / 3, print = new Print(this.scene, 1280, 1024), hw = w - 0.08, head: Rect = [0, 0, 1280, Math.min(540, Math.round((1280 * 0.66) / hw))], labels: Rect[] = [];
+    const D = 0.84, col = (w - 0.4) / 3, print = new Print(this.scene, 1280, 1024), hw = w - 0.08, head: Rect = [0, 0, 1280, Math.min(540, Math.round((1280 * 0.66) / hw))], labels: Rect[] = [];
     const face: Face = [s, 0];
     print.hang(x + s * (D + 0.07), 3.02, z, hw, 0.66, face, head);
     this.bays.push({ print, head, labels, c });
-    if (ahead <= 1) {
-      // base, schienale chiaro, lesene e trabeazione
-      box(g, 0, 0.1, D / 2, w, 0.12, D + 0.08, PALE); box(g, 0, 0.36, D / 2, w - 0.04, 0.42, D, BEAM); box(g, 0, 0.6, D / 2, w, 0.07, D + 0.06, PALE);
-      box(back, 0, 1.65, 0.05, w - 0.1, 2.05, 0.06, WHITE);
-      for (const k of [-1, 1]) { box(g, k * (w / 2 - 0.08), 1.65, D / 2, 0.16, 2.05, D, MARBLE); for (const y of [0.68, 2.62]) box(g, k * (w / 2 - 0.08), y, D / 2, 0.2, 0.07, D + 0.05, GOLD); }
-      box(g, 0, 3.02, D / 2, w, 0.7, D + 0.1, BEAM); for (const y of [2.67, 3.38]) box(g, 0, y, D / 2, w + 0.06, 0.05, D + 0.18, GOLD);
-      box(lit, 0, 2.62, D - 0.1, w - 0.4, 0.025, 0.05, 0xfff0cc);
-      // due ripiani, tre posti ciascuno
-      const size = Math.min(0.64, col * 0.72);
-      for (const r of [0, 1]) {
-        const y = r ? 0.84 : 1.74, d = r ? 0.6 : 0.42;
-        box(g, 0, y + 0.03, d / 2, w - 0.34, 0.05, d, BEAM); box(g, 0, y - 0.05 + 0.03, d + 0.01, w - 0.34, 0.24, 0.03, BEAM);
-        for (let k = 0; k < 3; k++) {
-          const u = (k - 1) * col, i = r * 3 + k, type = UNIQUES[i];
-          if (!type || !done) continue;
-          const rect: Rect = [k * 427, 1024 - (2 - r) * 226, 420, Math.min(220, Math.round((420 * 0.22) / (col - 0.06)))]; labels[i] = rect;
-          print.hang(x + s * (d + 0.035), y - 0.02, z + s * u, col - 0.06, 0.22, face, rect);
-          const won = c.trophies.find((t) => t.type === type.key);
-          place(won ? relics : dark, won ? shape(won) : shadow(type.key), x + s * (d - 0.2), y + 0.07, z + s * u, size, (s * Math.PI) / 2);
-        }
+    // schienale chiaro, lesene e trabeazione
+    box(back, 0, 1.65, 0.05, w - 0.1, 2.05, 0.06, WHITE);
+    for (const k of [-1, 1]) { box(g, k * (w / 2 - 0.08), 1.65, D / 2, 0.16, 2.05, D, MARBLE); for (const y of [0.68, 2.62]) box(g, k * (w / 2 - 0.08), y, D / 2, 0.2, 0.07, D + 0.05, GOLD); }
+    box(g, 0, 3.02, D / 2, w, 0.7, D + 0.1, BEAM); for (const y of [2.67, 3.38]) box(g, 0, y, D / 2, w + 0.06, 0.05, D + 0.18, GOLD);
+    box(lit, 0, 2.62, D - 0.1, w - 0.4, 0.025, 0.05, 0xfff0cc);
+    // due ripiani, tre posti ciascuno
+    const size = Math.min(0.64, col * 0.72);
+    for (const r of [0, 1]) {
+      const y = r ? 0.84 : 1.74, d = r ? 0.6 : 0.42;
+      box(g, 0, y + 0.03, d / 2, w - 0.34, 0.05, d, BEAM); box(g, 0, y - 0.05 + 0.03, d + 0.01, w - 0.34, 0.24, 0.03, BEAM);
+      for (let k = 0; k < 3; k++) {
+        const u = (k - 1) * col, i = r * 3 + k, type = UNIQUES[i];
+        if (!type || next) continue;
+        const rect: Rect = [k * 427, 1024 - (2 - r) * 226, 420, Math.min(220, Math.round((420 * 0.22) / (col - 0.06)))]; labels[i] = rect;
+        print.hang(x + s * (d + 0.035), y - 0.02, z + s * u, col - 0.06, 0.22, face, rect);
+        const won = c.trophies.find((t) => t.type === type.key);
+        g.sphere(x + s * (d - 0.2), y + 0.07, z + s * u, 0.17, 0.045, Math.min(0.24, col * 0.36), VELVET, 20, 8);
+        if (won) place(relics, shape(won), x + s * (d - 0.2), y + 0.11, z + s * u, size, (s * Math.PI) / 2);
       }
     }
-    if (c.state === 'past') box(glass, 0, 1.65, D - 0.02, w - 0.32, 1.98, 0.015, 0xd8ecee);
-    if (ahead === 1) {
+    if (!next) box(glass, 0, 1.65, D - 0.02, w - 0.32, 1.98, 0.015, 0xd8ecee);
+    if (next) {
       // manca il vetro: attrezzi sui ripiani, e il nastro
       tool('metal_toolbox', -col, 0.93, 0.36, 0.2, 1.4); tool('measuring_tape_01', -0.1, 0.93, 0.4, 0.7, 1.7); tool('cross_pein_hammer', 0.3, 0.96, 0.4, 0.6, 1.5, Math.PI / 2); tool('wooden_crate_01', col, 0.9, 0.34, 0.1, 1);
       this.tape(g, box, w, D + 0.05);
-    }
-    if (ahead >= 2) {
-      // il progetto appeso al muro
-      const plan: Rect = [0, 520, 1024, 500]; const pw = Math.min(w - 0.5, 3.1); print.hang(x + s * 0.06, 1.75, z, pw, (pw * 500) / 1024, face, plan); blueprint(print.c, plan);
-      for (const k of [-1, 1]) for (const d of ahead === 2 ? [0.1, D] : [D]) box(g, k * (w / 2 - 0.08), 1.7, d, 0.09, 3.3, 0.09, OAK);
-      box(g, 0, 3.02, D, w, 0.72, 0.07, OAK);
-    }
-    if (ahead === 2) {
-      for (const y of [0.3, 0.62]) for (const d of [0.1, D]) box(g, 0, y, d, w - 0.1, 0.08, 0.06, PLANK);
-      for (let k = 0; k < 5; k++) if (k !== 3) box(g, (k - 2) * ((w - 0.2) / 5), 0.68, D / 2, (w - 0.2) / 5 - 0.03, 0.035, D + 0.05, PLANK);
-      for (const k of [-1, 1]) box(g, k * (w / 2 - 0.08), 1.7, D / 2, 0.06, 0.08, D, PLANK);
-      tool('metal_toolbox', -col, 0.7, 0.34, 0.3, 1.1); tool('wooden_crate_01', w * 0.28, 0.72, 0.42, 0.2, 1.05); this.tape(g, box, w, D + 0.06);
-    }
-    if (ahead === 3) {
-      tool('wooden_crate_01', -w * 0.3, 0.05, 0.45, 0.15, 1.5); tool('wooden_crate_01', -w * 0.29, 0.55, 0.45, -0.12, 1.3); tool('wooden_crate_01', -w * 0.05, 0.05, 0.5, 0.3, 1.35);
-      for (let k = 0; k < 7; k++) box(g, w * 0.22, 0.09 + k * 0.055, 0.34, w * 0.4, 0.045, 0.3 + 0.04 * (k % 2), k % 2 ? PLANK : OAK);
-      this.tape(g, box, w, D + 0.06);
     }
   }
   /** Un solo nastro giallo e nero, teso da un montante all'altro con un filo di pancia. */
@@ -305,17 +281,6 @@ function tag(c: Ctx, [x, y, w, h]: Rect, name: string, by: string): void {
   const words = name.split(' '), cut = h > 150 && words.length > 2 ? Math.ceil(words.length / 2) : 0, lines = cut ? [words.slice(0, cut).join(' '), words.slice(cut).join(' ')] : [name], rows = lines.length + (by ? 1 : 0), unit = (h - 16) / rows;
   lines.forEach((l, i) => fit(c, l, x + w / 2, y + 8 + unit * (i + 0.52), w - 36, unit * 0.82, TEXT, 700));
   if (by) { c.fillStyle = GILT; fit(c, by, x + w / 2, y + 8 + unit * (rows - 0.48), w - 36, unit * 0.72, TEXT, 700); }
-}
-/** Disegno tecnico della teca che verrà: linee bianche su carta blu, senza numeri inventati. */
-function blueprint(c: Ctx, [x, y, w, h]: Rect): void {
-  c.save(); c.translate(x, y); c.fillStyle = '#1f4e7a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffffff24'; c.lineWidth = 2;
-  for (let k = 0; k <= w; k += 32) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k, h); c.stroke(); } for (let k = 0; k <= h; k += 32) { c.beginPath(); c.moveTo(0, k); c.lineTo(w, k); c.stroke(); }
-  c.strokeStyle = '#f2f8ff'; c.lineWidth = 5; c.strokeRect(14, 14, w - 28, h - 28); c.strokeRect(190, 60, 644, 74); c.strokeRect(210, 134, 604, 236); c.strokeRect(190, 370, 644, 60);
-  c.lineWidth = 4; c.beginPath(); c.moveTo(210, 252); c.lineTo(814, 252); c.stroke();
-  for (const cy of [196, 312]) for (const k of [-1, 0, 1]) { c.beginPath(); c.arc(512 + k * 190, cy, 34, 0, 7); c.stroke(); }
-  // quote e squadra
-  c.lineWidth = 3; for (const [a, b, d, e] of [[190, 460, 834, 460], [190, 448, 190, 472], [834, 448, 834, 472], [130, 60, 130, 430], [118, 60, 142, 60], [118, 430, 142, 430]]) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
-  c.beginPath(); c.moveTo(880, 420); c.lineTo(970, 420); c.lineTo(880, 300); c.closePath(); c.stroke(); c.restore();
 }
 function line(c: Ctx, y: number, left: string, right: string, size: number, tint = INK): void {
   c.fillStyle = tint; c.textAlign = 'right'; fit(c, right, 1220, y, 520, size, TEXT, 700); const used = Math.min(520, c.measureText(right).width);

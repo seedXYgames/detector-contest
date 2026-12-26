@@ -11,7 +11,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
 import type { Weather } from '../shared/signal';
-import { HALLS, HEARTH, heightAt, STATION, type World } from '../shared/world';
+import { HALL_LIGHTS, HALL_TINT, indoors } from './indoor';
+import { CANOPY, HALLS, HEARTH, heightAt, STATION, type World } from '../shared/world';
 import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } from './envMath';
 import { air, airy, WaterPlugin } from './matter';
 import { Places } from './places';
@@ -186,10 +187,10 @@ export class Environment {
     const wet = w.precipType === 'none' ? 0 : w.precip;
     if (this.scene.activeCamera) this.haze.update(this.scene.activeCamera, this.torchPos, this.torchDir, lv * (0.055 * sstep(0.18, 0.5, w.fog) + 0.012 * wet));
     // sotto un tetto non cadono fiocchi né gocce
-    const dry = !!this.world && !this.world.arena && [STATION, ...HALLS].some((b) => cam.x > b.x0 && cam.x < b.x1 && cam.z > b.z0 && cam.z < b.z1);
+    const dry = !!this.world && !this.world.arena && [STATION, CANOPY, ...HALLS].some((b) => cam.x > b.x0 && cam.x < b.x1 && cam.z > b.z0 && cam.z < b.z1);
     this.fx.update(dt, this.time, cam, dry ? { ...w, precip: 0 } : w, p, 0, 0, this.torchPos, this.torchDir, lv);
     const glow = 1 - this.day, lit = this.world && !this.world.arena && Math.hypot(focus.x, focus.z) < 160;
-    this.places.update(glow);
+    this.places.update(glow); indoors.power = 0.75 + 0.25 * glow;
     this.breathe(dt, focus, p.zenith, p.night);
     this.green.update(focus.x, focus.z, cam, clear); this.green.setWet(air.wet * (1 - air.snow));
     this.lamps.forEach((l, i) => { l.intensity = i === 3 && this.fireside ? this.fireside * (0.35 + 0.95 * glow) : !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : i === this.lent ? (this.lentPower + 0.25 * glow) : glow * 1.1; });
@@ -201,9 +202,9 @@ export class Environment {
     // vicino a un campeggio il lampione del Dungeon diventa la luce del falò
     const c = this.lamps[3]; this.fireside = camp ? camp.glow : 0;
     if (camp) { c.position.set(camp.at[0], camp.at[1] + 0.75, camp.at[2]); c.diffuse.set(1, 0.52, 0.2); c.range = 11; } else { c.position.set(-12, 2.6, -6); c.diffuse.set(1, 0.72, 0.4); c.range = 14; }
-    const l = this.lamps[2], hall = HALLS.find((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 2.5);
-    this.lent = -1;
-    if (hall) { this.lent = 2; this.lentPower = 0.75; l.position.set((hall.x0 + hall.x1) / 2, hall === HALLS[0] ? 2.6 : 3.4, (hall.z0 + hall.z1) / 2 + 0.6); l.diffuse.set(1, 0.84, 0.62); l.range = 16; }
+    const l = this.lamps[2], hall = HALLS.findIndex((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 2.5);
+    this.lent = -1; indoors.lent = hall;
+    if (hall >= 0) { const h = HALL_LIGHTS[hall]; this.lent = 2; this.lentPower = 0.75; l.position.set(h.x, h.y, h.z); l.diffuse.set(...HALL_TINT); l.range = h.range; l.intensity = indoors.power; }
     else if (fire > 0.02 && z > 6.5 && Math.abs(x) < 11) { this.lent = 2; this.lentPower = fire * 0.95; l.position.set(HEARTH.x + 0.55, 0.75, HEARTH.z); l.diffuse.set(1, 0.5, 0.2); l.range = 8.5; }
     else { l.position.set(0, 3.4, 3); l.diffuse.set(1, 0.72, 0.4); l.range = 22; }
   }

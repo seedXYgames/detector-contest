@@ -22,7 +22,7 @@ const ROUTES: [KeeperId, Vec2[]][] = [
 ];
 export interface Errand { who: KeeperId; x: number; z: number; yaw: number; walking: boolean; /** 0..1 mentre armeggia col fuoco */ act: number }
 
-/** Il Guardiano fa avanti e indietro davanti al portone: un giro al minuto. */
+/** Catenaccio fa avanti e indietro davanti al portone: un giro al minuto. */
 const ROUND: Vec2[] = [KEEPER_AT.dungeon, { x: -12.3, z: -4.4 }, { x: -12.3, z: -7.6 }, { x: -13, z: -8 }];
 export function patrolAt(ms: number): Errand | null {
   let len = 0; for (let i = 0; i + 1 < ROUND.length; i++) len += Math.hypot(ROUND[i + 1].x - ROUND[i].x, ROUND[i + 1].z - ROUND[i].z);

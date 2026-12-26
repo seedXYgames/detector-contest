@@ -2,15 +2,15 @@
 // Tutto deriva dall'ora del server e dalla mappa: ogni giocatore lo vede nello stesso punto, senza passare dal server.
 import { LASTS, type Act } from './antics';
 import { Rng } from '../shared/rng';
-import { bridgeAt, DUNGEON, HALLS, PARKING, shoreAt, solidGap, STATION, TreeIndex, type Box, type Vec2, type World } from '../shared/world';
+import { bridgeAt, CANOPY, DUNGEON, HALLS, shoreAt, solidGap, STATION, TreeIndex, type Box, type Vec2, type World } from '../shared/world';
 
 /** Fin dove si spinge dal centro della piazza. */
 export const ROAM = 46;
 const SPEED = 0.72, N = ROAM * 2 + 1;
 /** Secondi di un giro: ognuno finisce dove comincia il successivo. */
 const ROUND = 480;
-/** Dove non entra: edifici, ronda del Guardiano, posteggio. */
-const CLOSED: Box[] = [STATION, ...HALLS, { ...DUNGEON, x1: -11.4 }, { x0: STATION.x1, x1: PARKING.x + 2.4, z0: 8, z1: 18 }];
+/** Dove non entra: edifici, ronda di Catenaccio, posteggio. */
+const CLOSED: Box[] = [STATION, ...HALLS, { ...DUNGEON, x1: -11.4 }, { ...CANOPY, x0: STATION.x1 }];
 
 export interface Spree { x: number; z: number; yaw: number; walking: boolean; /** mossa in corso e da quanti secondi */ act: Act | null; q: number }
 interface Leg { from: number; to: number; path: Vec2[]; /** lunghezza della strada; 0 = sta fermo */ len: number; yaw: number; act: Act | null }

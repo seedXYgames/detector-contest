@@ -24,7 +24,7 @@ export class Antiquity {
     private cast: (m: Mesh) => void,
   ) {
     for (const side of [-1, 1]) {
-      const m = CreatePlane('copper wall', { width: 5.9, height: 2.16 }, scene);
+      const m = CreatePlane('copper wall', { width: 7.4, height: 2.71 }, scene);
       const tex = new DynamicTexture('chronicle', { width: 1600, height: 586 }, scene, true);
       const metal = new StandardMaterial('engraved', scene);
       metal.diffuseTexture = tex;

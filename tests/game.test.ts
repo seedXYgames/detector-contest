@@ -826,7 +826,7 @@ describe('Magazzino e Hall of Fame', () => {
     expect(v.now.trophies).toMatchObject([{ type: 'three-swallows', by: 'Marta' }]);
     expect(v.now.tally).toMatchObject({ seekers: 1, pieces: 2, rare: 1 });
     expect(v.now.top).toMatchObject([{ rank: 1, name: 'Marta' }]);
-    expect(showcases(v).map((c) => c.state)).toEqual(['now', 'next', 'next', 'next']);
+    expect(showcases(v).map((c) => c.state)).toEqual(['now', 'next']);
     clock = Date.UTC(2027, 1, 1, 0, 0, 5); game.tick();
     const w = hall();
     expect(w.now).toMatchObject({ n: 2, month: '2027-02', trophies: [], top: [] });
@@ -835,7 +835,7 @@ describe('Magazzino e Hall of Fame', () => {
     // dopo due anni le teche mostrano le season più vicine e l'elenco le conserva tutte
     const many = { ...w, past: Array.from({ length: 24 }, (_, i) => ({ n: i + 1, month: monthAfter('2027-01', i), trophies: [] })), now: { ...w.now, n: 25, month: '2029-01' } };
     expect(showcases(many).map((c) => c.n).at(-1)).toBe(26);
-    expect(showcases(many)).toHaveLength(8);
+    expect(showcases(many)).toHaveLength(6);
   }, 30000);
 
   it('riserva il posto per le aste e respinge gli scambi senza spazio prima del pagamento', () => {

@@ -2,11 +2,10 @@
 import { glows } from './glow';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { ARCH, BEDS, BENCHES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, LOUNGE, MUSEUM, PODIUM, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, WING, type KeeperId } from '../shared/world';
+import { ARCH, BEDS, BENCHES, CANOPY, CANOPY_POSTS, CLUB_TABLE, KIOSK, TYRES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, LOUNGE, MUSEUM, PODIUM, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, WING, type KeeperId } from '../shared/world';
 import { detectorParts } from './detectors';
 import { probeParts } from './tools';
 import { DETECTORS, PINPOINTERS } from '../shared/catalog';
@@ -14,15 +13,15 @@ import { Monument, PLAQUE } from './monument';
 import { Geo, type V3 } from './geo';
 import { t, type Key } from './i18n';
 import { column, gable, gableWall, lathe, sash, slab, wall, type Hole, type RoofLook, type Sash } from './masonry';
+import { homely } from './indoor';
 import { airy } from './matter';
+import { FLAG, Pennants } from './pennants';
 import { Props, type Prop } from './props';
 import { BUILD } from './realAssets';
 import { SurfacePlugin } from './surface';
 import lettering from './assets/fonts/cinzel.woff2?url';
 
 const CREAM = 0xe9dcc0, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DARK = 0x4a3426, HONEY = 0xe0a93f, STONE = 0x9a948a, ROOF = 0x94604e, PLASTER = 0xe6d6b8;
-/** Ingrandimento della cornice del quadro grande in Hall of Fame. */
-const GRAIL = 2.35, GRAIL_AT = { y: 1.05, z: -11.95 };
 const KEEP = 0x99917f, SLATE = 0x5f6b70, SLATE_PLUM = 0x5c5566, OAK = 0x5a4030, BRICK = 0xa8674c, SOIL = 0x3d2a1c, BEAM = 0x553522, PARQUET = 0xb98a5a, MARBLE = 0xe2dccb, PALE = 0xf0ebdd, BARN = 0x5d7a70, PLANK = 0xb98d5e, COUNTER_RED = 0x9a4a3a, PLUM = 0x5a3d6b, WHITE = 0xf2ecdc, GOLD = 0xd8b04c, VELVET = 0x6d1f2c, GREEN = 0x2f4a3c;
 
 /** Tinte degli arredi delle sale. */
@@ -34,24 +33,30 @@ export const coated = (g: Geo): Geo => g.paint(BUILD.plank, TEAL, PLUM, COUNTER_
 export class Village {
   private signs: { mesh: Mesh; tex: DynamicTexture; key: Key; look: SignLook }[] = [];
   /** Materiali degli edifici: li usano anche gli allestimenti della Hall of Fame. */
-  readonly stone: StandardMaterial; readonly lit: StandardMaterial; readonly glass: StandardMaterial;
+  readonly stone: StandardMaterial; readonly lit: StandardMaterial; readonly glass: StandardMaterial; /** lampade e vetri delle sale: accesi a ogni ora */ readonly on: StandardMaterial; private warm: StandardMaterial; private flags: Pennants;
   readonly meshes: Mesh[] = [];
 
   constructor(private scene: Scene) {
-    const mat = this.stone = airy('village', scene, 0.35); mat.specularColor.set(0.05, 0.05, 0.05); new SurfacePlugin(mat);
-    const g = new Geo(11), lit = new Geo(3), glass = new Geo(4); g.jit = 0.035;
+    const mat = this.stone = airy('village', scene, 0.35); mat.specularColor.set(0.05, 0.05, 0.05); new SurfacePlugin(mat); homely(mat);
+    const g = new Geo(11), lit = new Geo(3), glass = new Geo(4), on = new Geo(3), warm = new Geo(4); g.jit = 0.035;
     coated(g);
     const props: Prop[] = this.goods();
-    this.station(g, lit, glass); this.warehouse(g, lit, glass); this.museum(g, lit, glass, props); this.wing(g, lit, glass, props); this.dungeon(g, lit, props); this.square(g, lit, props);
+    this.station(g, lit, glass); this.warehouse(g, on, warm); this.museum(g, on, warm, props); this.wing(g, on, warm, props); this.dungeon(g, lit, props); this.square(g, lit, props);
     this.add(g.build('village', scene, mat));
     this.meshes.push(...new Props(scene, props).meshes);
     this.lit = new StandardMaterial('lit', scene); glows(this.lit, 1);
     this.lit.emissiveColor.set(0.95, 0.72, 0.38); this.lit.diffuseColor.set(0.3, 0.3, 0.3); this.lit.maxSimultaneousLights = 8;
     this.add(lit.build('windows', scene, this.lit));
+    this.on = new StandardMaterial('hallLights', scene); glows(this.on, 1);
+    this.on.emissiveColor.set(1, 0.8, 0.5); this.on.diffuseColor.set(0.3, 0.3, 0.3); this.on.maxSimultaneousLights = 8;
+    this.add(on.build('hallLights', scene, this.on));
     // vetri: di giorno riflettono appena, la sera si scaldano della luce di dentro
     this.glass = new StandardMaterial('glass', scene);
     this.glass.alpha = 0.3; this.glass.specularColor.set(0.9, 0.9, 0.85); this.glass.specularPower = 90; this.glass.maxSimultaneousLights = 8; this.glass.backFaceCulling = false;
-    const panes = glass.build('glass', scene, this.glass); panes.freezeWorldMatrix(); this.panes = panes;
+    const panes = glass.build('glass', scene, this.glass); panes.freezeWorldMatrix();
+    this.warm = this.glass.clone('hallGlass'); this.warm.emissiveColor.set(0.85, 0.58, 0.28);
+    const hallPanes = warm.build('hallGlass', scene, this.warm); hallPanes.freezeWorldMatrix(); this.panes = [panes, hallPanes];
+    this.flags = new Pennants(scene); this.meshes.push(...this.flags.meshes);
     this.meshes.push(...new Monument(scene, mat).meshes);
 
     const wood: SignLook = { board: '#3a2418', edge: '#c8963f', ink: '#f3d58a' }, stone: SignLook = { board: '', edge: '', ink: '#7a5a1e' };
@@ -67,13 +72,13 @@ export class Village {
     this.sign('smith', -8.62, 2.6, 10.2, 2.4, 0.44, -Math.PI / 2, wood); this.sign('club', 8.62, 2.62, 10.2, 2.4, 0.44, Math.PI / 2, wood);
     const engraved: SignLook = { board: '', edge: '', ink: '#e8c06a' };
     (['graalTitle', 'graalOf', 'graalYear'] as const).forEach((k, i) => this.sign(k, 0, PLAQUE.lines[i], PLAQUE.z, PLAQUE.w, PLAQUE.h, 0, engraved));
-    this.sign('caddyPark', STATION.x1 + 0.16, 2.72, 12.4, 2.3, 0.46, -Math.PI / 2, wood);
-    this.painting();
+    // sul filo della tettoia, verso il prato e verso la piazza
+    this.sign('caddyPark', CANOPY.x1 + 0.03, 3.62, 10.8, 2.6, 0.48, -Math.PI / 2, wood); this.sign('caddyPark', 11.7, 3.02, CANOPY_POSTS[0][1] - 0.13, 2.3, 0.42, 0, wood);
     this.relabel();
     const face = new FontFace('Cinzel', `url(${lettering})`, { weight: '800' });
     face.load().then((f) => { document.fonts.add(f); this.relabel(); }, () => undefined);
   }
-  private panes!: Mesh;
+  private panes!: Mesh[];
   private add(m: Mesh): void { m.receiveShadows = true; m.freezeWorldMatrix(); this.meshes.push(m); }
 
   /** Stazione: zoccolo di mattoni, intonaco e travi a vista, portico d'ingresso con frontone, camino in facciata laterale. */
@@ -145,7 +150,7 @@ export class Village {
     g.box(0, 0.5, 17.35, 0.7, 1, 0.5, WOOD); g.push().tr(0, 1.1, 17.3).rx(-0.45); g.box(0, 0, 0, 2.2, 0.08, 0.75, 0xd9b27a); g.box(-0.45, 0.06, 0, 0.8, 0.05, 0.6, CREAM); g.box(0.45, 0.06, 0, 0.8, 0.05, 0.6, CREAM); g.pop();
     // tappeto e lampade
     g.box(0, 0.07, 12, 3, 0.02, 5.4, VELVET); g.box(0, 0.078, 12, 2.6, 0.02, 5, HONEY); g.box(0, 0.086, 12, 2.4, 0.02, 4.8, VELVET);
-    this.lounge(g, lit);
+    this.lounge(g, lit); this.clubroom(g);
     for (const x of [-5, 5]) this.lantern(g, lit, x, 2.55, 12.5);
   }
   /** Bancone da bottega: zoccolo, specchiature smussate, lesene con mensole, dentelli, piano dal bordo tondo e poggiapiedi d'ottone. Il davanti guarda -z; `h` = altezza del piano. */
@@ -224,6 +229,38 @@ export class Village {
     lathe(g, lx, lz, [[0.15, 0.05], [0.15, 0.08], [0.05, 0.11], [0.018, 0.16], [0.018, 0.7], [0.032, 0.74], [0.018, 0.78], [0.018, 1.4], [0.04, 1.43], [0, 1.46]], 0xd39a4a, 16);
     lathe(g, lx, lz, [[0.225, 1.36], [0.13, 1.66], [0.122, 1.66], [0.215, 1.36]], CREAM, 24); lathe(g, lx, lz, [[0.23, 1.35], [0.23, 1.375]], VELVET, 24); lathe(g, lx, lz, [[0.134, 1.65], [0.134, 1.67]], VELVET, 24); lit.sphere(lx, 1.48, lz, 0.055, 0.07, 0.055, 0xffe2a0);
   }
+  /** Salotto dei Club: tappeto viola, tavolo tondo, stendardo e credenza con le coppe, festoni di bandierine sotto le travi. Le poltrone sono in FURNITURE. */
+  private clubroom(g: Geo): void {
+    const { x, z, r } = CLUB_TABLE;
+    for (const [w, d, c, y] of [[3.7, 3.9, HONEY, 0.06], [3.5, 3.7, PLUM, 0.066], [3.0, 3.2, HONEY, 0.072], [2.9, 3.1, PLUM, 0.078]]) g.box(x + 0.1, y - 0.005, z, w, 0.012, d, c);
+    // tavolo: piede tornito e piano di panno con bordo d'ottone
+    lathe(g, x, z, [[0.34, 0.08], [0.34, 0.12], [0.2, 0.17], [0.08, 0.24], [0.07, 0.42], [0.11, 0.5], [0.16, 0.56], [0.3, 0.6]], OAK, 24);
+    g.cyl(x, 0.625, z, r, r, 0.05, OAK, 'y', 36); g.cyl(x, 0.654, z, r - 0.05, r - 0.05, 0.012, GOLD, 'y', 36); g.cyl(x, 0.662, z, r - 0.065, r - 0.065, 0.01, GREEN, 'y', 36);
+    // due segnaposto e una bandierina di squadra sul panno
+    for (const [a, c] of [[0.6, 0xb5333a], [2.2, 0x2f6f9a], [4.1, HONEY]] as const) { const px = x + Math.cos(a) * 0.36, pz = z + Math.sin(a) * 0.36; lathe(g, px, pz, [[0.03, 0.667], [0.03, 0.675], [0.008, 0.685], [0.008, 0.83], [0, 0.84]], GOLD, 10); g.tri([px, 0.83, pz], [px, 0.765, pz], [px + 0.1, 0.798, pz], c, [0, 0, -1]); g.tri([px, 0.83, pz + 0.001], [px, 0.765, pz + 0.001], [px + 0.1, 0.798, pz + 0.001], c, [0, 0, 1]); }
+    // credenza sotto lo stendardo, fra le due finestre
+    const cx = 5.83, cz = 8.55, f = cz + 0.2;
+    g.box(cx, 0.09, cz, 0.94, 0.1, 0.36, DARK); g.box(cx, 0.48, cz, 1.0, 0.7, 0.4, PLUM); g.box(cx, 0.855, cz, 1.06, 0.05, 0.46, OAK);
+    for (const s of [-1, 1]) { g.box(cx + s * 0.245, 0.48, f + 0.008, 0.44, 0.6, 0.02, OAK); g.box(cx + s * 0.245, 0.48, f + 0.02, 0.32, 0.48, 0.02, PLUM); g.sphere(cx + s * 0.06, 0.5, f + 0.035, 0.018, 0.018, 0.018, GOLD, 10, 8); }
+    for (const [dx, k, c] of [[0, 1.25, GOLD], [-0.32, 0.95, 0xc9d2d4], [0.32, 0.85, COPPER]] as const) {
+      const at = (p: [number, number][]) => lathe(g, cx + dx, cz, p.map(([a, b]): [number, number] => [a * k, 0.88 + b * k]), c, 20);
+      at([[0.07, 0], [0.07, 0.03], [0.05, 0.04], [0.015, 0.06], [0.015, 0.11], [0.03, 0.125], [0.07, 0.17], [0.085, 0.25], [0.09, 0.26], [0.08, 0.255], [0.05, 0.17], [0, 0.15]]);
+      for (const s of [-1, 1]) { g.push().tr(cx + dx + s * 0.095 * k, 0.88 + 0.205 * k, cz); g.ring(0, 0, 0, 0.032 * k, 0.012 * k, c, 12); g.pop(); }
+    }
+    // stendardo: asta, telo viola orlato d'oro e scudo con due metal detector incrociati
+    const b = 8.36; g.cyl(cx, 2.98, b + 0.02, 0.022, 0.022, 0.86, GOLD, 'x', 12); for (const s of [-1, 1]) g.sphere(cx + s * 0.44, 2.98, b + 0.02, 0.035, 0.035, 0.035, GOLD, 10, 8);
+    for (const [w, y0, tip, d, c] of [[0.72, 1.62, 1.44, 0, GOLD], [0.64, 1.68, 1.52, 0.006, PLUM]] as const) { const q = b + 0.012 + d; g.quad([cx - w / 2, 2.96, q], [cx + w / 2, 2.96, q], [cx + w / 2, y0, q], [cx - w / 2, y0, q], c, [0, 0, 1]); for (const s of [-1, 1]) g.tri([cx + s * w / 2, y0, q], [cx, y0, q], [cx + s * w / 4, tip, q], c, [0, 0, 1]); }
+    g.cyl(cx, 2.36, b + 0.03, 0.2, 0.2, 0.02, GOLD, 'z', 32); g.cyl(cx, 2.36, b + 0.042, 0.17, 0.17, 0.014, VELVET, 'z', 32);
+    for (const s of [-1, 1]) { g.beam([cx - s * 0.1, 2.25, b + 0.056 + (s > 0 ? 0 : 0.012)], [cx + s * 0.1, 2.47, b + 0.056 + (s > 0 ? 0 : 0.012)], 0.018, GOLD, 0.01); g.cyl(cx - s * 0.1, 2.25, b + 0.056 + (s > 0 ? 0 : 0.012), 0.035, 0.035, 0.01, GOLD, 'z', 16); }
+    // festoni
+    for (const q of [9.0, 11.62]) {
+      const x0 = 2.9, x1 = 8.55, n = 15, y = (t: number) => 3.12 - 0.3 * 4 * t * (1 - t), px = (t: number) => x0 + (x1 - x0) * t;
+      for (let i = 0; i < n; i++) {
+        const a = i / n, c = (i + 1) / n, hex = [PLUM, HONEY, CREAM, 0xb5333a][i % 4]; g.beam([px(a), y(a), q], [px(c), y(c), q], 0.012, CREAM);
+        const m = (a + c) / 2, w = 0.12; for (const s of [-1, 1]) g.tri([px(m) - w, y(m) - 0.008, q + s * 0.004], [px(m) + w, y(m) - 0.008, q + s * 0.004], [px(m), y(m) - 0.25, q + s * 0.004], hex, [0, 0, s]);
+      }
+    }
+  }
   /** Lanterna appesa con catena. `y` = fondo. */
   private lantern(g: Geo, lit: Geo, x: number, y: number, z: number): void {
     g.beam([x, y + 0.5, z], [x, y + 0.82, z], 0.02, DARK); g.frustum(x, z, y + 0.36, 0.3, 0.3, y + 0.52, 0.07, 0.07, OAK); g.box(x, y + 0.02, z, 0.27, 0.04, 0.27, OAK);
@@ -288,13 +325,14 @@ export class Village {
     const look: Sash = { frame: WHITE, sill: PALE };
     for (const h of front) sash(g, glass, h.c, z1, 0, { ...h, c: 0 }, T, look, 2, 4);
     // riquadri ciechi sul fianco: dentro, quella parete è delle teche
-    for (const z of [-12.5, -15.5, -18.5]) { g.box(x0, 2.35, z, 0.1, 2.6, 1.9, PALE); g.box(x0 - 0.02, 2.35, z, 0.1, 2.3, 1.6, MARBLE); }
+    const bay = (z1 - z0 - 0.6) / 4;
+    for (const z of [0, 1, 2, 3].map((k) => z1 - 0.3 - (k + 0.5) * bay)) { g.box(x0, 2.35, z, 0.1, 2.6, 1.9, PALE); g.box(x0 - 0.02, 2.35, z, 0.1, 2.3, 1.6, MARBLE); }
     // zoccolo, lesene, cornicione
     for (const s of [-1, 1]) {
       // sul fianco destro il muro è libero solo oltre l'ala
       const x = s < 0 ? x0 : x1, end = s < 0 ? z1 + 0.08 : WING.z0;
       g.box(x, 0.3, (z0 - 0.08 + end) / 2, 0.16, 0.6, end - z0 + 0.08, PALE); g.box(cx + s * 3.9, 0.3, z1, 4.7, 0.6, 0.16, PALE);
-      for (const z of s < 0 ? [z1 - 0.3, -14.15, -16.85, z0 + 0.3] : [-16.85, z0 + 0.3]) { g.box(x, 2.3, z, 0.18, 3.7, 0.55, PALE); g.box(x, 4.08, z, 0.26, 0.16, 0.66, PALE); }
+      for (const z of s < 0 ? [0, 1, 2, 3, 4].map((k) => z1 - 0.3 - k * bay) : [WING.z0 - 0.45, (WING.z0 - 0.45 + z0 + 0.3) / 2, z0 + 0.3]) { g.box(x, 2.3, z, 0.18, 3.7, 0.55, PALE); g.box(x, 4.08, z, 0.26, 0.16, 0.66, PALE); }
     }
     g.box(cx, 0.3, z0, x1 - x0 + 0.16, 0.6, 0.16, PALE);
     // portale
@@ -312,7 +350,7 @@ export class Village {
       g.beam([cx + s * (half + 0.05), 5.05, porch + 0.24], [cx, peak + 0.03, porch + 0.24], 0.14, PALE, 0.24); g.box(cx + s * (half - 0.1), 4.98, (porch + z0) / 2, 0.3, 0.14, porch - z0 + 0.7, PALE);
       lathe(g, cx + s * (half - 0.15), porch, [[0.14, 5.1], [0.09, 5.25], [0.24, 5.5], [0.2, 5.62], [0.06, 5.68], [0.08, 5.76], [0, 5.86]], PALE, 14);
     }
-    for (let i = 0; i < 34; i++) g.cyl(cx, peak + 0.02, porch + 0.1 - i * 0.37, 0.1, 0.12, 0.4, SLATE_PLUM, 'z', 8);
+    for (let i = 0; i < Math.ceil((porch - z0 + 0.45) / 0.37); i++) g.cyl(cx, peak + 0.02, porch + 0.1 - i * 0.37, 0.1, 0.12, 0.4, SLATE_PLUM, 'z', 8);
     // stemma nel timpano: medaglione d'oro fra due metal detector
     g.cyl(cx, 5.85, porch - 0.17, 0.5, 0.5, 0.1, PALE, 'z', 28); g.cyl(cx, 5.85, porch - 0.13, 0.4, 0.4, 0.1, GOLD, 'z', 28); g.cyl(cx, 5.85, porch - 0.09, 0.27, 0.27, 0.08, PALE, 'z', 24); g.cyl(cx, 5.85, porch - 0.06, 0.18, 0.18, 0.08, GOLD, 'z', 6);
     for (const s of [-1, 1]) props.push({ model: 'metal_detector', x: cx + s * 1.5, y: 5.12, z: porch - 0.12, yaw: s * 1.5708, scale: [0.6, 1, 1] });
@@ -324,29 +362,30 @@ export class Village {
     this.arch(g);
     panel(cx, z0 + T + 0.02, x1 - x0 - 0.62, 0);
     g.box(cx, H + 0.06, cz, x1 - x0 - 0.5, 0.1, z1 - z0 - 0.5, PALE);
-    for (let i = 0; i <= 5; i++) g.box(x0 + 0.4 + ((x1 - x0 - 0.8) * i) / 5, H - 0.06, cz, 0.22, 0.18, z1 - z0 - 0.6, BEAM); for (let i = 0; i <= 4; i++) g.box(cx, H - 0.055, z0 + 0.4 + ((z1 - z0 - 0.8) * i) / 4, x1 - x0 - 0.6, 0.16, 0.22, BEAM);
-    lit.box(cx, H, cz, 1.9, 0.03, 4.2, 0xfff0cc);
+    for (let i = 0; i <= 5; i++) g.box(x0 + 0.4 + ((x1 - x0 - 0.8) * i) / 5, H - 0.06, cz, 0.22, 0.18, z1 - z0 - 0.6, BEAM); for (let i = 0; i <= 6; i++) g.box(cx, H - 0.055, z0 + 0.4 + ((z1 - z0 - 0.8) * i) / 6, x1 - x0 - 0.6, 0.16, 0.22, BEAM);
+    // lucernari fra una trave e l'altra
+    for (const k of [1, 2, 3, 4]) lit.box(cx, H, z0 + 0.4 + ((z1 - z0 - 0.8) * (k + 0.5)) / 6, 1.9, 0.03, 1.7, 0xfff0cc);
     // tappeto dalla soglia al podio: comincia oltre il marmo e gli sta sopra, altrimenti i due piani sfarfallano
-    const pz = PODIUM[0].z, round = 2.45;
-    g.box(cx, 0.06, -12.5, 2.6, 0.03, 3.1, VELVET); for (const s of [-1, 1]) g.box(cx + s * 1.2, 0.068, -12.5, 0.07, 0.03, 3.1, GOLD);
-    g.cyl(cx, 0.072, pz, round, round, 0.03, GOLD, 'y', 56); g.cyl(cx, 0.08, pz, round - 0.09, round - 0.09, 0.03, VELVET, 'y', 56);
-    // cordoni ai due lati, aperti davanti e dietro
+    const pz = PODIUM[0].z, round = 2.3, rz = pz + 0.55, a0 = -11.05, a1 = rz + 1.95, run = a0 - a1, mid = (a0 + a1) / 2;
+    g.box(cx, 0.06, mid, 2.6, 0.03, run, VELVET); for (const s of [-1, 1]) g.box(cx + s * 1.2, 0.068, mid, 0.07, 0.03, run, GOLD);
+    g.cyl(cx, 0.072, rz, round, round, 0.03, GOLD, 'y', 56); g.cyl(cx, 0.08, rz, round - 0.09, round - 0.09, 0.03, VELVET, 'y', 56);
+    // cordoni ai due lati, aperti davanti
     for (const s of [-1, 1]) {
-      const at = (k: number): [number, number] => { const a = (-50 + 50 * k) * (Math.PI / 180); return [cx + s * Math.cos(a) * 2.2, pz + Math.sin(a) * 2.2]; };
+      const at = (k: number): [number, number] => { const a = (-15 + 35 * k) * (Math.PI / 180); return [cx + s * Math.cos(a) * 2.15, rz + Math.sin(a) * 2.15]; };
       for (let k = 0; k < 3; k++) {
         const [px, qz] = at(k); lathe(g, px, qz, [[0.13, 0.05], [0.13, 0.1], [0.025, 0.14], [0.025, 0.86], [0.05, 0.9], [0, 0.96]], GOLD, 12); if (k === 2) break;
         const [ex, ez] = at(k + 1), y = (q: number) => 0.84 - 0.24 * Math.sin(q * Math.PI);
         for (let i = 0; i < 8; i++) { const a = i / 8, b = (i + 1) / 8; g.beam([px + (ex - px) * a, y(a), qz + (ez - qz) * a], [px + (ex - px) * b, y(b), qz + (ez - qz) * b], 0.028, VELVET); }
       }
     }
-    // drappo di velluto in fondo e podio al centro
-    for (let i = 0; i < 26; i++) g.cyl(cx - 1.8 + i * 0.144, 1.62, z0 + T + 0.09, 0.085, 0.085, 3.0, VELVET, 'y', 10);
-    g.cyl(cx, 3.14, z0 + T + 0.12, 0.05, 0.05, 4.0, GOLD, 'x', 12); for (const s of [-1, 1]) g.sphere(cx + s * 2.02, 3.14, z0 + T + 0.12, 0.09, 0.09, 0.09, GOLD, 12, 8);
+    // drappo di velluto in fondo, dietro al podio
+    for (let i = 0; i < 58; i++) g.cyl(cx - 4.1 + i * (8.2 / 57), 1.56, z0 + T + 0.13, 0.085, 0.085, 3.0, VELVET, 'y', 10);
+    g.cyl(cx, 3.09, z0 + T + 0.13, 0.045, 0.045, 8.5, GOLD, 'x', 12); for (const s of [-1, 1]) g.sphere(cx + s * 4.27, 3.09, z0 + T + 0.13, 0.09, 0.09, 0.09, GOLD, 12, 8);
     g.box(cx, 0.09, pz, 3.75, 0.1, 1.3, PALE);
     for (const { x, z, h } of PODIUM) { g.box(x, h / 2, z, 1.02, h, 0.92, MARBLE); g.box(x, h - 0.02, z, 1.1, 0.09, 1.0, PALE); g.box(x, h + 0.028, z, 1.02, 0.02, 0.92, GOLD); }
     const hang = (model: string, x: number, y: number, z: number, yaw: number, scale: number) => props.push({ model, x, y, z, yaw, scale });
-    hang('fancy_picture_frame_02', x0 + T + 0.05, GRAIL_AT.y, GRAIL_AT.z, Math.PI / 2, GRAIL);
-    for (const z of [-13, -17.4]) { hang('lantern_chandelier_01', cx, 3.05, z, 0.3, 1.15); lit.sphere(cx, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
+    // quattro lampadari ai lati, così il titolo in fondo resta libero
+    for (const x of [cx - 2.9, cx + 2.9]) for (const z of [-14.2, -19.4]) { hang('lantern_chandelier_01', x, 3.05, z, 0.3, 1.15); lit.sphere(x, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
   }
 
   /** Portale di pietra con i battenti di quercia aperti verso l'interno; `d` = metà della luce. */
@@ -365,14 +404,14 @@ export class Village {
   private wing(g: Geo, lit: Geo, glass: Geo, props: Prop[]): void {
     const { x0, x1, z0, z1 } = WING, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = 4.2, T = 0.3, d = doorOf(WING), lip = MUSEUM.z1;
     g.box(cx, 0.015, cz, x1 - x0, 0.06, z1 - z0, PARQUET); g.box(cx, 0.02, z1 + 0.45, d * 2 + 1.2, 0.05, 0.9, MARBLE);
-    const front: Hole[] = [-1, 1].map((s) => ({ c: cx + s * 2.2, w: 1, y0: 1.2, y1: 3 }));
+    const front: Hole[] = [-1, 1].map((s) => ({ c: cx + s * 2.72, w: 1.4, y0: 1.2, y1: 3 }));
     wall(g, 'x', z1 - T / 2, x0, x1, 0, H + 0.4, T, MARBLE, [{ c: cx, w: d * 2, y0: 0, y1: 3.15 }, ...front]); wall(g, 'x', z0 + T / 2, x0, x1, 0, H + 0.4, T, MARBLE);
     wall(g, 'z', x1 - T / 2, z0 + T, z1 - T, 0, H + 0.4, T, MARBLE); wall(g, 'z', x0 + T / 2, lip, z1 - T, 0, H + 0.4, T, MARBLE);
     for (const h of front) sash(g, glass, h.c, z1, 0, { ...h, c: 0 }, T, { frame: WHITE, sill: PALE }, 2, 4);
     // zoccolo, lesene, cornicione e tetto basso
     g.box(x1, 0.3, cz, 0.16, 0.6, z1 - z0 + 0.16, PALE); g.box(cx, 0.3, z0, x1 - x0 + 0.16, 0.6, 0.16, PALE); g.box(x0, 0.3, (lip + z1) / 2, 0.16, 0.6, z1 - lip, PALE);
-    for (const s of [-1, 1]) g.box(cx + s * 2.24, 0.3, z1, 2.02, 0.6, 0.16, PALE);
-    for (const z of [z0 + 0.3, -13, -10, z1 - 0.3]) { g.box(x1, 2.2, z, 0.18, 3.7, 0.55, PALE); g.box(x1, 4.02, z, 0.26, 0.16, 0.66, PALE); }
+    for (const s of [-1, 1]) g.box(cx + s * ((x1 - x0) / 4 + d / 2 + 0.105), 0.3, z1, (x1 - x0) / 2 - d - 0.05, 0.6, 0.16, PALE);
+    for (const z of [0, 1, 2, 3].map((k) => z0 + 0.3 + (k * (z1 - z0 - 0.6)) / 3)) { g.box(x1, 2.2, z, 0.18, 3.7, 0.55, PALE); g.box(x1, 4.02, z, 0.26, 0.16, 0.66, PALE); }
     g.box(cx + 0.1, 4.6, cz, x1 - x0 + 0.3, 0.2, z1 - z0 + 0.5, PALE); g.box(cx + 0.1, 4.44, cz, x1 - x0 + 0.1, 0.14, z1 - z0 + 0.26, PALE);
     g.frustum(cx, cz, 4.7, x1 - x0, z1 - z0, 5.02, x1 - x0 - 3, z1 - z0 - 3, SLATE_PLUM);
     this.portal(g, cx, z1, d);
@@ -381,9 +420,9 @@ export class Village {
     inner(x1 - T - 0.02, cz, 0, z1 - z0 - 0.62); inner(cx, z0 + T + 0.02, x1 - x0 - 0.32, 0);
     const s0 = ARCH.z - ARCH.half - 0.1; inner(x0 + 0.02, (z0 + T + s0) / 2, 0, s0 - z0 - T); inner(x0 + T + 0.02, (lip + z1 - T) / 2, 0, z1 - T - lip);
     g.box(cx, H + 0.06, cz, x1 - x0 - 0.1, 0.1, z1 - z0 - 0.5, PALE);
-    for (let i = 0; i <= 3; i++) g.box(cx, H - 0.05, z0 + 0.45 + ((z1 - z0 - 0.9) * i) / 3, x1 - x0 - 0.3, 0.16, 0.2, BEAM);
-    for (const z of [-9.9, -13.4]) { props.push({ model: 'lantern_chandelier_01', x: cx, y: 3.05, z, yaw: 0.3, scale: 1.15 }); lit.sphere(cx, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
-    g.box(cx, 0.055, cz + 0.1, 3.6, 0.03, 5.8, GREEN); for (const s of [-1, 1]) g.box(cx + s * 1.72, 0.064, cz + 0.1, 0.06, 0.03, 5.8, GOLD);
+    for (let i = 0; i <= 4; i++) g.box(cx, H - 0.05, z0 + 0.45 + ((z1 - z0 - 0.9) * i) / 4, x1 - x0 - 0.3, 0.16, 0.2, BEAM);
+    for (const z of [-10.2, -15.6]) { props.push({ model: 'lantern_chandelier_01', x: cx, y: 3.05, z, yaw: 0.3, scale: 1.15 }); lit.sphere(cx, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
+    g.box(cx, 0.055, cz + 0.1, 5.2, 0.03, 8.4, GREEN); for (const s of [-1, 1]) g.box(cx + s * 2.52, 0.064, cz + 0.1, 0.06, 0.03, 8.4, GOLD);
   }
 
   /** Dungeon: corpo di guardia fra due torri merlate, portone di quercia, trofei di metal detector. */
@@ -397,7 +436,7 @@ export class Village {
       lathe(g, x, z, [[r + 0.2, 0], [r + 0.02, 0.75], [r - 0.05, 0.85], [r - 0.12, 5.2], [r + 0.16, 5.6], [r + 0.16, 6.35], [r - 0.14, 6.35], [r - 0.14, 6]], KEEP, 28);
       for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; g.push().tr(x + Math.cos(a) * r, 6.62, z + Math.sin(a) * r).ry(-a); g.box(0, 0, 0, 0.32, 0.56, 0.52, KEEP); g.pop(); g.push().tr(x + Math.cos(a + 0.35) * (r + 0.02), 5.42, z + Math.sin(a + 0.35) * (r + 0.02)).ry(-a - 0.35); g.box(0, 0, 0, 0.3, 0.3, 0.22, STONE); g.pop(); }
       lathe(g, x, z, [[r + 0.05, 6.75], [0.06, 9.1], [0.05, 9.5], [0, 9.55]], SLATE, 24); lathe(g, x, z, [[r - 0.3, 6.2], [r - 0.3, 6.8]], OAK, 20);
-      g.box(x + 0.02, 9.62, z + 0.38, 0.02, 0.34, 0.7, VELVET);
+      g.cyl(x, 10.05, z, 0.03, 0.035, 1.3, OAK, 'y', 10); g.sphere(x, FLAG.y + FLAG.h + 0.13, z, 0.075, 0.075, 0.075, GOLD, 12, 8);
       // feritoie
       for (const [a, y] of [[0.5, 4.3], [-0.5, 4.3], [0, 1.9]]) if (y > 3) { g.push().tr(x + Math.cos(a) * (r - 0.1), y, z + Math.sin(a) * (r - 0.1)).ry(-a); g.box(0, 0, 0, 0.1, 0.75, 0.3, STONE); g.box(0.03, 0, 0, 0.08, 0.6, 0.1, 0x14110f); g.pop(); }
       // trofeo: due metal detector incrociati su uno scudo di quercia
@@ -425,7 +464,7 @@ export class Village {
       props.push({ model: 'planter_box_02', x, y: 0, z, scale: [0.82, 0.95, 1.1] });
       for (let i = 0; i < 5; i++) { const s = i % 2 ? 'fern_02' : 'periwinkle_plant'; props.push({ model: s, variant: i % 2 ? i % 4 : 0, x: x - 0.34 + i * 0.17, y: 0.36, z: z + ((i * 7) % 3 - 1) * 0.06, yaw: i * 1.9 + x, scale: i % 2 ? 0.42 : 1 }); }
     }
-    this.well(g); this.stall(g, props); this.parking(g); this.junk(g);
+    this.well(g); this.stall(g, props); this.parking(g, lit); this.junk(g);
     // aiuole attorno al monumento
     const rad = Math.PI / 180, { r, half } = BEDS;
     for (const [a, b] of BEDS.arcs) {
@@ -504,10 +543,39 @@ export class Village {
     for (let i = 0; i < 14; i++) { const x = -7.8 - ((i * 37) % 80) / 100, z = 9.1 + ((i * 53) % 220) / 100; g.push().tr(x, Y + 0.006, z).ry(i * 1.7); g.cyl(0, 0, 0.012, 0.004, 0.004, 0.03, STEEL, 'z', 6); g.cyl(0, 0, -0.004, 0.009, 0.009, 0.006, STEEL, 'z', 6); g.pop(); }
   }
   /** Posteggio dei caddy: piazzole sul selciato della piazza, segnate da cordoli chiari, contro il fianco della stazione. */
-  private parking(g: Geo): void {
+  private parking(g: Geo, lit: Geo): void {
     const { x, rows } = PARKING, half = (rows[1] - rows[0]) / 2, a = STATION.x1 + 0.35, b = x + 1.75, z0 = rows[0] - half, z1 = rows[rows.length - 1] + half;
     for (let i = 0; i <= rows.length; i++) g.box((a + b) / 2, 0.025, z0 + i * half * 2, b - a, 0.05, 0.1, PALE);
     g.box(a, 0.05, (z0 + z1) / 2, 0.16, 0.12, z1 - z0 + 0.1, PALE); g.box(b, 0.025, (z0 + z1) / 2, 0.1, 0.05, z1 - z0 + 0.1, PALE);
+    this.canopy(g, lit);
+  }
+  /** Tettoia di legno e coppi sopra le piazzole, con il chiosco di Marmitta in testa: banco, pannello dei ricambi, gomme. */
+  private canopy(g: Geo, lit: Geo): void {
+    const { x0, x1, z0, z1 } = CANOPY, HI = 3.75, LO = 3.35, top = (x: number) => LO + ((x1 - x) / (x1 - x0)) * (HI - LO), [a, b] = [CANOPY_POSTS[0][0], CANOPY_POSTS[1][0]], RUBBER = 0x24262a, STEEL = 0xaab4b8;
+    slab(g, [[x1, LO, z0], [x0, HI, z0], [x0, HI, z1], [x1, LO, z1]], 0.14, ROOF, PLANK, BEAM);
+    for (let i = 0; i <= 8; i++) { const z = z0 + 0.18 + ((z1 - z0 - 0.36) * i) / 8; g.beam([x0 + 0.04, top(x0) - 0.2, z], [x1 - 0.04, top(x1) - 0.2, z], 0.09, BEAM, 0.12); }
+    for (const x of [a, b]) g.box(x, top(x) - 0.34, (z0 + z1) / 2, 0.14, 0.16, z1 - z0 - 0.2, BEAM);
+    for (const [x, z] of CANOPY_POSTS) {
+      const h = top(x) - 0.42; g.box(x, 0.14, z, 0.3, 0.28, 0.3, STONE); g.box(x, (h + 0.28) / 2, z, 0.16, h - 0.28, 0.16, BEAM);
+      // saette lungo la trave, solo verso l'interno
+      for (const s of [-1, 1]) if ((s < 0 ? z > z0 + 1 : z < z1 - 1)) g.beam([x, h - 0.5, z + s * 0.06], [x, h + 0.02, z + s * 0.5], 0.09, BEAM, 0.1);
+    }
+    for (const z of [...new Set(CANOPY_POSTS.map((p) => p[1]))]) g.box((a + b) / 2, 3.02, z, b - a - 0.16, 0.14, 0.12, BEAM);
+    for (const z of [8.6, 13]) this.lantern(g, lit, 11.7, 2.12, z);
+    // dietro all'insegna sul filo del tetto
+    g.box(x1 - 0.01, 3.62, 10.8, 0.04, 0.54, 2.66, OAK);
+    // chiosco
+    const cx = (KIOSK.x0 + KIOSK.x1) / 2, cz = (KIOSK.z0 + KIOSK.z1) / 2;
+    this.desk(g, cx, cz, -Math.PI / 2, 1.56, 0.62, 0.85, TEAL);
+    // pannello dei ricambi fra i due montanti di dietro
+    g.box(a, 1.55, 7.55, 0.05, 1.3, 1.92, PLANK); for (const y of [0.9, 2.2]) g.box(a, y, 7.55, 0.08, 0.07, 1.92, BEAM);
+    const tyre = (x: number, y: number, z: number, axis: 'x' | 'y') => { g.cyl(x, y, z, 0.24, 0.24, 0.17, RUBBER, axis, 28); const off = (k: number): V3 => (axis === 'x' ? [x + k, y, z] : [x, y + k, z]); g.cyl(...off(0.082), 0.14, 0.14, 0.02, STEEL, axis, 20); g.cyl(...off(0.095), 0.045, 0.045, 0.02, 0xb5333a, axis, 12); };
+    tyre(a + 0.12, 1.72, 7.0, 'x'); tyre(a + 0.12, 1.72, 7.56, 'x');
+    // volante, chiavi inglesi e bandiera a scacchi
+    g.push().tr(a + 0.05, 1.86, 8.12).ry(Math.PI / 2); g.ring(0, 0, 0, 0.15, 0.03, RUBBER, 22); for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.52; g.beam([0, 0, 0], [Math.cos(t) * 0.14, Math.sin(t) * 0.14, 0], 0.024, STEEL, 0.012); } g.cyl(0, 0, 0, 0.035, 0.035, 0.03, 0xb5333a, 'z', 12); g.pop();
+    for (let i = 0; i < 4; i++) { const z = 6.86 + i * 0.16, l = 0.3 - i * 0.035; g.box(a + 0.04, 1.2, z, 0.018, l, 0.028, STEEL); g.box(a + 0.04, 1.2 + l / 2, z, 0.018, 0.045, 0.06, STEEL); }
+    for (let i = 0; i < 5; i++) for (let k = 0; k < 4; k++) g.box(a + 0.032, 1.12 + k * 0.08, 7.76 + i * 0.1, 0.012, 0.08, 0.1, (i + k) % 2 ? WHITE : 0x1d1f22);
+    for (let i = 0; i < 3; i++) tyre(TYRES.x, 0.1 + i * 0.175, TYRES.z, 'y');
   }
 
   /** Merce sugli scaffali e sui banchi, orologio: tutto sopra o contro ciò che è già un ostacolo. */
@@ -528,6 +596,9 @@ export class Village {
     for (const [i, x] of [3.15, 3.62, 4.09, 6.7].entries()) put('fishermans_hat', x, MID, BACK, i * 0.7, 1.15);
     put('throw_pillows_01', 5.1, MID, BACK, 0, 0.9); put('garden_gloves_01', 5.85, MID, 17.36, 0.3); put('round_spectacles', 6.2, MID, 17.33, 0.2, 1.3); put('garden_gloves_01', 7.2, MID, 17.36, -0.3); put('ornate_mirror_01', 7.72, MID, 17.5, Math.PI, 0.68);
     put('potted_plant_04', 7.6, DESK, 15.55, 0.4, 1.5); put('clipboard', 4.7, DESK, 15.42, 0.25); put('cardboard_box_01', 3.2, DESK, 15.55, 1.2, 0.6); put('fishermans_hat', 6.6, DESK, 15.45, 0.5, 1.1); put('round_spectacles', 6.15, DESK, 15.35, 0.3, 1.3); put('measuring_tape_01', 4.2, DESK, 15.35, 0.9, 1.2);
+    // Club e chiosco dei caddy
+    put('tea_set_01', CLUB_TABLE.x + 0.05, 0.667, CLUB_TABLE.z - 0.02, 0.9, 0.7); put('binder_notebook', CLUB_TABLE.x - 0.3, 0.667, CLUB_TABLE.z - 0.12, 1.4, 0.6);
+    put('CashRegister_01', 11.5, 0.85, 7.8, -FLAT, 0.7); put('clipboard', 11.62, 0.85, 7.3, 1.75); put('metal_toolbox', 11.52, 0.85, 6.88, FLAT, 0.75);
     // officina
     put('bench_vice_01', -7.95, 0.905, 9.4, FLAT, 1.1); put('cross_pein_hammer', -8.1, 0.92, 9.85, 0.5, 1.2, FLAT); put('pipe_wrench', -7.95, 0.925, 10.3, 1.9, 1, FLAT); put('adjustable_wrench', -8.4, 0.925, 10.25, 1.2, 1.1, FLAT); put('brass_blowtorch', -8.35, 0.905, 10.75, 0.8, 1.2); put('measuring_tape_01', -7.95, 0.905, 10.8, 0.4, 1.3);
     // angolo Club
@@ -548,14 +619,6 @@ export class Village {
     for (const [m, y, z, k] of [['cardboard_box_01', 0.12, -18.5, 0.8], ['metal_toolbox', 0.12, -17.95, 0.9], ['wicker_basket_01', 0.62, -18.4, 1], ['metal_jerrycan', 0.62, -17.9, 0.8]] as [string, number, number, number][]) put(m, -10.85, y, z, FLAT, k);
     put('wooden_crate_01', -5.35, 0.52, -19, -FLAT, 0.95); put('ladder_sectioned_01', -5.0, 0.05, -20.6, -FLAT, 1);
     return out;
-  }
-
-  /** Tela dentro la cornice della Hall of Fame. */
-  private painting(): void {
-    // accanto all'ingresso, il Ritrovamento del Santo Graal
-    const art = new StandardMaterial('grail', this.scene), pic = new Texture('./textures/grail.webp', this.scene), gv = new VertexData(), gm = new Mesh('grail', this.scene), a = 0.285 * GRAIL, y0 = GRAIL_AT.y + 0.07 * GRAIL, y1 = GRAIL_AT.y + 0.685 * GRAIL, X = MUSEUM.x0 + 0.388, Z = GRAIL_AT.z;
-    pic.anisotropicFilteringLevel = 8; art.diffuseTexture = pic; art.emissiveTexture = pic; art.emissiveColor.set(0.4, 0.4, 0.4); art.specularColor.set(0.05, 0.05, 0.05); art.maxSimultaneousLights = 8; art.backFaceCulling = false;
-    gv.positions = [X, y0, Z - a, X, y0, Z + a, X, y1, Z + a, X, y1, Z - a]; gv.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; gv.normals = [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0]; gv.indices = [0, 1, 2, 0, 2, 3]; gv.applyToMesh(gm); gm.material = art; gm.isPickable = false; this.add(gm);
   }
 
   private sign(key: Key, x: number, y: number, z: number, w: number, h: number, ry: number, look: SignLook): void {
@@ -592,10 +655,11 @@ export class Village {
     }
   }
   /** Nelle arene il villaggio non c'è. */
-  setVisible(on: boolean): void { for (const m of [...this.meshes, this.panes]) m.setEnabled(on); for (const s of this.signs) s.mesh.setEnabled(on); }
+  setVisible(on: boolean): void { for (const m of [...this.meshes, ...this.panes]) m.setEnabled(on); for (const s of this.signs) s.mesh.setEnabled(on); }
   update(day: number): void {
     const night = 1 - day, k = 0.35 + 0.65 * night;
     this.lit.emissiveColor.set(0.95 * k, 0.72 * k, 0.38 * k); this.glass.emissiveColor.set(0.1 + 0.85 * night, 0.12 + 0.5 * night, 0.13 + 0.12 * night);
+    this.flags.update();
   }
 }
 interface SignLook { /** vuoto = lettere direttamente sulla pietra */ board: string; edge: string; ink: string }

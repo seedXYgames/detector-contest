@@ -73,7 +73,7 @@ import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage,
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { ARCH, CADDY, caddyEnds, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, MUSEUM, WAREHOUSE, WING, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { ARCH, CADDY, CANOPY, KEEPER_AT, KIOSK, caddyEnds, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, MUSEUM, WAREHOUSE, WING, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -865,13 +865,15 @@ async function interact(): Promise<void> {
   const p = nearPlace();
   if (p) return openPanel(panelOf(p));
   const h = nearHole();
-  if (!h) { const c = nearCaddy(); if (c?.shop) openPanel('rental'); else if (c) await act('ride', { caddy: c.id }); return; }
+  if (!h) { const c = nearCaddy(); if (c?.shop || (!c && atKiosk())) openPanel('rental'); else if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
     if(r.ok&&r.data.mark)hud.toast(describe(r.data.mark));
     if (r.ok) { const f = findType(r.data.type); if (isNotable(f.rarity)) figure.cheer(); else if (f.rarity === 'junk') figure.sigh(); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
+/** Davanti al chiosco di chi affitta e vende i caddy. */
+const atKiosk = (): boolean => !world.arena && Math.hypot(me.x - KIOSK.x1, me.z - KEEPER_AT.caddy.z) < 2;
 const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z, profile?.id ?? 0));
 /** Che posto tocca a chi sale. */
 const boarding = (c: CaddyView): 'rentHere' | 'rideOn' | 'hopOn' | 'hopRoof' => c.shop ? 'rentHere' : c.by === null ? 'rideOn' : c.seats?.[0] != null ? 'hopRoof' : 'hopOn';
@@ -1064,12 +1066,14 @@ function updateCamera(dt: number): void {
     const roof = !world.arena && x > -9 && x < 9 && z > 8 && z < 18 && h > 2.95 && me.z > 8;
     // la gronda della stazione non deve coprire la vista di chi guida
     const eave = drive.id !== null && x > -10 && x < 10 && z > 6.4 && z < 19.6 && h > 2.8;
+    // sotto la tettoia dei caddy la vista resta sotto le travi
+    const under = (b: { x: number; z: number }) => b.x > CANOPY.x0 && b.x < CANOPY.x1 && b.z > CANOPY.z0 && b.z < CANOPY.z1, canopy = !world.arena && h > 2.95 && under({ x, z }) && under(me);
     // dentro il magazzino e la Hall of Fame la vista resta sotto il soffitto e non attraversa la facciata
     const indoors = !world.arena && z < -6.8 && HALLS.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 && z < b.z1 + 0.1 && (h > (b === WAREHOUSE ? 3 : 3.9) || (z > b.z1 - 0.4 && (h > (b === WAREHOUSE ? 2.4 : 3) || Math.abs(x - (b.x0 + b.x1) / 2) > doorOf(b) - 0.1))));
     // il muro fra le due sale: si passa con lo sguardo solo dall'arco
     const between = !world.arena && x > MUSEUM.x1 - 0.42 && x < MUSEUM.x1 + 0.42 && z > MUSEUM.z0 && z < WING.z1 && h < 5 && (h > ARCH.h - 0.12 || Math.abs(z - ARCH.z) > ARCH.half - 0.1);
     const statue=!world.arena && Math.hypot(x,z)<0.9 && h<3.1;
-    if (wall || indoors || between || roof || eave || statue || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
+    if (wall || indoors || between || roof || eave || canopy || statue || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
   camera.rotation.set(me.pitch, me.yaw, 0);
@@ -1208,6 +1212,7 @@ function frame(): void {
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
     else if (nearCaddy()) list.push({ key: 'E', label: t(boarding(nearCaddy()!)), icon: ICONS.caddy, run: go });
+    else if (atKiosk()) list.push({ key: 'E', label: t('rentHere'), icon: ICONS.caddy, run: go });
     if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     if (!riding && me.tool === 'magnet' && !touch.on) {
@@ -1290,7 +1295,7 @@ function frame(): void {
   hall.update(net, me, world.arena, playing ? dt : 0);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
   for(const {statue,tag,rank} of champions) {
-    const {x,z,h}=PODIUM[rank-1],near=town && Math.hypot(me.x-x,me.z-z)<14;
+    const {x,z,h}=PODIUM[rank-1],near=town && Math.hypot(me.x-x,me.z-z)<16;
     statue.setVisible(near); if (near) { statue.close = Math.hypot(me.x-x,me.z-z)<8; statue.settle(); }
     const point=near && playing && me.z<-10.5 ? project(x,h+1.85,z) : null;
     tag.hidden=!point;

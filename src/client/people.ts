@@ -186,7 +186,8 @@ export function drawTop(g: Soft, kind: string, top: number, badge = false): void
   g.of(kind === 'knight' ? Stuff.Metal : kind === 'navy' || kind === 'fur' ? Stuff.Knit : Stuff.Cloth).clay(c, top, 0.0125);
   g.of(Stuff.Cloth);
   if (tee) {
-    g.lathe([[0.098, 0.766], [0.112, 0.756], [0.116, 0.772], [0.102, 0.782]], light(top, 0.5));
+    // girocollo a costine: abbraccia il collo, che è spostato indietro come in `neck`, senza entrarci
+    g.lathe([[0.121, 0.735], [0.134, 0.742], [0.141, 0.762], [0.137, 0.784], [0.128, 0.793], [0.116, 0.789]], light(top, 0.5), undefined, (X, y, Z) => [X, y, Z - 0.012]);
     // disegno sulla maglietta
     const z = c.front(0, 0.6); g.of(Stuff.Plain).push().tr(0, 0.605, z - 0.004).rx(-0.08).cyl(0, 0, 0, 0.066, 0.066, 0.01, light(top, 0.72), 'z').ring(0, 0, 0.006, 0.043, 0.012, dark(top, 0.35), 14).cyl(0, 0, 0.004, 0.014, 0.014, 0.01, dark(top, 0.35), 'z').pop();
   } else if (suitOf(kind)) vest(g, suitOf(kind)!, top);

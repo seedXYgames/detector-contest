@@ -32,9 +32,9 @@ export function monthAfter(month: string, k = 1): string {
 }
 export interface Showcase { n: number; month: string; state: 'past' | 'now' | 'next'; trophies: Trophy[] }
 /** Season future da mostrare in allestimento, oltre a quella in corso. */
-export const COMING = 3;
+export const COMING = 1;
 /** Teche da mostrare: le concluse, quella in corso e le prossime da allestire. A spazio finito escono le più vecchie, che restano nell'elenco. */
-export function showcases(v: HallView, room = 8): Showcase[] {
+export function showcases(v: HallView, room = 6): Showcase[] {
   const kept = v.past.slice(-(room - 2)), out: Showcase[] = kept.map((p) => ({ ...p, state: 'past' }));
   for (let k = 0; k <= COMING && out.length < room; k++) out.push({ n: v.now.n + k, month: monthAfter(v.now.month, k), state: k ? 'next' : 'now', trophies: [] });
   return out;

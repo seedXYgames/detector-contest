@@ -8,7 +8,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { HALLS, heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
+import { HALLS, hallGap, heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from '../shared/world';
 import { hash3, mix, sstep } from './envMath';
 import { writeMatrix } from './geo';
 import { ImpostorPlugin, kindOf, toVertexData, treeKit } from './impostors';
@@ -109,7 +109,7 @@ export class Vegetation {
       const ms:number[]=[], cs:number[]=[], tmp=new Float32Array(16);
       for (let a=i;a<i+CHUNK;a+=2) for (let b=j;b<j+CHUNK;b+=2) {
         const x=a+hash3(a,b,32)*2,z=b+hash3(a,b,36)*2;
-        if (Math.max(Math.abs(x),Math.abs(z))>w.grid-2 || Math.hypot(x,z)<VILLAGE_R || pathAt(w,x,z)<1.6 || shoreAt(w,x,z)<0.7) continue;
+        if (Math.max(Math.abs(x),Math.abs(z))>w.grid-2 || Math.hypot(x,z)<VILLAGE_R || (!w.arena && hallGap(x,z)<0.6) || pathAt(w,x,z)<1.6 || shoreAt(w,x,z)<0.7) continue;
         const tint=paintAt(w,Math.round(x),Math.round(z));
         if (hash3(a,b,31)>0.53+0.41*tint[3]-0.4*tint[4]) continue;
         const s=0.81+0.66*hash3(a,b,13);

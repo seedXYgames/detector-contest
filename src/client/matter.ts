@@ -3,7 +3,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Scene } from '@babylonjs/core/scene';
-import { MUSEUM, STATION, WAREHOUSE, WING } from '../shared/world';
+import { CANOPY, MUSEUM, STATION, WAREHOUSE, WING } from '../shared/world';
 import { on } from './effects';
 import { torchLit } from './torch';
 
@@ -15,9 +15,9 @@ export const NOISE_GLSL = `
 float aH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float aVn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(aH(i),aH(i+vec2(1.0,0.0)),f.x),mix(aH(i+vec2(0.0,1.0)),aH(i+vec2(1.0,1.0)),f.x),f.y);}
 `;
-/** Sotto i tetti non nevica e non piove: stazione, magazzino, Hall of Fame con il suo portico. Lati, quota del tetto. */
+/** Sotto i tetti non nevica e non piove: stazione, magazzino, Hall of Fame con il suo portico, tettoia dei caddy. Lati, quota del tetto. */
 const ROOFS: [number, number, number, number, number][] = [
-  [STATION.x0 - 0.5, STATION.x1 + 0.5, STATION.z0 - 1, STATION.z1 + 1, 3.25], [WAREHOUSE.x0 - 0.5, WAREHOUSE.x1 + 0.5, WAREHOUSE.z0 - 0.5, WAREHOUSE.z1 + 0.5, 3.3], [MUSEUM.x0 - 0.5, MUSEUM.x1 + 0.5, MUSEUM.z0 - 0.5, MUSEUM.z1 + 2, 4.3], [WING.x0, WING.x1 + 0.3, WING.z0 - 0.3, WING.z1 + 0.3, 4.3],
+  [STATION.x0 - 0.5, STATION.x1 + 0.5, STATION.z0 - 1, STATION.z1 + 1, 3.25], [CANOPY.x0 - 0.5, CANOPY.x1, CANOPY.z0, CANOPY.z1, 2.9], [WAREHOUSE.x0 - 0.5, WAREHOUSE.x1 + 0.5, WAREHOUSE.z0 - 0.5, WAREHOUSE.z1 + 0.5, 3.3], [MUSEUM.x0 - 0.5, MUSEUM.x1 + 0.5, MUSEUM.z0 - 0.5, MUSEUM.z1 + 2, 4.3], [WING.x0, WING.x1 + 0.3, WING.z0 - 0.3, WING.z1 + 0.3, 4.3],
 ];
 /** Fascia in cui la neve si dirada verso i muri: da dentro a fuori dal filo del tetto, in metri. */
 const EDGE = [-0.42, 0.8] as const;
