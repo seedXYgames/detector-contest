@@ -17,12 +17,8 @@ import { modelMaterial } from './props';
 import { LOOKS, type Look } from './quality';
 import { realAssets } from './realAssets';
 import { paintAt, woodAt, type C3 } from './terrain';
-<<<<<<< HEAD
-import { growBush, growGrass, growMeadow, INDIVIDUALS, SPECIES } from './treeGen';
-=======
 import { FUNGI, growBranchlet, growCone, growCyclamen, growFungus, growShelves } from './forestFloor';
-import { growBush, growGrass, INDIVIDUALS, SPECIES } from './treeGen';
->>>>>>> origin/main
+import { growBush, growGrass, INDIVIDUALS, SPECIES, growMeadow } from './treeGen';
 import { embossed } from './relief';
 
 /** Gruppo di istanze che si riempie quando il giocatore si sposta. */
