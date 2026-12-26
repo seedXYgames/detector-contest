@@ -17,7 +17,7 @@ import { modelMaterial } from './props';
 import { LOOKS, type Look } from './quality';
 import { realAssets } from './realAssets';
 import { paintAt, woodAt, type C3 } from './terrain';
-import { growBush, growGrass, INDIVIDUALS, SPECIES } from './treeGen';
+import { growBush, growGrass, growMeadow, INDIVIDUALS, SPECIES } from './treeGen';
 import { embossed } from './relief';
 
 /** Gruppo di istanze che si riempie quando il giocatore si sposta. */
@@ -53,15 +53,6 @@ interface Tile { mats: Float32Array[]; cols: Float32Array[] }
 const TILE = 16, CHUNK = 88;
 /** Entro quanti metri il prato è disegnato dal gruppo che lascia libere le buche. */
 const TUFTS = 24;
-/** Ciuffo del prato: due quadri incrociati. */
-function tuftCards(): VertexData {
-  const v = new VertexData();
-  v.positions = [-1,-0.13,0,1,-0.13,0,1,0.47,0,-1,0.47,0,0,-0.13,-1,0,-0.13,1,0,0.43,1,0,0.43,-1];
-  v.normals = Array(8).fill([0,1,0]).flat();
-  v.uvs = [0.002,0,0.248,0,0.248,1,0.002,1,0.502,0,0.748,0,0.748,1,0.502,1];
-  v.indices = [0,1,2,0,2,3,4,5,6,4,6,7];
-  return v;
-}
 
 export class Vegetation {
   private meadow: StandardMaterial; private tufts: Pool; private meadows: { x: number; z: number; m: Float32Array; c: Float32Array }[] = [];
@@ -96,7 +87,7 @@ export class Vegetation {
     this.meadow = skin(airy('meadow',scene,0.75,0.08),'grass',0.19);
     new FoliagePlugin(this.meadow, 0.8, false, false); new MeadowPlugin(this.meadow);
     // gli stessi ciuffi attorno al giocatore, dove buche e zolle vanno tenute sgombre
-    const close = skin(airy('meadow-near', scene, 0.75, 0.08), 'grass', 0.19); new FoliagePlugin(close, 0.8, false, false); this.tufts = pool('tufts', tuftCards(), close, false);
+    const close = skin(airy('meadow-near', scene, 0.75, 0.08), 'grass', 0.19); new FoliagePlugin(close, 0.8, false, false); this.tufts = pool('tufts', toVertexData(growMeadow()), close, false);
     const grass = skin(airy('grass', scene, 0.75, 0.2), 'grass'); this.fades.push({ p: new FoliagePlugin(grass, 0.8, false, false), reach: 'grass' });
     for (let k = 0; k < 2; k++) this.scatter.push(pool(`grass${k}`, toVertexData(growGrass(k)), grass, false));
     for (const [name, n, sway] of [['fern_02', 4, 0.16], ['shrub_03', 4, 0.12], ['nettle_plant', 3, 0.14]] as const) {
@@ -115,9 +106,11 @@ export class Vegetation {
     this.world = w; this.side = Math.ceil((w.grid * 2) / CHUNK); this.tiles.clear(); this.refresh();
     for (const m of this.far) m.dispose();
     this.far = []; this.meadows = [];
-    const cards = tuftCards();
+    const cards = toVertexData(growMeadow());
     for (let i=-w.grid;i<w.grid;i+=CHUNK) for (let j=-w.grid;j<w.grid;j+=CHUNK) {
       const ms:number[]=[], cs:number[]=[], tmp=new Float32Array(16);
+      // pendenza ogni 4 m: i ciuffi seguono il terreno anche ai lati, senza restare sospesi
+      const n=CHUNK/4+1, hs=Float32Array.from({length:n*n},(_,q)=>heightAt(w,i+(q%n)*4,j+Math.floor(q/n)*4));
       for (let a=i;a<i+CHUNK;a+=2) for (let b=j;b<j+CHUNK;b+=2) {
         const x=a+hash3(a,b,32)*2,z=b+hash3(a,b,36)*2;
         if (Math.max(Math.abs(x),Math.abs(z))>w.grid-2 || Math.hypot(x,z)<VILLAGE_R || (!w.arena && hallGap(x,z)<0.6) || pathAt(w,x,z)<1.6 || shoreAt(w,x,z)<0.7) continue;
@@ -125,6 +118,8 @@ export class Vegetation {
         if (hash3(a,b,31)>0.53+0.41*tint[3]-0.4*tint[4]) continue;
         const s=0.81+0.66*hash3(a,b,13);
         writeMatrix(tmp,0,x-i,heightAt(w,x,z),z-j,hash3(a,b,24)*6.28,s*1.14,s,s*1.14);
+        const q=Math.min(n-2,Math.floor((x-i)/4))+Math.min(n-2,Math.floor((z-j)/4))*n, gx=(hs[q+1]-hs[q])/4, gz=(hs[q+n]-hs[q])/4;
+        tmp[1]=gx*tmp[0]+gz*tmp[2]; tmp[9]=gx*tmp[8]+gz*tmp[10];
         ms.push(...tmp); cs.push(3.4*tint[0],3.7*tint[1],3.2*tint[2],1);
       }
       if (!ms.length) continue;

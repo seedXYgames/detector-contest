@@ -162,6 +162,19 @@ export function growBush(kind: number): TreeArrays {
   return t.a;
 }
 
+/** Prato: quattro ciuffi stretti e sparsi, con le proporzioni della foto. Una foto tirata su un quadro largo, vista dall'alto, diventa una striscia. */
+export function growMeadow(): TreeArrays {
+  const r = new Rng('dc.prato'), a: TreeArrays = { pos: [], nor: [], uv: [], col: [], idx: [] };
+  for (let i = 0; i < 4; i++) {
+    const at = (i / 4 + 0.12 * r.next()) * Math.PI * 2, far = 0.3 + 0.28 * r.next(), x = Math.cos(at) * far, z = Math.sin(at) * far;
+    const an = (i * 0.29 + 0.15 * r.next()) * Math.PI, w = 0.3 + 0.06 * r.next(), c = Math.cos(an) * w, s = Math.sin(an) * w, h = w * 1.75, lean = (r.next() - 0.5) * 0.3, b = a.pos.length / 3, t = 0.9 + 0.2 * r.next();
+    a.pos.push(x - c, -0.04, z - s, x + c, -0.04, z + s, x + c - s * lean, h, z + s + c * lean, x - c - s * lean, h, z - s + c * lean);
+    for (let k = 0; k < 4; k++) { const q = t * (k < 2 ? 0.55 : 1.1); a.nor.push(0, 1, 0); a.col.push(q, q, q * 0.92, 1); }
+    a.uv.push(i * 0.25 + 0.002, 0.004, i * 0.25 + 0.248, 0.004, i * 0.25 + 0.248, 0.99, i * 0.25 + 0.002, 0.99);
+    a.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  return a;
+}
 /** Ciuffi d'erba: tre quadri incrociati per ciuffo, più ciuffi per istanza. L'atlante ha quattro celle. */
 export function growGrass(kind: number): TreeArrays {
   const r = new Rng('dc.erba.' + kind), a: TreeArrays = { pos: [], nor: [], uv: [], col: [], idx: [] };
