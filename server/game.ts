@@ -1,12 +1,12 @@
 // Il mondo condiviso. Il server decide tutto: posizioni dei reperti, scavi, denaro, punti, meteo e mese.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
+import { DEEP, type Measure } from '../src/shared/measures';
 import {
   BAG_CAPACITY, CADDY_COLORS, CADDY_HOURS, CADDY_PRICE, CADDY_RENT, caddyColor, caddyKey, isCaddy, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKERS_START, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   ARMOURS, ARMOUR_SLOTS, isArmour, worn, WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { DAY_MINUTES, gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
-import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, SlotView, Tool, LedgerPage, LifeStats, Roster } from '../src/shared/protocol';
+import type { BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, SlotView, Tool, LedgerPage, LifeStats, Roster } from '../src/shared/protocol';
 import { SLOTS } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
@@ -1086,7 +1086,6 @@ export class Game {
     economy: () => this.careers.economy(),
     boards: (s) => ({ clubFinds:this.careers.clubs(this.month), month: this.month, total: this.board(s.player, null), monthly: this.board(s.player, this.month), clubs: this.clubBoard(s.player), wars: this.dungeon.warRows() }),
     dungeon: (s) => this.dungeon.dungeonView(s.player),
-    achievements: (s): AchievementView[] => this.achievements(s.player),
     stats: (s): LifeStats => {
       const mine = this.db.all("SELECT f.type, f.at, f.points, printf('#%06d', o.serial) AS serial FROM finds f LEFT JOIN object_ids o ON o.ref = 'item:' || f.item WHERE f.player = ? ORDER BY f.points DESC, f.at", s.player).filter((f) => FIND.has(f.type));
       return { since: this.row(s.player).created_at, count: this.measure(s.player), holes: this.db.get('SELECT count(*) AS n FROM holes WHERE opened_by = ?', s.player)!.n,
@@ -1183,7 +1182,6 @@ export class Game {
       this.say(this.main, { t: 'log', entry: { kind: 'find', serial:this.db.serial('item:'+id), at: t, name: s.view.name, type: it.type, rarity: type.rarity } });
       if (isCelebrated(type.rarity)) this.say(this.main, { t: 'beam', serial:this.db.serial('item:'+id), x: h.x, z: h.z, name: s.view.name, type: it.type, rarity: type.rarity });
     });
-    this.award(s.player, after);
     return { serial: this.db.serial('item:' + id), type: it.type, mark:this.lore.record(id,it.type), ...gain };
   }
 
@@ -1213,7 +1211,6 @@ export class Game {
     if (finds && !this.careers.advance(s,6,7)) this.careers.advance(s,5,9);
     this.log('sell', s.player, { items, total });
     if (finds) this.quests.hit(s.player, { sell: finds }, after);
-    this.award(s.player, after);
     return { total };
   }
 
@@ -1507,7 +1504,6 @@ export class Game {
     const { id } = this.db.run('INSERT INTO clubs (name, open, leader) VALUES (?, ?, ?)', name, open ? 1 : 0, s.player);
     this.admit(s.player, id);
     this.log('clubCreate', s.player, { club: id, name, open });
-    this.award(s.player, after);
     this.clubsChanged(after);
   }
   private clubJoin(s: Session, id: number, after: (() => void)[]): unknown {
@@ -1515,7 +1511,7 @@ export class Game {
     const c = this.db.get('SELECT * FROM clubs WHERE id = ?', id);
     if (!c) return refuse('bad');
     if (this.clubOf(s.player)) refuse('hasClub');
-    if (c.open) { this.admit(s.player, id); this.award(s.player, after); }
+    if (c.open) { this.admit(s.player, id); }
     else this.db.run('INSERT INTO applications VALUES (?, ?, ?) ON CONFLICT (player) DO UPDATE SET club = excluded.club, at = excluded.at', s.player, id, this.now());
     this.log(c.open ? 'clubJoin' : 'clubApply', s.player, { club: id });
     this.clubsChanged(after);
@@ -1525,7 +1521,7 @@ export class Game {
     const c = this.clubOf(s.player);
     if (!c || (c.leader !== s.player && !c.vice)) return refuse('notLeader');
     if (!this.db.run('DELETE FROM applications WHERE player = ? AND club = ?', player, c.id).changes) refuse('noRequest');
-    if (accept) { this.admit(player, c.id); this.award(player, after); }
+    if (accept) { this.admit(player, c.id); }
     this.log('clubAnswer', s.player, { club: c.id, player, accept });
     this.clubsChanged(after);
   }
@@ -1583,7 +1579,7 @@ export class Game {
     after.push(() => this.badge(s));
   }
 
-  // ------------------------------------------------------------ traguardi
+  // ------------------------------------------------------------ numeri della carriera
 
   private measure(player: number): Record<Measure, number> {
     const n = (q: string): number => this.db.get(q, player)!.n;
@@ -1599,23 +1595,6 @@ export class Game {
       warWon: n("SELECT count(*) AS n FROM match_players p JOIN matches m ON m.id = p.match WHERE p.player = ? AND m.mode = 'war' AND m.state = 'done' AND m.winner = p.side"),
       quests: n('SELECT count(*) AS n FROM quests WHERE player = ? AND done_at IS NOT NULL'), treasures: n("SELECT count(*) AS n FROM treasures WHERE finder = ? AND state = 'done'"),
     };
-  }
-  /** Assegna i traguardi appena raggiunti, una volta sola, nella transazione in corso. */
-  award(player: number, after: (() => void)[]): void {
-    const have = new Set(this.db.all('SELECT key FROM achievements WHERE player = ?', player).map((r) => r.key)), open = ACHIEVEMENTS.filter((a) => !have.has(a.key));
-    if (!open.length) return;
-    const m = this.measure(player);
-    for (const a of open) {
-      if (m[a.measure] < a.goal) continue;
-      this.db.run('INSERT INTO achievements VALUES (?, ?, ?)', player, a.key, this.now());
-      this.db.run('UPDATE players SET money = money + ? WHERE id = ?', a.coins, player);
-      this.log('achievement', player, { key: a.key, coins: a.coins });
-      after.push(() => { const s = this.byPlayer.get(player); if (s) { s.send({ t: 'achievement', key: a.key }); s.send({ t: 'profile', profile: this.profile(player) }); } });
-    }
-  }
-  private achievements(player: number): AchievementView[] {
-    const m = this.measure(player), got = new Map(this.db.all('SELECT key, at FROM achievements WHERE player = ?', player).map((r) => [r.key, r.at as number]));
-    return ACHIEVEMENTS.map((a) => ({ key: a.key, have: Math.min(a.goal, m[a.measure]), at: got.get(a.key) ?? null }));
   }
 
   /** Prime 50 posizioni, più la riga di chi guarda. A pari punti, stessa posizione. */

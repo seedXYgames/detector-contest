@@ -1,11 +1,10 @@
 // Ciò che resta sullo schermo durante la ricerca: strumento attivo, ora, meteo, torcia, registro.
-import { ACHIEVEMENT } from '../shared/achievements';
 import { findType, isCelebrated, isNotable, type Rarity } from '../shared/catalog';
 import type { ToolSlot } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
 import type { LogEntry, Profile, Tool, TestView } from '../shared/protocol';
 import { IRON_MAX, type Weather } from '../shared/signal';
-import { findArt, ICONS, MEDAL, weatherIcon } from './art';
+import { findArt, ICONS, weatherIcon } from './art';
 import { el, icon } from './dom';
 import { hue } from './bits';
 import { name, num, t } from './i18n';
@@ -143,10 +142,6 @@ export class Hud {
   }
   /** Notifica di ritrovamento, dal non comune in su. */
   find(who: string, type: string, r: Rarity,serial?:string): void { this.push(el('div', { class: `toast find b-${r}` }, icon(findArt(type,serial), 'pic s'), el('div', {}, el('b', {}, who), ` ${t('found')} `, el('em', {}, name(findType(type).name)), el('span', { class: `rarity r-${r}` }, t(`r_${r}`)), hue(type, serial))), 5000); }
-  achievement(key: string): void {
-    const a = ACHIEVEMENT.get(key);
-    if (a) this.push(el('div', { class: 'toast find medal' }, icon(MEDAL, 'pic s'), el('div', {}, el('small', {}, t('achievement')), el('b', {}, name(a.name)), el('small', {}, t('plusCoins', { n: a.coins })))), 6500);
-  }
   toast(text: string): void { this.push(el('div', { class: 'toast' }, text), 3200); }
   private push(e: HTMLElement, ms: number): void { this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild!.remove(); setTimeout(() => e.remove(), ms); }
   /** Annuncio in primo piano per i ritrovamenti da Raro in su, con il fascio di luce in piccolo. */

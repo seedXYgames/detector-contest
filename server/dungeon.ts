@@ -224,7 +224,6 @@ export class Dungeon {
   private finish(m: Match, t: number, forced?: Side): void {
     const g = this.g, score = this.score(m), winner = forced ?? winnerOf(...score), won = (side: Side) => (winner === -1 ? 0.5 : winner === side ? 1 : 0);
     const result: NonNullable<Match['result']> = { winner, before: new Map(), after: new Map(), games: new Map() };
-    const later: Later = [];
     g.db.tx(() => {
       // una sola chiusura per gara
       if (!g.db.run("UPDATE matches SET state = 'done', winner = ?, ended_at = ? WHERE id = ? AND state = 'playing'", winner, t, m.id).changes) return;
@@ -242,10 +241,8 @@ export class Dungeon {
         }
       }
       g.log('matchEnd', null, { match: m.id, mode: m.mode, score, winner, forced: forced !== undefined, delta: result.delta });
-      for (const p of m.mates.keys()) g.award(p, later);
     });
     m.state = 'over'; m.since = t; m.result = result;
-    for (const f of later) f();
     this.show(m);
     for (const p of m.mates.keys()) { const s = g.sessionOf(p); if (s) { g.badge(s); s.send({ t: 'profile', profile: g.profile(p) }); } }
     if (m.mode === 'war') {

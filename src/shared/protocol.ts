@@ -1,5 +1,5 @@
 // Messaggi tra browser e server (JSON su WebSocket).
-import type { Measure } from './achievements';
+import type { Measure } from './measures';
 import type { Body, Outfit, Rarity, ToolSlot } from './catalog';
 import type { Scoop } from './holes';
 import type { Mode, Rank, Ranked } from './rank';
@@ -123,7 +123,6 @@ export interface MatchView {
   result?: { winner: 0 | 1 | -1; best: { player: string; type: string; points: number } | null; before?: Rank | null; after?: Rank | null; games?: number; delta?: [number, number]; void?: boolean };
 }
 export type GodItem = [id: string, type: number, x: number, z: number, depth: number];
-export interface AchievementView { key: string; have: number; at: number | null }
 export interface BoardRow { rank: number; name: string; /** Club attuale */ club: string | null; points: number; me: boolean }
 
 /** Schermata d'ingresso, uguale per tutti. `left` segue l'ordine di RARITIES. */
@@ -191,7 +190,6 @@ export type ServerMessage =
   | { t: 'rescued'; type: string; serial: string }
   /** monete maturate dalla collezione mentre non si era collegati */
   | { t: 'museumPay'; coins: number }
-  | { t: 'achievement'; key: string }
   | { t: 'quest'; key: string }
   | { t: 'maps'; list: TreasureView[]; note?: MapNote; name?: string; coins?: number }
   /** senza `note`: qualcosa è cambiato fra aste e proposte */

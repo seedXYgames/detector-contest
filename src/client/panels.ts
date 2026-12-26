@@ -5,8 +5,7 @@ import {
   type Outfit, type Rarity, type ToolSlot, type WearSlot,
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
-import { ACHIEVEMENT } from '../shared/achievements';
-import type { CaddyView, AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage, LifeStats, MarkerView } from '../shared/protocol';
+import type { CaddyView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage, LifeStats, MarkerView } from '../shared/protocol';
 import { PLACEMENT, WAR_MAX, type Rank, type Ranked } from '../shared/rank';
 import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
@@ -16,7 +15,7 @@ import { finish, grades } from '../shared/finish';
 import { career, tutorial } from './community';
 import {label as itemLabel,describe,marks} from './engraving';
 import { Activities, type Frame } from './activities';
-import { findArt, gearIcon, ICONS, MEDAL, PINS } from './art';
+import { findArt, gearIcon, ICONS, PINS } from './art';
 import type { Sound } from './audio';
 import { hue, bar, money, pic, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
@@ -491,10 +490,9 @@ export class Panels {
     return el('article', { class: `card b-${f.rarity}` }, icon(findArt(key,serial), 'pic xl'), el('div', {}, el('b', {}, itemLabel(key,serial)), rarity(f.rarity), marks.has(serial)&&el('p',{},describe(marks.get(serial)!)), el('p',{class:'line'},name(grades[finish(key,serial).grade]),hue(key,serial)), el('p', {}, name(f.story)), ...extra));
   }
 
-  private filter = { tab: 'mine' as 'mine' | 'all' | 'goals', player: '', rarity: '' };
+  private filter = { tab: 'mine' as 'mine' | 'all', player: '', rarity: '' };
   private async finds(): Promise<Node[]> {
-    const f = this.filter, tabs = this.tabs([['mine', t('myFinds')], ['all', t('othersFinds')], ['goals', t('achievements')]], f.tab, (v) => { f.tab = v; });
-    if (f.tab === 'goals') return [tabs, ...(await this.goals())];
+    const f = this.filter, tabs = this.tabs([['mine', t('myFinds')], ['all', t('othersFinds')]], f.tab, (v) => { f.tab = v; });
     const mine = f.tab === 'mine', list = ((await this.h.net.request(mine ? 'myFinds' : 'allFinds')).data ?? []) as FindEntry[];
     const people = [...new Set(list.map((x) => x.player))].sort();
     const shown = mine ? list : list.filter((x) => (!f.player || x.player === f.player) && (!f.rarity || findType(x.type).rarity === f.rarity));
@@ -511,15 +509,6 @@ export class Panels {
 
   private tabs<T extends string>(items: [T, string][], now: T, pick: (v: T) => void): HTMLElement {
     return el('div', { class: 'tabs' }, ...items.map(([v, label]) => button(label, () => { pick(v); this.body.scrollTop = 0; void this.render(); }, { 'aria-pressed': v === now ? 'true' : 'false' })));
-  }
-  private async goals(): Promise<Node[]> {
-    const list = ((await this.h.net.request('achievements')).data ?? []) as AchievementView[];
-    return [el('p', { class: 'lead' }, t('goalsDone', { n: list.filter((a) => a.at).length, m: list.length })),
-      el('div', { class: 'cards' }, ...[...list].sort((a, b) => Number(!!b.at) - Number(!!a.at)).map((v) => {
-        const a = ACHIEVEMENT.get(v.key)!;
-        return el('article', { class: `card goal ${v.at ? 'got' : ''}` }, icon(MEDAL, 'pic s'), el('div', {}, el('b', {}, name(a.name)), el('p', {}, name(a.hint)),
-          v.at ? el('span', { class: 'done' }, icon(ICONS.check), when(v.at)) : a.goal > 1 && bar('', v.have / a.goal, `${v.have} / ${a.goal}`), el('span', { class: 'line' }, money(a.coins))));
-      }))];
   }
 
   private book = { type: 'unique', show: 'all' as 'all' | 'found' | 'left', page: 0, open: '' };

@@ -644,7 +644,6 @@ function receive(m: ServerMessage): void {
     case 'litterGone': litter.remove(m.id); break;
     case 'rescued': hud.note(findArt(m.type, m.serial), t('theMuseum'), t('rescued', { n: itemLabel(m.type, m.serial) }), '', 9000); break;
     case 'museumPay': hud.toast(t('museumPay', { n: m.coins })); sound.coins(); break;
-    case 'achievement': hud.achievement(m.key); sound.coins(); panels.refresh(); break;
     case 'quest': { const q = QUEST.get(m.key); if (q) { hud.note(PINS.quests, t('questDone'), name(q.text), t('coinsXp', { n: q.coins, x: q.xp })); sound.coins(); } panels.refresh('quests'); break; }
     case 'maps': {
       maps = m.list; stakes.set(world, maps);

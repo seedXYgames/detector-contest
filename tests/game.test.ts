@@ -11,7 +11,6 @@ import { BOTS } from '../server/bots';
 import { Db } from '../server/db';
 import { persona, timeLeft } from '../server/people';
 import { Game, type Session } from '../server/game';
-import { ACHIEVEMENTS } from '../src/shared/achievements';
 import { BAG_CAPACITY, BATTERY_MINUTES, DETECTORS, findType, isSunk, FINDS, REWARD } from '../src/shared/catalog';
 import { gameHour } from '../src/shared/clock';
 import type { ServerMessage } from '../src/shared/protocol';
@@ -57,7 +56,6 @@ const unearth = (p: Player, it: any): number => {
   return hole;
 };
 const weeklyRare=questsOf(weekOf('2027-01-11')).find(q=>q.key==='w-rare');
-const AWARDS = (...keys: string[]) => ACHIEVEMENTS.filter((a) => keys.includes(a.key)).reduce((s, a) => s + a.coins, 0);
 const dig = (p: Player, type: string) => { const it = item(type); const hole = unearth(p, it); return { it, hole, take: (id?: string) => p.req('take', { item: it.id, month: game.month }, id) }; };
 
 // il mondo di gennaio si genera una volta; ogni prova parte da una sua copia
@@ -296,7 +294,7 @@ describe('scavo e recupero', () => {
     expect(p.req('sell', { items: [f.it.id] }).err).toBe('notYours');
     expect(p.req('buyTool', { key: 'gufo' }).ok).toBe(true);
     restart(); p.join();
-    expect(p.profile.money).toBe(1500 - 650 + (weeklyRare?.coins??0) + AWARDS('first', 'unique', 'level5', 'earned'));
+    expect(p.profile.money).toBe(1500 - 650 + (weeklyRare?.coins??0));
     expect(p.profile.equipped.detector).toBe('grillo');
     expect(p.profile.bagUsed).toBe(1);
     expect(p.req('equip', { key: 'gufo' }).ok).toBe(true);
@@ -591,7 +589,6 @@ describe('Dungeon', () => {
     expect(a.profile.ranks.r5.games).toBe(0);
     // la stima numerica non esce mai dal server
     expect(JSON.stringify(a.inbox)).not.toMatch(/mmr/i);
-    expect(a.got('achievement').map((m) => m.key)).toContain('ranked');
     expect(a.req('dungeon').data.history[0]).toMatchObject({ result: 'won', points: [5, 0] });
   });
 
@@ -696,16 +693,7 @@ describe('Dungeon', () => {
   });
 });
 
-describe('traguardi, account e modalità god', () => {
-  it('un traguardo si sblocca una volta sola e paga le sue monete', () => {
-    const p = new Player('Marta');
-    dig(p, 'copper-coin').take(); dig(p, 'copper-coin').take();
-    expect(p.got('achievement').filter((m) => m.key === 'first')).toHaveLength(1);
-    const list = p.req('achievements').data;
-    expect(list.find((x: any) => x.key === 'good25')).toMatchObject({ have: 2, at: null });
-    expect(p.profile.money).toBe(game.db.all('SELECT key FROM achievements').reduce((a, r) => a + AWARDS(r.key), 0));
-  });
-
+describe('account e modalità god', () => {
   it('il personaggio del browser passa all’account e prende il nome utente', () => {
     const hello = (token: string, account: any, name?: string) => { const seen: ServerMessage[] = []; const s = game.hello({ t: 'hello', token: token.padEnd(40, '#'), name, body: { skin: 1, build: 1, hair: 1 } }, { send: (m) => { seen.push(m); }, close: () => {} }, account); return { s, seen }; };
     const guest = new Player('Marta', 'a'.padEnd(40, '#')), rival = new Player('Marta_99');

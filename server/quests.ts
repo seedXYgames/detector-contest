@@ -11,7 +11,6 @@ export class Quests {
   /** Fa avanzare le missioni aperte, nella transazione in corso. */
   hit(player: number, got: Partial<Record<QuestWhat, number>>, after: (() => void)[]): void {
     const { db } = this.g;
-    let any = false;
     for (const period of this.periods())
       for (const q of questsOf(period)) {
         const n = got[q.what];
@@ -21,9 +20,7 @@ export class Quests {
         this.g.give(player, q.coins, q.xp, after);
         this.g.log('quest', player, { key: q.key, period, coins: q.coins, xp: q.xp });
         after.push(() => this.g.sessionOf(player)?.send({ t: 'quest', key: q.key }));
-        any = true;
       }
-    if (any) this.g.award(player, after);
   }
   view(player: number): QuestsView {
     const [day, week] = this.periods(), t = this.g.time(), tz = this.g.tz, dow = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;

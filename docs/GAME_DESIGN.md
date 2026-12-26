@@ -44,7 +44,6 @@ Il documento di progetto completo è di Ivan; qui c'è ciò che la versione 0.10
 - Il numero di pezzi ancora da trovare è sempre visibile a tutti, per rarità nella carta e per tipo nel Catalogo del mese. Dove siano non si vede.
 - League: Ranked 1 contro 1 e 5 contro 5 con piazzamento e rango da Ferro a Challenger; guerre tra Club con sfida, formazioni, conferma dei due responsabili, rango del Club e storico.
 - Gradi nei Club: responsabile, vice, membro.
-- 24 traguardi con premio in monete.
 - Lo zaino contiene 40 reperti o strumenti di riserva. Gli acquisti entrano nello zaino e il cambio di strumento occupa lo stesso posto. Le aste riservano un posto per il rientro di un invenduto o per la consegna al miglior offerente.
 - Zaino e Magazzino sono divisi in equipaggiamento, ritrovamenti e oggetti missione (le mappe del tesoro, che non si depositano). Il bordo ha il colore della rarità; gli strumenti usano la stessa scala: di serie Comune, di mezzo Raro, il migliore Eccezionale.
 - Personaggi scolpiti nel codice (`people.ts`, `keeperShapes.ts`) in due aiutanti separati, con stoffe, pelle e capelli disegnati dal materiale `Coat`. Ogni giocatore sceglie sesso, corporatura, carnagione, capelli, taglio, barba, naso e occhiali alla creazione e poi, gratis, dal sarto.
@@ -106,7 +105,7 @@ Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` a
 
 `\reset` rifà la mappa del mese come a un cambio di stagione, restando nella stagione in corso: nuovo terreno, scorta completa, buche chiuse, mappe del tesoro e marker azzerati, classifica del mese da zero. Personaggi, zaini, monete, esperienza e Club restano, e nessun premio di fine mese viene assegnato. Prima salva una copia in `data/backup`; la mappa vecchia resta in archivio come `2026-12 r1`. La piazza e il suolo fino a 22 m dal centro sono uguali in ogni mappa (`sameVillage` in `src/shared/world.ts`).
 
-`\hreset` azzera tutto, per tutti: livelli, monete, oggetti, attrezzi, potenziamenti, missioni, traguardi, Club, guerre, ranghi, classifiche, amicizie, Hall of Fame, taccuino, mercato, giocatori di prova e mappa. Dei personaggi restano nome, aspetto e accesso, e si riparte dal tutorial. Prima salva una copia in `data/backup` (`…-hreset-….db`): per tornare indietro si chiude il server e la si rimette al posto di `data/world.db`, togliendo `world.db-wal` e `world.db-shm`.
+`\hreset` azzera tutto, per tutti: livelli, monete, oggetti, attrezzi, potenziamenti, missioni, Club, guerre, ranghi, classifiche, amicizie, Hall of Fame, taccuino, mercato, giocatori di prova e mappa. Dei personaggi restano nome, aspetto e accesso, e si riparte dal tutorial. Prima salva una copia in `data/backup` (`…-hreset-….db`): per tornare indietro si chiude il server e la si rimette al posto di `data/world.db`, togliendo `world.db-wal` e `world.db-shm`.
 
 In chat: `\god` per entrare, `\gode` per uscire. Mostra ogni pezzo sepolto con un puntatore del colore della sua rarità, sul terreno e sulla mappa; da vicino compaiono nome e profondità. Vale anche nei terreni di gara.
 Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer del server o per i nomi utente SeedXY elencati in `GOD_PLAYERS`: il codice è pubblico, senza questo limite chiunque potrebbe barare.
@@ -125,11 +124,11 @@ In chat: `\testaserver` per avviarla (o riprenderla dopo un riavvio del server),
 
 ## Scelte da confermare
 
-Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri sono quasi tutti in `src/shared/catalog.ts`, `rank.ts` e `achievements.ts`.
+Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri sono quasi tutti in `src/shared/catalog.ts`, `rank.ts` e `quests.ts`.
 
 | Tema | Scelta attuale |
 | --- | --- |
-| Da dove viene il denaro | l'emporio compra i reperti; i traguardi danno monete |
+| Da dove viene il denaro | l'emporio compra i reperti; missioni, tesori e collezione danno monete |
 | Punti | comune 5, non comune 12, raro 40, eccezionale 100, unico 250 |
 | Metal detector | Grillo (iniziale), Riccio 70, Tasso 180, Volpe 280, Lontra 340, Talpa 460, Falco 560, Gufo 650 |
 | Torcia | 25 minuti per batteria, 5 monete; finita la carica si passa da soli alla batteria di scorta |

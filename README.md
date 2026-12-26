@@ -89,7 +89,7 @@ Il dominio su cui gira il gioco va aggiunto in Firebase, in Authentication › S
 
 | Percorso | Contenuto |
 | --- | --- |
-| `src/shared/` | regole comuni a gioco e server: mappa del mese e terreni di gara, segnale, buche, catalogo, rango, traguardi, messaggi |
+| `src/shared/` | regole comuni a gioco e server: mappa del mese e terreni di gara, segnale, buche, catalogo, rango, messaggi |
 | `server/` | mondo condiviso: sepoltura, scavo, denaro, Club, League, account, classifiche, chat, archivio |
 | `src/client/` | grafica, suoni, interfaccia, testi in italiano e in inglese |
 | `src/main.ts` | ciclo di gioco e comandi |

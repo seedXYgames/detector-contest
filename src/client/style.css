@@ -93,7 +93,7 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .keys { grid-template-columns: auto 1fr; align-items: center; gap: 7px 14px; } .keys dd { font-weight: 500; } .map { width: min(100%, max(300px, calc(100vh - 235px))); display: block; margin: 0 auto 8px; border: 3px solid var(--ink); border-radius: 12px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .sweep { margin: 0; } .sweep canvas { width: 100%; display: block; border-radius: 12px; border: 2px solid var(--ink); } .sweep figcaption { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; } .guide section { margin-bottom: 20px; } .ask { margin: 10px 0; font-weight: 700; color: var(--teal); } .pair .slider { grid-template-columns: 1fr 1fr 44px; font-size: 13px; }
 
-/* rango, gare, traguardi */
+/* rango, gare */
 .minirank [aria-pressed="true"] small { color: inherit; } .minirank { display: inline-flex; gap: 6px; flex-wrap: wrap; } .minirank button { padding: 2px 8px; } .minirank button > span { display: inline-flex; align-items: center; gap: 6px; } .minirank button > span > small { font-weight: 800; } .minirank .rank { gap: 4px; font-size: 12px; } .minirank .rank .i svg { width: 18px; height: 21px; }
 .rank { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; } .rank .i svg { width: 30px; height: 34px; } .rank small { color: var(--dim); font-weight: 600; }
 .over { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 13px; color: #ffe9b0; } .over .i svg { width: 20px; height: 23px; } .over small { opacity: .85; font-size: 11px; } .tagname { text-align: center; } .tagname .club { color: #7df08a; } .tagname.ally { color: #a9ecff; } .tagname.rival { color: #ffc6b0; }
@@ -109,7 +109,7 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .toast.medal { border-color: var(--brass); box-shadow: 0 0 0 3px #e3b44855; } .toast.medal > div { display: grid; }
 .big { font-size: 18px; } .line.head { justify-content: space-between; margin: 0; } .gate-card.mine { border-color: var(--orange); background: #fff3dc; } .warn { background: #f6d9a8; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-weight: 700; } .war { margin-bottom: 10px; } .war .pair { width: 100%; } .team { background: #f7ead0; border-radius: 10px; padding: 8px 10px; }
 .res { font-weight: 800; border-radius: 6px; padding: 2px 9px; font-size: 13px; background: #ddd0b4; } .res.won { background: #cfe8d3; color: #1f5f3a; } .res.lost { background: #f0cfc4; color: #8a2f1a; }
-.people { width: 100%; } .people .spot { width: 10px; height: 10px; border-radius: 50%; background: #c9bb98; } .people .spot.on { background: #3aa262; } .goal:not(.got) .pic { filter: grayscale(1); opacity: .45; } .goal.got { border-color: var(--brass); background: #fff3cc; } .goal .bar { grid-template-columns: 0 1fr auto; }
+.people { width: 100%; } .people .spot { width: 10px; height: 10px; border-radius: 50%; background: #c9bb98; } .people .spot.on { background: #3aa262; }
 .board .line { margin: 0; } .board .tag { opacity: .72; font-weight: 400; } .fixed { display: block; font-size: 22px; } .note { margin: 0; } .access { background: #17383f; color: var(--cream); border-color: var(--brass); } .access:hover:not(:disabled) { background: #23525c; }
 
 /* modalità god */
@@ -198,7 +198,7 @@ body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(
 @media (max-width: 580px) { .stockGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .storage { grid-template-columns: minmax(0, 1fr); } }
 
 .p-ledger { width: min(1180px, 100%); height: 100%; } .p-ledger .panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; } .p-ledger .lead { margin: 0 0 8px; }
-.book { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px 1fr; gap: 14px; } .book > * { min-height: 0; overflow-y: auto; } .bookTypes { display: flex; flex-direction: column; gap: 5px; padding-right: 4px; }
+.book { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px 1fr; gap: 14px; } .book > * { min-height: 0; overflow-y: auto; padding: 4px 10px 4px 4px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #b8935c #0000; } .bookTypes { display: flex; flex-direction: column; gap: 5px; }
 .bookType { padding: 5px 8px; text-align: left; border-width: 2px; flex: none; } .bookType > span { display: grid; grid-template-columns: 34px 1fr; align-items: center; column-gap: 8px; font-size: 13px; } .bookType svg, .bookType .pic { width: 34px; height: 34px; grid-row: span 2; } .bookType small { font-weight: 600; opacity: .75; } .bookType[aria-pressed="true"] { background: var(--ink); color: #fff6dd; }
 .book .line { justify-content: space-between; margin: 0 0 8px; } .book .line h3 { margin: 0; } .book .tabs { margin: 0; } .book .tabs button { padding: 5px 10px; font-size: 13px; }
 .bookGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; } .bookItem { display: grid; justify-items: center; gap: 2px; min-height: 92px; padding: 6px 4px; border: 2px dashed #cbb48a; border-radius: 10px; background: #0000000a; font-size: 12px; text-align: center; align-content: center; } .bookItem svg, .bookItem .pic { width: 38px; height: 38px; } div.bookItem .pic { filter: grayscale(1); opacity: .35; }
@@ -325,7 +325,7 @@ body.orbiting > canvas { cursor:grabbing!important; }
 .log .c { color: var(--ch); } .chat input, .chat select { background: #12313a; color: var(--ch, #fff); border-color: var(--ch, #fff); } .chat input::placeholder { color: inherit; opacity: .6; }
 .say { width: max-content; max-width: 260px; margin: 0 auto 4px; white-space: normal; overflow-wrap: anywhere; text-align: center; font-weight: 700; line-height: 1.25; color: #fff; text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 0 0 4px #000; }
 /* nel riquadro dell'inventario si vede solo il personaggio: nomi e comandi restano nascosti */
-.labels:has(~ .overlay.duo:not([hidden])), .hud:has(~ .overlay.duo:not([hidden])) > :not(.toasts) { visibility: hidden; }
+.labels:has(~ .overlay:not(.side):not([hidden])), .hud:has(~ .overlay:not(.side):not([hidden])) > :not(.toasts) { visibility: hidden; }
 body.steering canvas#game-canvas#game-canvas, body.steering #ui-root#ui-root, body.steering #ui-root#ui-root * { cursor: none !important; }
 .spots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .spots button { padding: 5px 4px; background: #fffaf0; border: 2px solid #d3b987; border-radius: 11px; color: var(--ink); } .spots button[aria-pressed=true] { background: #ffe9b8; border-color: var(--orange); color: var(--ink); } .spots button[aria-pressed=true]:hover:not(:disabled) { background: #ffe2a0; } .spots span { display: grid; justify-items: center; gap: 2px; } .spots .thumb, .spots .nothing { width: 38px; height: 38px; } .spots small { font-size: 11px; line-height: 1.15; }
 /* scelta del personaggio */

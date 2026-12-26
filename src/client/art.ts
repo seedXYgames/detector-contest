@@ -94,6 +94,4 @@ export const ICONS = {
   bag: line('<path d="M6 9h12l1.500 12h-15zM9 9V7a3 3 0 0 1 6 0v2"/>'),
   check: line('<path d="M4 13l5 5L20 6" stroke-width="3"/>'),
 };
-/** Medaglia dei traguardi: una moneta appesa a un nastro. */
-export const MEDAL = svg(64, `<path d="M20 6h24l-8 20h-8z" fill="${TEAL}"/><path d="M28 6l4 20 4-20" fill="${CREAM}"/><circle cx="32" cy="41" r="17" fill="${BRASS}"/><circle cx="32" cy="41" r="12"/><path d="M32 33l2.600 5.200 5.700.8-4.100 4 1 5.700-5.200-2.700-5.200 2.700 1-5.700-4.100-4 5.700-.8z" fill="${CREAM}"/>`, 'art');
 export const weatherIcon = (w: Weather, day: boolean): string => (w === 'sun' ? (day ? ICONS.sun : ICONS.moon) : ICONS[w]);
