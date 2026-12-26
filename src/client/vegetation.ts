@@ -18,6 +18,7 @@ import { LOOKS, type Look } from './quality';
 import { realAssets } from './realAssets';
 import { paintAt, woodAt, type C3 } from './terrain';
 import { growBush, growGrass, INDIVIDUALS, SPECIES } from './treeGen';
+import { embossed } from './relief';
 
 /** Gruppo di istanze che si riempie quando il giocatore si sposta. */
 class Pool {
@@ -66,7 +67,7 @@ export class Vegetation {
 
   constructor(private scene: Scene, cast: (m: Mesh) => void) {
     const A = realAssets(), kit = treeKit();
-    const skin = (m: StandardMaterial, tex: string, cut = 0.36) => { const t = A.tex.get(tex)!, n = A.tex.get(`${tex}_n`); t.hasAlpha = true; m.diffuseTexture = t; if (n) m.bumpTexture = n; m.backFaceCulling = false; m.twoSidedLighting = false; m.alphaCutOff = cut; this.wetMats.push(m); return m; };
+    const skin = (m: StandardMaterial, tex: string, cut = 0.36) => { const t = A.tex.get(tex)!, n = A.tex.get(`${tex}_n`); t.hasAlpha = true; m.diffuseTexture = t; if (n) { m.bumpTexture = n; embossed(m); } m.backFaceCulling = false; m.twoSidedLighting = false; m.alphaCutOff = cut; this.wetMats.push(m); return m; };
     // rami e tronchi fra telecamera e personaggio si diradano: non coprono mai la vista
     this.treeMat = skin(airy('trees', scene, 0.35, 0.0085), 'tree'); new FoliagePlugin(this.treeMat, 3.7, true, true, true);
     const bushMat = skin(airy('bushes', scene, 0.5, 0.07), 'tree'); this.fades.push({ p: new FoliagePlugin(bushMat, 2.2, true, true), reach: 'near' });

@@ -16,9 +16,9 @@ export class SurfacePlugin extends MaterialPluginBase {
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCSURF = true; }
   override getSamplers(samplers: string[]): void { samplers.push('bAlb', 'bNor'); }
   override getAttributes(attributes: string[], _s: Scene, _m: AbstractMesh): void { if (!attributes.includes('color')) attributes.push('color'); }
-  override getUniforms() { return { ubo: [{ name: 'dcGloss', size: 1, type: 'float' }], fragment: '#ifdef DCSURF\nuniform float dcGloss;\n#endif\n' }; }
+  override getUniforms() { return { ubo: [{ name: 'dcGloss', size: 1, type: 'float' }, { name: 'dcRelief', size: 1, type: 'float' }], fragment: '#ifdef DCSURF\nuniform float dcGloss;\nuniform float dcRelief;\n#endif\n' }; }
   override isReadyForSubMesh(): boolean { return realAssets().build.isReady() && realAssets().buildN.isReady(); }
-  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat('dcGloss', on.noise); ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
+  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat('dcGloss', on.noise); ubo.updateFloat('dcRelief', on.relief); ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vLp;\nvarying vec3 vLn;\nvarying float vSkin;\n',
@@ -63,6 +63,8 @@ float sGloss,sSheenK;`,
     vec3 a=cross(p2,normalW),b=cross(normalW,p1),T=a*u1.x+b*u2.x,B=a*u1.y+b*u2.y;
     float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-12));
     vec2 d=(n.xy*2.0-1.0)*1.1;
+    // la base è mancina: il segno va girato, e la mappa della pietra ha il verde capovolto
+    if(dcRelief>0.5)d=id==8?vec2(-d.x,d.y):-d;
     normalW=normalize(normalW+(T*d.x+B*d.y)*k);
     // liscio e pulito riflette, fughe, venature e sporco no
     sGloss=clamp((n.z-0.55)*2.4,0.0,1.0)*(1.0-0.6*grime);

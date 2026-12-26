@@ -31,6 +31,8 @@ export class Geo {
   protected skin = 1;
 
   constructor(seed = 1) { this.s = (seed | 0) || 1; }
+  /** Colori che sono metallo: contano solo per i pezzi rifiniti (`Soft`). */
+  iron(..._hexes: number[]): this { return this; }
   /** Colore → materiale fotografico (indici di `BUILD`): vale per tutto ciò che si disegna dopo. */
   paint(id: number, ...hexes: number[]): this { for (const h of hexes) this.skins.set(h, id); return this; }
   get empty(): boolean { return this.idx.length === 0; }

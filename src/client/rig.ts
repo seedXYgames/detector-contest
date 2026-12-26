@@ -12,6 +12,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Tools } from '@babylonjs/core/Misc/tools';
 import type { Scene } from '@babylonjs/core/scene';
 import { airy } from './matter';
+import { embossed } from './relief';
 
 interface Prim { m: string; a: number; bump: boolean; v: number; i: number; p: number; n: number; u: number; us: number; b: number; w: number; x: number }
 export interface RigInfo { bones: number; top: number; prims: Prim[]; clips: { n: number; q: number; t: number }[] }
@@ -29,7 +30,7 @@ export class RigPack {
     if (old) return old;
     const m = airy(`rig.${s.m}`, scene, 2), t = new Texture(this.urls[`${s.m}.webp`], scene);
     t.anisotropicFilteringLevel = 8; m.diffuseTexture = t; m.diffuseColor.setAll(this.gain(s.m)); m.specularColor.setAll(0.05);
-    if (s.bump) { m.bumpTexture = new Texture(this.urls[`${s.m}_n.webp`], scene); m.bumpTexture.level = 0.9; }
+    if (s.bump) { m.bumpTexture = new Texture(this.urls[`${s.m}_n.webp`], scene); m.bumpTexture.level = 0.9; embossed(m); }
     // capelli e ciglia: ritagliati, visibili dai due lati
     if (s.a) { t.hasAlpha = true; m.alphaCutOff = 0.4; m.backFaceCulling = false; m.twoSidedLighting = false; }
     this.mats.set(s.m, m);

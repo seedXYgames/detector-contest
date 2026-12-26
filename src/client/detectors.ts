@@ -9,7 +9,7 @@ const TIER:Record<string,[0|1|2,number]>={grillo:[0,0x92e4cc],riccio:[0,0xffa84a
 export function detectorParts(key:string,G=Geo) {
   const model=DETECTORS.find(d=>d.key===key)??DETECTORS[0],[grade,led]=TIER[model.key]??TIER.grillo,lacquer=parseInt(model.color.slice(1),16);
   const a=new G(2),r=new G(3),carbon=0x182530, alloy=model.key==='falco'?0x8d2f2a:[0x65818a,0xb9cdd5,0xf6cb5b][grade];
-  a.jit=r.jit=0.026;
+  a.jit=r.jit=0.026;a.iron(alloy);r.iron(alloy);
   a.cyl(0,0,0.352,0.02,0.013,1.296,carbon,'z',12);
   a.cyl(0,0,0.191,0.03,0.026,0.246,lacquer,'z',12);
   for(const z of [-0.29,-0.06,0.04,0.308,0.62,0.94])a.cyl(0,0,z,0.026,0.026,0.023,alloy,'z',12);

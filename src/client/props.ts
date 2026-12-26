@@ -6,6 +6,7 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { airy } from './matter';
 import { realAssets } from './realAssets';
+import { embossed } from './relief';
 
 /** Modello, punto d'appoggio, rotazione e scala (unica o per asse). I modelli di `assets/town` guardano +z. */
 export interface Prop { model: string; variant?: number; x: number; y: number; z: number; yaw?: number; scale?: number | [number, number, number]; pitch?: number; /** luminosità del colore, 1 = come gli altri */ tone?: number }
@@ -17,7 +18,7 @@ export function modelMaterial(scene: Scene, name: string, sway = 0, threshold = 
   if (old) return old;
   const A = realAssets(), i = A.mats[name], m = airy(`model.${name}`, scene, threshold, sway), t = A.tex.get(name), n = A.tex.get(`${name}_n`);
   if (t) m.diffuseTexture = t; else m.diffuseColor.set(i.c[0], i.c[1], i.c[2]);
-  if (n) m.bumpTexture = n;
+  if (n) { m.bumpTexture = n; embossed(m); }
   if (i.a === 'M' && t) { t.hasAlpha = true; m.backFaceCulling = false; m.twoSidedLighting = false; m.alphaCutOff = 0.36; }
   m.specularColor.set(0.06, 0.06, 0.06);
   mats.set(key, m);

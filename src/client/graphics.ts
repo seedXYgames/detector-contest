@@ -1,7 +1,7 @@
 // \grafica: accende e spegne gli effetti uno per uno e misura quanto costano. Vale solo per chi lo scrive e non si salva.
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { button, el } from './dom';
-import { CALLED, effectNamed, EFFECTS, on, type Effect } from './effects';
+import { CALLED, effectNamed, EFFECTS, on, turn, type Effect } from './effects';
 import { getLang } from './i18n';
 
 const it = (): boolean => getLang() === 'it';
@@ -34,7 +34,7 @@ export class Graphics {
     this.say(`${label(e)}: ${on[e] ? (it() ? 'acceso' : 'on') : it() ? 'spento' : 'off'}`);
     return true;
   }
-  private set(e: Effect, yes: boolean): void { if (this.trial) return; on[e] = yes ? 1 : 0; this.paint(); }
+  private set(e: Effect, yes: boolean): void { if (this.trial) return; turn(e, yes ? 1 : 0); this.paint(); }
   private paint(): void {
     this.box.querySelector('b')!.textContent = it() ? 'Effetti grafici' : 'Graphics effects'; this.box.querySelector('.row button')!.textContent = it() ? 'Misura i costi' : 'Measure costs';
     for (const [e, c] of this.boxes) { c.checked = on[e] > 0; c.disabled = !!this.trial; c.nextElementSibling!.textContent = label(e); }
@@ -67,9 +67,9 @@ export class Graphics {
     if (++T.n > WARM) T.got[T.phase].push(cost);
     if (T.n < WARM + TAKE) return;
     T.n = 0;
-    if (T.phase === 0) { T.phase = 1; on[T.e] = 0; return; }
+    if (T.phase === 0) { T.phase = 1; turn(T.e, 0); return; }
     const a = median(T.got[0]), b = median(T.got[1]);
-    on[T.e] = T.was; T.full.push(a);
+    turn(T.e, T.was); T.full.push(a);
     this.say(`${label(T.e)}: ${ms(Math.max(0, a - b))} ms (${it() ? 'da' : 'from'} ${Math.round(1000 / Math.max(b, 0.1))} ${it() ? 'a' : 'to'} ${Math.round(1000 / Math.max(a, 0.1))} fps ${it() ? 'possibili' : 'possible'})`);
     const next = T.queue.shift();
     if (next) { T.e = next; T.phase = 0; T.got = [[], []]; return; }

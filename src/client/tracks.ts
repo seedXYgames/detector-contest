@@ -10,6 +10,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { valueNoise2 } from '../shared/rng';
 import { air } from './matter';
 import { torchLit } from './torch';
+import { embossed } from './relief';
 
 /** Durata di un'orma in secondi, larghezza e lunghezza in metri. */
 const KINDS = { foot: { many: 1600, life: 300, w: 0.34, l: 0.46 }, paw: { many: 400, life: 200, w: 0.19, l: 0.22 }, tyre: { many: 3200, life: 260, w: 0.42, l: 0.5 }, skid: { many: 900, life: 45, w: 0.16, l: 0.34 } };
@@ -52,7 +53,7 @@ class Prints {
     for (let i = 0; i < many; i++) this.c[i * 4 + 3] = 0;
     const mat = new StandardMaterial(`print.${kind}`, scene);
     if (typeof draw === 'function') { const tex = new DynamicTexture(`print.${kind}`, { width: 128, height: 256 }, scene, true); draw(tex.getContext() as unknown as CanvasRenderingContext2D); tex.hasAlpha = true; tex.update(); mat.diffuseTexture = tex; }
-    else { const p = pit(scene, w, l, draw.soft, draw.edge, !!draw.ends); mat.diffuseTexture = p.tex; mat.bumpTexture = p.bump; mat.useParallax = mat.useParallaxOcclusion = true; mat.parallaxScaleBias = DEPTH / l; torchLit(mat); }
+    else { const p = pit(scene, w, l, draw.soft, draw.edge, !!draw.ends); mat.diffuseTexture = p.tex; mat.bumpTexture = p.bump; embossed(mat); mat.useParallax = mat.useParallaxOcclusion = true; mat.parallaxScaleBias = DEPTH / l; torchLit(mat); }
     mat.useAlphaFromDiffuseTexture = true; mat.specularColor.set(0, 0, 0); mat.maxSimultaneousLights = 8; mat.zOffset = -3; mat.backFaceCulling = false;
     const mesh = (this.mesh = new Mesh(`prints.${kind}`, scene)), v = new VertexData();
     v.positions = [-w / 2, 0, -l / 2, w / 2, 0, -l / 2, w / 2, 0, l / 2, -w / 2, 0, l / 2]; v.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]; v.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; v.indices = [0, 1, 2, 0, 2, 3]; v.applyToMesh(mesh);

@@ -92,7 +92,7 @@ export class Clay {
 }
 
 /** Finiture dei personaggi, lette da `Coat`. */
-export const enum Stuff { Plain = -1, Skin, Cloth, Knit, Denim, Leather, Hair, Gloss, Metal, Fur, /** metallo che brilla, un valore per grado */ Shine, Shine7, Shine8, Shine9, /** cristallo acceso */ Gem }
+export const enum Stuff { Plain = -1, Skin, Cloth, Knit, Denim, Leather, Hair, Gloss, Metal, Fur, /** metallo che brilla, un valore per grado */ Shine, Shine7, Shine8, Shine9, /** cristallo acceso */ Gem, /** ferro degli attrezzi: come `Plain`, ma graffiato */ Iron }
 
 /** Come `Geo`, ma ogni primitiva nasce smussata e con le normali morbide. */
 export class Soft extends Geo {
@@ -102,7 +102,9 @@ export class Soft extends Geo {
   /** Grado del luccichio: metalli e cuoi diventano lucenti. */
   glow = 0;
   of(s: Stuff): this { this.stuff = this.glow && (s === Stuff.Metal || s === Stuff.Leather) ? Stuff.Shine + this.glow - 1 : s; return this; }
-  protected override c3(hex: number): V3 { const c = super.c3(hex); this.skin = this.stuff < 0 ? 1 : (this.stuff + 1) / 16; return c; }
+  protected override c3(hex: number): V3 { const c = super.c3(hex); this.skin = this.stuff < 0 ? (this.irons.has(hex) ? (Stuff.Iron + 1) / 16 : 1) : (this.stuff + 1) / 16; return c; }
+  private irons = new Set<number>();
+  override iron(...hexes: number[]): this { for (const h of hexes) this.irons.add(h); return this; }
 
   private emit(s: Surface, hex: number, tint?: (i: number) => number): void {
     const m = this.m, c = this.c3(hex), base = this.pos.length / 3, P = s.pos, N = s.nor;

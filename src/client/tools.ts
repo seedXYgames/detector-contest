@@ -6,7 +6,7 @@ const GRIP = 0x24343a;
 const hex = (c: string): number => parseInt(c.slice(1), 16);
 
 export function spadeParts(shovel: DiggerModel, G = Geo): { geo: Geo; long: number } {
-  const s = new G(1), blade = hex(shovel.color), steel = 0xc3cccc;
+  const s = new G(1), blade = hex(shovel.color), steel = 0xc3cccc; s.iron(blade, steel);
   const len = 0.46 + (shovel.radius - 0.13) * 1.75;
   const w = shovel.radius * 0.96, neck = len - 0.19;
   s.cyl(0,0,neck/2,0.019,0.016,neck,0x92613c,'z');
@@ -66,7 +66,7 @@ export function spadeParts(shovel: DiggerModel, G = Geo): { geo: Geo; long: numb
 }
 
 export function probeParts(probe: PinpointerModel, G = Geo): { geo: Geo; long: number } {
-  const p = new G(1), kind = probe.key, premium = kind === 'pungiglione', color = hex(probe.color), brass = 0xe3b448, steel = 0xc3cccc;
+  const p = new G(1), kind = probe.key, premium = kind === 'pungiglione', color = hex(probe.color), brass = 0xe3b448, steel = 0xc3cccc; p.iron(brass, steel);
   if (kind === 'ago') {
     p.cyl(0,0,0.08,0.021,0.026,0.16,color,'z',18).cyl(0,0,-0.004,0.026,0.026,0.012,GRIP,'z',18).cyl(0,0,0.168,0.026,0.012,0.022,GRIP,'z',18).cyl(0,0,0.24,0.0095,0.003,0.13,steel,'z',14);
     for (let i=0;i<6;i++) p.cyl(0,0,0.03+i*0.015,0.0245+i*0.0004,0.0245+i*0.0004,0.005,GRIP,'z',18); p.box(0,-0.025,0.135,0.014,0.007,0.022,brass);
@@ -111,7 +111,7 @@ export function holsterParts(G = Geo): Geo {
 
 /** Magnete da pesca: l'occhiello della corda sta nell'origine, il disco lungo +z. */
 export function magnetParts(m: MagnetModel, G = Geo): Geo {
-  const g = new G(1), shell = hex(m.color), steel = 0xc3cccc, k = m.key, i = k === 'polpo' ? 1 : k === 'kraken' ? 2 : 0, z = 0.062;
+  const g = new G(1), shell = hex(m.color), steel = 0xc3cccc, k = m.key, i = k === 'polpo' ? 1 : k === 'kraken' ? 2 : 0, z = 0.062; g.iron(shell, steel);
   const [r, h] = ({ granchio: [0.054, 0.028], polpo: [0.06, 0.036], anguilla: [0.041, 0.064], razza: [0.07, 0.022], squalo: [0.061, 0.05], balena: [0.072, 0.054], kraken: [0.069, 0.044] } as Record<string, [number, number]>)[k] ?? [0.05, 0.03];
   g.push().tr(0, 0, 0.016).ry(Math.PI / 2).ring(0, 0, 0, 0.0165, 0.0085, steel, 18).pop();
   g.cyl(0, 0, 0.044, 0.0085, 0.0085, 0.034, steel, 'z', 14).cyl(0, 0, 0.055, 0.017, 0.017, 0.013, GRIP, 'z', 6);
