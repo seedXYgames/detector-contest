@@ -1,6 +1,6 @@
 // Marker comprati all'emporio: bandierine piantate nel mondo, con il nome di chi le ha messe.
 // Nel mondo le vedono tutti; sulla mappa quelle altrui compaiono solo dopo averle viste piantate.
-import type { Skin } from './skin';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { MarkerView } from '../shared/protocol';
@@ -21,7 +21,7 @@ function recall(): number[] { try { return JSON.parse(localStorage.getItem(KEY) 
 interface Planted { view: MarkerView; mesh: Mesh | null; label: HTMLElement | null }
 export class Flags {
   private all = new Map<number, Planted>();
-  constructor(private scene: Scene, private mat: Skin, private labels: HTMLElement) {}
+  constructor(private scene: Scene, private mat: StandardMaterial, private labels: HTMLElement) {}
 
   /** Marker altrui già visti da vicino: si ricordano anche riaprendo il gioco. */
   private seen = new Set<number>(recall());

@@ -2,7 +2,7 @@
 // e si sfuma fra due movimenti; niente gerarchia da percorrere.
 import { Bone } from '@babylonjs/core/Bones/bone';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
-import type { Skin } from './skin';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -21,14 +21,14 @@ const REACH = 2.5, SHIFT = 3;
 /** Una cartella di corpi: numeri in un file solo, immagini accanto. */
 export class RigPack {
   private file: Promise<ArrayBuffer> | null = null;
-  private mats = new Map<string, Skin>();
+  private mats = new Map<string, StandardMaterial>();
   constructor(private urls: Record<string, string>, private bin: string, private gain: (skin: string) => number) {}
   data(): Promise<ArrayBuffer> { return (this.file ??= Tools.LoadFileAsync(this.urls[this.bin], true)); }
-  material(scene: Scene, s: Prim): Skin {
+  material(scene: Scene, s: Prim): StandardMaterial {
     const old = this.mats.get(s.m);
     if (old) return old;
     const m = airy(`rig.${s.m}`, scene, 2), t = new Texture(this.urls[`${s.m}.webp`], scene);
-    t.anisotropicFilteringLevel = 8; m.diffuseTexture = t; m.diffuseColor.setAll(this.gain(s.m)); m.roughness = 0.88; m.moves = true; m.rim = 0.5;
+    t.anisotropicFilteringLevel = 8; m.diffuseTexture = t; m.diffuseColor.setAll(this.gain(s.m)); m.specularColor.setAll(0.05);
     if (s.bump) { m.bumpTexture = new Texture(this.urls[`${s.m}_n.webp`], scene); m.bumpTexture.level = 0.9; }
     // capelli e ciglia: ritagliati, visibili dai due lati
     if (s.a) { t.hasAlpha = true; m.alphaCutOff = 0.4; m.backFaceCulling = false; m.twoSidedLighting = false; }

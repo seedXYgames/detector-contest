@@ -1,5 +1,5 @@
 // Picchetti con bandierina attorno all'ultima tappa di una mappa del tesoro: il pezzo è sepolto lì in mezzo.
-import type { Skin } from './skin';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { TreasureView } from '../shared/protocol';
@@ -11,7 +11,7 @@ const LAST_STEP = 2, COUNT = 12, TALL = 0.55;
 
 export class Stakes {
   private rings = new Map<number, Mesh>();
-  constructor(private scene: Scene, private mat: Skin) {}
+  constructor(private scene: Scene, private mat: StandardMaterial) {}
   clear(): void { for (const m of this.rings.values()) m.dispose(); this.rings.clear(); }
   /** Rifà solo ciò che è cambiato. */
   set(w: World, maps: TreasureView[]): void {

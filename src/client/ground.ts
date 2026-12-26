@@ -1,6 +1,6 @@
 // Terreno a settori con buche vere: solo le celle toccate da uno scavo passano a una griglia fine.
 import type { Scene } from '@babylonjs/core/scene';
-import type { Skin } from './skin';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { dugAt, extent, heapAt, heapRide } from '../shared/holes';
@@ -31,7 +31,7 @@ class Patch {
 
 export class Ground {
   readonly holes = new Map<number, HoleView & { until: number }>();
-  readonly material: Skin;
+  readonly material: StandardMaterial;
   private readonly tiles: number;
   private coarse: (Mesh | null)[];
   private sectors = new Map<number, Mesh>();

@@ -53,7 +53,7 @@ uniform vec4 uColor;uniform float uRound;
 void main(void){
   float a=uRound>0.5?smoothstep(1.0,0.25,length(vec2(vUv.x,vUv.y*2.0-1.0))):(1.0-abs(vUv.x))*smoothstep(0.0,0.2,vUv.y)*smoothstep(1.0,0.6,vUv.y);
   a*=uColor.a*vFade;
-  gl_FragColor=vec4(min(pow(max(uColor.rgb*vLight,vec3(0.0)),vec3(2.2)),vec3(1.8))*a,a);
+  gl_FragColor=vec4(uColor.rgb*vLight*a,a);
 }`;
 
 export interface FxDensity { rain: number; snow: number; debris: number; motes: number }

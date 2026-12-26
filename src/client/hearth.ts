@@ -1,6 +1,5 @@
 // Il camino della stazione: acceso dalle 17 alle 10. Chi lo accende e lo spegne cambia ogni giorno e ci va a piedi.
 // Tutto deriva dall'ora del server: ogni giocatore vede la stessa persona nello stesso momento.
-import { glow } from './out';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -69,7 +68,7 @@ export class Blaze {
   constructor(scene: Scene, private at: V3, spread: [number, number], private tall: number, private flue: V3) {
     const soft = (name: string, draw: (c: CanvasRenderingContext2D) => void): StandardMaterial => {
       const x = new DynamicTexture(name, { width: 128, height: 128 }, scene, true); draw(x.getContext() as unknown as CanvasRenderingContext2D); x.hasAlpha = true; x.update();
-      const m = new StandardMaterial(name, scene); m.diffuseTexture = x; m.opacityTexture = x; m.emissiveTexture = x; m.disableLighting = true; m.backFaceCulling = false; m.specularColor.set(0, 0, 0); return glow(m, /smoke|fumo/.test(name) ? 1 : 3.2);
+      const m = new StandardMaterial(name, scene); m.diffuseTexture = x; m.opacityTexture = x; m.emissiveTexture = x; m.disableLighting = true; m.backFaceCulling = false; m.specularColor.set(0, 0, 0); return m;
     };
     // tre forme diverse: le lingue non sembrano mai lo stesso disegno
     const flames = [0, 1, 2].map((k) => {
@@ -83,7 +82,7 @@ export class Blaze {
     const spark = soft('spark', (c) => { const q = c.createRadialGradient(64, 64, 2, 64, 64, 60); q.addColorStop(0, 'rgba(255,220,140,1)'); q.addColorStop(0.3, 'rgba(255,140,40,.8)'); q.addColorStop(1, 'rgba(255,80,10,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128); });
     spark.alphaMode = Constants.ALPHA_ADD; spark.emissiveColor.set(1.6, 1.3, 1);
     this.smoke = soft('smoke', (c) => { const q = c.createRadialGradient(64, 64, 4, 64, 64, 62); q.addColorStop(0, 'rgba(205,205,205,.4)'); q.addColorStop(1, 'rgba(205,205,205,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128); });
-    this.ember = new StandardMaterial('ember', scene); this.ember.disableLighting = true; glow(this.ember, 3.4);
+    this.ember = new StandardMaterial('ember', scene); this.ember.disableLighting = true;
     const card = (name: string, mat: StandardMaterial, foot: number, face: number): Mesh => { const m = new Mesh(name, scene), v = new VertexData(); v.positions = [-0.5, -foot, 0, 0.5, -foot, 0, 0.5, 1 - foot, 0, -0.5, 1 - foot, 0]; v.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; v.normals = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]; v.indices = [0, 1, 2, 0, 2, 3]; v.applyToMesh(m); m.material = mat; m.isPickable = false; m.setEnabled(false); m.billboardMode = face; return m; };
     for (let i = 0; i < 9; i++) { const m = card('flame', flames[i % 3], 0.04, Mesh.BILLBOARDMODE_Y), a = i * 2.4, r = Math.sqrt(i / 9); m.metadata = [Math.cos(a) * r * spread[0], Math.sin(a) * r * spread[1], 1.15 - 0.55 * r]; this.flames.push(m); }
     for (let i = 0; i < 9; i++) this.puffs.push(card('smoke', this.smoke, 0.5, Mesh.BILLBOARDMODE_ALL));

@@ -1,5 +1,4 @@
 // Ogni tanto, sopra il bosco, passa qualcosa che non dovrebbe esserci. Nessun avviso: chi guarda in su lo vede, e in lontananza si spegne come un vecchio televisore.
-import { glow as lamp } from './out';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
@@ -25,7 +24,7 @@ export class Ufo {
 
   constructor(scene: Scene) {
     this.root = new TransformNode('ufo', scene);
-    const plain = (name: string): StandardMaterial => { const m = new StandardMaterial(name, scene); m.disableLighting = true; m.fogEnabled = false; m.specularColor.set(0, 0, 0); return lamp(m, /hull/.test(name) ? 1 : 2.8); };
+    const plain = (name: string): StandardMaterial => { const m = new StandardMaterial(name, scene); m.disableLighting = true; m.fogEnabled = false; m.specularColor.set(0, 0, 0); return m; };
     this.hull = plain('ufo.hull');
     const body = new Geo(5); body.segs = 28;
     body.sphere(0, 0, 0, 11, 1.7, 11, 0x9aa4a8, 28, 10); body.sphere(0, 1.2, 0, 4.4, 3.1, 4.4, 0xc4d2d6, 20, 10); body.sphere(0, -1, 0, 5.5, 1.5, 5.5, 0x596367, 20, 8);

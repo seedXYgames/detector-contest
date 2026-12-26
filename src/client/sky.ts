@@ -119,8 +119,7 @@ void main(void){
     }
     col=mix(col,uFog,1.0-smoothstep(-0.02,0.095,d.y+uC.w*0.00055));
   }
-  // in lineare e sotto la soglia del bagliore: il cielo non deve brillare. Alfa = distanza, qui infinita
-  gl_FragColor=vec4(min(pow(max(col,vec3(0.0)),vec3(2.2)),vec3(1.8)),4000.0);
+  gl_FragColor=vec4(col,1.0);
 }`;
 
 /** Uniform vettoriali persistenti: registrati una volta e poi mutati (nessuna allocazione per frame). */
