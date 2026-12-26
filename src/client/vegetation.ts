@@ -2,7 +2,7 @@
 // Tronchi e massi stanno esattamente dove li mette la mappa condivisa: sono ostacoli. Tutto il resto (erba, felci, getti) è solo
 // decorazione che si attraversa, nasce a riquadri ed è sempre uguale per lo stesso seme.
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { Skin } from './skin';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -23,7 +23,7 @@ import { growBush, growGrass, INDIVIDUALS, SPECIES } from './treeGen';
 class Pool {
   readonly mesh: Mesh;
   private mats = new Float32Array(16 * 64); private cols = new Float32Array(4 * 64); private cap = 64; n = 0;
-  constructor(scene: Scene, name: string, vd: VertexData, material: StandardMaterial, readonly shadow: boolean) {
+  constructor(scene: Scene, name: string, vd: VertexData, material: Skin, readonly shadow: boolean) {
     const m = (this.mesh = new Mesh(name, scene));
     vd.applyToMesh(m); m.material = material; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.receiveShadows = true; m.hasVertexAlpha = false;
     this.bind(); m.setEnabled(false);
@@ -50,9 +50,9 @@ interface Tile { mats: Float32Array[]; cols: Float32Array[] }
 const TILE = 16, CHUNK = 88;
 
 export class Vegetation {
-  private meadow: StandardMaterial;
-  private treeMat: StandardMaterial; private farMat: StandardMaterial;
-  private wetMats: StandardMaterial[] = [];
+  private meadow: Skin;
+  private treeMat: Skin; private farMat: Skin;
+  private wetMats: Skin[] = [];
   private fades: { p: FoliagePlugin; reach: 'plants' | 'grass' | 'near' }[] = [];
   private nearTrees: Pool[] = []; private midTrees: Pool[] = []; private rockPools: Pool[] = []; private stumps: Pool[] = []; private bushes: Pool[] = [];
   private scatter: Pool[] = [];
@@ -66,12 +66,12 @@ export class Vegetation {
 
   constructor(private scene: Scene, cast: (m: Mesh) => void) {
     const A = realAssets(), kit = treeKit();
-    const skin = (m: StandardMaterial, tex: string, cut = 0.36) => { const t = A.tex.get(tex)!, n = A.tex.get(`${tex}_n`); t.hasAlpha = true; m.diffuseTexture = t; if (n) m.bumpTexture = n; m.backFaceCulling = false; m.twoSidedLighting = false; m.alphaCutOff = cut; this.wetMats.push(m); return m; };
+    const skin = (m: Skin, tex: string, cut = 0.36) => { const t = A.tex.get(tex)!, n = A.tex.get(`${tex}_n`); t.hasAlpha = true; m.diffuseTexture = t; if (n) m.bumpTexture = n; m.backFaceCulling = false; m.twoSidedLighting = false; m.alphaCutOff = cut; this.wetMats.push(m); return m; };
     // rami e tronchi fra telecamera e personaggio si diradano: non coprono mai la vista
     this.treeMat = skin(airy('trees', scene, 0.35, 0.0085), 'tree'); new FoliagePlugin(this.treeMat, 3.7, true, true, true);
     const bushMat = skin(airy('bushes', scene, 0.5, 0.07), 'tree'); this.fades.push({ p: new FoliagePlugin(bushMat, 2.2, true, true), reach: 'near' });
     this.farMat = airy('far-trees', scene, 0.45); this.farMat.diffuseTexture = kit.atlas; this.farMat.alphaCutOff = 0.3; this.farMat.backFaceCulling = false; new ImpostorPlugin(this.farMat);
-    const pool = (name: string, vd: VertexData, m: StandardMaterial, shadow: boolean) => { const p = new Pool(scene, name, vd, m, shadow); if (shadow) cast(p.mesh); return p; };
+    const pool = (name: string, vd: VertexData, m: Skin, shadow: boolean) => { const p = new Pool(scene, name, vd, m, shadow); if (shadow) cast(p.mesh); return p; };
     const solid = (name: string) => { const fresh = !this.wetMats.includes(modelMaterial(scene, name, 0, 0.3)), m = modelMaterial(scene, name, 0, 0.3); if (fresh) { new FoliagePlugin(m, 2.4, false, false); this.wetMats.push(m); } return m; };
     for (let k = 0; k < SPECIES * INDIVIDUALS; k++) { this.nearTrees.push(pool(`tree-a${k}`, kit.near[k], this.treeMat, true)); this.midTrees.push(pool(`tree-b${k}`, kit.mid[k], this.treeMat, true)); }
     this.rockVars = [...A.models.get('rock_moss_set_01')!, ...A.models.get('rock_moss_set_02')!, ...A.models.get('namaqualand_boulder_02')!].filter((v) => v.dim[1] > 0.3 * v.size && Math.min(v.dim[0], v.dim[2]) > 0.55 * v.size);
@@ -80,8 +80,8 @@ export class Vegetation {
     for (let k = 0; k < 3; k++) this.bushes.push(pool(`bush${k}`, toVertexData(growBush(k)), bushMat, true));
     // sottobosco: l'ordine dei tipi è quello di `tile`
     this.meadow = skin(airy('meadow',scene,0.75,0.08),'grass',0.19);
-    new FoliagePlugin(this.meadow, 9, false, false);
-    const grass = skin(airy('grass', scene, 0.75, 0.2), 'grass'); this.fades.push({ p: new FoliagePlugin(grass, 0.8, false, false), reach: 'grass' });
+    new FoliagePlugin(this.meadow, 9, false, false, false, true);
+    const grass = skin(airy('grass', scene, 0.75, 0.2), 'grass'); this.fades.push({ p: new FoliagePlugin(grass, 0.8, false, false, false, true), reach: 'grass' });
     for (let k = 0; k < 2; k++) this.scatter.push(pool(`grass${k}`, toVertexData(growGrass(k)), grass, false));
     for (const [name, n, sway] of [['fern_02', 4, 0.16], ['shrub_03', 4, 0.12], ['nettle_plant', 3, 0.14]] as const) {
       const m = modelMaterial(scene, name, sway, 0.6); this.wetMats.push(m); this.fades.push({ p: new FoliagePlugin(m, 1.6, false, true), reach: 'plants' });
@@ -90,7 +90,7 @@ export class Vegetation {
   }
   setLook(l: Look): void { this.look = l; for (const f of this.fades) f.p.end = f.reach === 'near' ? l.near : l[f.reach]; this.refresh(); }
   refresh(): void { this.at.x = 1e9; }
-  setWet(wet: number): void { const s = mix(0.02, 0.16, wet); for (const m of [...this.wetMats, this.farMat]) { m.specularColor.set(s, s, s); m.specularPower = mix(20, 48, wet); } }
+  
 
   private cell(x: number, z: number): number { const g = this.world!.grid, c = (v: number) => Math.max(0, Math.min(this.side - 1, Math.floor((v + g) / CHUNK))); return c(z) * this.side + c(x); }
   private stand(n: number, pools: Pool[]): Stand { return { m: new Float32Array(n * 16), c: new Float32Array(n * 4).fill(1), kind: new Uint8Array(n), cells: Array.from({ length: this.side ** 2 }, () => []), pools }; }

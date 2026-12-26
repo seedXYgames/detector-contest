@@ -9,7 +9,7 @@ import { Effect } from '@babylonjs/core/Materials/effect';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import '@babylonjs/core/Engines/Extensions/engine.renderTarget';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { Skin } from './skin';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
@@ -77,7 +77,7 @@ export function prepareTrees(assets: RealAssets): Promise<TreeKit> {
 }
 
 export class ImpostorPlugin extends MaterialPluginBase {
-  constructor(material: StandardMaterial) { super(material, 'DcImpostor', 205, { DCIMP: false }, true, true); }
+  constructor(material: Skin) { super(material, 'DcImpostor', 205, { DCIMP: false }, true, true); }
   override getClassName(): string { return 'DcImpostor'; }
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCIMP = true; }
   override getAttributes(attributes: string[], _s: Scene, _m: AbstractMesh): void { attributes.push('imp', 'impSize'); }
@@ -85,7 +85,7 @@ export class ImpostorPlugin extends MaterialPluginBase {
   override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat4('dcSwap', swap.x, swap.z, swap.r, swap.band); ubo.updateFloat4('dcEye', swap.eyeX, swap.eyeZ, 0, 0); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     // dove l'albero vero lascia un punto vuoto il quadro lo riempie: nessuno scatto nel passaggio
-    if (type === 'fragment') return { ...KEEP_LEAVES, CUSTOM_FRAGMENT_MAIN_BEGIN: `
+    if (type === 'fragment') return { ...KEEP_LEAVES, CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'dcThin=vec3(0.5,0.6,0.2)*dcOn.w;dcGloss=0.1;\n', CUSTOM_FRAGMENT_MAIN_BEGIN: `
 #ifdef DCIMP
 if((distance(vPositionW.xz,dcSwap.xy)-dcSwap.z)/dcSwap.w+1.0<=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))))discard;
 #endif` };
