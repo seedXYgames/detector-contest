@@ -1,4 +1,5 @@
 // Caddy: forma, ruote che girano e inclinazione sul terreno. Una forma per colore, ripetuta con istanze.
+import { airy } from './matter';
 import { glows } from './glow';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -74,7 +75,9 @@ export class CaddyFleet {
   constructor(private scene: Scene, mat: Material, private cast: (m: Mesh) => void) {
     this.lit = new StandardMaterial('caddy-lamp', scene); this.lit.specularColor.set(0, 0, 0); this.lit.maxSimultaneousLights = 8; glows(this.lit, 1);
     const make = (name: string, draw: (g: Geo) => void, m: Material) => { const g = new Geo(3); draw(g); const q = g.build(name, scene, m); q.isVisible = false; q.isPickable = false; q.receiveShadows = true; return q; };
-    this.paint = (i) => { let m = this.shapes.get(i); if (!m) this.shapes.set(i, (m = make(`caddy${i}`, (g) => body(g, parseInt(CADDY_COLORS[i].color.slice(1), 16)), mat))); return m; };
+    const finish = airy('caddy-body', scene, .42, 0, true);
+    finish.specularColor.set(.06, .06, .05);
+    this.paint = (i) => { let m = this.shapes.get(i); if (!m) this.shapes.set(i, (m = make(`caddy${i}`, (g) => body(g, parseInt(CADDY_COLORS[i].color.slice(1), 16)), finish))); return m; };
     this.lamp = make('caddy-lamps', lamps, this.lit); this.tyre = make('caddy-wheel', wheel, mat); this.helm = make('caddy-helm', helm, mat);
   }
 

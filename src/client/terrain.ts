@@ -102,7 +102,7 @@ void gLayer(float k,vec2 p,vec2 dx,vec2 dy,float s,float alt,out vec3 c,out vec3
     n2.xy=(n2.xy*2.0-1.0)*R*0.5+0.5;c=mix(c,c2,alt);n=mix(n,n2,alt);
   }
 }
-vec3 gNw;float gWetK;`,
+vec3 gNw;float gWetK,gSnow;vec3 gSnowColor;`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 {
   vec2 gx=dFdx(vGp),gy=dFdy(vGp);
@@ -133,8 +133,17 @@ vec3 gNw;float gWetK;`,
   // tra i sassi e nelle conche entra meno luce; il selciato resta com'è
   if(dcCrease>0.5)baseColor.rgb*=1.0-0.34*smoothstep(0.5,0.14,nac.z)*(1.0-far)*(1.0-wc);
   vec2 gn=(nac.xy*2.0-1.0)*mix(1.25,0.35,far)*(1.0-0.6*earth);
-  float sn=airA.x*(1.0-vGw.z)*smoothstep(airA.w,airA.w+0.3,normalW.y);
-  if(sn>0.01){vec3 c5,n5;gLayer(5.0,vGp,gx,gy,0.3,alt,c5,n5);gn=mix(gn,(n5.xy*2.0-1.0)*0.9,sn);}
+  gSnow=0.0;gSnowColor=vec3(0.0);
+  if(airA.x>0.002){
+    float drift=(gVn(vGp*vec2(.26,.13)+4.)-.5)*.49+br*.29+fineN*.16;
+    float fill=airA.x+drift+(.5-nac.z)*.12;
+    float patches=smoothstep(.31,.87,fill);
+    gSnow=mix(airA.x*.48,.66+.34*smoothstep(.52,.92,airA.x),patches)*smoothstep(0.,.16,airA.x)*smoothstep(airA.w,airA.w+.3,normalW.y);
+    vec3 c5,n5;gLayer(5.0,vGp,gx,gy,0.3,alt,c5,n5);
+    gSnowColor=vec3(.81,.87,.96)*(.78+.27*c5.r+.11*drift+.08*fineN);
+    gn=mix(gn,(n5.xy*2.-1.)*.82,gSnow*(1.-earth));
+  }
+  float sn=gSnow*(1.-earth);
   gNw=normalize(normalW+vec3(gn.x,0.0,gn.y)*0.95);
   // pozze: con la pioggia l'acqua riempie le conche
   gWetK=airA.y*(1.0-sn)*(1.0-earth)*(0.35+0.65*smoothstep(0.55,0.2,nac.z)*smoothstep(0.35,0.7,gVn(vGp*0.35))*smoothstep(0.93,0.99,normalW.y));

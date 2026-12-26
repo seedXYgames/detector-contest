@@ -5,6 +5,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Effect } from '@babylonjs/core/Materials/effect';
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { Lightning } from './lightning';
 import { fog } from './fog';
 import { clamp01, dirFromAzEl, sstep, type RGB, type SkyPalette, type SkyState, type WeatherState } from './envMath';
 
@@ -28,19 +29,13 @@ uniform vec4 uA; // sunGlowAmount, starVis, cloud, time
 uniform vec4 uB; // moonPhase, moonVis, starSeed, fogSky
 uniform vec4 uC; // cloudOffset.xy
 uniform vec4 uBolt;
+uniform sampler2D uChannels;
 uniform vec4 uShaft; // verso il sole, raggi accesi
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float h31(vec3 p){p=fract(p*vec3(0.1031,0.1030,0.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=0.5,s=0.0;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec2(17.1,9.2);a*=0.5;}return s;}
-float bend(float y,float seed){
-  vec2 p=vec2(y,seed);
-  return (vn(p*9.)-.5)*.136+(vn(p*34.)-.5)*.057+(vn(p*105.)-.5)*.023+(vn(p*280.)-.5)*.009;
-}
-float arcLight(float r){
-  return 3.2*exp(-abs(r)*620.)+.64*exp(-abs(r)*93.);
-}
 float stars(vec3 d,float scale,float thr,float seed){
   vec3 p=d*scale;vec3 c=floor(p);vec3 f=fract(p)-0.5;
   float h=h31(c+seed);
@@ -114,19 +109,11 @@ void main(void){
   if(uBolt.w>0.001){
     float front=dot(d.xz,uBolt.xy), side=dot(d.xz,vec2(uBolt.y,-uBolt.x));
     float glow=pow(max(0.,dot(d,normalize(vec3(uBolt.x,.42,uBolt.y)))),9.);
-    float energy=.19+glow*(.54+.8*thick);
-    if(front>.48 && abs(side)<.43 && d.y>0.){
-      float h=d.y/front, x=side/front, seed=uBolt.z;
-      float core=arcLight(x-bend(h,seed));
-      for(int i=0;i<4;i++){
-        float k=float(i), top=.28+.105*k+.045*h21(vec2(k,seed)), t=top-h;
-        if(t>0. && t<.24){
-          float fork=bend(top,seed)+(.44+.26*h21(vec2(seed,k)))*t*(mod(k,2.)*2.-1.);
-          fork+=.63*(bend(h,seed+k+3.)-bend(top,seed+k+3.));
-          core+=arcLight(x-fork)*.42*(1.-smoothstep(.06,.24,t));
-        }
-      }
-      energy+=core*(1.-smoothstep(.52,.79,h));
+    float energy=.14+glow*(.42+.68*thick);
+    if(front>.48 && d.y>0.){
+      vec2 uv=vec2(.5+side/front,1.-d.y/(front*.81));
+      float channel=texture2D(uChannels,uv).r;
+      energy+=channel*3.1*smoothstep(.04,.31,uv.y)*(1.-smoothstep(.42,.495,abs(uv.x-.5)));
     }
     col+=vec3(.69,.81,1.)*energy*uBolt.w;
   }
@@ -164,6 +151,7 @@ export class SkyRenderer {
   private offX = 0; private offZ = 0;
   private tmp: RGB = [0, 0, 0];
   private u: Record<string, Vector3> = {};
+  private readonly lightning: Lightning;
   readonly bolt: Vector4;
   private uA: Vector4; private uB: Vector4; private uC: Vector4; private uShaft: Vector4;
 
@@ -175,9 +163,11 @@ export class SkyRenderer {
     vd.applyToMesh(m, false);
     const names = ['uCam', 'uZenith', 'uHorizon', 'uFog', 'uCloud', 'uCloudLit', 'uSunGlow', 'uSunDir', 'uMoonDir'];
     this.mat = new ShaderMaterial('dc.sky', scene, { vertex: 'dcSky', fragment: 'dcSky' }, {
-      attributes: ['position'], uniforms: ['viewProjection', ...names, 'uA', 'uB', 'uC', 'uShaft', 'uBolt'],
+      attributes: ['position'], samplers: ['uChannels'], uniforms: ['viewProjection', ...names, 'uA', 'uB', 'uC', 'uShaft', 'uBolt'],
     });
     for (const n of names) this.u[n] = u3(this.mat, n);
+    this.lightning = new Lightning(scene);
+    this.mat.setTexture('uChannels', this.lightning.texture);
     this.bolt = u4(this.mat, 'uBolt');
     this.uA = u4(this.mat, 'uA'); this.uB = u4(this.mat, 'uB'); this.uC = u4(this.mat, 'uC'); this.uShaft = u4(this.mat, 'uShaft');
     this.mat.backFaceCulling = false;
@@ -191,6 +181,7 @@ export class SkyRenderer {
   }
 
   update(dt: number, time: number, cam: { x: number; y: number; z: number }, sky: SkyState, weather: WeatherState, pal: SkyPalette): void {
+    if (this.bolt.w > .001) this.lightning.draw(this.bolt.z);
     const w = 0.004 + 0.03 * weather.wind;
     this.offX += Math.sin(weather.windDir) * w * dt; this.offZ += Math.cos(weather.windDir) * w * dt;
     if (Math.abs(this.offX) > 512) this.offX = 0;
@@ -210,5 +201,5 @@ export class SkyRenderer {
 
   /** Il punto da cui si guarda: chi disegna un riflesso lo sposta. */
   get eye(): Vector3 { return this.u.uCam; }
-  dispose(): void { this.mesh.dispose(); this.mat.dispose(); }
+  dispose(): void { this.mesh.dispose(); this.mat.dispose(); this.lightning.texture.dispose(); }
 }

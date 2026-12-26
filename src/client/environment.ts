@@ -202,7 +202,7 @@ export class Environment {
     w.fog = mix(w.fog, rain || snow ? 0.06 + (snow ? 0.26 : 0.17) * rate : to.fog, k);
     w.wind = mix(w.wind, rain || snow ? 0.08 + (snow ? 0.45 : 0.69) * rate : to.wind, k);
     if (to.precipType !== 'none' && w.precipType !== to.precipType) { w.precipType = to.precipType; w.precip = 0; }
-    w.precip = mix(w.precip, rain || snow ? rate : 0, k);
+    w.precip = mix(w.precip, rain || snow ? rate : 0, this.storm.testing ? 1 - Math.exp(-dt * 2.4) : k);
     if (w.precip < 0.01 && to.precipType === 'none') w.precipType = 'none';
 
     const a = ((hour - 6) / 24) * Math.PI * 2, el = Math.sin(a) * 0.95;
@@ -272,7 +272,7 @@ export class Environment {
     const w = this.weather, arena = !this.world || this.world.arena, amp = 0.1 + 0.9 * w.wind, wx = Math.sin(w.windDir) * amp, wz = Math.cos(w.windDir) * amp;
     const go = (v: number, to: number, s: number) => v + (to - v) * (1 - Math.exp(-dt / s));
     // neve a chiazze: il colore del terreno sotto resta riconoscibile
-    air.snow = arena ? 0 : snowCover(air.snow, w.precipType === 'snow' ? w.precip : 0, dt); air.wet = go(air.wet, w.precipType === 'rain' ? w.precip : 0, 9);
+    air.snow = arena ? 0 : snowCover(air.snow, w.precipType === 'snow' ? w.precip : 0, dt, this.storm.testing); air.wet = go(air.wet, w.precipType === 'rain' ? w.precip : 0, 9);
     air.village = arena ? 0 : 1;
     this.windPhase += dt * (0.7 + 1.6 * w.wind); air.windX = wx; air.windZ = wz; air.time = this.windPhase % 4096;
     for (let k = 0; k < 3; k++) air.sky[k] = zenith[k];

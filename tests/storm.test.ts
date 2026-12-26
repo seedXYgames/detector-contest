@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { demoStage, precipitation, previewCommand, snowCover, Storm } from '../src/client/storm';
+import { demoStage, precipitation, previewCommand, snowCover, snowfall, Storm } from '../src/client/storm';
 
 it('il comando seleziona tre intensità e rifiuta livelli non previsti', () => {
   for (const [name, kind] of [['neve', 'snow'], ['temporale', 'rain']]) {
@@ -51,4 +51,17 @@ it('la prova completa percorre i sei livelli e termina dopo novanta secondi', ()
   expect(sequence.map(x => x.kind)).toEqual(['rain', 'rain', 'rain', 'snow', 'snow', 'snow']);
   expect(sequence.map(x => x.level)).toEqual([1, 2, 3, 1, 2, 3]);
   expect(demoStage(90000)).toBeNull();
+});
+
+it('i livelli di neve cambiano densità, dimensione e velocità dei fiocchi', () => {
+  const rates = [1, 2, 3].map(n => previewCommand(`\\meteo neve ${n}`)!.rate);
+  const [light, medium, heavy] = rates.map(snowfall);
+  expect(light.density).toBeLessThan(0.13);
+  expect(medium.density).toBeCloseTo(0.437, 2);
+  expect(heavy.density).toBe(1);
+  expect(light.speed).toBeLessThan(medium.speed);
+  expect(medium.speed).toBeLessThan(heavy.speed);
+  expect(light.radius).toBeLessThan(heavy.radius);
+  expect(snowCover(.96, rates[0], 10, true)).toBeLessThan(.26);
+  expect(snowCover(0, rates[2], 10, true)).toBeGreaterThan(.9);
 });

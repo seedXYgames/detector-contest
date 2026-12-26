@@ -103,26 +103,28 @@ export class Sound {
   thunder(distance: number, delay: number, pan: number, power: number, inside: boolean): void {
     const c = this.ctx;
     if (!c) return;
-    const near = 1 / (1 + distance / 600), volume = (0.32 + power * 0.68) * (inside ? 0.44 : 1);
-    const stereo = c.createStereoPanner();
-    stereo.pan.value = pan * 0.72;
-    stereo.connect(this.world);
-    for (let i = 0; i < 6; i++) {
-      const t = c.currentTime + delay + i * 0.39 + (i ? Math.random() * 0.22 : 0);
-      const s = c.createBufferSource(), low = c.createBiquadFilter(), gain = c.createGain();
-      const crack = i === 0, duration = crack ? 0.65 : 2.4 + Math.random() * 1.4;
-      s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.43 + Math.random() * 0.4;
-      low.type = 'lowpass'; low.Q.value = 1.2;
-      const cutoff = crack ? 180 + 2000 * near * near : 110 + 270 * near * Math.random();
-      low.frequency.setValueAtTime(cutoff * (inside ? 0.65 : 1), t);
-      low.frequency.exponentialRampToValueAtTime(58, t + duration);
-      const peak = volume * (crack ? near * 0.92 : (0.24 + near) * (1 - i * 0.12));
-      gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(peak, t + (crack ? 0.014 : 0.17));
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-      s.connect(low).connect(gain).connect(stereo);
-      s.start(t, Math.random()); s.stop(t + duration);
-    }
+    const near = 1 / (1 + distance / 700), level = (.34 + power * .66) * (inside ? .46 : 1);
+    const start = c.currentTime + delay;
+    const layer = (offset: number, hz: number, endHz: number, gain: number, width: number, envelope: number[]) => {
+      const t = start + offset, source = c.createBufferSource(), low = c.createBiquadFilter();
+      const high = c.createBiquadFilter(), amp = c.createGain(), stereo = c.createStereoPanner();
+      source.buffer = this.noise; source.loop = true;
+      source.playbackRate.setValueAtTime(.8 + Math.random() * .28, t);
+      source.playbackRate.exponentialRampToValueAtTime(.53, t + width);
+      high.type = 'highpass'; high.frequency.value = 32;
+      low.type = 'lowpass'; low.Q.value = 1.8;
+      low.frequency.setValueAtTime(hz * (inside ? .64 : 1), t);
+      low.frequency.exponentialRampToValueAtTime(endHz, t + width);
+      stereo.pan.setValueAtTime(pan * .72, t);
+      stereo.pan.linearRampToValueAtTime(pan * .18 + Math.random() * .54 - .27, t + width);
+      amp.gain.setValueCurveAtTime(Float32Array.from(envelope, v => v * gain * level), t, width);
+      source.connect(high).connect(low).connect(amp).connect(stereo).connect(this.world);
+      source.start(t, Math.random() * 1.9); source.stop(t + width);
+    };
+    layer(0, 220 + 3800 * near ** 2, 120, .82 * near ** 1.4, .19, [0,1,.52,.33,.41,.22,.11,.08,.04,0]);
+    layer(.025, 510 + 500 * near, 76, .9 * near, 1.35, [0,1,.69,.85,.58,.51,.28,.31,.16,.07,0]);
+    layer(.05, 165, 49, .54 + near, 4.7, [0,.9,1,.65,.87,.61,.41,.55,.44,.49,.3,.2,.29,.12,.08,.04,0]);
+    layer(.33, 235, 65, .34 + near * .28, 5.8, [0,.54,.27,.68,.46,.38,.55,.28,.13,.19,.09,.04,0]);
   }
 
   dig(): void { this.burst(900, 0.16, 0.5); this.burst(2600, 0.22, 0.14, 0.09); }

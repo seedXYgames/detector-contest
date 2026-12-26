@@ -677,7 +677,7 @@ export class Panels {
   }
 
   private settings(): Node[] {
-    const s = this.h.settings, save = () => this.h.saveSettings(), acc = this.h.account, touching = document.body.classList.contains('touching');
+    const s = this.h.settings, save = () => this.h.saveSettings(), acc = this.h.account;
     return [
       el('section', { class: 'who' }, el('h3', {}, t('account')), acc.user ? el('p', {}, t('signedAs', { n: acc.user })) : el('p', {}, t(acc.available ? 'guestNote' : 'accountOff')), acc.available && button(t(acc.user ? 'manageAccount' : 'signIn'), () => acc.open(), { class: 'small' }), button(t('changeCharacter'), () => this.h.changeCharacter(), { class: 'small' })),
       slider(t('volume'), 0, 1, 0.05, s.volume, (v) => `${Math.round(v * 100)}%`, (v) => { s.volume = v; save(); }),
@@ -685,7 +685,6 @@ export class Panels {
       choice<'it' | 'en'>(t('language'), [['it', 'Italiano'], ['en', 'English']], getLang(), (l) => { this.h.setLanguage(l); this.open('settings'); }),
       choice<Quality>(t('quality'), [['low', t('low')], ['medium', t('medium')], ['high', t('high')]], s.quality, (v) => { s.quality = v; save(); }),
       choice(t('softFlash'), [[false, t('off')], [true, t('on')]], s.softFlash, (v) => { s.softFlash = v; save(); }),
-      el('h3', {}, t('controls')), el('dl', { class: 'keys' }, ...t(touching ? 'touchKeys' : 'keys').split(';').flatMap((k) => { const [a, b] = k.split('|'); return [el('dt', {}, el('kbd', {}, a)), el('dd', {}, b)]; })),
     ];
   }
 }

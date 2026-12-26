@@ -2,7 +2,8 @@ import { endurance, levelPrize, medal, prizeCoins, titles, type Contact, type In
 import { TOOLS, WEAR_BY_KEY, findType, UPGRADE_CHANCES, upgradePrice } from '../shared/catalog';
 import { levelOf } from '../shared/clock';
 import type { Frame } from './activities';
-import { el, button } from './dom';
+import { gearIcon, ICONS, QUICK } from './art';
+import { el, button, icon } from './dom';
 import { t, name, num, monthName, getLang } from './i18n';
 import { money } from './bits';
 
@@ -58,34 +59,73 @@ export class Community {
   private selected=0;
   private month?:string;
   constructor(private f:Frame) {}
-  async social():Promise<Node[]> {
-    const {h}=this.f;
+  private query = '';
+  async social(): Promise<Node[]> {
+    const { h } = this.f;
     if (this.selected) {
-      const d=(await h.net.request('inspect',{target:this.selected})).data as Inspection;
-      const back=button(t('back'),()=>{this.selected=0;this.f.redraw();});
-      if(!d) return [back,el('p',{},t('offlineNow'))];
-      return [back,el('h3',{},d.name+' · '+t('lv',{n:d.level})),el('div',{class:'cards'},...d.tools.map(x=>el('article',{class:'card'},tool(x.key)+' +'+x.level))),
-        el('ul',{class:'list'},...Object.values(d.outfit).map(x=>el('li',{},wear(x!.key)+(x!.plus?' +'+x!.plus:''))))];
+      const d = (await h.net.request('inspect', { target: this.selected })).data as Inspection;
+      const back = button('← ' + t('back'), () => { this.selected = 0; this.f.redraw(); }, { class: 'small' });
+      if (!d) return [back, el('p', {}, t('offlineNow'))];
+      return [
+        el('div', { class: 'socialBar' }, back, el('strong', {}, d.name), el('b', {}, t('lv', { n: d.level }))),
+        el('h3', {}, t('equipment')),
+        el('div', { class: 'contactTools' }, ...d.tools.map(x => el('article', {}, icon(gearIcon(x.key), 'pic'), el('b', {}, tool(x.key)), el('small', {}, '+' + x.level)))),
+        el('h3', {}, t('wear')),
+        el('div', { class: 'contactWear' }, ...Object.values(d.outfit).flatMap(x => x ? [el('span', {}, wear(x.key), x.plus ? ' +' + x.plus : '')] : [])),
+      ];
     }
-    const d=(await h.net.request('contacts')).data as SocialView;
-    if(!d) return [];
-    const act=(action:string,target?:number)=>void this.f.act('social',{action,target});
-    const tabs=this.f.tabs([['online','Online'],['friends',t('friends')],['party',t('party')]],this.tab,v=>{this.tab=v;});
-    const list=d.people.filter(x=>this.tab==='online'?x.online:this.tab==='friends'?x.friend!=='none':x.together||x.invited||x.sent);
-    const row=(x:Contact)=>{
-      const link=(label:string,action:string)=>button(label,()=>act(action,x.id),{class:'small'});
-      return el('li',{},el('div',{},el('b',{},x.name),el('small',{class:'dim'},' · Lv '+x.level+(x.club?' ['+x.club+']':'')+(!x.online?' · '+t('offlineNow'):'')),
-        el('div',{class:'row'},button(t('inspect'),()=>{this.selected=x.id;this.f.redraw();},{class:'small'}),
-          x.online && button(t('private'),()=>h.whisper(x.id,x.name),{class:'small'}),
-          x.friend==='none' && link(t('addFriend'),'friend'),
-          x.friend==='received' && link(t('acceptFriend'),'accept'),
-          x.friend!=='none' && link(x.friend==='friends'?t('unfriend'):x.friend==='sent'?t('withdraw'):t('decline'),'remove'),
-          x.invited && link(t('joinParty'),'join'),x.invited && link(t('decline'),'decline'),
-          x.together ? el('strong',{},t('party')) : x.sent ? t('pending') : !x.invited && x.online && link(t('inviteParty'),'invite'))));
+    const d = (await h.net.request('contacts')).data as SocialView;
+    if (!d) return [el('p', {}, t('offlineNow'))];
+    const act = (action: string, target?: number) => void this.f.act('social', { action, target });
+    const groups = {
+      online: d.people.filter(x => x.online),
+      friends: d.people.filter(x => x.friend !== 'none'),
+      party: d.people.filter(x => x.together || x.invited || x.sent),
     };
-    return [el('div',{class:'row'},...(['wave','cheer','sad'] as const).map(action=>button(t(action),()=>void h.gesture(action),{class:'small'})),
-      d.party.length>0 && button(t('leaveParty'),()=>act('leave'),{class:'small'})),tabs,
-      list.length?el('ul',{class:'list'},...list.map(row)):el('p',{class:'empty'},text('Nessun giocatore in questa sezione.','No players in this section.'))];
+    const tabs = this.f.tabs([['online', 'Online · ' + groups.online.length], ['friends', t('friends') + ' · ' + groups.friends.length], ['party', t('party') + ' · ' + groups.party.length]], this.tab, v => {
+      this.tab = v; this.query = '';
+    });
+    const priority = (x: Contact) => x.invited || x.friend === 'received' ? 0 : x.together ? 1 : x.online ? 2 : 3;
+    const people = groups[this.tab].sort((a, b) => priority(a) - priority(b));
+    const row = (x: Contact) => {
+      const link = (label: string, action: string, primary = false) => button(label, () => act(action, x.id), { class: primary ? 'small primary' : 'small' });
+      const invite = x.invited || x.friend === 'received';
+      const inspect = () => { this.selected = x.id; this.f.redraw(); };
+      return el('li', { class: invite ? 'hasInvite' : '' },
+        el('div', { class: 'contactHead' },
+          el('span', { class: 'monogram' + (x.online ? ' active' : '') }, Array.from(x.name)[0]?.toUpperCase()),
+          el('div', { class: 'contactName' }, el('b', {}, x.name), el('small', {}, [t('lv', { n: x.level }), x.club, t(x.online ? 'online' : 'offlineNow')].filter(Boolean).join(' · '))),
+          x.together && el('strong', {}, t('party')),
+          (x.online || x.friend === 'friends') && button(t('inspect'), inspect, { class: 'small' }),
+          x.online && button(el('span', {}, icon(ICONS.chat), ' ', t('private')), () => h.whisper(x.id, x.name), { class: 'small direct' })),
+        el('div', { class: 'contactActions' },
+          x.friend === 'none' && link('+ ' + t('addFriend'), 'friend'),
+          x.friend === 'received' && link(t('acceptFriend'), 'accept', true),
+          x.friend !== 'none' && link(x.friend === 'friends' ? t('unfriend') : x.friend === 'sent' ? t('withdraw') : text('Rifiuta amicizia','Decline friend request'), 'remove'),
+          x.invited && link(t('joinParty'), 'join', true),
+          x.invited && link(text('Rifiuta invito','Decline invite'), 'decline'),
+          !x.together && (x.sent ? el('small', {}, t('pending')) : !x.invited && x.online && link(t('inviteParty'), 'invite'))));
+    };
+    const results = el('ul', { class: 'contactList' });
+    const empty = el('div', { class: 'contactEmpty' }, icon(QUICK.social), el('b'));
+    const draw = () => {
+      const q = this.query.trim().toLocaleLowerCase();
+      const hits = people.filter(x => (x.name + ' ' + (x.club ?? '')).toLocaleLowerCase().includes(q));
+      results.replaceChildren(...hits.map(row));
+      empty.hidden = hits.length > 0;
+      empty.lastElementChild!.textContent = q ? text('Nessun risultato', 'No results') : this.tab === 'online' ? text('Nessun altro giocatore online', 'No other players online') : this.tab === 'friends' ? text('Aggiungi amici dalla scheda Online', 'Add friends from the Online tab') : text('Invita un giocatore online nel gruppo', 'Invite an online player to your party');
+    };
+    draw();
+    const label = text('Cerca per nome o club', 'Search by name or club');
+    const search = el('input', { class: 'contactSearch', type: 'search', name: 'contactSearch', autocomplete: 'off', value: this.query, placeholder: label, 'aria-label': label });
+    search.addEventListener('input', () => { this.query = search.value; draw(); });
+    search.addEventListener('keydown', e => { if (e.key !== 'Escape') e.stopPropagation(); });
+    return [
+      el('div', { class: 'socialBar' }, icon(QUICK.social), el('strong', {}, text('Gesti', 'Gestures')),
+        ...(['wave','cheer','sad'] as const).map(action => button(t(action), () => void h.gesture(action), { class: 'small' })),
+        d.party.length > 0 && button(t('leaveParty'), () => act('leave'), { class: 'small leave' })),
+      tabs, search, results, empty,
+    ];
   }
   async history():Promise<Node[]> {
     const d=(await this.f.h.net.request('seasons',{month:this.month})).data as {months:string[];month:string;winners:Winner[];clubs:{name:string;points:number}[]};

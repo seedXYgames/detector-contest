@@ -16,7 +16,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { AccountLink } from './client/account';
-import { findArt, ICONS, PINS } from './client/art';
+import { findArt, ICONS, PINS, QUICK } from './client/art';
 import { Sound } from './client/audio';
 import { button, el, icon } from './client/dom';
 import { demoStage, previewCommand } from './client/storm';
@@ -300,7 +300,7 @@ function labelShortcuts(): void {
   shortcuts.replaceChildren(...(['inventory', 'profile', 'finds', 'social'] as const).map(id => {
     const hotkey = id === 'inventory' ? 'I' : id === 'profile' ? 'P' : '';
     const label = t(id) + (hotkey ? ' (' + hotkey + ')' : '');
-    const key = button(icon(PINS[id]), () => openPanel(id), { title: label, 'aria-label': label });
+    const key = button(icon(QUICK[id]), () => openPanel(id), { title: label, 'aria-label': label });
     if (hotkey) key.append(el('kbd', {}, hotkey));
     return key;
   }));

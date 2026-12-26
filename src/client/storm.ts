@@ -4,9 +4,13 @@ import type { Weather } from '../shared/signal';
 export const precipitation = (ms: number, snow: boolean): number =>
   0.18 + 0.72 * valueNoise2(ms / 82000, snow ? 1 : 0, 381) + 0.1 * valueNoise2(ms / 17000, 2, 634);
 
-export function snowCover(current: number, rate: number, dt: number): number {
+export function snowfall(rate: number) {
+  return { density: rate * (0.32 + 0.68 * rate), radius: 0.018 + 0.019 * rate, speed: 0.78 + 0.92 * rate };
+}
+
+export function snowCover(current: number, rate: number, dt: number, preview = false): number {
   const target = 0.96 * rate;
-  const seconds = target > current ? 29 - 22 * rate : rate ? 38 : 22;
+  const seconds = preview ? (target > current ? 5 - 2 * rate : 2.4) : target > current ? 29 - 22 * rate : rate ? 38 : 22;
   return current + (target - current) * (1 - Math.exp(-dt / seconds));
 }
 
@@ -32,6 +36,7 @@ export class Storm {
   rate = 0;
   private last = -Infinity;
   private preview = 0;
+  testing = false;
 
   reset(now = 0): void {
     this.preview = now;
@@ -41,6 +46,7 @@ export class Storm {
 
   update(ms: number, kind: Weather, forced: number, half: number, eye: { x: number; z: number }, yaw: number, soft: boolean) {
     this.flash = 0;
+    this.testing = forced > 0;
     this.rate = kind === 'rain' || kind === 'snow' ? forced || precipitation(ms, kind === 'snow') : 0;
     if (kind !== 'rain') return;
     const time = this.preview ? ms - this.preview : ms;

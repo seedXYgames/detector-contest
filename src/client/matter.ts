@@ -41,9 +41,9 @@ float roofIn(float x0,float x1,float z0,float z1,float y){
 export const sheltered = (x: number, z: number): boolean => ROOFS.some(([x0, x1, z0, z1]) => x > x0 - 0.25 && x < x1 + 0.25 && z > z0 - 0.25 && z < z1 + 0.25);
 
 class AirPlugin extends MaterialPluginBase {
-  constructor(m: StandardMaterial, private threshold: number, private sway: number) { super(m, 'DcAir', 211, { DCAIR: false }); this._enable(true); }
+  constructor(m: StandardMaterial, private threshold: number, private sway: number, private vehicle: boolean) { super(m, 'DcAir', 211, { DCAIR: false, DCVEHICLE: false }); this._enable(true); }
   override getClassName(): string { return 'DcAir'; }
-  override prepareDefines(d: object): void { (d as Flags).DCAIR = true; }
+  override prepareDefines(d: object): void { (d as Flags).DCAIR = true; (d as Flags).DCVEHICLE = this.vehicle; }
   override getUniforms() {
     return { ubo: ['airA', 'airW', 'airM', 'airG', 'airEye', 'airS', 'airC'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: '#ifdef DCAIR\nuniform vec4 airW;\nuniform vec4 airG;\nuniform vec4 airEye;\n#endif\n', fragment: '#ifdef DCAIR\nuniform vec4 airA;\nuniform vec4 airM;\nuniform vec4 airS;\nuniform vec4 airC;\n#endif\n' };
   }
@@ -60,7 +60,15 @@ class AirPlugin extends MaterialPluginBase {
   }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: `#ifdef DCAIR\n${FOG_VERTEX}#endif\n`, CUSTOM_VERTEX_MAIN_END: FOG_VERTEX_END,
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef DCAIR\n${FOG_VERTEX}#endif
+#ifdef DCVEHICLE
+varying vec3 vBody;
+#endif
+`, CUSTOM_VERTEX_MAIN_END: FOG_VERTEX_END + `
+#ifdef DCVEHICLE
+vBody=position;
+#endif
+`,
       // vento: oscillazione lenta più un tremolio rapido, sfasati per posizione
       CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef DCAIR
@@ -74,16 +82,34 @@ if(airW.w>0.0){
     };
     if (type !== 'fragment') return null;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCAIR\n${NOISE_GLSL}${ROOF_GLSL}varying vec4 vAirF;\nfloat airOut;\n#endif\n`,
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCAIR\n${NOISE_GLSL}${ROOF_GLSL}varying vec4 vAirF;\nfloat airOut;
+#endif
+#ifdef DCVEHICLE
+varying vec3 vBody;
+#endif
+`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 #ifdef DCAIR
 airOut=1.0-${UNDER_ROOF};
 #ifdef DCGROUND
 airOut*=1.0-vGw.z;
 #endif
+#ifdef DCVEHICLE
+airOut*=max(step(1.76,vBody.y),max(smoothstep(.53,.69,vBody.z),smoothstep(.72,.86,-vBody.z)));
+#endif
 float airSn=airA.x*airOut*smoothstep(airA.w,airA.w+0.3,normalW.y);
 baseColor.rgb*=1.0-0.32*airA.y*airOut;
+#ifdef DCGROUND
+baseColor.rgb=mix(baseColor.rgb,gSnowColor,gSnow*airOut);
+#elif defined(DCVEHICLE)
+if(airSn>0.){
+  float bank=.58*aVn(vBody.xz*4.5)+.28*aVn(vBody.xz*14.)+.14*aVn(vBody.xz*48.);
+  float cover=smoothstep(.08,.84,airSn+(bank-.5)*.8)*smoothstep(0.,.16,airSn);
+  baseColor.rgb=mix(baseColor.rgb,vec3(.81,.88,.97)*(.9+.16*bank),cover);
+}
+#else
 if(airSn>0.0)baseColor.rgb=mix(baseColor.rgb,vec3(0.80,0.86,0.95)*(0.86+0.2*aVn(vPositionW.xz*0.55)*aVn(vPositionW.xz*0.13+7.0)+0.06*aVn(vPositionW.xz*9.0)),airSn*0.92);
+#endif
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: FOG_FRAGMENT,
     };
@@ -91,10 +117,10 @@ if(airSn>0.0)baseColor.rgb=mix(baseColor.rgb,vec3(0.80,0.86,0.95)*(0.86+0.2*aVn(
 }
 
 /** Materiale dell'ambiente: riceve torce, meteo e foschia. `sway` = quanto il vento lo piega. */
-export function airy(name: string, scene: Scene, threshold = 0.35, sway = 0): StandardMaterial {
+export function airy(name: string, scene: Scene, threshold = 0.35, sway = 0, vehicle = false): StandardMaterial {
   const m = new StandardMaterial(name, scene);
   m.specularColor.set(0.02, 0.02, 0.02); m.specularPower = 24; m.maxSimultaneousLights = 8;
-  torchLit(m); new AirPlugin(m, threshold, sway);
+  torchLit(m); new AirPlugin(m, threshold, sway, vehicle);
   return m;
 }
 

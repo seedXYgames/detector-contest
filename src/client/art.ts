@@ -54,6 +54,13 @@ export const PINS = {
 };
 
 const line = (body: string): string => svg(24, `<g stroke="currentColor" stroke-width="2">${body}</g>`, 'ico');
+export const QUICK = {
+  inventory: line('<path d="M5 10a7 7 0 0 1 14 0v9q0 2-2 2H7q-2 0-2-2zM9 4a3 3 0 0 1 6 0M3 12v5m18-5v5"/><rect x="8" y="12" width="8" height="6" rx="1.5" fill="#e58a37"/><path d="M9 8h6"/>'),
+  profile: line('<circle cx="11" cy="7" r="4"/><path d="M3 20v-1a8 7 0 0 1 13-5"/><path d="m18 12 1.5 3 3 .5-2.2 2.3.5 3.2-2.8-1.6-2.8 1.6.5-3.2-2.2-2.3 3-.5z" fill="#e58a37" stroke-width="1.4"/>'),
+  finds: line('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M3 8h2m-2 8h2"/><circle cx="14" cy="12" r="3.3" fill="#e58a37"/><path d="M14 11v2" stroke-width="1.3"/>'),
+  social: line('<circle cx="16.5" cy="8" r="3" fill="#e58a37"/><path d="M16 13q6 0 6 6h-3"/><circle cx="9" cy="8" r="4"/><path d="M2 20a7 6 0 0 1 14 0z"/>'),
+};
+
 export const ICONS = {
   // paletta che entra nel suolo / zolla che torna nella buca
   dig: line('<path d="M14 2 9 11M6 10l6 3-2 6-5-1-1-4z" fill="currentColor"/><path d="M1 21h6l3-1 4 1h9"/>'),

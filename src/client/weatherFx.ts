@@ -6,6 +6,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Effect } from '@babylonjs/core/Materials/effect';
 import type { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { snowfall } from './storm';
 import { Rng } from '../shared/rng';
 import { clamp01, sstep, type SkyPalette, type WeatherState } from './envMath';
 import { STATION } from '../shared/world';
@@ -18,7 +19,7 @@ precision highp float;
 attribute vec3 position;attribute vec3 normal;attribute vec2 uv;
 uniform mat4 view,projection;
 uniform vec3 uCam,uBox,uOffset,uVel,uTorchPos,uTorchDir,uAmb;
-uniform float uRoof;
+uniform float uRoof,uFlake;
 uniform vec4 uP; // width, length, density, upFraction
 uniform vec4 uQ; // swayAmp, swayFreq, time, torch
 varying vec2 vUv;varying vec3 vLight;varying float vFade;
@@ -28,32 +29,36 @@ void main(void){
   float up=step(normal.y,uP.w)*step(0.0001,uP.w);
   vec3 off=uOffset*sp;off.y=mix(off.y,-off.y,up);
   vec3 p=position*uBox+off;
-  p.xz+=sin(uQ.z*uQ.y*(0.6+normal.x)+normal.z*40.0+vec2(0.0,1.7))*uQ.x;
+  p.xz+=sin(uQ.z*uQ.y*(0.6+normal.x)+(normal.z+normal.y)*40.0+vec2(0.0,1.7))*uQ.x;
   p=mod(p-uCam+uBox*0.5,uBox)-uBox*0.5+uCam;
   vec3 vel=uVel;vel.y=mix(vel.y,-vel.y,up);
   vec3 axis=normalize(vel+vec3(0.0,1e-4,0.0));
   vec4 vc=view*vec4(p,1.0);
   vec3 va=mat3(view)*axis;
   vec2 side=normalize(vec2(-va.y,va.x)+vec2(1e-5,0.0));
-  vc.xy+=side*uv.x*uP.x;
-  vc.xyz+=va*(uv.y-0.5)*uP.y;
+  if(uFlake>0.5){
+    vc.xy+=vec2(uv.x,2.0*uv.y-1.0)*uP.x*(0.6+0.85*normal.y);
+  }else{
+    vc.xy+=side*uv.x*uP.x;
+    vc.xyz+=va*(uv.y-0.5)*uP.y;
+  }
   gl_Position=projection*vc;
   if(uRoof>0.5&&p.x>${(STATION.x0 - 0.7).toFixed(1)}&&p.x<${(STATION.x1 + 0.7).toFixed(1)}&&p.z>${(STATION.z0 - 0.9).toFixed(1)}&&p.z<${(STATION.z1 + 0.9).toFixed(1)}&&p.y<4.0)gl_Position=vec4(2.0,2.0,2.0,1.0);
-  if(fract(normal.z*7.31)>uP.z)gl_Position=vec4(2.0,2.0,2.0,1.0);
+  if(normal.z>uP.z)gl_Position=vec4(2.0,2.0,2.0,1.0);
   vUv=uv;
   vec3 L=p-uTorchPos;float d=length(L);L/=max(d,0.001);
   float cone=dcTorchMask(p-uTorchPos,uTorchDir)*max(0.0,1.0-d/30.0);
   if(uQ.w*cone>0.0)cone*=dcSee(uTorchPos,p,0);
   vLight=uAmb+vec3(${TORCH_COLOR.map(c => c.toFixed(3)).join(',')})*uQ.w*cone*1.6;
   float dc=length(p-uCam);
-  vFade=smoothstep(0.5*min(uBox.x,uBox.z),0.36*min(uBox.x,uBox.z),dc)*smoothstep(0.3,1.2,dc);
+  vFade=(1.0-smoothstep(0.36*min(uBox.x,uBox.z),0.5*min(uBox.x,uBox.z),dc))*smoothstep(0.3,1.2,dc);
 }`;
 Effect.ShadersStore['dcPrecipFragmentShader'] = `
 precision highp float;
 varying vec2 vUv;varying vec3 vLight;varying float vFade;
 uniform vec4 uColor;uniform float uRound;
 void main(void){
-  float a=uRound>0.5?smoothstep(1.0,0.25,length(vec2(vUv.x,vUv.y*2.0-1.0))):(1.0-abs(vUv.x))*smoothstep(0.0,0.2,vUv.y)*smoothstep(1.0,0.6,vUv.y);
+  float a=uRound>0.5?(1.0-smoothstep(0.25,1.0,length(vec2(vUv.x,vUv.y*2.0-1.0)))):(1.0-abs(vUv.x))*smoothstep(0.0,0.2,vUv.y)*smoothstep(1.0,0.6,vUv.y);
   a*=uColor.a*vFade;
   gl_FragColor=vec4(uColor.rgb*vLight*a,a);
 }`;
@@ -71,7 +76,7 @@ class ParticleField {
     for (let i = 0; i < count; i++) {
       const x = r.next(), y = r.next(), z = r.next(), a = r.next(), b = r.next(), c = r.next();
       for (let k = 0; k < 4; k++) {
-        pos.set([x, y, z], i * 12 + k * 3); nor.set([a, b, c], i * 12 + k * 3);
+        pos.set([x, y, z], i * 12 + k * 3); nor.set([a, b, name === 'snow' ? (i + 0.5) / count : c], i * 12 + k * 3);
       }
       uv.set([-1, 0, 1, 0, 1, 1, -1, 1], i * 8);
       idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
@@ -82,10 +87,11 @@ class ParticleField {
     vd.applyToMesh(this.mesh, false);
     const names = ['uCam', 'uBox', 'uOffset', 'uVel', 'uTorchPos', 'uTorchDir', 'uAmb'];
     this.mat = new ShaderMaterial('dc.fx.' + name, scene, { vertex: 'dcPrecip', fragment: 'dcPrecip' }, {
-      attributes: ['position', 'normal', 'uv'], uniforms: ['view', 'projection', ...names, 'uP', 'uQ', 'uColor', 'uRound', 'uRoof'], samplers: ['dcWall'], needAlphaBlending: true,
+      attributes: ['position', 'normal', 'uv'], uniforms: ['view', 'projection', ...names, 'uP', 'uQ', 'uColor', 'uRound', 'uRoof', 'uFlake'], samplers: ['dcWall'], needAlphaBlending: true,
     });
     for (const n of names) this.u[n] = u3(this.mat, n);
     this.uP = u4(this.mat, 'uP'); this.uQ = u4(this.mat, 'uQ'); this.uColor = u4(this.mat, 'uColor');
+    this.mat.setFloat('uFlake', name === 'snow' ? 1 : 0);
     this.mat.setFloat('uRound', round ? 1 : 0); this.mat.setTexture('dcWall', wallTexture(scene));
     this.u.uBox.set(box[0], box[1], box[2]);
     this.mat.alphaMode = additive ? 6 : 7; // ALPHA_ONEONE : ALPHA_PREMULTIPLIED
@@ -136,7 +142,7 @@ export class WeatherFx {
     const wx = Math.sin(weather.windDir) * weather.wind, wz = Math.cos(weather.windDir) * weather.wind;
     const p = clamp01(weather.precip);
     const rainD = weather.precipType === 'rain' ? Math.pow(p, 0.8) : 0;
-    const snowD = weather.precipType === 'snow' ? Math.pow(p, 0.7) : 0;
+    const flakes = snowfall(weather.precipType === 'snow' ? p : 0);
     const debrisD = sstep(0.55, 0.95, weather.wind) * 0.9;
     const moteD = clamp01(dustFloat);
     const ai = pal.ambientIntensity;
@@ -158,8 +164,8 @@ export class WeatherFx {
       this.rain.step(dt, wx * 7, -16 - 5 * p, wz * 7);
       this.rain.uColor.set(0.75, 0.82, 0.95, 0.5);
     }
-    if (common(this.snow, snowD, 0.028, 0.056, rainUp, 0.35, 0.9)) {
-      this.snow.step(dt, wx * 3.2, -1.25, wz * 3.2);
+    if (common(this.snow, flakes.density, flakes.radius, flakes.radius * 2, rainUp, 0.23 + 0.24 * p, 0.7 + 0.5 * p)) {
+      this.snow.step(dt, wx * 4.1, -flakes.speed, wz * 4.1);
       this.snow.uColor.set(0.95, 0.97, 1.0, 0.85);
     }
     if (common(this.debris, debrisD, 0.045, 0.07, 0, 0.8, 1.7)) {
