@@ -622,12 +622,19 @@ export class Game {
   /** Fa scendere i passeggeri. */
   private unload(id: number): void { for (const p of this.caddies.aboard(id)) { const o = this.byPlayer.get(p); if (o?.view.ride === id) { this.getOff(o); o.send({ t: 'place', x: o.view.x, z: o.view.z }); } } }
   /** Il caddy sparisce in una nuvoletta; chi era a bordo si ritrova a piedi. */
-  private puff(id: number): void {
+  private puff(id: number, town?: 'own' | 'rent' | 'free'): void {
     this.unload(id);
     const { x, z, by } = this.caddies.view(id), s = by === null ? undefined : this.byPlayer.get(by);
     if (s && s.view.ride === id) { this.getOff(s); s.send({ t: 'place', x: s.view.x, z: s.view.z }); }
-    this.db.tx(() => this.caddies.vanish(id));
-    this.say(this.main, { t: 'caddyGone', id, x, z });
+    if (town !== 'free') this.db.tx(() => this.caddies.vanish(id));
+    this.say(this.main, { t: 'caddyGone', id, x, z, ...(town ? { town } : {}) });
+  }
+  /** In città non si entra in caddy: quello comprato si ripone, quello affittato torna al posteggio, quello della valle al suo posto. */
+  private stopAtTown(id: number): void {
+    const c = this.caddies.view(id), t = this.now(), kind = c.item ? 'own' : c.until ? 'rent' : 'free';
+    this.puff(id, kind);
+    if (kind === 'free') this.say(this.main, { t: 'caddies', list: [this.db.tx(() => this.caddies.sendHome(id, t))] });
+    if (kind === 'rent') this.say(this.main, { t: 'caddies', list: [this.db.tx(() => this.caddies.deliver({ owner: c.owner!, name: c.name!, color: c.color!, until: c.until }, this.caddies.bay(), t))] });
   }
   private bring(s: Session, o: { color: number; item?: string; until?: number }, at: Pose): void {
     const c = this.db.tx(() => this.caddies.deliver({ owner: s.player, name: s.view.name, ...o }, at, this.now()));
@@ -673,6 +680,7 @@ export class Game {
     const all = this.garage(s.player), out = this.caddies.called(s.player), pick = typeof want === 'string' ? all.find((i) => i.id === want) : all[0];
     if (out && (!pick || typeof want !== 'string' || out.item === pick.id)) { after.push(() => this.puff(out.id)); return { out: false }; }
     if (!pick) return refuse('noCaddy');
+    if (inVillage(this.world, s.view.x, s.view.z)) refuse('caddyTown');
     const at = this.caddies.beside(s.view, [...this.sessions].filter((o) => o !== s && o.area === s.area).map((o) => o.view)) ?? refuse('noRoom');
     this.db.run('UPDATE players SET caddy = ? WHERE id = ?', pick.id, s.player);
     after.push(() => { if (out) this.puff(out.id); this.bring(s, { color: caddyColor(pick.type), item: pick.id }, at); });
@@ -744,11 +752,13 @@ export class Game {
     const f = s.area.field, match = s.area.match, top = v.ride === undefined ? MAX_SPEED : CADDY.top * 1.2;
     const ok = v.ride === undefined ? collide(f.world, f.trees, x, z) : rollCaddy(f.world, f.trees, x, z, v.yaw);
     if ((match && !this.dungeon.live(match) && match.state !== 'over') || Math.hypot(x - v.x, z - v.z) > (top * dt) / 1000 + 0.6 || Math.hypot(ok.x - x, ok.z - z) > 0.25) { if (x !== v.x || z !== v.z) s.send({ t: 'place', x: v.x, z: v.z }); return; }
+    const arriving = v.ride !== undefined && !match && !inVillage(f.world, v.x, v.z) && inVillage(f.world, x, z);
     v.x = x; v.z = z;
     // di corsa il detector è in spalla: la piastra non resta indietro
     if (v.coil && Math.hypot(v.coil[0] - x, v.coil[1] - z) > REACH.coil) v.coil = null;
     if (s.line && (v.ride !== undefined || Math.hypot(s.line.x - x, s.line.z - z) > this.magnet(s).rope + 2)) this.reelIn(s);
     if (v.ride !== undefined) { this.caddies.drive(v.ride, v); for (const p of this.caddies.aboard(v.ride)) { const o = this.byPlayer.get(p)?.view; if (o) { o.x = x; o.z = z; o.yaw = v.yaw; } } }
+    if (arriving) return this.stopAtTown(v.ride!);
     if (t - s.logged.at > 5000 && Math.hypot(x - s.logged.x, z - s.logged.z) > 3) {
       s.logged = { x, z, at: t };
       this.db.tx(() => {

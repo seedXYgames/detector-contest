@@ -9,8 +9,9 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Tools } from '@babylonjs/core/Misc/tools';
 import index from './assets/real/models.json';
 import town from './assets/town/town.json';
+import forest from './assets/forest/forest.json';
 
-const FILES = import.meta.glob(['./assets/real/*.{webp,bin}', './assets/town/*.{webp,bin}'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const FILES = import.meta.glob(['./assets/real/*.{webp,bin}', './assets/town/*.{webp,bin}', './assets/forest/*.{webp,bin}'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const URLS = new Map(Object.entries(FILES).map(([k, v]) => [k.slice(k.lastIndexOf('/') + 1), v]));
 const url = (f: string): string => URLS.get(f)!;
 
@@ -19,7 +20,7 @@ export interface ModelVariant { size: number; dim: number[]; prims: { mat: strin
 export interface MatInfo { c: number[]; a: string; r: number; d: boolean; n: boolean; l?: number }
 interface Index { models: Record<string, { s: number; d: number[]; prims: Prim[] }[]>; mats: Record<string, MatInfo> }
 /** Natura e arredi di base, poi gli oggetti di villaggio e botteghe. */
-const PACKS: [string, Index][] = [['models.bin', index as unknown as Index], ['town.bin', town as unknown as Index]];
+const PACKS: [string, Index][] = [['models.bin', index as unknown as Index], ['town.bin', town as unknown as Index], ['forest.bin', forest as unknown as Index]];
 
 /** Strati ripetibili del terreno (g) e degli edifici (b), nell'ordine usato dagli shader. */
 export const GROUND = { litter: 0, grass: 1, rock: 2, dirt: 3, cobble: 4, snow: 5 } as const;

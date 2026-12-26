@@ -155,7 +155,7 @@ export type ServerMessage =
   | { t: 'place'; x: number; z: number }
   | { t: 'caddies'; list: CaddyView[]; /** elenco completo della mappa */ all?: boolean }
   /** un caddy svanisce in una nuvoletta */
-  | { t: 'caddyGone'; id: number; x: number; z: number }
+  | { t: 'caddyGone'; id: number; x: number; z: number; /** svanito perché entrava in città: comprato, affittato o libero */ town?: 'own' | 'rent' | 'free' }
   /** noleggio agli sgoccioli (`left` ms) o finito */
   | { t: 'rental'; left: number }
   /** letture arrivate dallo strumento, in ordine: [ID, intensità, quota buona] */

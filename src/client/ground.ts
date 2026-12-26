@@ -6,7 +6,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { dugAt, extent, heapAt, heapRide } from '../shared/holes';
 import type { HoleView } from '../shared/protocol';
 import { clamp, lerp, smoothstep, valueNoise2 } from '../shared/rng';
-import { heightAt, mineralAt, type World } from '../shared/world';
+import { heightAt, mineralAt, shoreAt, type World } from '../shared/world';
 import type { Quality } from './quality';
 import { groundMaterial, mix3, paintAt, type C3 } from './terrain';
 
@@ -153,8 +153,25 @@ export class Ground {
       t.put(x, heightAt(w, x, z) - drop, z, nx / l, (2 * e) / l, nz / l, x, z, this.paint(x, z));
     };
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) put(x0 + i * COARSE, z0 + j * COARSE, 0);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * m + i; t.idx.push(a + 1, a + m + 1, a + m, a, a + 1, a + m); }
-    flap(t, n, m, (i, j) => put(x0 + i * COARSE, z0 + j * COARSE, 1.6));
+    // un ruscello è più stretto di una maglia: dove passa l'acqua la maglia si infittisce, altrimenti da lontano il terreno la copre
+    const near = new Uint8Array((n + 2) ** 2), wet = (i: number, j: number): boolean => near[(j + 1) * (n + 2) + i + 1] === 1;
+    for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++)
+      for (let k = 0; k < (COARSE + 1) ** 2; k++) if (shoreAt(w, x0 + i * COARSE + (k % (COARSE + 1)), z0 + j * COARSE + Math.floor(k / (COARSE + 1))) < 1.2) { near[(j + 1) * (n + 2) + i + 1] = 1; break; }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = j * m + i;
+      if (!wet(i, j)) { t.idx.push(a + 1, a + m + 1, a + m, a, a + 1, a + m); continue; }
+      const at = t.pos.length / 3, q = COARSE + 1, X = x0 + i * COARSE, Z = z0 + j * COARSE, corner = (c: number, d: number) => heightAt(w, X + c * COARSE, Z + d * COARSE);
+      const west = wet(i - 1, j), east = wet(i + 1, j), north = wet(i, j - 1), south = wet(i, j + 1);
+      for (let b = 0; b < q; b++) for (let c = 0; c < q; c++) {
+        const x = X + c, z = Z + b, f = c / COARSE, g = b / COARSE;
+        // sul lato verso una maglia larga i vertici stanno sulla sua retta: niente fessure
+        const y = (c === 0 && !west) || (c === COARSE && !east) ? lerp(corner(f, 0), corner(f, 1), g) : (b === 0 && !north) || (b === COARSE && !south) ? lerp(corner(0, g), corner(1, g), f) : heightAt(w, x, z);
+        put(x, z, heightAt(w, x, z) - y);
+      }
+      for (let b = 0; b < COARSE; b++) for (let c = 0; c < COARSE; c++) { const o = at + b * q + c; t.idx.push(o + 1, o + q + 1, o + q, o, o + 1, o + q); }
+    }
+    // dove passa l'acqua i due livelli combaciano già, e una falda sbarrerebbe il ruscello
+    flap(t, n, m, (i, j) => put(x0 + i * COARSE, z0 + j * COARSE, 1.6), undefined, wet);
     return this.mesh('tile', t);
   }
   private mesh(name: string, t: Patch, old?: Mesh): Mesh {
@@ -224,13 +241,13 @@ export class Ground {
 }
 
 /** Falda verticale lungo i quattro lati: usa i vertici della griglia (`m` per riga) oppure ne crea di nuovi. */
-function flap({ pos, idx }: Patch, n: number, m: number, low: (i: number, j: number) => void, high?: (i: number, j: number) => void): void {
+function flap({ pos, idx }: Patch, n: number, m: number, low: (i: number, j: number) => void, high?: (i: number, j: number) => void, skip?: (i: number, j: number) => boolean): void {
   const sides: [number, number][][] = [[], [], [], []];
   for (let i = 0; i <= n; i++) { sides[0].push([i, 0]); sides[1].push([n, i]); sides[2].push([n - i, n]); sides[3].push([0, n - i]); }
-  for (const side of sides) {
+  sides.forEach((side, s) => {
     const top: number[] = side.map(([i, j]) => { if (m) return j * m + i; high!(i, j); return pos.length / 3 - 1; });
     const base = pos.length / 3;
     for (const [i, j] of side) low(i, j);
-    for (let i = 0; i < n; i++) { const a = top[i], b = top[i + 1], c = base + i, d = c + 1; idx.push(a, b, c, b, d, c, a, c, b, b, c, d); }
-  }
+    for (let i = 0; i < n; i++) { const [p, q] = [[i, 0], [n - 1, i], [n - 1 - i, n - 1], [0, n - 1 - i]][s]; if (skip?.(p, q)) continue; const a = top[i], b = top[i + 1], c = base + i, d = c + 1; idx.push(a, b, c, b, d, c, a, c, b, b, c, d); }
+  });
 }

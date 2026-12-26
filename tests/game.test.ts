@@ -16,7 +16,7 @@ import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
 import { monthAfter, showcases, UNIQUES, type HallView } from '../src/shared/hall';
-import { ARCH, BAYS, KIOSK, UNIQUE_CASES, WING, SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
+import { ARCH, BAYS, KIOSK, UNIQUE_CASES, WING, SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, inVillage, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -1012,7 +1012,8 @@ describe('caddy', () => {
     const c = spots()[2];
     expect(c.by).toBe(a.s.player);
     b.go(c.x + 1.4, c.z);
-    expect(b.req('ride', { caddy: id }).err).toBe('caddyTaken');
+    // il secondo sale come passeggero, non alla guida
+    expect(b.req('ride', { caddy: id }).ok).toBe(true); expect(b.s.view.seat).toBe(1); expect(b.req('park').ok).toBe(true);
     expect(a.req('ride', { caddy: spots()[3].id }).err).toBe('riding');
     // si parte verso sud, lungo la piazza libera
     a.go(30, -60); game.caddies.drive(id, { x: 30, z: -60, yaw: 0 });
@@ -1112,6 +1113,19 @@ describe('caddy', () => {
     expect(b.visit('tools').req('sell', { items: [c.item!] }).data).toEqual({ total: 450 }); game.tick(); expect(of(b)).toEqual([]);
     // chi si scollega se lo porta via
     park(a); a.req('buyCaddy', { color: 0 }); expect(of(a)).toHaveLength(1); game.leave(a.s); expect(of(a)).toEqual([]);
+  });
+  it('in città non si entra in caddy né si chiama il proprio', () => {
+    const a = rich(new Player('Marta')), edge = VILLAGE_R + 1, w = game.world;
+    // un varco libero sul bordo della città
+    const way = Array.from({ length: 72 }, (_, i) => (i / 72) * 6.283).map((q) => ({ out: { x: Math.cos(q) * (edge + 1), z: Math.sin(q) * (edge + 1) }, in: { x: Math.cos(q) * (edge - 1), z: Math.sin(q) * (edge - 1) }, yaw: Math.atan2(-Math.cos(q), -Math.sin(q)) }))
+      .find((p) => [p.out, p.in].every((e) => { const r = rollCaddy(w, game.main.field.trees, e.x, e.z, p.yaw); return Math.hypot(r.x - e.x, r.z - e.z) < 0.01; }) && inVillage(w, p.in.x, p.in.z) && !inVillage(w, p.out.x, p.out.z))!;
+    const enter = (id: number) => { const c = spots().find((k) => k.id === id)!; a.go(c.x + 1.4, c.z); expect(a.req('ride', { caddy: id }).ok).toBe(true); a.go(way.out.x, way.out.z); clock += 1000; game.handle(a.s, { t: 'move', ...way.in, yaw: way.yaw, tool: 'none' }); expect(a.s.view.ride).toBeUndefined(); };
+    const wild = spots().find((c) => !c.shop && Math.hypot(c.x, c.z) > 90)!; enter(wild.id);
+    expect(spots().find((c) => c.id === wild.id)).toMatchObject({ x: wild.x, z: wild.z, by: null }); expect(a.got('caddyGone').at(-1)).toMatchObject({ town: 'free' });
+    park(a); a.req('rentCaddy', { hours: 1 }); const { until, id } = of(a)[0]; enter(id);
+    expect(of(a)).toHaveLength(1); expect(of(a)[0].until).toBe(until); expect(BAYS.some((p) => p.x === of(a)[0].x && p.z === of(a)[0].z)).toBe(true);
+    park(a); a.req('buyCaddy', { color: 2 }); enter(of(a).find((c) => c.item)!.id); expect(of(a).some((c) => c.item)).toBe(false);
+    expect(a.req('callCaddy').err).toBe('caddyTown');
   });
 });
 

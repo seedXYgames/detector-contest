@@ -162,6 +162,14 @@ const GATES: Vec2[] = [{ x: 0, z: -24 }, { x: 24, z: 2 }, { x: -24, z: 4 }, { x:
 
 // ---------------------------------------------------------------- mappa
 
+/** Legno a terra: 0 tronco dritto, 1 tronco spezzato con i monconi, 2 ceppaia con le radici all'aria. `half` = mezza lunghezza dell'asse, `r` = raggio d'ingombro. */
+export interface Log extends Vec2 { rot: number; kind: 0 | 1 | 2; s: number; thick: number; half: number; r: number }
+/** Estremi dell'asse di un tronco. */
+export const logEnds = (l: Log): [Vec2, Vec2] => {
+  const c = Math.cos(l.rot) * l.half, s = Math.sin(l.rot) * l.half;
+  return [{ x: l.x - c, z: l.z + s }, { x: l.x + c, z: l.z - s }];
+};
+
 export interface World extends Size {
   seed: number;
   /** lato della griglia: 2 * grid + 1 */
@@ -179,6 +187,8 @@ export interface World extends Size {
   sites: Site[];
   trees: Tree[];
   rocks: Tree[];
+  /** tronchi caduti e ceppaie: fermano chi cammina e i caddy, non la piastra né la pala */
+  logs: Log[];
   colliders: Box[];
   /** celle da 1 m raggiungibili a piedi dal villaggio (o dalle zone di partenza) */
   walkable: Uint8Array;
@@ -428,7 +438,7 @@ function build(seed: number, size: Size, arena: boolean): World {
   if (!arena) for (let j = Math.floor(MUSEUM.z0) - 3; j <= WING.z1; j++) for (let i = Math.floor(MUSEUM.x0) - 3; i <= WING.x1 + 3; i++)
     heights[(j + grid) * n + i + grid] *= smoothstep(1, 3, hallGap(i, j));
   const w: World = {
-    seed, half, grid, n, arena, heights, path, shore, paths, ponds, streams, bridges, sites, trees: [], rocks: [],
+    seed, half, grid, n, arena, heights, path, shore, paths, ponds, streams, bridges, sites, trees: [], rocks: [], logs: [],
     colliders: [...(arena ? [] : COLLIDERS), ...sites.flatMap((s) => SITE_BOXES[s.kind].map(([x, z, a, b]) => turnBox(s, x, z, a, b)))], walkable: new Uint8Array(n * n),
   };
 
@@ -456,7 +466,33 @@ function build(seed: number, size: Size, arena: boolean): World {
     }
 
   floodWalkable(w);
+  // per ultimi e con una sorte tutta loro: il resto della mappa, pezzi sepolti compresi, resta dov'era
+  if (!arena) w.logs = fell(w);
   return w;
+}
+
+/** Tronchi caduti e ceppaie: solo nel fitto, lontano da sentieri, acqua e luoghi di sosta, e mai incastrati negli alberi in piedi. */
+function fell(w: World): Log[] {
+  const r = new Rng(`dc:logs:${w.seed}`), trees = new TreeIndex(w), out: Log[] = [], lim = w.half - 8;
+  for (let i = 0; i < 9000 && out.length < 1500; i++) {
+    const x = r.range(-lim, lim), z = r.range(-lim, lim), rot = r.range(0, 6.283), u = r.next(), v = r.next(), q = r.next();
+    const kind = u < 0.5 ? 0 : u < 0.82 ? 1 : 2, s = kind === 0 ? 0.75 + 0.75 * v : kind === 1 ? 0.7 + 0.45 * v : 0.36 + 0.24 * v, thick = kind ? s : 1.3 + 1.1 * q;
+    const l: Log = { x, z, rot, kind, s, thick, half: [1.4, 1.75, 1.15][kind] * s, r: kind === 0 ? 0.14 * thick : kind === 1 ? 0.3 * s : 0.95 * s };
+    if (Math.hypot(x, z) < VILLAGE_R + 14 || hallGap(x, z) < 8 || pathAt(w, x, z) < 6 || shoreAt(w, x, z) < 3.4) continue;
+    if (w.sites.some((o) => Math.hypot(o.x - x, o.z - z) < 11)) continue;
+    const near = trees.near(x, z, 9).filter((t) => Math.hypot(t.x - x, t.z - z) < 9);
+    if (near.filter((t) => !t.rock).length < 4) continue;
+    const [a, b] = logEnds(l), ya = heightAt(w, a.x, a.z), yb = heightAt(w, b.x, b.z);
+    if (Math.abs(ya - yb) > l.half * 0.7 || Math.abs((ya + yb) / 2 - heightAt(w, x, z)) > 0.14) continue;
+    if (near.some((t) => segmentGap(l, t.x, t.z).d < l.r + footprint(t) + 0.75) || out.some((o) => Math.hypot(o.x - x, o.z - z) < 7)) continue;
+    out.push(l);
+  }
+  return out;
+}
+/** Punto dell'asse di un tronco più vicino a un punto, e quanto dista. */
+function segmentGap(l: Log, x: number, z: number): Vec2 & { d: number } {
+  const c = Math.cos(l.rot), s = -Math.sin(l.rot), t = clamp((x - l.x) * c + (z - l.z) * s, -l.half, l.half), px = l.x + c * t, pz = l.z + s * t;
+  return { x: px, z: pz, d: Math.hypot(x - px, z - pz) };
 }
 
 export function heightAt(w: World, x: number, z: number): number {
@@ -610,12 +646,14 @@ export function diggable(w: World, x: number, z: number, trees: TreeIndex, gap =
 export class TreeIndex {
   private cells = new Map<number, { x: number; z: number; s: number; rock: boolean }[]>();
   private walls = new Map<number, Box[]>();
+  private felled = new Map<number, Log[]>();
   /** Caddy parcheggiati: ostacoli che si spostano. */
   readonly caddies = new Map<number, Pose>();
   ruins: Box[]=[];
   constructor(w: World) {
     for (const t of w.trees) this.add({ x: t.x, z: t.z, s: t.s, rock: false });
     for (const t of w.rocks) this.add({ x: t.x, z: t.z, s: t.s, rock: true });
+    for (const l of w.logs) { const k = this.key(Math.floor(l.x / 8), Math.floor(l.z / 8)), o = this.felled.get(k); if (o) o.push(l); else this.felled.set(k, [l]); }
     for (const b of w.colliders)
       for (let j = Math.floor((b.z0 - 1) / 8); j <= Math.floor((b.z1 + 1) / 8); j++) for (let i = Math.floor((b.x0 - 1) / 8); i <= Math.floor((b.x1 + 1) / 8); i++) { const k = this.key(i, j), l = this.walls.get(k); if (l) l.push(b); else this.walls.set(k, [b]); }
   }
@@ -624,6 +662,12 @@ export class TreeIndex {
     const k = this.key(Math.floor(t.x / 4), Math.floor(t.z / 4));
     const l = this.cells.get(k);
     if (l) l.push(t); else this.cells.set(k, [t]);
+  }
+  /** Tronchi caduti nei dintorni: il più lungo sporge meno di 4 m dal suo centro. */
+  logs(x: number, z: number): Log[] {
+    const out: Log[] = [];
+    for (let j = Math.floor((z - 4) / 8); j <= Math.floor((z + 4) / 8); j++) for (let i = Math.floor((x - 4) / 8); i <= Math.floor((x + 4) / 8); i++) { const l = this.felled.get(this.key(i, j)); if (l) out.push(...l); }
+    return out;
   }
   /** Muri e ingombri entro un metro dal punto. */
   boxes(x: number, z: number): readonly Box[] { const local=this.walls.get(this.key(Math.floor(x / 8), Math.floor(z / 8))) ?? [];
@@ -696,6 +740,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     if (d < cr + r) { x = cx + (dx / d) * (cr + r); z = cz + (dz / d) * (cr + r); }
   };
   for (const t of trees.near(x, z, 5.5)) round(t.x, t.z, footprint(t));
+  for (const l of trees.logs(x, z)) { const p = segmentGap(l, x, z); round(p.x, p.z, l.r); }
   for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) round(e.x, e.z, CADDY.r);
   const deck = bridgeAt(w, x, z);
   if (!deck) for (let k = 0; k < 3; k++) {
