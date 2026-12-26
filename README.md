@@ -41,6 +41,8 @@ Ogni nuova mappa mensile conserva le tracce di tre popoli. La ricerca è facolta
 - In **Calchi** scegli due impronte, ruotale e controlla il retro. Puoi copiare anche un pezzo esposto da un altro cercatore. Il presidente del Club può pubblicare una propria ipotesi e un calco senza divulgare i punti della carta.
 - In **Mistero** deposita la risposta privata dalla Hall. Puoi cambiarla fino alla chiusura del mese. Solo se la comunità ha raccolto prove sufficienti vengono pubblicate la soluzione e la spiegazione, con un distintivo per chi ha risposto correttamente.
 
+`\grafica` apre un pannello, visibile solo a chi lo scrive, che accende e spegne gli effetti di luce uno per uno; `\grafica acqua` (o ombre, nebbia, bagliore…) ne cambia uno, `\grafica prova` misura quanti millisecondi costa ciascuno. Non cambia i salvataggi.
+
 Il comando amministrativo `\reset` rigenera il terreno e archivia la mappa precedente. Conserva la storia del mese, le tavole scoperte e le risposte. Le annotazioni della vecchia carta restano separate. Le mappe create prima della versione 0.26.0 ricevono le cronache alla prima rigenerazione o al cambio di mese.
 
 ## Metterlo online

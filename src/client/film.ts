@@ -52,6 +52,53 @@ void main(void){
   gl_FragColor=vec4(s/w);
 }`;
 
+// ---- nebbia: banchi bassi in valle e sull'acqua. Il sole la accende dove le ombre lo lasciano passare
+Effect.ShadersStore.dcFogFragmentShader = `${HEAD}precision highp sampler2DArrayShadow;
+uniform sampler2D uScene;uniform vec4 uEye,uFog,uTint,uSun,uGlow,uCas;uniform vec4 uPonds[4];
+#ifdef SHAFTS
+uniform highp sampler2DArrayShadow uShadow;uniform mat4 uTo[4];
+float lit(vec3 p,float z){
+  int k=z<uCas.x?0:z<uCas.y?1:z<uCas.z?2:3;if(z>uCas.w)return 1.0;
+  vec3 c=(uTo[k]*vec4(p,1.0)).xyz*0.5+0.5;
+  return texture(uShadow,vec4(c.xy,float(k),clamp(c.z,0.0,0.999)));
+}
+#else
+float lit(vec3 p,float z){return 1.0;}
+#endif
+${RAY}${DITHER}
+float h3(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float dens(vec3 p){
+  // sopra la quota di valle si dirada in pochi metri; sull'acqua ristagna
+  float d=exp(-max(p.y-uFog.y,0.0)*uFog.z);
+  for(int i=0;i<4;i++){vec4 o=uPonds[i];if(o.z<=0.0)continue;float r=length(p.xz-o.xy)/o.z;d+=1.5*smoothstep(1.35,0.6,r)*exp(-max(p.y-o.w,0.0)*0.9)*step(o.w-1.0,p.y);}
+  return d*(0.35+1.3*vn(vec3(p.x*0.09+uFog.w,p.y*0.22,p.z*0.09)));
+}
+void main(void){
+  float d=texture2D(uScene,vUV).a;vec3 v=ray(vUV);
+  float far=min(d,uCas.w>0.0?max(uCas.w,75.0):75.0);
+  if(d<1.2||uFog.x<=0.001){gl_FragColor=vec4(0.0,0.0,0.0,1.0);return;}
+  float n=float(STEPS),j=ign(gl_FragCoord.xy),T=1.0,cz=dot(v,uGlow.xyz);vec3 L=vec3(0.0);
+  float g=0.72,mu=dot(v,uSun.xyz),ph=(1.0-g*g)/pow(1.0+g*g-2.0*g*mu,1.5)*0.16+0.22,a=0.0;
+  for(int i=0;i<STEPS;i++){
+    float t=far*pow((float(i)+j)/n,1.7),b=far*pow((float(i)+1.0)/n,1.7),s=b-a;a=b;
+    vec3 p=uEye.xyz+v*t;
+    // attorno a chi gioca l'aria resta limpida: terreno, buche e segnali si leggono sempre
+    float k=dens(p)*uFog.x*smoothstep(2.5,17.0,t);if(k<0.0002)continue;
+    float e=exp(-k*s);L+=T*(1.0-e)*(uTint.rgb+uSun.w*uGlowC*ph*lit(p,t*cz));T*=e;
+  }
+  // non chiude mai la vista del tutto
+  float o=max(T,uTint.w);L*=(1.0-o)/max(1.0-T,1e-4);
+  gl_FragColor=vec4(L,o);
+}`.replace('uniform vec4 uPonds[4];', 'uniform vec4 uPonds[4];uniform vec3 uGlowC;');
+Effect.ShadersStore.dcFogBlurFragmentShader = `${HEAD}uniform sampler2D uScene;uniform vec2 uTexel;
+void main(void){
+  float d=texture2D(uScene,vUV).a,w=0.0;vec4 s=vec4(0.0);
+  for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){vec2 q=vUV+vec2(float(i),float(j))*uTexel;float e=texture2D(uScene,q).a,k=1.0/(0.08+abs(d-e)/max(min(d,e),0.1));s+=texture2D(textureSampler,q)*k;w+=k;}
+  gl_FragColor=s/w;
+}`;
+
 Effect.ShadersStore.dcFinalFragmentShader = `${HEAD}
 #ifndef FIRST
 uniform sampler2D uScene;
@@ -109,7 +156,7 @@ export class Film {
 
   /** Cosa gira davvero adesso: qualità scelta e interruttori di \grafica. */
   get ao(): boolean { return this.able && this.look.ssao > 0 && on.ao > 0; }
-  get fog(): boolean { return false && this.able && this.look.fog > 0 && on.nebbia > 0; }
+  get fog(): boolean { return this.able && this.look.fog > 0 && on.nebbia > 0; }
   setLook(l: Look): void { this.look = l; this.built = ''; this.tune(); }
 
   /** Una volta per fotogramma, prima di disegnare. La catena si ricostruisce solo quando cambia ciò che è acceso. */
@@ -132,6 +179,22 @@ export class Film {
     if (ao) {
       add({ name: 'dcAo', out: 0.5, uniforms: ['uAo', 'uTexel'], samplers: ['uScene'], apply: (e) => { scene(e); texel(e, 0.5); e.setFloat4('uAo', L.ssao, 0.55, this.tx, this.ty); } });
       add({ name: 'dcAoBlur', out: 0.5, uniforms: ['uTexel'], samplers: ['uScene'], apply: (e) => { scene(e); texel(e, 0.5); } });
+    }
+    if (fog) {
+      const casc = g.shadows?.numCascades ?? 0, to = Array.from({ length: 4 }, () => Matrix.Identity()), flat = new Float32Array(64);
+      add({ name: 'dcFog', out: L.fogSize, uniforms: ['uEye', 'uFog', 'uTint', 'uSun', 'uGlow', 'uGlowC', 'uCas', 'uPonds', 'uRight', 'uUp', 'uFwd', 'uTo'], samplers: shafts ? ['uScene', 'uShadow'] : ['uScene'], defines: `#define STEPS ${L.fog}\n${shafts ? '#define SHAFTS\n' : ''}`, apply: (e) => {
+        scene(e); v4(e, 'uRight', this.right); v4(e, 'uUp', this.up); v4(e, 'uFwd', this.fwd); v4(e, 'uEye', this.camera.globalPosition);
+        const m = g.mist, h = heaven;
+        e.setFloat4('uFog', m.amount, m.level, m.fall, m.drift); e.setFloat4('uTint', m.tint[0], m.tint[1], m.tint[2], m.clear); e.setFloat4('uSun', h.sun[0], h.sun[1], h.sun[2], m.sun);
+        v4(e, 'uGlow', this.fwd); e.setFloat3('uGlowC', h.light[0], h.light[1], h.light[2]); e.setArray4('uPonds', m.ponds as unknown as number[]);
+        const s = shafts ? g.shadows : null, end = [0, 0, 0, 0];
+        if (s) {
+          for (let i = 0; i < 4; i++) { const k = Math.min(i, casc - 1); const t = s.getCascadeTransformMatrix(k); if (t) to[i].copyFrom(t); to[i].copyToArray(flat, i * 16); end[i] = this.edge(k, casc); }
+          e.setMatrices('uTo', flat); e.setDepthStencilTexture('uShadow', s.getShadowMap());
+        }
+        e.setFloat4('uCas', end[0], end[1], end[2], end[3]);
+      } });
+      add({ name: 'dcFogBlur', out: L.fogSize, uniforms: ['uTexel'], samplers: ['uScene'], apply: (e) => { scene(e); texel(e, L.fogSize); } });
     }
     const from = (e: Effect, name: string, tag: string) => e.setTextureFromPostProcess(name, this.chain[at[tag]]);
     add({ name: 'dcFinal', out: 1, uniforms: ['uP', 'uQ'], samplers: ['uScene', 'uAoTex', 'uFogTex', 'uBloomTex'], defines: `${steps.length ? '' : '#define FIRST\n'}${ao ? '#define AO\n' : ''}${fog ? '#define FOG\n' : ''}${bloom ? '#define BLOOM\n' : ''}`, apply: (e) => {
