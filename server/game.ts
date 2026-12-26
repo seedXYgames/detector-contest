@@ -61,7 +61,7 @@ export interface Session {
 type Gift = { list: true } | { suit: string; level: number } | { key?: string; level: number };
 export interface GameOptions { now?: () => number; timeZone?: string; /** durata della chiazza, ms (per le prove) */ fadeMs?: () => number; random?: () => number; /** durata delle gare */ rankedMinutes?: number; warMinutes?: number; /** nomi utente SeedXY ammessi alla modalità god */ gods?: string[] }
 
-const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 3], ['snow', 1]];
+const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 1], ['snow', 1]];
 const WEATHER_MINUTES = [4, 14] as const;
 const MAX_SPEED = 6;
 const REACH = { coil: 1.5, dig: 2.6, probe: 2.8, hand: 2.8 };
@@ -1049,7 +1049,7 @@ export class Game {
       const page=this.lore.claim(s,id);
       after.push(()=>{
         this.main.field.remove(it,h);
-        this.say(this.main,{t:'copper',n:page.n,by:s.view.name});
+        this.say(this.main,{t:'copper',n:page.n,by:s.view.name,x:h.x,z:h.z});
       });
       return page;
     }

@@ -1235,6 +1235,7 @@ describe('Cronache della valle',()=>{
    const item=collect(p,10);
    expect(q.go(item.x,item.z).req('take',{month:game.month,item:item.id}).ok).toBe(false);
    expect(q.got('copper')).toHaveLength(1);
+   expect(q.got('copper')[0]).toMatchObject({by:p.s.view.name,x:expect.any(Number),z:expect.any(Number)});
    expect(q.req('lore').data.pages[0]).toMatchObject({n:10,by:'Anna',mine:false});
    expect(p.req('bag').data).toHaveLength(0);
    expect(p.req('replicas').data).toHaveLength(1);

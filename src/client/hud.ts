@@ -144,8 +144,8 @@ export class Hud {
   toast(text: string): void { this.push(el('div', { class: 'toast' }, text), 3200); }
   private push(e: HTMLElement, ms: number): void { this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild!.remove(); setTimeout(() => e.remove(), ms); }
   /** Annuncio in primo piano per i ritrovamenti da Raro in su, con il fascio di luce in piccolo. */
-  celebrate(who: string, type: string, r: Rarity, soft: boolean,serial?:string): void {
-    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type,serial), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name)), hue(type, serial)));
+  celebrate(who: string, type: string, r: Rarity, soft: boolean,serial?:string,tablet?:string): void {
+    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type,serial), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name), tablet && ` ${tablet}`), tablet ? el('p', { class: 'kept' }, t('tabletKept')) : hue(type, serial)));
     this.banner.hidden = false;
     clearTimeout(this.bannerTimer); this.bannerTimer = window.setTimeout(() => { this.banner.hidden = true; }, 8000);
   }
