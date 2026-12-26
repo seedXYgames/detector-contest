@@ -2,7 +2,7 @@
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Skin } from './skin';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
@@ -50,10 +50,10 @@ class Prints {
     const { many, w, l } = KINDS[kind];
     this.m = new Float32Array(many * 16); this.c = new Float32Array(many * 4).fill(1); this.born = new Float32Array(many).fill(-1e6);
     for (let i = 0; i < many; i++) this.c[i * 4 + 3] = 0;
-    const mat = new StandardMaterial(`print.${kind}`, scene);
+    const mat = new Skin(`print.${kind}`, scene); mat.grain = 0; mat.roughness = 0.75;
     if (typeof draw === 'function') { const tex = new DynamicTexture(`print.${kind}`, { width: 128, height: 256 }, scene, true); draw(tex.getContext() as unknown as CanvasRenderingContext2D); tex.hasAlpha = true; tex.update(); mat.diffuseTexture = tex; }
     else { const p = pit(scene, w, l, draw.soft, draw.edge, !!draw.ends); mat.diffuseTexture = p.tex; mat.bumpTexture = p.bump; mat.useParallax = mat.useParallaxOcclusion = true; mat.parallaxScaleBias = DEPTH / l; torchLit(mat); }
-    mat.useAlphaFromDiffuseTexture = true; mat.specularColor.set(0, 0, 0); mat.maxSimultaneousLights = 8; mat.zOffset = -3; mat.backFaceCulling = false;
+    mat.useAlphaFromAlbedoTexture = true; mat.zOffset = -3; mat.backFaceCulling = false;
     const mesh = (this.mesh = new Mesh(`prints.${kind}`, scene)), v = new VertexData();
     v.positions = [-w / 2, 0, -l / 2, w / 2, 0, -l / 2, w / 2, 0, l / 2, -w / 2, 0, l / 2]; v.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]; v.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; v.indices = [0, 1, 2, 0, 2, 3]; v.applyToMesh(mesh);
     mesh.material = mat; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.receiveShadows = true;

@@ -1,8 +1,10 @@
 // Cercatori: proporzioni degli abitanti del villaggio, stivali robusti, cuffie vistose. I modelli stanno in people.ts.
+import { glow } from './out';
 import { Aura } from './aura';
 import { Bulk, Mast, type Spot } from './clash';
 import { Probe, type Soil } from './probe';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Skin } from './skin';
 import type { Material } from '@babylonjs/core/Materials/material';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -85,7 +87,7 @@ export class Figure {
   private shaft!: Mesh; private coil!: Mesh; private spade!: Mesh; private pin!: Mesh; private mag!: Mesh; private stem!: Mesh;
   /** potenziamento di ogni strumento: colore e scintille valgono in mano e appesi alla cintura */
   levels: Partial<Record<Tool, number>> = {};
-  private shine: Partial<Record<Tool, StandardMaterial>> = {};
+  private shine: Partial<Record<Tool, Skin>> = {};
   private stars: Partial<Record<Tool, Mesh[]>> = {};
   private phase = 0;
   /** respiro, sempre uguale */ private calm = 0;
@@ -110,10 +112,9 @@ export class Figure {
         for (const star of stars) star.setEnabled(false);
         continue;
       }
-      const glow = (this.shine[tool] ??= new StandardMaterial('polish', this.scene));
+      const glow = (this.shine[tool] ??= new Skin('polish', this.scene)); glow.moves = true; glow.rim = 0.5; glow.boost = 1.6;
       const pulse = n < 5 ? 0 : (n < 7 ? 0.1 : 0.18 + (n - 7) * 0.082) * (1 + 0.25 * Math.sin(this.glint * 1.7));
-      glow.specularPower = 36 + n * 8;
-      glow.specularColor.setAll(n / 9);
+      glow.roughness = 0.62 - n * 0.045; glow.metallic = 0.25 + n * 0.05;
       const spectrum=n===9?[1.5,0.69,0.09]:n===8?[1.17,0.22,1.48]:n===7?[0.1,1.17,1.45]:[0.27,0.84,0.58];
       glow.emissiveColor.set(pulse*spectrum[0],pulse*spectrum[1],pulse*spectrum[2]);
       mesh.material = glow; if (tool === 'detector') this.coil.material = this.stem.material = glow;
@@ -257,7 +258,7 @@ export class Figure {
     if (!this.lamp) {
       const make = (name: string) => { const m = new Mesh(name, this.scene); m.material = this.mat; m.isPickable = false; m.receiveShadows = true; m.setEnabled(false); this.meshes.push(m); this.onMesh(m, false); return m; };
       this.lamp = make('torch'); this.lamp.parent = this.root; this.lamp.scaling.setAll(0.44); wearShape(this.lamp, { kind: 'tool', part: 'torch', key: '', low: this.other }, 2);
-      const glass = new StandardMaterial('glass', this.scene); glass.disableLighting = true; glass.emissiveColor.set(1, 0.94, 0.74);
+      const glass = new StandardMaterial('glass', this.scene); glass.disableLighting = true; glow(glass, 5); glass.emissiveColor.set(1, 0.94, 0.74);
       const g = new Geo(1); g.jit = 0; g.cyl(0, 0, 0.358, 0.14, 0.14, 0.012, 0xffffff, 'z', 20);
       this.meshes.push(g.build('lens', this.scene, glass, this.lamp));
       this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin'); this.mag = make('mag'); this.stem = make('stem');
@@ -640,7 +641,7 @@ export class Figure {
   tension = 0;
   /** metri di corda recuperati: le mani si danno il cambio */
   tug = 0;
-  private castT = 9; private rope: Mesh | null = null; private ropeMat: StandardMaterial | null = null; private swing = 0;
+  private castT = 9; private rope: Mesh | null = null; private ropeMat: Skin | null = null; private swing = 0;
   /** Il braccio carica dietro la spalla e lancia. */
   cast(): void { this.castT = 0; }
   /** Dove si trova il magnete quando è in mano. */
@@ -675,7 +676,7 @@ export class Figure {
     const from = first[first.length - 1], n = 16, path = [...first];
     while (path.length < 3) path.unshift(path[0].add(new Vector3(0, -0.004, 0)));
     for (let i = 1; i <= n; i++) { const t = i / n, p = Vector3.Lerp(from, end, t); p.y -= sag * 4 * t * (1 - t); path.push(p); }
-    if (!this.ropeMat) { const k = (this.ropeMat = new StandardMaterial('rope', this.scene)); k.specularColor.set(0.05, 0.05, 0.05); k.maxSimultaneousLights = 4; }
+    if (!this.ropeMat) { const k = (this.ropeMat = new Skin('rope', this.scene)); k.moves = true; k.maxSimultaneousLights = 4; }
     const hot = this.tension; this.ropeMat.diffuseColor.set(0.86 + 0.1 * hot, 0.72 - 0.42 * hot, 0.46 - 0.3 * hot); this.ropeMat.emissiveColor.set(0.1 + 0.45 * hot * hot, 0.08, 0.05);
     if (this.rope) CreateTube('rope', { path, radius: 0.0075, instance: this.rope });
     else { this.rope = CreateTube('rope', { path, radius: 0.0075, tessellation: 6, updatable: true, cap: 3 }, this.scene); this.rope.material = this.ropeMat; this.rope.isPickable = false; this.rope.alwaysSelectAsActiveMesh = true; }

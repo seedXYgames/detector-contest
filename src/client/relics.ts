@@ -1,6 +1,6 @@
 // I ritrovamenti esposti nella Hall of Fame: pezzi modellati in metallo, su un cuscino, con la targhetta sulla teca.
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Skin } from './skin';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
@@ -14,7 +14,7 @@ const DARK = 0x3a2c22;
 export class Relics {
   private items: Mesh[] = []; private plates: Mesh; private tex: DynamicTexture;
   constructor(scene: Scene) {
-    const metal = new StandardMaterial('relic', scene); metal.specularColor.set(0.85, 0.8, 0.7); metal.specularPower = 42; metal.emissiveColor.set(0.24, 0.22, 0.18); metal.maxSimultaneousLights = 8; metal.backFaceCulling = false;
+    const metal = new Skin('relic', scene); metal.metallic = 0.85; metal.roughness = 0.34; metal.moves = true; metal.rim = 0.6; metal.emissiveColor.set(0.2, 0.18, 0.14); metal.backFaceCulling = false;
     const cx = (MUSEUM.x0 + MUSEUM.x1) / 2, n = CASES.length, pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
     CASES.forEach(([x, z, key], i) => {
       const f = findType(key), big = i === n - 1, size = big ? 0.46 : 0.32, top = big ? 1.12 : 0.99, g = new Geo(31 + i); g.jit = 0.01;
@@ -32,7 +32,7 @@ export class Relics {
       const v0 = 1 - (i + 1) / n, v1 = 1 - i / n, flip = side ? 1 : 0; uv.push(flip, v0, 1 - flip, v0, 1 - flip, v1, flip, v1); idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
     });
     this.tex = new DynamicTexture('relicPlates', { width: 512, height: 192 * n }, scene, true);
-    const mat = new StandardMaterial('relicPlates', scene); mat.diffuseTexture = this.tex; mat.emissiveTexture = this.tex; mat.emissiveColor.set(0.3, 0.3, 0.3); mat.specularColor.set(0.2, 0.2, 0.15); mat.maxSimultaneousLights = 8; mat.backFaceCulling = false;
+    const mat = new Skin('relicPlates', scene); mat.roughness = 0.5; mat.grain = 0.3; mat.diffuseTexture = this.tex; mat.emissiveTexture = this.tex; mat.emissiveColor.set(0.3, 0.3, 0.3); mat.backFaceCulling = false;
     this.plates = new Mesh('relicPlates', scene); const vd = new VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(this.plates); this.plates.material = mat; this.plates.isPickable = false;
     this.relabel();
   }

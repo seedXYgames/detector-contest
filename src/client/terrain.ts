@@ -1,6 +1,6 @@
 // Suolo: colore d'insieme, peso dei materiali e shader fotografico. Usato dal terreno e dalla vegetazione.
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { Skin } from './skin';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
@@ -75,7 +75,7 @@ export function paintAt(w: World, x: number, z: number): [number, number, number
  * Attributi per vertice: `gp` = coordinate del suolo in metri (sulle pareti delle buche non si stirano), `gw` = prato, terra battuta, terra scavata, selciato.
  */
 class GroundPlugin extends MaterialPluginBase {
-  constructor(m: StandardMaterial) { super(m, 'DcGround', 205, { DCGROUND: false }); this._enable(true); }
+  constructor(m: Skin) { super(m, 'DcGround', 205, { DCGROUND: false }); this._enable(true); }
   override getClassName(): string { return 'DcGround'; }
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCGROUND = true; }
   override getSamplers(s: string[]): void { s.push('gAlb', 'gNor'); }
@@ -101,7 +101,7 @@ void gLayer(float k,vec2 p,vec2 dx,vec2 dy,float s,float alt,out vec3 c,out vec3
   }
 }
 vec3 gNw;float gWetK;`,
-      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+      CUSTOM_FRAGMENT_UPDATE_ALPHA: `
 {
   vec2 gx=dFdx(vGp),gy=dFdy(vGp);
   float alt=smoothstep(0.35,0.65,gVn(vGp*0.23)),br=gVn(vGp*0.9)-0.5,fineN=gVn(vGp*3.7)-0.5;
@@ -120,12 +120,12 @@ vec3 gNw;float gWetK;`,
   acc/=tot;nac/=tot;
   float far=smoothstep(35.0,160.0,distance(vEyePosition.xyz,vPositionW));
   // la mappa dipinta dà la tinta della zona, la fotografia la materia
-  vec3 macro=baseColor.rgb,grey=vec3(dot(acc,vec3(0.3,0.59,0.11)));
+  vec3 macro=dcC.rgb,grey=vec3(dot(acc,vec3(0.3,0.59,0.11)));
   vec3 det=mix(grey,acc,0.45)*4.0*macro*(0.86+0.28*gVn(vGp*0.045+3.0));
   float moss=smoothstep(0.35,0.72,alt*0.4+gVn(vGp*0.065+7.0)*0.6+br*0.24);
   float cover=(1.0-earth)*(1.0-wc)*(1.0-dirt)*smoothstep(16.0,26.0,length(vPositionW.xz));
   vec3 turf=mix(vec3(0.69,0.74,0.71),vec3(0.86,1.03,0.93),moss);
-  baseColor.rgb=mix(det,macro,far*0.32)*mix(vec3(1.0),turf,cover);
+  dcC.rgb=mix(det,macro,far*0.32)*mix(vec3(1.0),turf,cover);
   vec2 gn=(nac.xy*2.0-1.0)*mix(1.25,0.35,far)*(1.0-0.6*earth);
   float sn=airA.x*(1.0-vGw.z)*smoothstep(airA.w,airA.w+0.3,normalW.y);
   if(sn>0.01){vec3 c5,n5;gLayer(5.0,vGp,gx,gy,0.3,alt,c5,n5);gn=mix(gn,(n5.xy*2.0-1.0)*0.9,sn);}
@@ -133,11 +133,15 @@ vec3 gNw;float gWetK;`,
   // pozze: con la pioggia l'acqua riempie le conche
   gWetK=airA.y*(1.0-sn)*(1.0-earth)*(0.35+0.65*smoothstep(0.55,0.2,nac.z)*smoothstep(0.35,0.7,gVn(vGp*0.35))*smoothstep(0.93,0.99,normalW.y));
   gNw=normalize(mix(gNw,normalW,gWetK*0.7));
+  // conche fra zolle e sassi: meno cielo. Terra ed erba opache, selciato consumato e lucido dove si cammina, pozze a specchio
+  dcAo=mix(1.0,smoothstep(0.05,0.7,nac.z),0.7*(1.0-0.6*far));
+  dcRough=mix(mix(0.93,0.98,dirt),mix(0.86,0.58,smoothstep(0.45,0.85,nac.z)),wc)-0.12*wr+0.16*br*(1.0-far);
+  dcRough=mix(dcRough,0.1,gWetK);
 }`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'normalW=gNw;\n',
       // il cielo si specchia nel bagnato, di più a sguardo radente
-      CUSTOM_FRAGMENT_BEFORE_FOG: 'color.rgb+=vFogColor*(0.06+0.9*pow(1.0-max(dot(viewDirectionW,normalW),0.0),4.0))*gWetK*airOut*0.6;\n',
+      CUSTOM_FRAGMENT_BEFORE_FOG: 'finalColor.rgb+=dcSkyH.rgb*(0.02+0.6*pow(1.0-max(dot(viewDirectionW,normalW),0.0),4.0))*gWetK*airOut*0.6;\n',
     };
   }
 }
-export function groundMaterial(scene: Scene): StandardMaterial { const m = airy('ground', scene, 0.2); new GroundPlugin(m); return m; }
+export function groundMaterial(scene: Scene): Skin { const m = airy('ground', scene, 0.2); new GroundPlugin(m); return m; }

@@ -5,7 +5,7 @@ import { Effect } from '@babylonjs/core/Materials/effect';
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { Skin } from './skin';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
@@ -21,7 +21,7 @@ export const TORCH_ANGLE = 2 * Math.atan(Math.tan(1.16 / 2) / 2.2);
 // (prima si spegneva del tutto a 60 m e il fascio sembrava interrompersi a metà strada).
 export const TORCH_RANGE = 200;
 // Il materiale standard satura con intensità elevate: questa potenza conserva la penombra.
-export const TORCH_POWER = 7.5;
+export const TORCH_POWER = 14;
 export const TORCH_COLOR = [1, 0.965, 0.9] as const;
 
 /** Punto caldo continuo e alone: nessuna corona piatta o anello netto sul bordo. */
@@ -62,7 +62,7 @@ export const beams = Array.from({ length: 4 }, () => ({ p: new Vector4(), d: new
  * resta leggibile dove distanza e angolo radente spegnerebbero la luce. Le torce altrui si vedono sul terreno senza costare una luce ciascuna.
  */
 class TorchFill extends MaterialPluginBase {
-  constructor(m: StandardMaterial) { super(m, 'TorchFill', 210, { DCTORCH: false }); this._enable(true); }
+  constructor(m: Skin) { super(m, 'TorchFill', 210, { DCTORCH: false }); this._enable(true); }
   override getClassName(): string { return 'TorchFill'; }
   override prepareDefines(d: MaterialDefines): void { (d as unknown as Record<string, boolean>).DCTORCH = true; }
   override getUniforms() {
@@ -75,17 +75,17 @@ class TorchFill extends MaterialPluginBase {
     const tint = `vec3(${TORCH_COLOR.map((c) => c.toFixed(3)).join(',')})`;
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCTORCH\n${TORCH_PROFILE_GLSL}\n#endif\n`,
-      CUSTOM_FRAGMENT_BEFORE_FOG: '#ifdef DCTORCH\nvec3 dcClear=color.rgb;\n#endif',
+      CUSTOM_FRAGMENT_BEFORE_FOG: '#ifdef DCTORCH\nvec3 dcClear=finalColor.rgb;\n#endif',
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
 #ifdef DCTORCH
-vec3 dcBase=baseColor.rgb*diffuseColor*${tint};
+vec3 dcTb=surfaceAlbedo*${tint};
 if(dcP0.w>0.0){
   vec3 dcV=vPositionW-dcP0.xyz;float dcL=length(dcV);
   float dcM=dcTorchMask(dcV,dcD0.xyz)*dcP0.w*max(0.0,1.0-pow(dcL/${TORCH_RANGE}.0,2.0));
-  color.rgb=mix(color.rgb,dcClear+dcBase*(0.18+0.6*smoothstep(4.0,30.0,dcL))*dcM,clamp(dcM*0.92,0.0,1.0));
+  finalColor.rgb=mix(finalColor.rgb,dcClear+dcTb*(0.12+0.75*smoothstep(4.0,30.0,dcL))*dcM,clamp(dcM*0.92,0.0,1.0));
 }
 ${beams.slice(1).map((_, i) => `if(dcP${i + 1}.w>0.0){vec3 dcV=vPositionW-dcP${i + 1}.xyz;float dcL=length(dcV);
-  color.rgb+=dcBase*dcTorchMask(dcV,dcD${i + 1}.xyz)*dcP${i + 1}.w*(0.35+0.65*max(0.0,dot(normalW,-dcV/max(dcL,0.001))))*1.5*max(0.0,1.0-dcL/70.0);}`).join('\n')}
+  finalColor.rgb+=dcTb*dcTorchMask(dcV,dcD${i + 1}.xyz)*dcP${i + 1}.w*(0.35+0.65*max(0.0,dot(normalW,-dcV/max(dcL,0.001))))*1.5*max(0.0,1.0-dcL/70.0);}`).join('\n')}
 #endif`,
     };
   }
@@ -93,7 +93,7 @@ ${beams.slice(1).map((_, i) => `if(dcP${i + 1}.w>0.0){vec3 dcV=vPositionW-dcP${i
 // serve a Babylon per copiare un materiale insieme alla sua torcia
 RegisterClass('BABYLON.TorchFill', TorchFill);
 /** Il materiale riceve i fasci delle torce. */
-export function torchLit(m: StandardMaterial): StandardMaterial { new TorchFill(m); return m; }
+export function torchLit<M extends Skin>(m: M): M { new TorchFill(m); return m; }
 
 Effect.ShadersStore['dcBeamVertexShader'] = 'precision highp float;attribute vec3 position;uniform mat4 world,view,projection;varying vec3 vP;void main(void){vec4 p=view*world*vec4(position,1.0);vP=p.xyz;gl_Position=projection*p;}';
 // luce diffusa nell'aria: per ogni raggio di vista, distanza minima dall'asse del fascio (tutto nello spazio della telecamera)
@@ -105,7 +105,7 @@ void main(void){
   float dist=length(r*tr-(uA+uD*sa)),rad=sa*0.18+0.015;
   float g=exp(-2.2*dist*dist/(rad*rad))*exp(-sa/9.0)*smoothstep(0.05,1.2,sa);
   g+=0.35*exp(-0.6*dist*dist/(rad*rad))*exp(-sa/5.0)*smoothstep(0.05,1.2,sa);
-  float a=g*uBeam.a;gl_FragColor=vec4(uBeam.rgb*a,a);
+  float a=g*uBeam.a;gl_FragColor=vec4(uBeam.rgb*a*0.3,a);
 }`;
 /** Alone del fascio nell'aria: si vede solo con nebbia o precipitazioni. */
 export class BeamHaze {

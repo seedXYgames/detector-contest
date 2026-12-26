@@ -1,6 +1,6 @@
 // Il monumento al centro della piazza: gradini, piedistallo e la statua del cercatore con il Graal.
 import type { Material } from '@babylonjs/core/Materials/material';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Skin } from './skin';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Coat } from './coat';
@@ -33,7 +33,7 @@ export class Monument {
     g.box(0, 1.1, -1.03, 1.62, 0.72, 0.05, 0x4a3420); for (const s of [-1, 1]) { g.box(0, 1.1 + s * 0.35, -1.06, 1.66, 0.035, 0.05, GOLD); g.box(s * 0.815, 1.1, -1.06, 0.035, 0.73, 0.05, GOLD); }
     const base = g.build('monument', scene, stone); base.receiveShadows = true; base.scaling.setAll(SCALE); base.freezeWorldMatrix(); this.meshes.push(base);
 
-    const mat = new StandardMaterial('hero', scene), m = new Mesh('hero', scene); mat.specularColor.set(0.04, 0.04, 0.04); mat.maxSimultaneousLights = 8; torchLit(mat); new Coat(mat);
+    const mat = new Skin('hero', scene), m = new Mesh('hero', scene); mat.rim = 0.35; torchLit(mat); new Coat(mat);
     m.material = mat; m.isPickable = false; m.receiveShadows = true; m.position.set(0, (TOP + 0.1) * SCALE, 0); m.rotation.y = Math.PI; m.scaling.setAll(SIZE * SCALE);
     wearShape(m, { kind: 'hero' }, 2, (x) => { x.refreshBoundingInfo(); x.freezeWorldMatrix(); });
     this.meshes.push(m);

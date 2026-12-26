@@ -1,6 +1,6 @@
 // Il villaggio permanente: stazione con emporio, officina e Club, magazzino, Hall of Fame, Dungeon, monumento e piazza.
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Skin } from './skin';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -27,12 +27,12 @@ const KEEP = 0x99917f, SLATE = 0x5f6b70, SLATE_PLUM = 0x5c5566, OAK = 0x5a4030, 
 
 export class Village {
   private signs: { mesh: Mesh; tex: DynamicTexture; key: Key; look: SignLook }[] = [];
-  private lit: StandardMaterial; private glass: StandardMaterial;
+  private lit: Skin; private glass: Skin;
    private relics: Relics;
   readonly meshes: Mesh[] = [];
 
   constructor(private scene: Scene) {
-    const mat = airy('village', scene, 0.35); mat.specularColor.set(0.05, 0.05, 0.05); new SurfacePlugin(mat);
+    const mat = airy('village', scene, 0.35); new SurfacePlugin(mat);
     const g = new Geo(11), lit = new Geo(3), glass = new Geo(4); g.jit = 0.035;
     g.paint(BUILD.plank, TEAL, PLUM, COUNTER_RED, BARN, WHITE).paint(BUILD.log, WOOD, DARK, 0xd9b27a, 0xc79a62, COPPER).paint(BUILD.stone, STONE, KEEP, 0x7d7880).paint(BUILD.tile, ROOF).paint(BUILD.slate, SLATE, SLATE_PLUM)
       .paint(BUILD.plaster, CREAM, PLASTER).paint(BUILD.floor, PLANK).paint(BUILD.cloth, 0x8c3b3b, HONEY, VELVET, GREEN).paint(BUILD.door, OAK).paint(BUILD.brick, BRICK).paint(BUILD.ashlar, MARBLE, PALE).paint(BUILD.parquet, PARQUET).paint(BUILD.trim, BEAM);
@@ -40,12 +40,12 @@ export class Village {
     this.station(g, lit, glass); this.warehouse(g, lit, glass); this.museum(g, lit, glass, props); this.dungeon(g, lit, props); this.square(g, lit, props);
     this.add(g.build('village', scene, mat));
     this.meshes.push(...new Props(scene, props).meshes);
-    this.lit = new StandardMaterial('lit', scene);
-    this.lit.emissiveColor.set(0.95, 0.72, 0.38); this.lit.diffuseColor.set(0.3, 0.3, 0.3); this.lit.maxSimultaneousLights = 8;
+    this.lit = new Skin('lit', scene); this.lit.boost = 2.6;
+    this.lit.emissiveColor.set(0.95, 0.72, 0.38); this.lit.diffuseColor.set(0.3, 0.3, 0.3); 
     this.add(lit.build('windows', scene, this.lit));
     // vetri: di giorno riflettono appena, la sera si scaldano della luce di dentro
-    this.glass = new StandardMaterial('glass', scene);
-    this.glass.alpha = 0.3; this.glass.specularColor.set(0.9, 0.9, 0.85); this.glass.specularPower = 90; this.glass.maxSimultaneousLights = 8; this.glass.backFaceCulling = false;
+    this.glass = new Skin('glass', scene); this.glass.grain = 0;
+    this.glass.alpha = 0.3; this.glass.roughness = 0.12; this.glass.backFaceCulling = false;
     const panes = glass.build('glass', scene, this.glass); panes.freezeWorldMatrix(); this.panes = panes;
     this.meshes.push(...new Monument(scene, mat).meshes);
     this.relics = new Relics(scene);
@@ -513,11 +513,11 @@ export class Village {
       c.restore();
     });
     tex.update();
-    const mat = new StandardMaterial('paintings', this.scene); mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor.set(0.25, 0.25, 0.25); mat.specularColor.set(0.04, 0.04, 0.04); mat.maxSimultaneousLights = 8; mat.backFaceCulling = false;
+    const mat = new Skin('paintings', this.scene); mat.roughness = 0.7; mat.grain = 0; mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor.set(0.25, 0.25, 0.25); mat.backFaceCulling = false;
     const p: number[] = [], u: number[] = [], id: number[] = [], n: number[] = [], z = MUSEUM.z0 + 0.36;
     // al centro della parete, il Ritrovamento del Santo Graal
-    const art = new StandardMaterial('grail', this.scene), pic = new Texture('./textures/grail.webp', this.scene), gv = new VertexData(), gm = new Mesh('grail', this.scene), a = 0.285 * GRAIL, y0 = 1.42 + 0.07 * GRAIL, y1 = 1.42 + 0.685 * GRAIL, X = (MUSEUM.x0 + MUSEUM.x1) / 2, Z = z + 0.028;
-    pic.anisotropicFilteringLevel = 8; art.diffuseTexture = pic; art.emissiveTexture = pic; art.emissiveColor.set(0.4, 0.4, 0.4); art.specularColor.set(0.05, 0.05, 0.05); art.maxSimultaneousLights = 8; art.backFaceCulling = false;
+    const art = new Skin('grail', this.scene), pic = new Texture('./textures/grail.webp', this.scene), gv = new VertexData(), gm = new Mesh('grail', this.scene), a = 0.285 * GRAIL, y0 = 1.42 + 0.07 * GRAIL, y1 = 1.42 + 0.685 * GRAIL, X = (MUSEUM.x0 + MUSEUM.x1) / 2, Z = z + 0.028;
+    pic.anisotropicFilteringLevel = 8; art.diffuseTexture = pic; art.emissiveTexture = pic; art.emissiveColor.set(0.4, 0.4, 0.4); art.roughness = 0.6; art.grain = 0; art.backFaceCulling = false;
     gv.positions = [X + a, y0, Z, X - a, y0, Z, X - a, y1, Z, X + a, y1, Z]; gv.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; gv.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]; gv.indices = [0, 1, 2, 0, 2, 3]; gv.applyToMesh(gm); gm.material = art; gm.isPickable = false; this.add(gm);
     [[7.3, 0], [15.2, 1]].forEach(([x, k], i) => { p.push(x + 0.385, 1.44, z, x - 0.385, 1.44, z, x - 0.385, 2.28, z, x + 0.385, 2.28, z); u.push(k * 0.5 + 0.1, 0, k * 0.5 + 0.4, 0, k * 0.5 + 0.4, 1, k * 0.5 + 0.1, 1); n.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1); id.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
     const m = new Mesh('paintings', this.scene), vd = new VertexData(); vd.positions = p; vd.uvs = u; vd.normals = n; vd.indices = id; vd.applyToMesh(m); m.material = mat; m.isPickable = false; this.add(m);
@@ -525,9 +525,9 @@ export class Village {
 
   private sign(key: Key, x: number, y: number, z: number, w: number, h: number, ry: number, look: SignLook): void {
     const tex = new DynamicTexture(`sign-${key}`, { width: 1024, height: Math.round((1024 * h) / w) }, this.scene, true);
-    const mat = new StandardMaterial(`sign-${key}`, this.scene);
-    mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor.set(0.22, 0.22, 0.22); mat.specularColor.set(0.05, 0.05, 0.05); mat.maxSimultaneousLights = 8; mat.backFaceCulling = false;
-    if (!look.board) { tex.hasAlpha = true; mat.useAlphaFromDiffuseTexture = true; }
+    const mat = new Skin(`sign-${key}`, this.scene); mat.roughness = 0.72; mat.grain = 0.3;
+    mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor.set(0.22, 0.22, 0.22); mat.backFaceCulling = false;
+    if (!look.board) { tex.hasAlpha = true; mat.useAlphaFromAlbedoTexture = true; }
     const m = new Mesh(`sign-${key}`, this.scene), vd = new VertexData();
     // leggibile guardando verso +z
     vd.positions = [-w / 2, -h / 2, 0, w / 2, -h / 2, 0, w / 2, h / 2, 0, -w / 2, h / 2, 0];

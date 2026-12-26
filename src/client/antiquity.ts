@@ -1,6 +1,6 @@
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Skin } from './skin';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { MUSEUM, heightAt, type TreeIndex, type World, type Vec2 } from '../shared/world';
@@ -20,17 +20,17 @@ export class Antiquity {
   private frost = false;
   constructor(
     private scene: Scene,
-    private mat: StandardMaterial,
+    private mat: Skin,
     private cast: (m: Mesh) => void,
   ) {
     for (const side of [-1, 1]) {
       const m = CreatePlane('copper wall', { width: 5.6, height: 1.75 }, scene);
       const tex = new DynamicTexture('chronicle', { width: 1280, height: 400 }, scene, true);
-      const metal = new StandardMaterial('engraved', scene);
+      const metal = new Skin('engraved', scene);
       metal.diffuseTexture = tex;
       metal.emissiveTexture = tex;
       metal.emissiveColor.set(0.35, 0.29, 0.24);
-      metal.specularColor.set(0.05, 0.04, 0.03);
+      metal.roughness = 0.55; metal.metallic = 0.4; metal.grain = 0.5;
       m.material = metal;
       m.position.set(side === 1 ? MUSEUM.x0 + 0.48 : MUSEUM.x1 - 0.48, 2.96, -15.7);
       m.rotation.y = (-side * Math.PI) / 2;
