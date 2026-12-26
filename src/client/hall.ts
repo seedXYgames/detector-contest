@@ -6,7 +6,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { finish } from '../shared/finish';
 import { showcases, TABLETS, UNIQUES, type HallView, type SeasonView, type Showcase, type Trophy } from '../shared/hall';
-import { MUSEUM, PODIUM, SEASON_CASES, UNIQUE_CASES, WING, type Vec2 } from '../shared/world';
+import { MUSEUM, PODIUM, SEASON_WALL, UNIQUE_CASES, WING, type Vec2 } from '../shared/world';
 import { label, lang as L } from './engraving';
 import { Geo, type V3 } from './geo';
 import { getLang, monthName, num } from './i18n';
@@ -49,46 +49,77 @@ function place(g: Geo, p: Geo, x: number, y: number, z: number, size: number, ya
   for (const v of p.col) g.col.push(v);
   for (const i of p.idx) g.idx.push(i + o);
 }
-const shape = (t: Trophy): Geo => { const f = finish(t.type, t.serial); return model(t.type, f.rgb, f.grade, t.mark); };
+/** Appoggia il pezzo a quota zero, centrato e con il lato maggiore lungo 1. */
+function stand(g: Geo): Geo {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  g.pos.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3], v); hi[i % 3] = Math.max(hi[i % 3], v); });
+  const k = 1 / Math.max(hi[0] - lo[0], hi[1] - lo[1]), off = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2];
+  for (let i = 0; i < g.pos.length; i++) g.pos[i] = (g.pos[i] - off[i % 3]) * k;
+  return g;
+}
+/** Sagoma scura di un pezzo mai trovato: si riconosce la forma, non sembra un ritrovamento. */
+function shadow(type: string): Geo {
+  const g = model(type, null, 2);
+  for (let i = 0; i < g.col.length; i++) if (i % 4 < 3) g.col[i] = 0.09 + 0.05 * g.col[i];
+  return stand(g);
+}
+const shape = (t: Trophy): Geo => { const f = finish(t.type, t.serial); return stand(model(t.type, f.rgb, f.grade, t.mark)); };
 
-interface Board { tex: DynamicTexture; w: number; h: number }
+const DARK = '#122b28', INK = '#fff3d2', GILT = '#e3b95a', AMBER = '#f2b632', NIGHT = '#17181a';
+type Rect = [number, number, number, number];
+/** Foglio stampato: una texture divisa in riquadri e la maglia che li appende al loro posto. */
+class Print {
+  readonly tex: DynamicTexture; readonly sheet = new Sheet(); readonly c: Ctx;
+  constructor(scene: Scene, readonly w: number, readonly h: number) {
+    this.tex = new DynamicTexture('print', { width: w, height: h }, scene, true); this.tex.anisotropicFilteringLevel = 16; this.c = this.tex.getContext() as unknown as Ctx;
+  }
+  hang(x: number, y: number, z: number, w: number, h: number, f: Face, [a, b, u, v]: Rect = [0, 0, this.w, this.h]): void { this.sheet.add(x, y, z, w, h, f, [a / this.w, 1 - (b + v) / this.h, (a + u) / this.w, 1 - b / this.h]); }
+  build(scene: Scene): Mesh {
+    const m = new StandardMaterial('print', scene); m.diffuseTexture = this.tex; m.emissiveTexture = this.tex; m.emissiveColor.set(0.55, 0.55, 0.55); m.specularColor.set(0.02, 0.02, 0.02); m.maxSimultaneousLights = 8; m.backFaceCulling = false;
+    return this.sheet.build('print', scene, m);
+  }
+}
 /** Tabelloni: [centro x, y, z, larghezza, altezza, verso]. */
 const BOARDS: [number, number, number, number, number, Face][] = [
-  [7.55, 2.3, MUSEUM.z0 + 0.45, 2.7, 1.9, [0, 1]], [14.95, 2.3, MUSEUM.z0 + 0.45, 2.7, 1.9, [0, 1]],
-  [WING.x0 + 0.45, 2.3, -9.05, 2.7, 1.9, [1, 0]], [WING.x0 + 0.15, 2.3, -14.3, 2.55, 1.795, [1, 0]],
+  [7.75, 2.15, MUSEUM.z0 + 0.45, 3.0, 2.2, [0, 1]], [14.75, 2.15, MUSEUM.z0 + 0.45, 3.0, 2.2, [0, 1]],
+  [WING.x0 + 0.45, 2.3, -9.05, 2.7, 1.98, [1, 0]], [WING.x0 + 0.15, 2.3, -14.3, 2.6, 1.907, [1, 0]],
 ];
-const PLATES = SEASON_CASES.length + UNIQUE_CASES.length, ROWS = Math.ceil(PLATES / 2), CELL = [512, 176] as const;
+/** Riquadri del foglio del podio: titolo in alto, sotto i tre gradini. */
+const TITLE: Rect = [0, 0, 1280, 170], step = (i: number): Rect => [i * 427, 180, 420, 210], plaque = (i: number): Rect => [(i % 2) * 640, Math.floor(i / 2) * 260, 630, 250];
+interface Bay { print: Print; head: Rect; labels: Rect[]; c: Showcase }
 
 export class Hall {
   private view: HallView | null = null;
   private known = ''; private call = 0; private asked = -Infinity; private seen = true; private inside = false;
   private meshes: Mesh[] = []; private spin: Mesh[] = []; private props: Props | null = null;
   private fixed: Mesh[] = [];
-  private boards: Board[] = []; private plates: DynamicTexture;
-  private metal: StandardMaterial;
+  private boards: Print[] = []; private steps: Print; private plaques: Print; private bays: Bay[] = [];
+  private metal: StandardMaterial; private dark: StandardMaterial;
+  /** Vetro sempre limpido e schienale retroilluminato: di sera le finestre del villaggio si scaldano, le teche no. */
+  private clear: StandardMaterial; private back: StandardMaterial;
 
   constructor(private scene: Scene, private village: Village) {
     const metal = (this.metal = new StandardMaterial('relic', scene)); metal.specularColor.set(0.85, 0.8, 0.7); metal.specularPower = 42; metal.emissiveColor.set(0.24, 0.22, 0.18); metal.maxSimultaneousLights = 8; metal.backFaceCulling = false;
+    const dark = (this.dark = new StandardMaterial('shadow', scene)); dark.specularColor.set(0.1, 0.1, 0.1); dark.maxSimultaneousLights = 8; dark.backFaceCulling = false;
+    const clear = (this.clear = new StandardMaterial('caseGlass', scene)); clear.alpha = 0.17; clear.specularColor.set(0.5, 0.5, 0.48); clear.specularPower = 90; clear.maxSimultaneousLights = 8; clear.backFaceCulling = false;
+    const back = (this.back = new StandardMaterial('caseBack', scene)); back.emissiveColor.set(0.5, 0.43, 0.31); back.diffuseColor.set(0.5, 0.5, 0.5); back.specularColor.set(0, 0, 0); back.maxSimultaneousLights = 8;
     const frames = coated(new Geo(41)); frames.jit = 0.02;
     for (const [x, y, z, w, h, f] of BOARDS) {
-      const tex = new DynamicTexture('board', { width: 1024, height: 720 }, scene, true); this.boards.push({ tex, w: 1024, h: 720 });
-      this.fixed.push(new Sheet().add(x + f[0] * 0.02, y, z + f[1] * 0.02, w, h, f).build('board', scene, this.printed(tex)));
+      const b = new Print(scene, 1280, 939); this.boards.push(b); b.hang(x + f[0] * 0.02, y, z + f[1] * 0.02, w, h, f); this.fixed.push(b.build(scene));
       const flat = (a: number, b: number, c: number, d: number, e: number, hex: number) => frames.box(x + (f[0] ? c : a), y + b, z + (f[0] ? a : c), f[0] ? 0.05 : d, e, f[0] ? d : 0.05, hex);
       flat(0, 0, -0.03, w + 0.16, h + 0.16, BEAM);
       for (const s of [-1, 1]) { flat(0, s * (h / 2 + 0.05), 0.01, w + 0.2, 0.09, GOLD); flat(s * (w / 2 + 0.05), 0, 0.01, 0.09, h + 0.2, GOLD); }
     }
+    const cx = PODIUM[0].x;
+    const steps = (this.steps = new Print(scene, 1280, 400)); steps.hang(cx, 3.5, MUSEUM.z0 + 0.42, 3.9, 0.518, [0, 1], TITLE); frames.box(cx, 3.5, MUSEUM.z0 + 0.38, 4.04, 0.64, 0.05, GOLD);
+    PODIUM.forEach(({ x, z, h }, i) => steps.hang(x, h / 2 + 0.03, z + 0.475, 0.8, 0.4, [0, 1], step(i)));
+    this.fixed.push(steps.build(scene));
+    // leggii davanti alle teche dei pezzi unici
+    const plaques = (this.plaques = new Print(scene, 1280, 780));
+    UNIQUE_CASES.forEach(([x, z], i) => { plaques.hang(x, 0.47, z + 0.475, 0.9, 0.357, [0, 1], plaque(i)); frames.box(x, 0.47, z + 0.44, 0.96, 0.42, 0.05, GOLD); });
+    this.fixed.push(plaques.build(scene));
     const m = frames.build('frames', scene, village.stone); m.receiveShadows = true; m.freezeWorldMatrix(); this.fixed.push(m);
-    // targhette di ottone di tutte le teche, in un'unica texture
-    this.plates = new DynamicTexture('casePlates', { width: CELL[0] * 2, height: CELL[1] * ROWS }, scene, true);
-    const plates = new Sheet(), part = (i: number) => { const u = (i % 2) / 2, v = 1 - (Math.floor(i / 2) + 1) / ROWS; return [u, v, u + 0.5, v + 1 / ROWS] as [number, number, number, number]; };
-    SEASON_CASES.forEach(([x, z, side], i) => plates.add(x + side * 0.4, 0.66, z, 0.8, 0.275, [side, 0], part(i)));
-    UNIQUE_CASES.forEach(([x, z], i) => plates.add(x, 0.7, z + 0.4, 0.62, 0.213, [0, 1], part(SEASON_CASES.length + i)));
-    this.fixed.push(plates.build('casePlates', scene, this.printed(this.plates)));
     document.fonts.ready.then(() => this.relabel(), () => undefined);
-  }
-  private printed(tex: DynamicTexture): StandardMaterial {
-    const m = new StandardMaterial('printed', this.scene); m.specularColor.set(0.08, 0.08, 0.06); m.maxSimultaneousLights = 8; m.diffuseTexture = tex; m.emissiveTexture = tex; m.emissiveColor.set(0.42, 0.42, 0.42); m.backFaceCulling = false;
-    return m;
   }
 
   /** Chiede al server lo stato delle sale. Le teche si rifanno solo se è cambiato qualcosa. */
@@ -116,122 +147,142 @@ export class Hall {
 
   private furnish(cases: Showcase[], mine: Trophy[]): void {
     for (const m of [...this.meshes, ...this.spin]) m.dispose();
-    this.props?.dispose(); this.meshes = []; this.spin = [];
-    const g = coated(new Geo(17)), glass = new Geo(5), lit = new Geo(7), relics = new Geo(1), props: Prop[] = []; g.jit = 0.03;
-    SEASON_CASES.forEach(([x, z, side], i) => {
-      const c = cases[i];
-      if (c.state === 'next') this.site(g, props, x, z, side, i); else this.season(g, glass, lit, relics, x, z, side, c);
+    for (const { print } of this.bays) print.tex.dispose();
+    this.props?.dispose(); this.meshes = []; this.spin = []; this.bays = [];
+    const g = coated(new Geo(17)), glass = new Geo(5), lit = new Geo(7), relics = new Geo(1), dark = new Geo(1), back = new Geo(9), props: Prop[] = []; g.jit = 0.03;
+    // in senso orario dall'arco: parete di sinistra verso il fondo, poi quella di destra verso l'ingresso
+    const row = Math.ceil(cases.length / 2), room = SEASON_WALL.z1 - SEASON_WALL.z0;
+    cases.forEach((c, i) => {
+      const left = i < row, n = left ? row : cases.length - row, k = left ? i : i - row, w = room / n, side = left ? -1 : 1;
+      this.bay(g, back, glass, lit, relics, dark, props, left ? MUSEUM.x1 - 0.32 : MUSEUM.x0 + 0.32, left ? SEASON_WALL.z1 - (k + 0.5) * w : SEASON_WALL.z0 + (k + 0.5) * w, side, w - 0.2, c, c.n - (this.view?.now.n ?? 0));
     });
     UNIQUE_CASES.forEach(([x, z], i) => {
-      this.vitrine(g, glass, lit, x, z, 0.8, 0.8, 0.92, 0.72);
-      const won = mine.find((t) => t.type === UNIQUES[i]?.key);
-      g.cyl(x, 0.985, z, 0.17, 0.15, 0.05, VELVET, 'y', 20);
-      if (!won) return;
-      const m = shape(won).build(`relic.${won.type}`, this.scene, this.metal); m.position.set(x, 1.29, z); m.scaling.setAll(0.52); this.spin.push(m);
+      const u = UNIQUES[i], won = mine.find((t) => t.type === u?.key);
+      g.cyl(x, 0.09, z, 0.5, 0.5, 0.1, PALE, 'y', 28); g.cyl(x, 0.41, z, 0.4, 0.43, 0.6, BEAM, 'y', 28); g.cyl(x, 0.74, z, 0.49, 0.47, 0.08, PALE, 'y', 28); g.cyl(x, 0.795, z, 0.42, 0.42, 0.03, GOLD, 'y', 28); g.cyl(x, 0.82, z, 0.39, 0.39, 0.03, GREEN, 'y', 28);
+      glass.cyl(x, 1.24, z, 0.41, 0.41, 0.84, 0xd8ecee, 'y', 28); g.cyl(x, 1.68, z, 0.43, 0.43, 0.05, GOLD, 'y', 28); lit.cyl(x, 1.65, z, 0.36, 0.36, 0.02, 0xfff0cc, 'y', 24); g.sphere(x, 1.73, z, 0.06, 0.06, 0.06, GOLD, 10, 8);
+      for (let k = 0; k < 4; k++) { const a = (k + 0.5) * (Math.PI / 2); g.cyl(x + Math.cos(a) * 0.405, 1.24, z + Math.sin(a) * 0.405, 0.012, 0.012, 0.86, GOLD, 'y', 6); }
+      if (!u) return;
+      const m = (won ? shape(won) : shadow(u.key)).build(`relic.${u.key}`, this.scene, won ? this.metal : this.dark); m.position.set(x, 0.9, z); m.scaling.setAll(0.64); this.spin.push(m);
     });
-    if (!this.view?.last) for (const { x, z, h } of PODIUM) this.sheet(g, x, z, h + 0.05, 1.02, 0.96);
-    const { stone, glass: pane, lit: glow } = this.village;
-    for (const [n, geo, mat] of [['cases', g, stone], ['caseGlass', glass, pane], ['caseLight', lit, glow], ['relics', relics, this.metal]] as const) {
+    const { stone, lit: glow } = this.village;
+    for (const [n, geo, mat] of [['cases', g, stone], ['caseGlass', glass, this.clear], ['caseBack', back, this.back], ['caseLight', lit, glow], ['relics', relics, this.metal], ['shadows', dark, this.dark]] as const) {
       if (geo.empty) continue;
       const m = geo.build(n, this.scene, mat); m.freezeWorldMatrix(); m.receiveShadows = n === 'cases'; this.meshes.push(m);
     }
+    for (const { print } of this.bays) this.meshes.push(print.build(this.scene));
     this.props = new Props(this.scene, props);
     this.seen = true;
   }
-  /** Teca finita: base di marmo e quercia, spigoli d'ottone, vetro e luce. `sx`, `sz` = lati; `h` = piano; `tall` = vetro. */
-  private vitrine(g: Geo, glass: Geo, lit: Geo, x: number, z: number, sx: number, sz: number, h: number, tall: number): void {
-    g.box(x, 0.09, z, sx + 0.08, 0.1, sz + 0.08, PALE); g.box(x, h / 2 + 0.05, z, sx - 0.06, h - 0.1, sz - 0.06, BEAM); g.box(x, h, z, sx + 0.04, 0.07, sz + 0.04, PALE); g.box(x, h + 0.04, z, sx - 0.08, 0.04, sz - 0.08, GREEN);
-    const a = sx / 2 - 0.015, b = sz / 2 - 0.015;
-    for (const s of [-1, 1]) {
-      for (const k of [-1, 1]) g.box(x + s * a, h + tall / 2, z + k * b, 0.022, tall, 0.022, GOLD);
-      g.box(x, h + tall, z + s * b, sx, 0.03, 0.03, GOLD); g.box(x + s * a, h + tall, z, 0.03, 0.03, sz, GOLD);
-      lit.box(x, h + tall - 0.03, z + s * (b - 0.035), sx - 0.12, 0.018, 0.018, 0xfff0cc);
+  /**
+   * Grande teca a parete, larga `w`, contro il muro in `x` con il centro in `z`; `s` = verso in cui guarda.
+   * `ahead`: 0 o meno = finita, 1 = quasi pronta, 2 = ossatura, 3 = ancora sul disegno.
+   */
+  private bay(g: Geo, back: Geo, glass: Geo, lit: Geo, relics: Geo, dark: Geo, props: Prop[], x: number, z: number, s: 1 | -1, w: number, c: Showcase, ahead: number): void {
+    // u = verso destra di chi guarda, d = distanza dal muro
+    const box = (to: Geo, u: number, y: number, d: number, su: number, sy: number, sd: number, hex: number) => to.box(x + s * d, y, z + s * u, sd, sy, su, hex);
+    const tool = (model: string, u: number, y: number, d: number, yaw: number, scale = 1, pitch = 0) => props.push({ model, x: x + s * d, y, z: z + s * u, yaw: yaw + (s * Math.PI) / 2, scale, pitch });
+    const D = 0.84, done = ahead <= 0, col = (w - 0.4) / 3, print = new Print(this.scene, 1280, 1024), hw = w - 0.08, head: Rect = [0, 0, 1280, Math.min(540, Math.round((1280 * 0.66) / hw))], labels: Rect[] = [];
+    const face: Face = [s, 0];
+    print.hang(x + s * (D + 0.07), 3.02, z, hw, 0.66, face, head);
+    this.bays.push({ print, head, labels, c });
+    if (ahead <= 1) {
+      // base, schienale chiaro, lesene e trabeazione
+      box(g, 0, 0.1, D / 2, w, 0.12, D + 0.08, PALE); box(g, 0, 0.36, D / 2, w - 0.04, 0.42, D, BEAM); box(g, 0, 0.6, D / 2, w, 0.07, D + 0.06, PALE);
+      box(back, 0, 1.65, 0.05, w - 0.1, 2.05, 0.06, WHITE);
+      for (const k of [-1, 1]) { box(g, k * (w / 2 - 0.08), 1.65, D / 2, 0.16, 2.05, D, MARBLE); for (const y of [0.68, 2.62]) box(g, k * (w / 2 - 0.08), y, D / 2, 0.2, 0.07, D + 0.05, GOLD); }
+      box(g, 0, 3.02, D / 2, w, 0.7, D + 0.1, BEAM); for (const y of [2.67, 3.38]) box(g, 0, y, D / 2, w + 0.06, 0.05, D + 0.18, GOLD);
+      box(lit, 0, 2.62, D - 0.1, w - 0.4, 0.025, 0.05, 0xfff0cc);
+      // due ripiani, tre posti ciascuno
+      const size = Math.min(0.64, col * 0.72);
+      for (const r of [0, 1]) {
+        const y = r ? 0.84 : 1.74, d = r ? 0.6 : 0.42;
+        box(g, 0, y + 0.03, d / 2, w - 0.34, 0.05, d, BEAM); box(g, 0, y - 0.05 + 0.03, d + 0.01, w - 0.34, 0.24, 0.03, BEAM);
+        for (let k = 0; k < 3; k++) {
+          const u = (k - 1) * col, i = r * 3 + k, type = UNIQUES[i];
+          if (!type || !done) continue;
+          const rect: Rect = [k * 427, 1024 - (2 - r) * 226, 420, Math.min(220, Math.round((420 * 0.22) / (col - 0.06)))]; labels[i] = rect;
+          print.hang(x + s * (d + 0.035), y - 0.02, z + s * u, col - 0.06, 0.22, face, rect);
+          const won = c.trophies.find((t) => t.type === type.key);
+          place(won ? relics : dark, won ? shape(won) : shadow(type.key), x + s * (d - 0.2), y + 0.07, z + s * u, size, (s * Math.PI) / 2);
+        }
+      }
     }
-    glass.box(x, h + tall / 2 + 0.03, z, sx - 0.05, tall - 0.04, sz - 0.05, 0xd8ecee);
-  }
-  /** Una season intera in una teca: sei posti, su due gradini. Il posto di un pezzo mai ritrovato resta vuoto. */
-  private season(g: Geo, glass: Geo, lit: Geo, relics: Geo, x: number, z: number, side: number, c: Showcase): void {
-    const H = 0.92, open = c.state === 'now';
-    if (!open) this.vitrine(g, glass, lit, x, z, 0.78, 1.24, H, 0.72);
-    else {
-      // la prossima da inaugurare: base pronta, vetro ancora da montare
-      g.box(x, 0.09, z, 0.86, 0.1, 1.32, PALE); g.box(x, H / 2 + 0.05, z, 0.72, H - 0.1, 1.18, BEAM); g.box(x, H, z, 0.82, 0.07, 1.28, PALE); g.box(x, H + 0.04, z, 0.7, 0.04, 1.16, GREEN);
-      for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(x + a * 0.375, H + 0.36, z + b * 0.605, 0.022, 0.72, 0.022, GOLD);
+    if (c.state === 'past') box(glass, 0, 1.65, D - 0.02, w - 0.32, 1.98, 0.015, 0xd8ecee);
+    if (ahead === 1) {
+      // manca il vetro: attrezzi sui ripiani, e il nastro
+      tool('metal_toolbox', -col, 0.93, 0.36, 0.2, 1.4); tool('measuring_tape_01', -0.1, 0.93, 0.4, 0.7, 1.7); tool('cross_pein_hammer', 0.3, 0.96, 0.4, 0.6, 1.5, Math.PI / 2); tool('wooden_crate_01', col, 0.9, 0.34, 0.1, 1);
+      this.tape(g, box, w, D + 0.05);
     }
-    g.box(x - side * 0.17, H + 0.13, z, 0.32, 0.16, 1.12, GREEN);
-    UNIQUES.slice(0, 6).forEach((u, i) => {
-      const back = i < 3, px = x + side * (back ? -0.17 : 0.17), py = H + (back ? 0.21 : 0.06), pz = z + ((i % 3) - 1) * 0.37, won = c.trophies.find((t) => t.type === u.key);
-      g.cyl(px, py + 0.015, pz, 0.1, 0.09, 0.03, VELVET, 'y', 16);
-      if (won) place(relics, shape(won), px, py + 0.17, pz, 0.28, (side * Math.PI) / 2);
-    });
+    if (ahead >= 2) {
+      // il progetto appeso al muro
+      const plan: Rect = [0, 520, 1024, 500]; const pw = Math.min(w - 0.5, 3.1); print.hang(x + s * 0.06, 1.75, z, pw, (pw * 500) / 1024, face, plan); blueprint(print.c, plan);
+      for (const k of [-1, 1]) for (const d of ahead === 2 ? [0.1, D] : [D]) box(g, k * (w / 2 - 0.08), 1.7, d, 0.09, 3.3, 0.09, OAK);
+      box(g, 0, 3.02, D, w, 0.72, 0.07, OAK);
+    }
+    if (ahead === 2) {
+      for (const y of [0.3, 0.62]) for (const d of [0.1, D]) box(g, 0, y, d, w - 0.1, 0.08, 0.06, PLANK);
+      for (let k = 0; k < 5; k++) if (k !== 3) box(g, (k - 2) * ((w - 0.2) / 5), 0.68, D / 2, (w - 0.2) / 5 - 0.03, 0.035, D + 0.05, PLANK);
+      for (const k of [-1, 1]) box(g, k * (w / 2 - 0.08), 1.7, D / 2, 0.06, 0.08, D, PLANK);
+      tool('metal_toolbox', -col, 0.7, 0.34, 0.3, 1.1); tool('wooden_crate_01', w * 0.28, 0.72, 0.42, 0.2, 1.05); this.tape(g, box, w, D + 0.06);
+    }
+    if (ahead === 3) {
+      tool('wooden_crate_01', -w * 0.3, 0.05, 0.45, 0.15, 1.5); tool('wooden_crate_01', -w * 0.29, 0.55, 0.45, -0.12, 1.3); tool('wooden_crate_01', -w * 0.05, 0.05, 0.5, 0.3, 1.35);
+      for (let k = 0; k < 7; k++) box(g, w * 0.22, 0.09 + k * 0.055, 0.34, w * 0.4, 0.045, 0.3 + 0.04 * (k % 2), k % 2 ? PLANK : OAK);
+      this.tape(g, box, w, D + 0.06);
+    }
   }
-  /** Cantiere di una teca futura: telaio di legno grezzo, telo, nastro e attrezzi. */
-  private site(g: Geo, props: Prop[], x: number, z: number, side: number, i: number): void {
-    const a = 0.34, b = 0.56, at = (dx: number, y: number, dz: number): V3 => [x + side * dx, y, z + dz];
-    for (const s of [-1, 1]) for (const k of [-1, 1]) g.box(x + s * a, 0.78, z + k * b, 0.07, 1.5, 0.07, OAK);
-    for (const y of [0.16, 0.9, 1.5]) for (const s of [-1, 1]) { g.box(x + s * a, y, z, 0.05, 0.07, b * 2, PLANK); g.box(x, y, z + s * b, a * 2, 0.07, 0.05, PLANK); }
-    for (let k = 0; k < 4; k++) g.box(x, 0.95, z - 0.42 + k * 0.28, a * 2 + 0.1, 0.03, 0.25, PLANK);
-    // nastro bianco e rosso, a croce sul davanti
-    for (const s of [-1, 1]) for (let k = 0; k < 10; k++) { const p = (q: number): V3 => at(a + 0.05 + (s > 0 ? 0.006 : 0), s > 0 ? 0.95 + q * 0.52 : 1.47 - q * 0.52, -b + q * b * 2); g.beam(p(k / 10), p((k + 1) / 10), 0.008, k % 2 ? HONEY : BLACK, 0.06); }
-    // tavola su cui è fissata la targhetta
-    g.box(x + side * 0.37, 0.66, z, 0.04, 0.34, 0.88, PLANK);
-    const kind = i % 4, tool = (model: string, dx: number, y: number, dz: number, yaw: number, scale = 1, pitch = 0) => { const [px, , pz] = at(dx, 0, dz); props.push({ model, x: px, y, z: pz, yaw, scale, pitch }); };
-    if (kind === 0) { this.sheet(g, x, z, 1.56, a * 2 + 0.14, b * 2 + 0.14, 0.4); tool('metal_toolbox', 0, 0.97, 0.1, side * 1.4); }
-    if (kind === 1) { tool('wooden_crate_01', 0, 0.97, -0.05, Math.PI / 2 + 0.12, 0.9); tool('cross_pein_hammer', 0.02, 1.29, 0, 0.6, 1, Math.PI / 2); }
-    if (kind === 2) { tool('measuring_tape_01', 0.12, 0.97, 0.25, 0.7, 1.4); for (let k = 0; k < 5; k++) g.box(x - side * 0.08, 0.985 + k * 0.035, z - 0.08, 0.16, 0.03, 0.8, k % 2 ? PLANK : OAK); }
-    if (kind === 3) { this.sheet(g, x, z, 1.0, a * 2 + 0.02, b * 2 + 0.02, 0.24); tool('metal_toolbox', 0.02, 1.02, -0.2, side * 1.7); tool('measuring_tape_01', 0.1, 1.02, 0.28, 0.3, 1.4); }
-  }
-  /** Telo antipolvere: piano morbido e bordi che ricadono a onde. */
-  private sheet(g: Geo, x: number, z: number, y: number, sx: number, sz: number, drop = 0.3): void {
-    const n = 7, rim: V3[] = [], low: V3[] = [];
-    const side = (ax: number, az: number, bx: number, bz: number) => { for (let k = 0; k < n; k++) { const q = k / n, dx = ax + (bx - ax) * q, dz = az + (bz - az) * q, out = 1.02 + 0.06 * Math.sin((rim.length) * 2.1); rim.push([x + dx * sx / 2, y + 0.012 * Math.sin(rim.length * 1.7), z + dz * sz / 2]); low.push([x + dx * out * sx / 2, y - drop * (0.8 + 0.25 * Math.sin(rim.length * 1.3)), z + dz * out * sz / 2]); } };
-    side(-1, -1, 1, -1); side(1, -1, 1, 1); side(1, 1, -1, 1); side(-1, 1, -1, -1);
-    rim.forEach((a, i) => { const j = (i + 1) % rim.length; g.quad(a, rim[j], low[j], low[i], WHITE, [a[0] - x, 0, a[2] - z]); g.tri([x, y + 0.02, z], a, rim[j], WHITE, [0, 1, 0]); });
+  /** Un solo nastro giallo e nero, teso da un montante all'altro con un filo di pancia. */
+  private tape(g: Geo, box: (to: Geo, u: number, y: number, d: number, su: number, sy: number, sd: number, hex: number) => void, w: number, d: number): void {
+    const n = 22; for (let k = 0; k < n; k++) { const q = (k + 0.5) / n; box(g, (q - 0.5) * w, 1.08 - 0.09 * Math.sin(q * Math.PI), d, w / n + 0.004, 0.085, 0.012, k % 2 ? HONEY : BLACK); }
   }
 
   // ------------------------------------------------------------ scritte
 
-  /** Ridisegna targhette e tabelloni, anche quando cambia la lingua. */
+  /** Ridisegna targhe e tabelloni, anche quando cambia la lingua. */
   relabel(): void {
     const v = this.view; if (!v) return;
-    const c = this.plates.getContext() as unknown as Ctx;
-    const plate = (i: number, big: string, small: string, bare = false) => {
-      const x = (i % 2) * CELL[0], y = Math.floor(i / 2) * CELL[1];
-      c.fillStyle = bare ? '#d9bf8f' : '#c9a24a'; c.fillRect(x, y, ...CELL); c.strokeStyle = bare ? '#1d1f22' : '#6b4a1a'; c.lineWidth = 6; c.setLineDash(bare ? [26, 18] : []); c.strokeRect(x + 11, y + 11, CELL[0] - 22, CELL[1] - 22); c.setLineDash([]);
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#2c1d0c';
-      fit(c, big, x + 256, y + 66, 450, 46, FONT, 800); fit(c, small, x + 256, y + 124, 450, 34, TEXT, 700);
-    };
-    const cases = showcases(v);
-    cases.forEach((s, i) => plate(i, `Season ${s.n} · ${monthName(s.month)}`, s.state === 'past' ? L(`Pezzi unici ${s.trophies.length} su ${UNIQUES.length}`, `Unique pieces ${s.trophies.length} of ${UNIQUES.length}`) : s.state === 'now' ? L('In corso, si inaugura a fine mese', 'In progress, opens at month end') : L('Lavori in corso', 'Work in progress'), s.state === 'next'));
-    UNIQUE_CASES.forEach((_, i) => {
-      const u = UNIQUES[i]; if (!u) return;
-      const won = v.now.trophies.find((t) => t.type === u.key);
-      plate(cases.length + i, label(u.key, won?.serial), won ? L(`Trovato da ${won.by}`, `Found by ${won.by}`) : L('Ancora da trovare', 'Yet to be found'));
+    const day = (year: boolean) => new Date(v.now.ends - 1).toLocaleDateString(getLang(), { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' as const } : {}) });
+    for (const { print, head, labels, c: s } of this.bays) {
+      const c = print.c, [, , w, h] = head, wip = s.state === 'next';
+      c.fillStyle = wip ? AMBER : DARK; c.fillRect(0, 0, w, h);
+      if (wip) { stripes(c, 0, 0, w, h * 0.075); stripes(c, 0, h * 0.925, w, h * 0.075); } else { c.strokeStyle = GILT; c.lineWidth = 7; c.strokeRect(12, 12, w - 24, h - 24); }
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = wip ? NIGHT : INK;
+      fit(c, `SEASON ${s.n}`, w / 2, h * 0.31, w - 90, h * 0.38, FONT, 900); fit(c, monthName(s.month), w / 2, h * 0.585, w - 90, h * 0.22, TEXT, 700);
+      if (!wip) c.fillStyle = GILT;
+      fit(c, wip ? L('Lavori in corso', 'Work in progress') : s.state === 'now' ? L(`In corso, si chiude il ${day(false)}`, `Running, closes on ${day(false)}`) : L(`Pezzi unici trovati: ${s.trophies.length} su ${UNIQUES.length}`, `Unique pieces found: ${s.trophies.length} of ${UNIQUES.length}`), w / 2, h * 0.8, w - 110, h * 0.17, TEXT, 700);
+      labels.forEach((r, i) => { const won = s.trophies.find((t) => t.type === UNIQUES[i].key); tag(c, r, label(UNIQUES[i].key, won?.serial), won ? won.by : s.state === 'past' ? L('Mai ritrovato', 'Never found') : ''); });
+      print.tex.update();
+    }
+    UNIQUES.slice(0, UNIQUE_CASES.length).forEach((u, i) => { const won = v.now.trophies.find((t) => t.type === u.key); tag(this.plaques.c, plaque(i), label(u.key, won?.serial), won ? L(`Trovato da ${won.by}`, `Found by ${won.by}`) : L('Ancora da trovare', 'Yet to be found')); });
+    this.plaques.tex.update();
+    // podio
+    const c = this.steps.c, top = v.last?.top ?? [];
+    c.fillStyle = DARK; c.fillRect(0, 0, 1280, 400); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = INK;
+    fit(c, v.last ? L(`CAMPIONI DELLA SEASON ${v.last.n}`, `SEASON ${v.last.n} CHAMPIONS`) : L('PODIO DELLA SEASON', 'SEASON PODIUM'), 640, 90, 1180, 96, FONT, 900);
+    PODIUM.forEach((_, i) => {
+      const [x, y, w, h] = step(i), who = top[i]; c.fillStyle = ['#f0c04a', '#d5dee4', '#d58d57'][i]; c.fillRect(x, y, w, h); c.fillStyle = NIGHT;
+      fit(c, `${i + 1}°`, x + w / 2, y + h * (who ? 0.34 : 0.54), w - 40, who ? 110 : 170, TEXT, 900); if (who) fit(c, who.name, x + w / 2, y + h * 0.77, w - 30, 66, TEXT, 700);
     });
-    this.plates.update();
+    this.steps.tex.update();
     const [left, right, now, race] = this.boards;
     if (v.last) {
-      this.draw(left, L('Podio', 'Podium'), v.last, (c) => ranking(c, v.last!, L('Nessun punteggio in questa season', 'No scores this season')));
+      this.draw(left, L('Classifica finale', 'Final standings'), v.last, (c) => ranking(c, v.last!, L('Nessun punteggio', 'No scores')));
       this.draw(right, L('Statistiche', 'Statistics'), v.last, (c) => numbers(c, v.last!));
-    } else for (const [b, title] of [[left, L('Podio', 'Podium')], [right, L('Statistiche', 'Statistics')]] as const)
+    } else for (const [b, title] of [[left, L('Classifica finale', 'Final standings')], [right, L('Statistiche', 'Statistics')]] as const)
       this.draw(b, title, null, (c) => {
-        c.save(); c.beginPath(); c.rect(40, 200, 944, 70); c.rect(40, 590, 944, 70); c.clip();
-        for (let k = -8; k < 16; k++) { c.fillStyle = k % 2 ? '#1d1f22' : '#e0a93f'; c.beginPath(); const x = k * 74; c.moveTo(x, 660); c.lineTo(x + 74, 660); c.lineTo(x + 534, 200); c.lineTo(x + 460, 200); c.fill(); }
-        c.restore();
-        c.fillStyle = '#f6e6bf'; fit(c, L('Lavori in corso', 'Work in progress'), 512, 360, 880, 74, FONT, 800);
-        const day = new Date(v.now.ends - 1).toLocaleDateString(getLang(), { day: 'numeric', month: 'long', year: 'numeric' });
-        fit(c, L(`La Season ${v.now.n} si chiude il ${day}`, `Season ${v.now.n} closes on ${day}`), 512, 460, 880, 44, TEXT, 700);
-        fit(c, L('Da quel giorno qui restano i suoi risultati', 'Its results will be kept here from that day'), 512, 524, 880, 38, TEXT, 400);
+        stripes(c, 40, 235, 1200, 60); stripes(c, 40, 830, 1200, 60); c.fillStyle = INK; c.textAlign = 'center';
+        fit(c, L('In allestimento', 'Being set up'), 640, 420, 1160, 120, FONT, 900);
+        fit(c, L(`La Season ${v.now.n} si chiude`, `Season ${v.now.n} closes on`), 640, 570, 1160, 80, TEXT, 700);
+        c.fillStyle = GILT; fit(c, L(`il ${day(true)}`, day(true)), 640, 690, 1160, 92, TEXT, 700);
       });
-    this.draw(race, L('Classifica', 'Standings'), v.now, (c) => ranking(c, v.now, L('Nessun ritrovamento, per ora', 'No finds yet')));
-    this.draw(now, L('La season in numeri', 'The season in numbers'), v.now, (c) => numbers(c, v.now));
+    this.draw(race, L('Classifica', 'Standings'), v.now, (c) => ranking(c, v.now, L('Nessun ritrovamento', 'No finds yet')));
+    this.draw(now, L('In numeri', 'In numbers'), v.now, (c) => numbers(c, v.now));
   }
-  private draw(b: Board, title: string, s: SeasonView | null, body: (c: Ctx) => void): void {
-    const c = b.tex.getContext() as unknown as Ctx;
-    c.fillStyle = '#1d3a36'; c.fillRect(0, 0, b.w, b.h); c.strokeStyle = '#c39855'; c.lineWidth = 4; c.strokeRect(18, 18, b.w - 36, b.h - 36);
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#f3d58a'; fit(c, title.toUpperCase(), 512, 76, 900, 60, FONT, 800);
-    if (s) { c.fillStyle = '#d9c9a0'; fit(c, `Season ${s.n} · ${monthName(s.month)}`, 512, 136, 900, 36, TEXT, 700); }
-    c.fillStyle = '#c39855'; c.fillRect(60, 168, b.w - 120, 3);
+  private draw(b: Print, title: string, s: SeasonView | null, body: (c: Ctx) => void): void {
+    const c = b.c;
+    c.fillStyle = DARK; c.fillRect(0, 0, b.w, b.h); c.strokeStyle = GILT; c.lineWidth = 6; c.strokeRect(18, 18, b.w - 36, b.h - 36);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = GILT; fit(c, title.toUpperCase(), 640, s ? 92 : 125, 1160, 104, FONT, 900);
+    if (s) { c.fillStyle = INK; fit(c, `Season ${s.n} · ${monthName(s.month)}`, 640, 182, 1160, 60, TEXT, 700); c.fillStyle = GILT; c.fillRect(60, 226, b.w - 120, 5); }
     body(c); b.tex.update();
   }
 }
@@ -241,20 +292,44 @@ function fit(c: Ctx, text: string, x: number, y: number, room: number, size: num
   const w = c.measureText(text).width; if (w > room) c.font = `${weight} ${(size * room) / w}px ${font}`;
   c.fillText(text, x, y);
 }
-function line(c: Ctx, y: number, left: string, right: string, size: number, tint = '#f6e6bf'): void {
-  c.fillStyle = tint; c.textAlign = 'right'; c.font = `700 ${size}px ${TEXT}`; c.fillText(right, 950, y); const used = c.measureText(right).width;
-  c.textAlign = 'left'; fit(c, left, 74, y, 840 - used, size, TEXT, 700); c.textAlign = 'center';
+/** Bande gialle e nere da cantiere. */
+function stripes(c: Ctx, x: number, y: number, w: number, h: number): void {
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = AMBER; c.fillRect(x, y, w, h); c.fillStyle = NIGHT;
+  for (let k = -h; k < w; k += h * 1.7) { c.beginPath(); c.moveTo(x + k, y + h); c.lineTo(x + k + h * 0.85, y + h); c.lineTo(x + k + h * 1.85, y); c.lineTo(x + k + h, y); c.fill(); }
+  c.restore();
+}
+/** Targhetta: nome su una o due righe e, sotto, chi l'ha trovato. */
+function tag(c: Ctx, [x, y, w, h]: Rect, name: string, by: string): void {
+  c.fillStyle = DARK; c.fillRect(x, y, w, h); c.strokeStyle = GILT; c.lineWidth = 4; c.strokeRect(x + 5, y + 5, w - 10, h - 10);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = INK;
+  const words = name.split(' '), cut = h > 150 && words.length > 2 ? Math.ceil(words.length / 2) : 0, lines = cut ? [words.slice(0, cut).join(' '), words.slice(cut).join(' ')] : [name], rows = lines.length + (by ? 1 : 0), unit = (h - 16) / rows;
+  lines.forEach((l, i) => fit(c, l, x + w / 2, y + 8 + unit * (i + 0.52), w - 36, unit * 0.82, TEXT, 700));
+  if (by) { c.fillStyle = GILT; fit(c, by, x + w / 2, y + 8 + unit * (rows - 0.48), w - 36, unit * 0.72, TEXT, 700); }
+}
+/** Disegno tecnico della teca che verrà: linee bianche su carta blu, senza numeri inventati. */
+function blueprint(c: Ctx, [x, y, w, h]: Rect): void {
+  c.save(); c.translate(x, y); c.fillStyle = '#1f4e7a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffffff24'; c.lineWidth = 2;
+  for (let k = 0; k <= w; k += 32) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k, h); c.stroke(); } for (let k = 0; k <= h; k += 32) { c.beginPath(); c.moveTo(0, k); c.lineTo(w, k); c.stroke(); }
+  c.strokeStyle = '#f2f8ff'; c.lineWidth = 5; c.strokeRect(14, 14, w - 28, h - 28); c.strokeRect(190, 60, 644, 74); c.strokeRect(210, 134, 604, 236); c.strokeRect(190, 370, 644, 60);
+  c.lineWidth = 4; c.beginPath(); c.moveTo(210, 252); c.lineTo(814, 252); c.stroke();
+  for (const cy of [196, 312]) for (const k of [-1, 0, 1]) { c.beginPath(); c.arc(512 + k * 190, cy, 34, 0, 7); c.stroke(); }
+  // quote e squadra
+  c.lineWidth = 3; for (const [a, b, d, e] of [[190, 460, 834, 460], [190, 448, 190, 472], [834, 448, 834, 472], [130, 60, 130, 430], [118, 60, 142, 60], [118, 430, 142, 430]]) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
+  c.beginPath(); c.moveTo(880, 420); c.lineTo(970, 420); c.lineTo(880, 300); c.closePath(); c.stroke(); c.restore();
+}
+function line(c: Ctx, y: number, left: string, right: string, size: number, tint = INK): void {
+  c.fillStyle = tint; c.textAlign = 'right'; fit(c, right, 1220, y, 520, size, TEXT, 700); const used = Math.min(520, c.measureText(right).width);
+  c.textAlign = 'left'; fit(c, left, 64, y, 1120 - used, size, TEXT, 700); c.textAlign = 'center';
 }
 function ranking(c: Ctx, s: SeasonView, none: string): void {
-  if (!s.top.length) { c.fillStyle = '#f6e6bf'; fit(c, none, 512, 400, 860, 46, TEXT, 700); return; }
-  s.top.forEach((r, i) => line(c, 208 + i * (i < 3 ? 52 : 47) + (i < 3 ? 0 : 15), `${r.rank}.  ${r.name}`, num(r.points), i < 3 ? 42 : 34, ['#ffd56a', '#dbe6ee', '#e0a273'][i]));
+  if (!s.top.length) { c.fillStyle = INK; fit(c, none, 640, 560, 1120, 100, TEXT, 700); return; }
+  s.top.slice(0, 5).forEach((r, i) => line(c, 306 + i * 132, `${r.rank}. ${r.name}`, num(r.points), 92, ['#ffd56a', '#e6eef4', '#f0b184'][i]));
 }
 function numbers(c: Ctx, s: SeasonView): void {
   const y = s.tally, rows: [string, string][] = [
-    [L('Cercatori con un ritrovamento', 'Seekers with a find'), num(y.seekers)], [L('Pezzi recuperati', 'Pieces recovered'), num(y.pieces)], [L('Rari o migliori', 'Rare or better'), num(y.rare)],
-    [L('Pezzi unici', 'Unique pieces'), `${s.trophies.length} / ${UNIQUES.length}`], [L('Tavole di rame', 'Copper tablets'), `${y.tablets} / ${TABLETS}`], [L('Buche scavate', 'Holes dug'), num(y.holes)], [L('Punti assegnati', 'Points awarded'), num(y.points)],
+    [L('Cercatori', 'Seekers'), num(y.seekers)], [L('Pezzi recuperati', 'Pieces found'), num(y.pieces)], [L('Rari o migliori', 'Rare or better'), num(y.rare)],
+    [L('Pezzi unici', 'Unique pieces'), `${s.trophies.length} / ${UNIQUES.length}`], [L('Tavole di rame', 'Copper tablets'), `${y.tablets} / ${TABLETS}`], [L('Buche scavate', 'Holes dug'), num(y.holes)],
   ];
-  if (y.deepest) rows.push([L('Più profondo', 'Deepest'), `${Math.round(y.deepest.depth * 100)} cm · ${y.deepest.by}`]);
-  if (s.clubs[0]) rows.push([L('Club in testa', 'Top Club'), s.clubs[0].name]);
-  rows.forEach(([a, b], i) => line(c, 212 + i * 54, a, b, 37));
+  if (y.deepest) rows.push([L('Più profondo', 'Deepest'), `${Math.round(y.deepest.depth * 100)} cm`]);
+  rows.forEach(([a, b], i) => line(c, 292 + i * (rows.length > 6 ? 97 : 112), a, b, 76));
 }

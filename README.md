@@ -36,8 +36,8 @@ Per provare la League da soli bastano due finestre con personaggi diversi e `RAN
 
 Due sale collegate da un arco, ciascuna con il proprio ingresso dalla piazza. Mostrano solo ciò che è successo davvero sul server.
 
-- **Season attuale**: le venti tavole di rame alle pareti, una teca per ogni pezzo unico del mese, la classifica e i numeri della season.
-- **Season passate**: podio e statistiche della season appena conclusa e una teca per ogni season con i suoi pezzi unici. Le teche delle season future sono in allestimento.
+- **Season attuale**: le venti tavole di rame alle pareti, una teca per ogni pezzo unico del mese (finché nessuno lo trova se ne vede solo la sagoma scura), la classifica e i numeri della season.
+- **Season passate**: podio e statistiche della season appena conclusa e una teca per ogni season con i suoi pezzi unici. Accanto alla season in corso si vedono le prossime tre teche in allestimento.
 
 ## Cronache della valle
 

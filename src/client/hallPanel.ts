@@ -1,5 +1,5 @@
 // Le due sezioni della Hall of Fame nella schermata del curatore: season attuale e season passate.
-import { showcases, TABLETS, UNIQUES, type HallView, type SeasonView, type Trophy } from '../shared/hall';
+import { COMING, showcases, TABLETS, UNIQUES, type HallView, type SeasonView, type Trophy } from '../shared/hall';
 import { countdown, pic, when } from './bits';
 import { button, el } from './dom';
 import { label, lang as L } from './engraving';
@@ -35,7 +35,7 @@ export const pastSection = (v: HallView, read: (month: string) => void): Node[] 
     v.last ? ranking(v.last, L('Nessun punteggio in questa season.', 'No scores this season.'))
       : el('p', { class: 'hall-site' }, L(`La prima season è ancora in corso. Podio e statistiche arrivano alla sua chiusura, il ${when(v.now.ends - 1)}.`, `The first season is still running. Its podium and statistics arrive when it closes, on ${when(v.now.ends - 1)}.`)),
     el('h3', {}, L('Teche delle season', 'Season cases')),
-    ...showcases(v, v.past.length + 4).map((c) => c.state === 'past'
+    ...showcases(v, v.past.length + 1 + COMING).map((c) => c.state === 'past'
       ? el('article', { class: 'hall-case' }, el('div', { class: 'line' }, el('b', {}, `Season ${c.n} · ${monthName(c.month)}`), button(L('Leggi le cronache', 'Read the chronicles'), () => read(c.month), { class: 'small' })), shelf(c.trophies, L('Mai ritrovato', 'Never found')))
       : el('article', { class: 'hall-case hall-site' }, el('b', {}, `Season ${c.n} · ${monthName(c.month)}`), el('span', {}, c.state === 'now' ? L('In corso, si inaugura a fine mese', 'In progress, opens at month end') : L('Lavori in corso', 'Work in progress'))))),
 ];
