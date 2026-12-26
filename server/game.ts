@@ -47,7 +47,7 @@ export interface Session {
   lastEmote?: number;
   logged: { x: number; z: number; at: number };
   /** ultimo colpo di clacson */
-  honked: number;
+  honked: number; shoved: number;
   instrument: Instrument;
   seenCoil: number;
   /** magnete in acqua e pezzo agganciato */
@@ -373,7 +373,7 @@ export class Game {
     for (const s of [...this.sessions]) if (s.player === row.id || (uid && this.row(s.player).uid === uid)) { s.send({ t: 'bye', reason: 'elsewhere' }); this.leave(s); s.close(); }
     const t = this.now();
     const s: Session = {
-      ...link, tutorial: this.careers.view(row.id,row.xp).tutorial, player: row.id, lastMove: t, lastDig: 0, lastChat: 0, honked: 0, logged: { x: row.x, z: row.z, at: t }, instrument: new Instrument(), seenCoil: 0, trusted: trusted || (!!row.uid && this.gods.has(row.name.toLowerCase())), god: false,
+      ...link, tutorial: this.careers.view(row.id,row.xp).tutorial, player: row.id, lastMove: t, lastDig: 0, lastChat: 0, honked: 0, shoved: 0, logged: { x: row.x, z: row.z, at: t }, instrument: new Instrument(), seenCoil: 0, trusted: trusted || (!!row.uid && this.gods.has(row.name.toLowerCase())), god: false,
       view: {
         id: row.id, name: row.name, level: levelOf(row.xp), club: this.clubOf(row.id)?.name ?? null, x: row.x, z: row.z, yaw: 0, tool: 'detector', coil: null,
         torch: false, outfit: this.wearing(row.id), body: JSON.parse(row.body), detector: row.detector, digger: row.digger, pinpointer: row.pinpointer, magnet: row.magnet, badge: null,
@@ -609,6 +609,7 @@ export class Game {
       else if (m.t === 'coil') this.coil(s, m);
       else if (m.t === 'probe') this.probe(s, m);
       else if (m.t === 'honk') this.honk(s);
+      else if (m.t === 'shove') this.shove(s, Number(m.x), Number(m.z));
       else if (m.t === 'line') this.line(s, m);
       else if (m.t === 'ready' && m.area === s.area.key) this.dungeon.ready(s);
     } catch (e) {
@@ -617,6 +618,11 @@ export class Game {
   }
 
   /** Il clacson si sente solo nei dintorni; uno alla volta. */
+  /** Chi travolge l'ubriacone lo fa cadere anche sullo schermo dei vicini. */
+  private shove(s: Session, x: number, z: number): void {
+    const t = this.now(), v = s.view, l = Math.hypot(x, z); if (!(l > 0 && l < 100) || t - s.shoved < 1500 || Math.hypot(v.x, v.z) > 60) return;
+    s.shoved = t; for (const o of this.sessions) if (o !== s && o.area === s.area && Math.hypot(o.view.x - v.x, o.view.z - v.z) < NEARBY) o.send({ t: 'shove', x: x / l, z: z / l });
+  }
   private honk(s: Session): void {
     const t = this.now(), v = s.view; if (v.ride === undefined || t - s.honked < 400) return;
     s.honked = t; for (const o of this.sessions) if (o !== s && o.area === s.area && Math.hypot(o.view.x - v.x, o.view.z - v.z) < NEARBY) o.send({ t: 'honk', player: s.player, x: v.x, z: v.z });

@@ -23,6 +23,8 @@ export type ClientMessage =
   | { t: 'ready'; area: string }
   /** clacson del caddy */
   | { t: 'honk' }
+  /** ha travolto l'ubriacone, in questa direzione */
+  | { t: 'shove'; x: number; z: number }
   | { t: 'move'; x: number; z: number; yaw: number; tool: Tool; /** a mezz'aria */ up?: boolean }
   /** tratto percorso dalla piastra dall'ultimo invio: punti [x, z, direzione] equispaziati nel tempo */
   | { t: 'coil'; manual?:boolean; p: [number, number, number][] }
@@ -132,6 +134,7 @@ export type ServerMessage =
   | { t: 'social'; note?: 'friend' | 'invite' | 'joined' | 'left'; name?: string; party: number[] }
   /** clacson di chi guida nei dintorni */
   | { t: 'honk'; player: number; x: number; z: number }
+  | { t: 'shove'; x: number; z: number }
   | { t: 'emote'; player: number; action: import('./career').Emote }
   | { t: 'lobby'; lobby: LobbyView }
   /** esito di \reset: `square` = la piazza è rimasta identica */

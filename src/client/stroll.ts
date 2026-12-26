@@ -1,5 +1,6 @@
 // Il giro dell'ubriacone: mete a caso nel villaggio e nei dintorni, raggiunte a piedi aggirando case, alberi e acqua.
 // Tutto deriva dall'ora del server e dalla mappa: ogni giocatore lo vede nello stesso punto, senza passare dal server.
+import { LASTS, type Act } from './antics';
 import { Rng } from '../shared/rng';
 import { bridgeAt, DUNGEON, HALLS, PARKING, shoreAt, solidGap, STATION, TreeIndex, type Box, type Vec2, type World } from '../shared/world';
 
@@ -11,8 +12,20 @@ const ROUND = 480;
 /** Dove non entra: edifici, ronda del Guardiano, posteggio. */
 const CLOSED: Box[] = [STATION, ...HALLS, { ...DUNGEON, x1: -11.4 }, { x0: STATION.x1, x1: PARKING.x + 2.4, z0: 8, z1: 18 }];
 
-export interface Spree { x: number; z: number; yaw: number; walking: boolean; /** 0..1 mentre beve */ sip: number }
-interface Leg { from: number; to: number; path: Vec2[]; /** lunghezza della strada; 0 = sta fermo */ len: number; yaw: number }
+export interface Spree { x: number; z: number; yaw: number; walking: boolean; /** mossa in corso e da quanti secondi */ act: Act | null; q: number }
+interface Leg { from: number; to: number; path: Vec2[]; /** lunghezza della strada; 0 = sta fermo */ len: number; yaw: number; act: Act | null }
+
+/** Che cosa fa quando si ferma. */
+const pick = (r: number): Act => (r < 0.32 ? 'sip' : r < 0.52 ? 'toast' : r < 0.72 ? 'jig' : r < 0.87 ? 'doze' : 'fallB');
+/** Divide una strada in due dopo `d` metri. */
+function cut(path: Vec2[], d: number): [Vec2[], Vec2[]] {
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], m = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d < m) { const p = { x: a.x + ((b.x - a.x) * d) / m, z: a.z + ((b.z - a.z) * d) / m }; return [[...path.slice(0, i), p], [p, ...path.slice(i)]]; }
+    d -= m;
+  }
+  return [path, path.slice(-1)];
+}
 
 export class Stroll {
   private free = new Uint8Array(N * N); private spots: number[] = [];
@@ -60,18 +73,22 @@ export class Stroll {
     for (let i = 0; i < steps.length - 1;) { let j = steps.length - 1; while (j > i + 1 && !this.clear(steps[i], steps[j])) j--; out.push(steps[j]); i = j; }
     return out;
   }
-  private plan(rng: Rng, start: Vec2, end: Vec2): Leg[] {
+  private plan(rng: Rng, start: Vec2, end: Vec2, show: Act[] = []): Leg[] {
     const legs: Leg[] = [], long = (p: Vec2[]) => p.reduce((s, q, i) => s + (i ? Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0), 0);
     let t = 0, at = start, yaw = 0;
-    const walk = (path: Vec2[]) => { const len = long(path); if (len < 0.1) return; legs.push({ from: t, to: (t += len / SPEED), path, len, yaw }); const [p, q] = path.slice(-2); yaw = Math.atan2(q.x - p.x, q.z - p.z); at = q; };
-    const rest = (s: number) => { legs.push({ from: t, to: (t += s), path: [at], len: 0, yaw }); };
+    const walk = (path: Vec2[]) => { const len = long(path); if (len < 0.1) return; legs.push({ from: t, to: (t += len / SPEED), path, len, yaw, act: null }); const [p, q] = path.slice(-2); yaw = Math.atan2(q.x - p.x, q.z - p.z); at = q; };
+    const rest = (s: number, act: Act | null = null) => { legs.push({ from: t, to: (t += s), path: [at], len: 0, yaw, act }); };
+    const perform = (act: Act) => { rest(LASTS[act], act); rest(0.7); };
+    for (const act of show) perform(act);
     for (let miss = 0, tries = 0; miss < 10 && tries < 500; tries++) {
       // più spesso fra le case che nei prati
-      const near = rng.next() < 0.6 ? 20 : ROAM, to = this.spot(this.spots[Math.floor(rng.next() * this.spots.length)]), pause = 4 + rng.next() * 9;
+      const near = rng.next() < 0.6 ? 20 : ROAM, to = this.spot(this.spots[Math.floor(rng.next() * this.spots.length)]), pause = 1 + rng.next() * 3, act = pick(rng.next()), slip = rng.next(), where = 0.3 + 0.4 * rng.next();
       if (Math.hypot(to.x, to.z) > near || Math.hypot(to.x - at.x, to.z - at.z) < 6) continue;
       const path = this.way(at, to);
-      if (t + (long(path) + long(this.way(to, end))) / SPEED + pause > ROUND - 4) { miss++; continue; }
-      walk(path); rest(pause);
+      if (t + (long(path) + long(this.way(to, end))) / SPEED + pause + LASTS[act] + 9 > ROUND) { miss++; continue; }
+      // sulle strade lunghe spesso inciampa e finisce lungo disteso
+      if (long(path) > 8 && slip < 0.45) { const [a, b] = cut(path, long(path) * where); walk(a); perform('fallF'); walk(b); } else walk(path);
+      rest(pause / 2); perform(act); rest(pause / 2);
     }
     walk(this.way(at, end)); rest(Math.max(0, ROUND - t));
     return legs;
@@ -82,10 +99,12 @@ export class Stroll {
   call(ms: number, x: number, z: number, yaw: number): boolean {
     for (const d of [5, 4, 6, 3, 7, 8]) for (const a of [0, 0.4, -0.4, 0.8, -0.8]) {
       const p = { x: Math.round(x + Math.sin(yaw + a) * d), z: Math.round(z + Math.cos(yaw + a) * d) };
-      if (this.open(p)) { this.own = { start: ms / 1000, legs: this.plan(new Rng(`spree/${ms}`), p, p) }; return true; }
+      if (this.open(p)) { this.own = { start: ms / 1000, legs: this.plan(new Rng(`spree/${ms}`), p, p, ['sip', 'fallF', 'jig', 'fallB', 'toast', 'doze']) }; return true; }
     }
     return false;
   }
+  /** Si sta vedendo il giro chiesto dalla chat. */
+  get mine(): boolean { return !!this.own; }
   /** Dov'è e che cosa fa in questo momento. */
   where(ms: number): Spree | null {
     if (!this.spots.length) return null;
@@ -98,19 +117,15 @@ export class Stroll {
   }
   private pose(legs: Leg[], t: number): Spree {
     const l = legs.find((q) => t < q.to) ?? legs[legs.length - 1], q = t - l.from;
-    if (!l.len) {
-      // appena fermo beve un sorso, poi un altro se la sosta è lunga
-      const k = (q % 7) - 1;
-      return { ...l.path[0], yaw: l.yaw, walking: false, sip: k > 0 && k < 3 && l.to - t > 0.3 ? Math.min(1, k * 2, (3 - k) * 2) : 0 };
-    }
+    if (!l.len) return { ...l.path[0], yaw: l.yaw, walking: false, act: l.act, q };
     let d = q * SPEED;
     for (let i = 0; i + 1 < l.path.length; i++) {
       const a = l.path[i], b = l.path[i + 1], dx = b.x - a.x, dz = b.z - a.z, m = Math.hypot(dx, dz);
       if (d > m && i + 2 < l.path.length) { d -= m; continue; }
       // barcolla ai lati della strada, senza allargarsi vicino alle svolte
       const e = Math.min(d, m), side = Math.min(1, e / 1.5, (m - e) / 1.5) * (0.2 * Math.sin(q * 0.9) + 0.1 * Math.sin(q * 2.1 + 1));
-      return { x: a.x + (dx * e + dz * side) / m, z: a.z + (dz * e - dx * side) / m, yaw: Math.atan2(dx, dz) + 0.28 * Math.cos(q * 0.9) + 0.12 * Math.sin(q * 2.3), walking: true, sip: 0 };
+      return { x: a.x + (dx * e + dz * side) / m, z: a.z + (dz * e - dx * side) / m, yaw: Math.atan2(dx, dz) + 0.28 * Math.cos(q * 0.9) + 0.12 * Math.sin(q * 2.3), walking: true, act: null, q };
     }
-    return { ...l.path[l.path.length - 1], yaw: l.yaw, walking: false, sip: 0 };
+    return { ...l.path[l.path.length - 1], yaw: l.yaw, walking: false, act: null, q };
   }
 }
