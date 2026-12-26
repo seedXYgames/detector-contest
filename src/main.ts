@@ -1292,7 +1292,7 @@ function frame(): void {
     if (town) { for (const { k } of keepers) tracks.walk(k.id, k.x, k.z, 0.8); tracks.walk('drunk', drunk.k.x, drunk.k.z, 0.7); }
     wildlife.each((id, x, z) => tracks.walk(id, x, z, 3, 'paw'));
   }
-  tracks.update(dt); dirt.update(dt); touchdown(dt, town);
+  tracks.update(dt); dirt.update(dt); touchdown(town);
   if (town) village.update(env.day);
   hall.update(net, me, world.arena, playing ? dt : 0);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
@@ -1316,15 +1316,14 @@ function frame(): void {
   sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
   graphics.draw(() => scene.render(), dt);
 }
-/** Ombra di contatto sotto chi sta in piedi, gli animali e i caddy. */
-function touchdown(dt: number, town: boolean): void {
+/** Ombra di contatto sotto chi sta in piedi e gli animali. */
+function touchdown(town: boolean): void {
   if (drive.id === null) contacts.spot(me.x, me.z, 0.36, 0.36, 0, hop.y);
   for (const o of others.values()) if (o.view.ride === undefined) contacts.spot(o.x, o.z, 0.36, 0.36, 0, o.hop.y);
-  for (const c of fleet.carts.values()) if (c.root.isEnabled()) contacts.spot(c.root.position.x, c.root.position.z, 0.8, 1.3, c.root.rotation.y, 0, 0.6);
   if (town) for (const { k } of keepers) contacts.spot(k.x, k.z);
   if (!world.arena && drunk.k.shown) contacts.spot(drunk.k.x, drunk.k.z, drunk.k.low ? 0.6 : 0.36);
   wildlife.each((_id, x, z) => contacts.spot(x, z, 0.3));
-  contacts.update(world, trees, me.x, me.z, dt);
+  contacts.update(world, me.x, me.z);
 }
 /** Metri dallo stagno o dal ruscello più vicino. */
 function bankAt(x: number, z: number): number {

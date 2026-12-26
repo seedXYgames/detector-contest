@@ -553,7 +553,7 @@ function floodWalkable(w: World): void {
 }
 
 /** Raggio d'ingombro al suolo di un tronco o di un masso. */
-export const footprint = (t: { s: number; rock: boolean }): number => (t.rock ? t.s : 0.27 * t.s);
+const footprint = (t: { s: number; rock: boolean }): number => (t.rock ? t.s : 0.27 * t.s);
 /** Ingombro della piastra del metal detector. */
 export const COIL_R = 0.17;
 /** Spazio libero richiesto fra un oggetto e uno scavo, e fra un oggetto e un pezzo appena sepolto: la piastra deve poterci passare sopra per intero. */
