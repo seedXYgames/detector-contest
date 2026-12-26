@@ -2,6 +2,7 @@
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import type { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { SpotLight } from '@babylonjs/core/Lights/spotLight';
@@ -31,6 +32,8 @@ const LOOK: Record<Weather, Omit<WeatherState, 'windDir'>> = {
   rain: { cloud: 0.95, fog: 0.2, precip: 0.65, precipType: 'rain', wind: 0.45 },
   snow: { cloud: 0.85, fog: 0.22, precip: 0.7, precipType: 'snow', wind: 0.2 },
 };
+/** Coseno dell'angolo di cui il sole si sposta ogni volta: circa 0,15 gradi. */
+const SUN_STEP = Math.cos(0.0026);
 export class Environment {
   readonly hemi: HemisphericLight;
   readonly sun: DirectionalLight;
@@ -60,13 +63,13 @@ export class Environment {
   private casters: Mesh[] = [];
   /** chi tiene la torcia non le fa ombra */
   private own = new Set<Mesh>();
+  private aim = new Vector3(); private spot = new Vector3();
 
   constructor(private scene: Scene) {
     this.hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
     this.hemi.specular.set(0, 0, 0);
     this.sun = new DirectionalLight('sun', new Vector3(-0.4, -0.8, 0.3), scene);
     this.sun.autoUpdateExtends = false;
-    this.sun.shadowMinZ = 1; this.sun.shadowMaxZ = 260;
     this.torch = new SpotLight('torch', new Vector3(), new Vector3(0, 0, 1), TORCH_ANGLE, 0, scene);
     this.torch.range = TORCH_RANGE; this.torch.diffuse.set(...TORCH_COLOR); this.torch.specular.set(0.15, 0.145, 0.135); this.torch.intensity = 0;
     this.torch.shadowMinZ = 0.35; this.torch.shadowMaxZ = TORCH_RANGE * 0.85;
@@ -94,7 +97,7 @@ export class Environment {
     this.shadows?.dispose(); this.shadows = null; this.torchShadows?.dispose(); this.torchShadows = null;
     if (L.shadowMap) {
       const g = (this.shadows = new ShadowGenerator(L.shadowMap, this.sun));
-      g.usePercentageCloserFiltering = true; g.bias = 0.0008; /* circa 20 cm: di più e i personaggi restano senza ombra */ g.normalBias = 0.05; g.setDarkness(0.25);
+      g.usePercentageCloserFiltering = true; g.normalBias = 0.05; g.setDarkness(0.25); g.frustumEdgeFalloff = 0.4;
       const h = (this.torchShadows = new ShadowGenerator(1024, this.torch));
       h.usePercentageCloserFiltering = true; h.bias = 0.0006; h.normalBias = 0.03; h.setDarkness(0);
       for (const m of this.casters) { g.addShadowCaster(m, false); if (!this.own.has(m)) h.addShadowCaster(m, false); }
@@ -147,6 +150,22 @@ export class Environment {
     }
   }
 
+  /** Riquadro delle ombre del sole: spostato verso ciò che si guarda e agganciato ai propri punti, così camminando non tremola. */
+  private frameShadows(focus: Vector3, dir: Vector3): void {
+    const L = LOOKS[this.quality], g = this.shadows; if (!g) return;
+    const R = L.shadowRange, texel = (R * 2) / L.shadowMap, yaw = (this.scene.activeCamera as TargetCamera | null)?.rotation?.y ?? 0, s = this.sun;
+    const at = this.spot.set(focus.x + Math.sin(yaw) * R * 0.6, focus.y, focus.z + Math.cos(yaw) * R * 0.6);
+    // gli stessi assi con cui Babylon guarda dalla luce: lo spostamento va arrotondato lungo quelli
+    const ax = Vector3.Cross(Vector3.UpReadOnly, dir).normalize(), ay = Vector3.Cross(dir, ax);
+    for (const a of [ax, ay]) { const d = Vector3.Dot(at, a); at.addInPlace(a.scale(Math.round(d / texel) * texel - d)); }
+    s.position.set(at.x - dir.x * 120, at.y - dir.y * 120, at.z - dir.z * 120);
+    s.orthoLeft = s.orthoBottom = -R; s.orthoRight = s.orthoTop = R;
+    // solo la profondità che serve, contando alberi alti verso il sole: più precisione e ombre meno staccate dai piedi
+    const flat = Math.hypot(dir.x, dir.z) * R, up = -dir.y;
+    s.shadowMinZ = Math.max(1, 120 - flat - 45 / up); s.shadowMaxZ = 120 + flat + 30;
+    g.bias = (0.06 + texel) / (s.shadowMaxZ - s.shadowMinZ);
+  }
+
   refreshGrass(): void { this.green.refresh(); }
 
   update(dt: number, hour: number, weather: Weather, cam: Vector3, focus: Vector3, torch: number, clear: (x: number, z: number) => boolean): void {
@@ -167,11 +186,11 @@ export class Environment {
     const p = skyColors(sky, w, this.pal);
     this.hemi.intensity = p.ambientIntensity * 0.95;
     this.hemi.diffuse.set(...p.ambientColor); this.hemi.groundColor.set(...p.groundColor);
-    const dir = this.sun.direction.set(-p.lightDir[0], -Math.max(0.28, p.lightDir[1]), -p.lightDir[2]).normalize();
+    // il sole avanza a passi più piccoli di un punto d'ombra: fra un passo e l'altro i bordi restano fermi
+    const dir = this.sun.direction, aim = this.aim.set(-p.lightDir[0], -Math.max(0.28, p.lightDir[1]), -p.lightDir[2]).normalize();
+    if (Vector3.Dot(dir, aim) < SUN_STEP) dir.copyFrom(aim);
     this.sun.intensity = p.lightIntensity * (p.lightIsSun ? 1.1 : 0.9); this.sun.diffuse.set(...p.lightColor); this.sun.specular.set(...p.lightColor);
-    const L = LOOKS[this.quality], R = L.shadowRange || 42, snap = (R * 2) / (L.shadowMap || 1024);
-    this.sun.position.set(Math.round(focus.x / snap) * snap - dir.x * 120, focus.y - dir.y * 120, Math.round(focus.z / snap) * snap - dir.z * 120);
-    this.sun.orthoLeft = this.sun.orthoBottom = -R; this.sun.orthoRight = this.sun.orthoTop = R;
+    this.frameShadows(focus, dir);
     this.scene.fogColor.set(...p.fog);
     this.scene.fogDensity = 0.00155 + 0.0031 * p.night + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
     this.scene.clearColor.set(p.fog[0], p.fog[1], p.fog[2], 1);
