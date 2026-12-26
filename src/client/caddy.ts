@@ -26,6 +26,8 @@ export const SEATS: readonly Seat[] = [
   { x: 0.25, y: 0.668, z: -0.14, thigh: -1.46, shin: 0.86, splay: 0.03 },
   { x: 0, y: 2.072, z: -0.2, thigh: -1.75, shin: 2.4, splay: 0.24 },
 ];
+/** Quota del piano del tettuccio. */
+export const ROOF = 1.9;
 /** Volante: centro, raggio e quanto è coricato verso il cruscotto. */
 export const HELM = { x: -0.25, y: 0.88, z: 0.15, r: 0.14, tilt: 0.62 };
 /** Fondo del cesto dietro il sedile: qui viaggia lo zaino. */

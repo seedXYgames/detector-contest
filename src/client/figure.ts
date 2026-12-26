@@ -5,7 +5,7 @@ import { Bulk, Mast, type Spot } from './clash';
 import { Probe, type Soil } from './probe';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
-import { type Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -20,7 +20,7 @@ import { fits, strip, wearShape } from './models';
 import { BUILD, HOOK, hipX, KNEE, RIG, shoulderX, wide, type PartName } from './people';
 import type { PartJob, ToolPart } from './shapes';
 import { Hand } from './hand';
-import { HELM, RACK, type Seat } from './caddy';
+import { HELM, RACK, ROOF, type Seat } from './caddy';
 import type { Rider } from './rider';
 import { holsterParts, probeParts, spadeParts } from './tools';
 
@@ -79,6 +79,15 @@ type Gesture = 'straps' | 'scratch' | 'scratchL' | 'hips' | 'scan' | 'watch' | '
 interface Reach { at: Vector3; pole: Vector3; fist: boolean }
 /** Un gesto spontaneo in corso: quanto conta ora, dove vanno le mani e come si muove la testa. */
 interface Play { w: number; left: Reach | null; right: Reach | null; yaw: number; nod: number; roll: number }
+/** Punti di un pezzo del corpo, diradati: bastano a sapere dove tocca. */
+const hulls = new WeakMap<object, Float32Array>();
+function hullOf(m: Mesh): Float32Array {
+  const g = m.geometry; if (!g) return new Float32Array(0);
+  let h = hulls.get(g);
+  if (!h) { const p = m.getVerticesData('position') ?? [], n = p.length / 3, step = Math.max(1, Math.floor(n / 500)), out: number[] = []; for (let i = 0; i < n; i += step) out.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); hulls.set(g, (h = new Float32Array(out))); }
+  return h;
+}
+
 export class Figure {
   readonly root: TransformNode;
   readonly meshes: Mesh[] = [];
@@ -416,6 +425,21 @@ export class Figure {
     this.rider = rider; this.place = seat; this.role = role; this.pose(dt, spot.x, spot.y, spot.z, yaw, 0, tool, null, true); this.rider = null;
     at.decompose(undefined, q); this.root.rotation.copyFrom(q.toEulerAngles());
     this.root.position.copyFrom(spot);
+    if (role === 2) this.root.position.addInPlaceFromFloats(at.m[4] * this.perch, at.m[5] * this.perch, at.m[6] * this.perch);
+  }
+  /** Di quanto alzarsi perché gambe e corpo poggino sul tetto senza entrarci: si guarda il punto più basso fra quelli sopra il tetto. */
+  private perch = 0;
+  private settleOn(roof: number, slip: { x: number; z: number }, seat: Seat): number {
+    const p = this.parts, back = Matrix.Invert(this.root.computeWorldMatrix(true)); let low = Infinity;
+    for (const part of [p.legL!, p.legR!, p.shinL!, p.shinR!, p.body!]) {
+      const h = hullOf(part), m = part.computeWorldMatrix(true).multiply(back).m;
+      for (let i = 0; i < h.length; i += 3) {
+        const a = h[i], b = h[i + 1], c = h[i + 2], y = a * m[1] + b * m[5] + c * m[9] + m[13]; if (y >= low) continue;
+        const x = a * m[0] + b * m[4] + c * m[8] + m[12] + seat.x + slip.x, z = a * m[2] + b * m[6] + c * m[10] + m[14] + seat.z + slip.z;
+        if (Math.abs(x) < 0.54 && z > -0.8 && z < 0.6) low = y;
+      }
+    }
+    return low === Infinity ? this.perch : roof - low + 0.004;
   }
   /** Busto, testa e zaino di chi guida: il busto oscilla dalle anche, lo zaino sta nel cesto. */
   private sway(r: Rider, bob: number): void {
@@ -429,7 +453,8 @@ export class Figure {
       // la gamba opposta alla caduta si alza per fare da contrappeso, l'altra si pianta
       const up = Math.max(0, Math.abs(r.roll) - 0.18), l = r.roll > 0 ? p.legL! : p.legR!, k = r.roll > 0 ? p.shinL! : p.shinR!, o = r.roll > 0 ? -1 : 1;
       l.rotation.z += o * up * 1.15; l.rotation.x += up * 0.7; k.rotation.x -= up * 1.9;
-      p.pack!.rotation.copyFrom(p.body!.rotation); p.pack!.position.copyFrom(p.body!.position); return;
+      p.pack!.rotation.copyFrom(p.body!.rotation); p.pack!.position.copyFrom(p.body!.position);
+      this.perch = this.settleOn(ROOF - at.y + RIG.hip, r.slip, at); return;
     }
     const k = r.pack, e = k.roll < 0 ? -1 : 1, B = PACK_BASE, m = p.pack!;
     m.rotation.set(k.pitch, k.yaw, -k.roll);
@@ -442,7 +467,7 @@ export class Figure {
     if (this.role === 1) { this.arm(side, bob, new Vector3(side * 0.12, RIG.hip + 0.075, 0.25)); this.hold(side, null); return; }
     if (this.role === 2) {
       // aggrappato all'orlo del tetto, che resta fermo mentre lui scivola; il braccio che molla mulina in aria
-      const w = r.flail(side), s = r.beat * 11 + side, k = w * w * (3 - 2 * w), on = new Vector3(side * 0.3 - r.slip.x, 1.925 - at.y + RIG.hip, 0.2 - r.slip.z), air = this.socket(side, bob).addInPlaceFromFloats(side * (0.26 + 0.05 * Math.cos(s)), 0.13 + 0.15 * Math.sin(s), 0.04 + 0.15 * Math.cos(s));
+      const w = r.flail(side), s = r.beat * 11 + side, k = w * w * (3 - 2 * w), on = new Vector3(side * 0.3 - r.slip.x, ROOF + 0.045 - at.y + RIG.hip - this.perch, 0.2 - r.slip.z), air = this.socket(side, bob).addInPlaceFromFloats(side * (0.26 + 0.05 * Math.cos(s)), 0.13 + 0.15 * Math.sin(s), 0.04 + 0.15 * Math.cos(s));
       this.arm(side, bob, Vector3.Lerp(on, air, k), new Vector3(side, 0.1 - 0.6 * k, -0.5)); this.hold(side, null); return;
     }
     const a = (side > 0 ? 0.22 : Math.PI - 0.22) - r.wheel, c = Math.cos(HELM.tilt), s = Math.sin(HELM.tilt), on = (x: number, y: number, z: number) => new Vector3(x, y * c - z * s, y * s + z * c);
