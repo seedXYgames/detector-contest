@@ -5,7 +5,7 @@ import { Bulk, Mast, type Spot } from './clash';
 import { Probe, type Soil } from './probe';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { type Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -20,6 +20,8 @@ import { fits, strip, wearShape } from './models';
 import { BUILD, HOOK, hipX, KNEE, RIG, shoulderX, wide, type PartName } from './people';
 import type { PartJob, ToolPart } from './shapes';
 import { Hand } from './hand';
+import { HELM, RACK, type Seat } from './caddy';
+import type { Rider } from './rider';
 import { holsterParts, probeParts, spadeParts } from './tools';
 
 /** Metal detector in spalla: mano davanti al petto e punta alta dietro la schiena, nelle coordinate del personaggio. */
@@ -42,8 +44,6 @@ const UP = RIG.shoulder - 0.89;
 const HIP = 0.61 + UP, TORSO = RIG.shoulder - HIP;
 /** Per riporre il metal detector lo si alza sopra la spalla destra, poi scende nello zaino. */
 const SHOULDER = { hand: [0.33, 0.93 + UP, 0.12], tip: [0.2, 1.42 + UP, -0.42] } as const;
-/** Quanto si abbassa chi siede, perché le anche tocchino il sedile. */
-const SIT = RIG.hip - 0.398;
 const SHIN = RIG.hip - KNEE;
 /** Un passo di una gamba: `a` = 0 quando il tallone tocca terra davanti, poi il piede resta indietro fino a mezzo giro e torna avanti in aria.
  *  Restituisce la coscia in avanti, il ginocchio piegato e quanto la gamba arriva in basso. */
@@ -60,8 +60,8 @@ const CORD = 0.115;
 /** Da dove escono dallo zaino e verso dove punta il metal detector riposto; `up`: quanto sporge la piastra. */
 const STOW = { metal: { at: [0.07, 0.795, -0.213], way: [0.3, 1, -0.16], up: 0.19, size: 0.84 } } as const;
 const BACK = new Vector3(0, 0, -1);
-/** Zaino di chi guida: sul sedile accanto, davanti allo schienale. */
-const PACK_SEAT = [0.51, 0.005, 0.03] as const;
+/** Base dello zaino nelle sue coordinate: appoggia da qui e si inclina sullo spigolo. */
+const PACK_BASE = { y: 0.42 + BUILD.rise, z: -0.25, half: 0.15 };
 
 /** Occhi strizzati dalla gioia. */
 const PIECES: PartName[] = ['body', 'pack', 'head', 'legL', 'legR', 'shinL', 'shinR', 'armL', 'armR', 'wristL', 'wristR', 'handL', 'handR', 'gripL', 'gripR'];
@@ -328,6 +328,7 @@ export class Figure {
   /** Attacco della spalla, che segue busto e torsione. */
   private socket(side: number, bob: number): Vector3 {
     const at = this.parts[side < 0 ? 'armL' : 'armR']!.position;
+    if (this.rider) return at.set(side * this.side, TORSO, 0).applyRotationQuaternionInPlace(this.trunk).addInPlaceFromFloats(0, HIP + bob, 0);
     return at.set(this.shift + side * this.side * Math.cos(this.twist), HIP + bob + TORSO * Math.cos(this.lean), TORSO * Math.sin(this.lean) - side * this.side * Math.sin(this.twist));
   }
   /** Braccio sciolto, al contrario delle gambe: oscilla dalla spalla e si piega solo al gomito, come una cerniera, così l'avambraccio non gira mai su se stesso. */
@@ -408,6 +409,36 @@ export class Figure {
     else { const k = g.kind === 'scratch' ? 1 : -1; play[k > 0 ? 'right' : 'left'] = { at: v(k * 0.19, 1.29 + 0.016 * Math.sin(g.t * 17), 0.03), pole: v(k, -0.35, 0.3), fist: false }; play.roll = -0.12 * k; play.nod = 0.08; }
     return play;
   }
+  private rider: Rider | null = null; private place: Seat | null = null; private role = 0; private trunk = new Quaternion();
+  /** A bordo del caddy: `at` è la scocca, che si inclina con il terreno e le sospensioni; `role` 0 = guida, 1 = accanto, 2 = sul tetto. */
+  drive(dt: number, at: Matrix, rider: Rider, seat: Seat, role: number, tool: Tool): void {
+    const spot = Vector3.TransformCoordinates(new Vector3(seat.x, seat.y - RIG.hip, seat.z), at), q = new Quaternion(), yaw = Math.atan2(at.m[8], at.m[10]);
+    this.rider = rider; this.place = seat; this.role = role; this.pose(dt, spot.x, spot.y, spot.z, yaw, 0, tool, null, true); this.rider = null;
+    at.decompose(undefined, q); this.root.rotation.copyFrom(q.toEulerAngles());
+    this.root.position.copyFrom(spot);
+  }
+  /** Busto, testa e zaino di chi guida: il busto oscilla dalle anche, lo zaino sta nel cesto. */
+  private sway(r: Rider, bob: number): void {
+    const at = this.place!, p = this.parts, hip = new Vector3(0, HIP + bob, 0), q = Quaternion.RotationYawPitchRollToRef(r.twist, r.pitch, -r.roll, this.trunk);
+    p.body!.rotation.set(r.pitch, r.twist, -r.roll); p.body!.position.copyFrom(new Vector3(0, -HIP, 0).applyRotationQuaternionInPlace(q).addInPlace(hip));
+    p.head!.position.copyFrom(new Vector3(0, RIG.neck - HIP, 0).applyRotationQuaternionInPlace(q).addInPlace(hip));
+    p.head!.rotation.set(r.pitch + r.headPitch, r.twist + r.look, -r.roll - r.headRoll);
+    p.legL!.rotation.z = -at.splay - r.roll * 0.3; p.legR!.rotation.z = at.splay - r.roll * 0.3;
+    // chi sta sul tetto lo zaino lo tiene in spalla
+    if (this.role === 2) { p.pack!.rotation.copyFrom(p.body!.rotation); p.pack!.position.copyFrom(p.body!.position); return; }
+    const k = r.pack, e = k.roll < 0 ? -1 : 1, B = PACK_BASE, m = p.pack!;
+    m.rotation.set(k.pitch, k.yaw, -k.roll);
+    const base = new Vector3(e * B.half, B.y, B.z).applyRotationQuaternionInPlace(Quaternion.RotationYawPitchRoll(k.yaw, k.pitch, -k.roll));
+    m.position.set(RACK.x - at.x + k.x + e * B.half - base.x, RACK.y - at.y + RIG.hip + k.y - base.y, RACK.z - at.z + k.z - base.z);
+  }
+  /** Le mani: sul volante, girando con la corona; sulle ginocchia per chi sta accanto; puntate sul tetto per chi è accovacciato. */
+  private steer(side: number, bob: number, r: Rider): void {
+    const at = this.place!;
+    if (this.role) { this.arm(side, bob, this.role === 1 ? new Vector3(side * 0.12, RIG.hip + 0.075, 0.25) : new Vector3(side * 0.25, 1.925 - at.y + RIG.hip, 0.24), this.role === 1 ? undefined : new Vector3(side, 0.1, -0.5)); this.hold(side, null); return; }
+    const a = (side > 0 ? 0.22 : Math.PI - 0.22) - r.wheel, c = Math.cos(HELM.tilt), s = Math.sin(HELM.tilt), on = (x: number, y: number, z: number) => new Vector3(x, y * c - z * s, y * s + z * c);
+    const hub = new Vector3(HELM.x - at.x, HELM.y - at.y + RIG.hip, HELM.z - at.z), rim = on(Math.cos(a) * HELM.r, Math.sin(a) * HELM.r, 0).addInPlace(hub);
+    this.arm(side, bob, rim, new Vector3(side * 0.9, -1, -0.35)); this.hold(side, on(-Math.sin(a) * side, Math.cos(a) * side, 0));
+  }
   /** Posa e strumenti: `target` è dove punta lo strumento, in coordinate mondo. */
   pose(dt: number, x: number, y: number, z: number, yaw: number, speed: number, tool: Tool, target: Vector3 | null, seated = false, air = 0): void {
     this.tick = dt;
@@ -415,8 +446,7 @@ export class Figure {
     if (air) { y += air; if (target) target = target.add(new Vector3(0, air, 0)); }
     this.spring(dt); const tuck = this.flight, dip = this.dip, t = this.flown, apex = Math.sin(Math.PI * t), aloft = tuck > 0.01 || dip > 0.02 || !!this.hop?.up;
     if (!this.root.isEnabled()) this.root.setEnabled(true);
-    if (seated) y -= SIT;
-    this.root.position.set(x, y, z); this.root.rotation.y = yaw;
+    this.root.position.set(x, y, z); this.root.rotation.set(0, yaw, 0);
     if (seated) { target = null; speed = 0; } else if (tool === 'none') target = null;
     this.shoulder(dt, speed, tool === 'detector' && !!target);
     this.pace += (Math.min(speed, 5.5) - this.pace) * (1 - Math.exp(-dt * 12)); if (seated || this.pace < 0.02) this.pace = 0;
@@ -436,13 +466,13 @@ export class Figure {
     // con il pinpointer, da fermi, un ginocchio a terra
     const kneels = tool === 'pinpointer' && !!target && !this.town && !aloft && speed < 0.35 && this.cheerT >= 1.6 && !sad;
     this.low += ((kneels ? 1 : 0) - this.low) * (1 - Math.exp(-dt * 9)); if (seated || this.low < 0.004) this.low = 0;
-    const low = this.low, far = low && target ? Math.max(0, Math.min(1, (Math.hypot(target.x - x, target.z - z) - 0.3) / 0.36)) : 0, bow = digs ? this.stroke('lean') : 0, gait = seated || low > 0.01 || digs ? 0 : go * (0.05 + 0.2 * run) - 0.045 * (1 - go), lean = this.lean = low * (0.55 + 0.6 * far) + bow + gait + 0.34 * dip + tuck * (0.16 * t - 0.05), squat = Math.max(0, bow);
+    const low = this.low, far = low && target ? Math.max(0, Math.min(1, (Math.hypot(target.x - x, target.z - z) - 0.3) / 0.36)) : 0, bow = digs ? this.stroke('lean') : 0, gait = seated || low > 0.01 || digs ? 0 : go * (0.05 + 0.2 * run) - 0.045 * (1 - go), lean = this.lean = seated ? 0 : low * (0.55 + 0.6 * far) + bow + gait + 0.34 * dip + tuck * (0.16 * t - 0.05), squat = Math.max(0, bow);
     // molleggio: ginocchia piegate prima di staccarsi da terra e quando si atterra
     const knee = dip * (1 - low) * (1 - 0.45 * go), thighs = 0.95 * knee, calves = 0.72 * knee;
     const drop = low * (RIG.hip - KNEE - 0.07) + squat * 0.11 + KNEE * (1 - Math.cos(thighs)) + SHIN * (1 - Math.cos(calves)) - 0.05 * Math.sin(calves);
     p.legL!.position.y = p.legR!.position.y = RIG.hip - drop + ride;
     const leg = (hip: Mesh, shin: Mesh, st: { thigh: number; knee: number }, up: number, bent: number, out: number) => {
-      hip.rotation.x = seated ? -1.35 : -st.thigh * (1 - tuck) + up * tuck; shin.rotation.x = seated ? 1.05 : st.knee * (1 - tuck) + bent * tuck;
+      hip.rotation.x = seated ? this.place!.thigh : -st.thigh * (1 - tuck) + up * tuck; shin.rotation.x = seated ? this.place!.shin : st.knee * (1 - tuck) + bent * tuck;
       // da fermo i piedi stanno un po' larghi, ben piantati
       hip.rotation.z = seated ? 0 : out * (1 - go) * (1 - low);
     };
@@ -456,10 +486,10 @@ export class Figure {
     }
     this.blink += dt; if (this.blink > 0.13) { const open = this.blink < this.nextBlink; if (!open) { this.blink = 0; this.nextBlink = 1.6 + Math.random() * 4.2; } }
     p.lids!.setEnabled(this.blink < 0.13 || cheerful(this.cheerT));
-    const bob = ride + idle - drop, cheer = this.cheerT < 1.6 ? Math.abs(Math.sin(this.cheerT * 7)) * 0.12 : 0;
+    const bob = ride + idle - drop + (this.rider?.lift ?? 0), cheer = this.cheerT < 1.6 ? Math.abs(Math.sin(this.cheerT * 7)) * 0.12 : 0;
     this.root.position.y += cheer;
     this.waveT += dt;
-    p.body.position.set(0, bob, 0); if (seated) p.pack!.position.set(...PACK_SEAT); else p.pack!.position.set(0, bob, 0);
+    p.body.position.set(0, bob, 0); p.pack!.position.set(0, bob, 0);
     p.head!.position.y = RIG.neck + bob + idle * 0.3; p.head!.position.z = 0;
     // il busto si piega dall'anca e si porta dietro zaino e testa
     const lc = Math.cos(lean), ls = Math.sin(lean), hip = HIP + bob;
@@ -473,13 +503,13 @@ export class Figure {
     const breath = Math.sin(this.calm * 0.5); p.body.scaling.set(1 + 0.005 * breath, 1, 1 + 0.016 * breath);
     // le spalle girano al contrario delle gambe; con uno strumento in mano, meno
     const tw = this.twist = -beat * (0.15 + 0.17 * run) * (target && !this.carry ? 0.45 : 1) + this.turnT, tc = Math.cos(tw), ts = Math.sin(tw);
-    p.body.rotation.y = tw; p.pack!.rotation.y = seated ? 0 : tw;
-    for (const m of seated ? [p.body] : [p.body, p.pack!]) { m.position.x = m.position.z * ts; m.position.z *= tc; }
-    p.body.position.x += d; if (!seated) p.pack!.position.x += d; p.head!.position.x = d;
+    p.body.rotation.y = tw; p.pack!.rotation.y = tw; p.body.rotation.z = p.pack!.rotation.z = 0;
+    for (const m of [p.body, p.pack!]) { m.position.x = m.position.z * ts; m.position.z *= tc; }
+    p.body.position.x += d; p.pack!.position.x += d; p.head!.position.x = d;
     const see = (m: Mesh, on: boolean) => { if (m.isEnabled(false) !== on) m.setEnabled(on); };
     see(p.head!, !this.eyes); for (const m of [p.body, p.pack!, p.legL!, p.legR!]) see(m, !this.bare);
     for (const m of [p.armL!, p.wristL!]) see(m, !this.bare || this.torch); for (const m of [p.armR!, p.wristR!]) see(m, !this.bare);
-    p.head!.rotation.x = away ? 0 : tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += (lean - gait) * 0.45; if (seated) p.head!.rotation.x = 0; p.head!.rotation.z = Math.sin(this.calm * 0.35) * 0.025;
+    p.head!.rotation.x = away ? 0 : tool === 'detector' && !cheer ? 0.12 : target ? 0.25 : 0; p.head!.rotation.x += (lean - gait) * 0.45; p.head!.rotation.z = Math.sin(this.calm * 0.35) * 0.025;
     const wave=Math.max(0,Math.min(1,this.waveT*5,(1.8-this.waveT)*5));
     const lift=cheer?Math.min(1,this.cheerT*8,(1.6-this.cheerT)*6):wave;
     this.raise += ((this.torch && !seated ? 1 : 0) - this.raise) * (1 - Math.exp(-dt * 12));
@@ -493,9 +523,9 @@ export class Figure {
     // le braccia vanno indietro nella spinta, su con il corpo e poi larghe per l'equilibrio
     const push = this.hop?.up ? dip : 0, throwArms = (s: number) => s * (1 - tuck) * (1 - push) - 1.7 * push + tuck * (1 - push) * (3.7 * (1 - t) ** 1.5 + 0.25 * t);
     this.wings = tuck * (0.2 + 0.55 * t) + 0.3 * dip * (1 - push);
-    const free = seated ? this.arm(-1, bob, new Vector3(-this.hips - 0.032, bob + 0.79 + UP, 0.33)) : this.raiseArm(-1, bob, throwArms(-beat), run * (1 - tuck), busy, lifted, spare?.pole ?? tuckIn);
+    const free = this.raiseArm(-1, bob, throwArms(-beat), run * (1 - tuck), busy, lifted, spare?.pole ?? tuckIn);
     this.lamp.setEnabled(this.raise > 0.35);
-    this.hold(-1, seated ? new Vector3(0, 0.5, 1) : spare?.fist && busy > 0.6 ? new Vector3(0, 1, 0) : null);
+    this.hold(-1, spare?.fist && busy > 0.6 ? new Vector3(0, 1, 0) : null);
     if (this.lamp.isEnabled()) {
       let turn = 0, dip = 0.2;
       if (this.gaze) {
@@ -512,11 +542,11 @@ export class Figure {
     else { p.head!.rotation.y = this.lookY + (play ? play.w * play.yaw : 0); p.head!.rotation.x += this.lookX + (play ? play.w * play.nod : 0); p.head!.rotation.z += this.lookY * 0.1 + (play ? play.w * play.roll : 0); }
     const stop=!target||away||!!cheer||!!(sad&&tool!=='detector');
     if(stop){
-      const [gx, gy, gz] = SHOULDER.hand, act = play?.right, stowing = away ? Math.min(1, (1 - this.carry) * 2) : 0, joy = seated ? 1 : cheer ? lift : Math.max(stowing, act ? play!.w : 0);
-      if (seated) this.arm(1, bob, new Vector3(this.hips + 0.035, bob + 0.79 + UP, 0.33));
-      else this.raiseArm(1, bob, throwArms(beat), run * (1 - tuck), joy, cheer ? new Vector3(this.hips + 0.22, bob + 1.19 + UP, 0.08) : act && !stowing ? act.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(gx, bob + gy, gz), act && !stowing && !cheer ? act.pole : undefined);
-      this.hold(1, seated ? new Vector3(0, 0.5, 1) : act?.fist && joy > 0.6 ? new Vector3(0, 1, 0) : null);
+      const [gx, gy, gz] = SHOULDER.hand, act = play?.right, stowing = away ? Math.min(1, (1 - this.carry) * 2) : 0, joy = cheer ? lift : Math.max(stowing, act ? play!.w : 0);
+      this.raiseArm(1, bob, throwArms(beat), run * (1 - tuck), joy, cheer ? new Vector3(this.hips + 0.22, bob + 1.19 + UP, 0.08) : act && !stowing ? act.at.add(new Vector3(this.shift, bob, 0)) : new Vector3(gx, bob + gy, gz), act && !stowing && !cheer ? act.pole : undefined);
+      this.hold(1, act?.fist && joy > 0.6 ? new Vector3(0, 1, 0) : null);
     }
+    if (this.rider) { this.sway(this.rider, bob); this.steer(-1, bob, this.rider); this.steer(1, bob, this.rider); }
     this.shown.clear();
     this.ballast(dt, bob, seated);
     if (this.equipped && !seated) {

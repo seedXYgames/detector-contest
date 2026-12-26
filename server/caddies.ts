@@ -1,6 +1,6 @@
 // I caddy della mappa del mese. In giro per la valle chiunque sale su uno libero, e quelli abbandonati tornano al loro posto.
 // Al posteggio si affittano e si comprano: quelli li guida solo chi li ha presi, e se ne vanno in una nuvoletta.
-import type { CaddyView } from '../src/shared/protocol';
+import type { CaddyView, Passenger } from '../src/shared/protocol';
 import { bridgeAt, BAYS, clearLine, PARKING, rollCaddy, shoreAt, VILLAGE_CADDIES, VILLAGE_R, CADDY, caddyEnds, caddyHomes, solidGap, stepOff, type Pose, type Vec2 } from '../src/shared/world';
 import type { Db } from './db';
 import { refuse, type Field } from './field';
@@ -46,20 +46,24 @@ export class Caddies {
   }
   /** Parcheggiato diventa un ostacolo; in movimento no. */
   private put(c: Caddy): void { this.list.set(c.id, c); if (c.by === null) this.field.trees.caddies.set(c.id, c); else this.field.trees.caddies.delete(c.id); }
-  private see = (c: Caddy): CaddyView => ({ id: c.id, serial: c.serial, x: +c.x.toFixed(3), z: +c.z.toFixed(3), yaw: +c.yaw.toFixed(3), by: c.by, ...(c.shop ? { shop: true } : {}), ...(c.owner === undefined ? {} : { owner: c.owner, name: c.name, color: c.color, ...(c.item ? { item: c.item } : {}), ...(c.until ? { until: c.until } : {}) }) });
+  private see = (c: Caddy): CaddyView => ({ id: c.id, serial: c.serial, x: +c.x.toFixed(3), z: +c.z.toFixed(3), yaw: +c.yaw.toFixed(3), by: c.by, ...(c.seats?.some((p) => p !== null) ? { seats: [...c.seats] as [number | null, number | null] } : {}), ...(c.shop ? { shop: true } : {}), ...(c.owner === undefined ? {} : { owner: c.owner, name: c.name, color: c.color, ...(c.item ? { item: c.item } : {}), ...(c.until ? { until: c.until } : {}) }) });
   views(): CaddyView[] { return [...this.list.values()].map(this.see); }
   view(id: number): CaddyView { return this.see(this.list.get(id)!); }
 
-  /** Caddy libero a portata di mano. */
-  free(id: number, who: Vec2, player: number): Pose {
+  /** Posto libero su un caddy a portata di mano: 0 = guida. Sui caddy privati guida solo il proprietario, ma quando è a bordo può portare altri. */
+  free(id: number, who: Vec2, player: number): 0 | Passenger {
     const c = this.list.get(id);
     if (!c || Math.hypot(c.x - who.x, c.z - who.z) > CADDY.reach + 0.4) return refuse('far');
     if (c.shop) refuse('caddyShop');
-    if (c.owner !== undefined && c.owner !== player) refuse('caddyPrivate');
-    if (c.by !== null) refuse('caddyTaken');
-    return c;
+    if (c.by === null) return c.owner !== undefined && c.owner !== player ? refuse('caddyPrivate') : 0;
+    return c.seats?.[0] == null ? 1 : c.seats[1] === null ? 2 : refuse('caddyFull');
   }
   take(id: number, player: number): void { this.put({ ...this.list.get(id)!, by: player }); }
+  sit(id: number, seat: Passenger, player: number | null): void { const c = this.list.get(id); if (c) (c.seats ??= [null, null])[seat - 1] = player; }
+  /** Chi è a bordo oltre a chi guida. */
+  aboard(id: number): number[] { return (this.list.get(id)?.seats ?? []).filter((p) => p !== null) as number[]; }
+  /** Dove mette i piedi chi scende mentre il caddy resta dov'è, o prosegue. */
+  exit(id: number): Vec2 { return stepOff(this.field.world, this.field.trees, this.list.get(id)!); }
   drive(id: number, at: Pose): void { const c = this.list.get(id)!; c.x = at.x; c.z = at.z; c.yaw = at.yaw; }
 
   /** Lascia il caddy dove si trova e dice dove scende chi guidava. Un ponte non si può ostruire: da lì il caddy torna al parcheggio. */

@@ -32,7 +32,7 @@ import { Figure, LEAP, type Hop } from './client/figure';
 import { Dirt } from './client/dirt';
 import { Portrait } from './client/portrait';
 import { Geo } from './client/geo';
-import { CaddyFleet, SEAT } from './client/caddy';
+import { CaddyFleet, SEATS } from './client/caddy';
 import { Clouds } from './client/clouds';
 import { God } from './client/god';
 import { campFire, hearthAt, hearthFire, patrolAt } from './client/hearth';
@@ -147,7 +147,7 @@ const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) =
 const drunk = { k: new Drunkard(scene, figureMat, (m) => env.cast(m), (n) => sound.drunk(n, Math.max(0, 1 - Math.hypot(drunk.k.x - me.x, drunk.k.z - me.z) / 24) ** 2)), said: '', bumped: 0, label: el('div', { class: 'tagname keeper' }), map: null as World | null, stroll: null as Stroll | null };
 const figure = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m, true); });
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
-interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; line?: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
+interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; /** ultimo fotogramma in cui è stato spostato */ beat?: number; coil: Vector3 | null; line?: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
 const others = new Map<number, Other>();
 const GRAVITY = 11.5, WIND = 0.085;
 const grounded = (): Hop => ({ y: 0, v: 0, up: false, wind: 0 });
@@ -170,8 +170,8 @@ let testing = false;
 /** torcia: livello che sale e scende in un attimo, direzione che segue lo sguardo con un po' di peso */
 const lamp = { level: 0, dir: new Vector3(0, 0, 1), to: new Vector3() };
 /** alla guida: caddy, velocità con segno e ultimo sguardo libero */
-const drive = { id: null as number | null, v: 0, looked: 0, bumped: 0, dust: 0, honked: 0 }, wheels = new Driving();
-function honk(): void { const t = performance.now(); if (drive.id === null || t - drive.honked < 450) return; drive.honked = t; sound.horn(); net.send({ t: 'honk' }); }
+const drive = { id: null as number | null, /** 0 = guida, 1 = accanto, 2 = sul tetto */ seat: 0, v: 0, looked: 0, bumped: 0, dust: 0, honked: 0 }, wheels = new Driving();
+function honk(): void { const t = performance.now(); if (drive.id === null || drive.seat || t - drive.honked < 450) return; drive.honked = t; sound.horn(); net.send({ t: 'honk' }); }
 
 // zolle, reperti esposti, segni e fasci di luce
 const clods = new Map<number, Mesh[]>();
@@ -632,8 +632,9 @@ function syncCaddies(list: CaddyView[], all: boolean): void {
   fleet.set(world, list, all);
   trees.caddies.clear();
   for (const { view: v } of fleet.carts.values()) if (v.by === null) trees.caddies.set(v.id, v);
-  const mine = [...fleet.carts.values()].find((c) => c.view.by === profile?.id)?.view;
+  const mine = [...fleet.carts.values()].find((c) => c.view.by === profile?.id || c.view.seats?.includes(profile?.id ?? -1))?.view;
   if (!mine) return getOff();
+  drive.seat = mine.by === profile?.id ? 0 : mine.seats![0] === profile?.id ? 1 : 2;
   if (drive.id === mine.id) return;
   drive.id = mine.id; drive.v = 0; wheels.reset(); drive.looked = 0; holding = false;
   me.x = mine.x; me.z = mine.z; me.vx = me.vz = 0; me.yaw = me.body = mine.yaw; me.pitch = 0.3;
@@ -872,6 +873,8 @@ async function interact(): Promise<void> {
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
 const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z, profile?.id ?? 0));
+/** Che posto tocca a chi sale. */
+const boarding = (c: CaddyView): 'rentHere' | 'rideOn' | 'hopOn' | 'hopRoof' => c.shop ? 'rentHere' : c.by === null ? 'rideOn' : c.seats?.[0] != null ? 'hopRoof' : 'hopOn';
 async function coverHole(): Promise<void> { if (drive.id !== null) return; const h = nearHole(); if (h && (await act('cover', { hole: h.id })).ok) sound.cover(); }
 
 // ---------------------------------------------------------------- ciclo
@@ -916,6 +919,23 @@ function restCoil(): void {
   coil.x = coil.lastX = p.x; coil.z = coil.lastZ = p.z;
 }
 
+/** Posizione degli altri fra un messaggio e l'altro, una volta per fotogramma. */
+function glide(o: Other, dt: number): void {
+  if (o.beat === beat) return; o.beat = beat;
+  const v = o.view, k = 1 - Math.exp(-dt * 9), ox = o.x, oz = o.z;
+  o.x += (v.x - o.x) * k; o.z += (v.z - o.z) * k; o.yaw += Math.atan2(Math.sin(v.yaw - o.yaw), Math.cos(v.yaw - o.yaw)) * k;
+  o.speed += ((dt > 0 ? Math.hypot(o.x - ox, o.z - oz) / dt : 0) - o.speed) * 0.2;
+}
+let beat = 0;
+/** Passeggero: si va dove porta chi guida; fermo se alla guida non c'è nessuno. */
+function carryMe(dt: number): void {
+  const v = fleet.carts.get(drive.id!)?.view; if (!v) return;
+  const o = v.by === null ? undefined : others.get(v.by), before = me.body; if (o) glide(o, dt);
+  me.x = o?.x ?? v.x; me.z = o?.z ?? v.z; me.body = o?.yaw ?? v.yaw; me.speed = o?.speed ?? 0; me.vx = me.vz = 0; drive.v = me.speed;
+  me.yaw += Math.atan2(Math.sin(me.body - before), Math.cos(me.body - before)) * 0.8;
+  if (performance.now() - drive.looked > 900 && me.speed > 1) me.yaw += Math.atan2(Math.sin(me.body - me.yaw), Math.cos(me.body - me.yaw)) * (1 - Math.exp(-dt * 2.6));
+  sound.drive(me.speed / CADDY.top); hud.ride(Math.round(me.speed * 3.6));
+}
 /** Guida: gas, freno e sterzo; la visuale segue il muso, salvo mentre ci si guarda attorno. */
 function driveMe(dt: number, gas: number, steer: number): void {
   const before = me.body, now = performance.now(), hand = keys.has('Space') || touch.run, wet = trial.snow || air.snow > 0.25 ? 0.5 : weather === 'rain' ? 0.76 : 1;
@@ -958,6 +978,7 @@ function updateMe(dt: number): void {
   let fx = 0, fz = 0;
   if (free && !fishing.out) { if (keys.has('KeyW') || keys.has('ArrowUp')) fz++; if (keys.has('KeyS') || keys.has('ArrowDown')) fz--; if (keys.has('KeyD') || keys.has('ArrowRight')) fx++; if (keys.has('KeyA') || keys.has('ArrowLeft')) fx--; }
   if (free && touch.on && !fishing.out && (touch.x || touch.y)) { fx = touch.x; fz = touch.y; }
+  if (drive.id !== null && drive.seat) return carryMe(dt);
   if (drive.id !== null) return driveMe(dt, clamp(fz, -1, 1), clamp(fx, -1, 1));
   const run = touch.run || keys.has('ShiftLeft') || keys.has('ShiftRight'), l = Math.max(1, Math.hypot(fx, fz));
   // con il detector in mano si cammina piano: la piastra deve coprire il terreno
@@ -1030,7 +1051,7 @@ function updateCamera(dt: number): void {
   camera.fov = (wide + (Math.max(wide, 1.18) - wide) * lean) * (1 - 0.63 * zoom);
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
   // sullo schermo in verticale il personaggio resta più al centro
-  let side=0, goal=drive.id!==null?Math.max(4,range+1):range, high=drive.id!==null?1.55:0.84+zoom*0.44;
+  let side=0, goal=drive.id!==null?Math.max(4,range+1):range, high=drive.id!==null?(drive.seat===2?2.3:1.55):0.84+zoom*0.44;
   // con lo zoom la vista passa agli occhi del personaggio, che così non copre nulla
   side *= 1 - zoom;
   dist += ((zooming ? 0.2 : goal) - dist) * (1 - Math.exp(-dt * (zooming ? 11 : 7)));
@@ -1131,6 +1152,7 @@ function frame(): void {
   // le gare si giocano sempre di giorno e con il sereno
   const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow + trial.shift), sky: Weather = world.arena ? 'sun' : trial.snow ? 'snow' : weather;
   if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
+  beat++;
   if (playing){updateMe(dt);antiquity.update(net,world,trees,me,sky==='snow'||air.snow>.3)}
   if (drive.id !== null) { hop.y = hop.v = 0; hop.up = false; } else if (hop.up) { fly(hop, dt); if (!hop.up) sound.step(); }
   updateCamera(dt);
@@ -1139,7 +1161,7 @@ function frame(): void {
   keepSpade();
 
   ground.update(me.x, me.z);
-  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, dt || 0.001, { steer: wheels.wheel, locked: wheels.braking > 0.65 && wheels.skid > 0 }) : floorAt(world, me.x, me.z), target = !playing || (riding) ? null : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
+  const riding = drive.id !== null, y = riding ? fleet.place(world, drive.id!, { x: me.x, z: me.z, yaw: me.body }, dt || 0.001, drive.seat ? undefined : { steer: wheels.wheel, locked: wheels.braking > 0.65 && wheels.skid > 0, vx: wheels.vx, vz: wheels.vz }) : floorAt(world, me.x, me.z), target = !playing || (riding) ? null : me.tool === 'detector' ? plateAt(coil.x,coil.z,figure) : me.tool === 'digger' && me.speed > 0.35 && !bite && !digging && !tip.on ? new Vector3(me.x + Math.sin(me.body) * 0.9, heightAt(world, me.x + Math.sin(me.body) * 0.9, me.z + Math.cos(me.body) * 0.9), me.z + Math.cos(me.body) * 0.9) : aim;
   const levels = profile && !world.arena ? profile.upgrades : {};
   const held = kit();
   gleam.t = (gleam.t + dt) % 6283;
@@ -1147,7 +1169,7 @@ function frame(): void {
   figure.town = playing && inVillage(world, me.x, me.z);
   figure.eyes = peer > 0.45; figure.bare = figure.eyes && me.tool === 'pinpointer' && probing();
   figure.torch = !!profile?.torch && !world.arena && !riding; figure.gaze = figure.torch ? gaze() : null;
-  if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
+  if (riding) seat(figure, dt, drive.id!, drive.seat, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day, dt); clouds.update(dt); tagCaddies(); hud.setCart(world.arena ? 0 : profile?.caddies ?? 0, !!fleet.mine(profile?.id ?? 0));
   if (fishing.out && (!steady() || riding || me.tool !== 'magnet') && !panels.current) fishing.drop();
   fishing.update(dt, me.yaw);
@@ -1181,10 +1203,11 @@ function frame(): void {
     const place = nearPlace(), h = nearHole(), list: Prompt[] = [];
     const go = () => void interact();
     if (matchHud.view?.state === 'over') list.push({ key: 'E', label: t('backToTown'), run: go });
+    else if (riding && drive.seat) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go });
     else if (riding) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go }, { key: 'H', label: t('horn'), run: honk }, { key: getLang() === 'it' ? 'Spazio' : 'Space', label: t('handbrake') });
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
-    else if (nearCaddy()) list.push({ key: 'E', label: t(nearCaddy()!.shop ? 'rentHere' : 'rideOn'), icon: ICONS.caddy, run: go });
+    else if (nearCaddy()) list.push({ key: 'E', label: t(boarding(nearCaddy()!)), icon: ICONS.caddy, run: go });
     if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     if (!riding && me.tool === 'magnet' && !touch.on) {
@@ -1205,20 +1228,22 @@ function frame(): void {
   // i pezzi fini solo per i pochi più vicini
   const gap = (o: { x: number; z: number; f: Figure }) => Math.hypot(o.x - camera.position.x, o.z - camera.position.z) * (o.f.close ? 0.85 : 1), row = [...others.values()].map((o) => ({ f: o.f, d: gap(o) })).sort((a, b) => a.d - b.d);
   row.forEach(({ f, d }, i) => { f.close = d < 8 && i < 6; f.sparkle = d < 25; if (d > 30) f.lighten(); });
-  for (const o of others.values()) {
-    const v = o.view, k = 1 - Math.exp(-dt * 9), ox = o.x, oz = o.z;
-    o.x += (v.x - o.x) * k; o.z += (v.z - o.z) * k; o.yaw += Math.atan2(Math.sin(v.yaw - o.yaw), Math.cos(v.yaw - o.yaw)) * k;
-    o.speed += ((dt > 0 ? Math.hypot(o.x - ox, o.z - oz) / dt : 0) - o.speed) * 0.2;
+  // prima chi guida, poi i passeggeri: così siedono sul caddy già spostato
+  for (const o of [...others.values()].sort((a, b) => (a.view.seat ?? 0) - (b.view.seat ?? 0))) {
+    const v = o.view, k = 1 - Math.exp(-dt * 9); glide(o, dt);
+    const cart = v.ride === undefined ? undefined : fleet.carts.get(v.ride);
+    if (cart && v.seat) { const p = cart.root.position; o.x = p.x; o.z = p.z; o.yaw = cart.root.rotation.y; }
     const oy = floorAt(world, o.x, o.z);
     if (v.up && !o.up) leap(o.hop); o.up = !!v.up; fly(o.hop, dt);
     if (v.coil) { const c = plateAt(v.coil[0],v.coil[1],o.f); o.coil = o.coil ? Vector3.Lerp(o.coil, c, k) : c; } else o.coil = null;
     o.f.town = inVillage(world, o.x, o.z);
-    if (v.ride !== undefined && fleet.carts.has(v.ride)) {
-      const cy = fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, dt || 0.001);
-      seat(o.f, dt, o.x, cy, o.z, o.yaw, v.tool);
+    if (v.ride !== undefined && cart) {
+      if (!v.seat && v.ride !== drive.id) fleet.place(world, v.ride, { x: o.x, z: o.z, yaw: o.yaw }, dt || 0.001);
+      seat(o.f, dt, v.ride, v.seat ?? 0, v.tool);
     } else if (Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 130) o.f.hide();
     else o.f.torch = v.torch, o.f.cord = lineOf(o), o.f.pose(dt, o.x, oy, o.z, o.yaw, o.speed, v.tool, (v.tool === 'detector' && o.coil) || ahead(o, v.tool === 'detector' ? 1.1 : 0.8), false, o.hop.y);
-    const s = Vector3.Project(new Vector3(o.x, oy + o.hop.y + (v.ride === undefined ? 1.55 : 2.1), o.z), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
+    const side = v.ride === undefined || v.seat === 2 ? 0 : v.seat ? 0.3 : -0.3;
+    const s = Vector3.Project(new Vector3(o.x + side * Math.cos(o.yaw), oy + o.hop.y + (v.ride === undefined ? 1.55 : v.seat === 2 ? 2.95 : 2.1), o.z - side * Math.sin(o.yaw)), Matrix.IdentityReadOnly, vp, view), far = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     const on = playing && s.z > 0 && s.z < 1 && far < 60;
     o.label.style.display = on ? '' : 'none';
     if (on) { o.label.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`; o.label.style.opacity = String(clamp(1.3 - far / 50, 0.25, 1)); }
@@ -1255,8 +1280,8 @@ function frame(): void {
   env.indoor(me.x, me.z, fire.glow, camp && near < 40 ? { at: bonfire.place, glow: bonfire.glow } : null);
   // orme di chi si muove a terra
   if (playing && tracks.on) {
-    if (riding) tracks.drive('me', me.x, me.z, me.body); else if (hop.y < 0.03) tracks.walk('me', me.x, me.z, me.speed);
-    for (const [id, o] of others) if (Math.hypot(o.x - me.x, o.z - me.z) < 70) { if (o.view.ride !== undefined) tracks.drive(`p${id}`, o.x, o.z, o.yaw); else if (o.hop.y < 0.03) tracks.walk(`p${id}`, o.x, o.z, o.speed); }
+    if (riding && drive.seat) { /* i segni li lascia chi guida */ } else if (riding) tracks.drive('me', me.x, me.z, me.body); else if (hop.y < 0.03) tracks.walk('me', me.x, me.z, me.speed);
+    for (const [id, o] of others) if (Math.hypot(o.x - me.x, o.z - me.z) < 70) { if (o.view.seat) continue; else if (o.view.ride !== undefined) tracks.drive(`p${id}`, o.x, o.z, o.yaw); else if (o.hop.y < 0.03) tracks.walk(`p${id}`, o.x, o.z, o.speed); }
     if (town) { for (const { k } of keepers) tracks.walk(k.id, k.x, k.z, 0.8); tracks.walk('drunk', drunk.k.x, drunk.k.z, 0.7); }
     wildlife.each((id, x, z) => tracks.walk(id, x, z, 3, 'paw'));
   }
@@ -1308,7 +1333,7 @@ function gaze(): Vector3 {
 /** Fuori da muri e caddy; se va addosso a qualcuno fermo gli gira attorno. Chi guida lo travolge. */
 function clearOfPeople(x: number, z: number): { x: number; z: number } {
   const out = (p: { x: number; z: number }, r: number): boolean => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1e-6; if (d >= r) return false; x = p.x + (dx / d) * r; z = p.z + (dz / d) * r; return true; };
-  if (drive.id !== null) { for (const e of caddyEnds({ x: me.x, z: me.z, yaw: me.body })) if (out(e, CADDY.r + 0.26) && me.speed > 1.5) shoveDrunk(Math.sin(me.body), Math.cos(me.body), 1.6); }
+  if (drive.id !== null && !drive.seat) { for (const e of caddyEnds({ x: me.x, z: me.z, yaw: me.body })) if (out(e, CADDY.r + 0.26) && me.speed > 1.5) shoveDrunk(Math.sin(me.body), Math.cos(me.body), 1.6); }
   else if (!drunk.k.low) out(me, 0.47);
   if (!drunk.k.low) for (const o of others.values()) if (o.view.ride === undefined) out(o, 0.47);
   return collide(world, trees, x, z, 0.25);
@@ -1332,7 +1357,7 @@ function rove(dt: number): void {
 /** Le torce e i fari dei tre più vicini, ubriacone compreso. */
 function otherTorches(): void {
   const night = 1 - env.day, away = (p: { x: number; z: number }) => Math.hypot(p.x - me.x, p.z - me.z);
-  const near = [...others.values()].filter((o) => o.view.ride !== undefined ? env.day < 0.45 : o.view.torch).map((o) => ({ x: o.x, z: o.z, yaw: o.yaw, front: o.view.ride !== undefined ? 1.1 : 0.32, lens: () => o.f.lens, way: null as Vector3 | null }));
+  const near = [...others.values()].filter((o) => o.view.ride !== undefined ? env.day < 0.45 && !o.view.seat && o.view.ride !== drive.id : o.view.torch).map((o) => ({ x: o.x, z: o.z, yaw: o.yaw, front: o.view.ride !== undefined ? 1.1 : 0.32, lens: () => o.f.lens, way: null as Vector3 | null }));
   if (drunk.k.torch) near.push({ x: drunk.k.x, z: drunk.k.z, yaw: drunk.k.yaw, front: 0.32, lens: () => drunk.k.lens, way: drunk.k.way });
   const shown = near.filter((o) => away(o) < 120).sort((a, b) => away(a) - away(b));
   torches.slice(1).forEach((b, i) => {
@@ -1343,7 +1368,7 @@ function otherTorches(): void {
   });
 }
 /** Personaggio seduto al volante. */
-function seat(f: Figure, dt: number, x: number, y: number, z: number, yaw: number, tool: Tool): void { const s = Math.sin(yaw), c = Math.cos(yaw); f.pose(dt, x + SEAT.x * c + SEAT.z * s, y + SEAT.y, z - SEAT.x * s + SEAT.z * c, yaw, 0, tool, null, true); }
+function seat(f: Figure, dt: number, id: number, at: number, tool: Tool): void { const c = fleet.seat(id, at); if (c) f.drive(dt, c.at, c.rider, SEATS[at], at, tool); }
 /** Posizione sullo schermo di un punto del mondo; null se è alle spalle. */
 function project(x: number, y: number, z: number): { x: number; y: number } | null {
   const p = Vector3.Project(new Vector3(x, y, z), Matrix.IdentityReadOnly, scene.getTransformMatrix(), camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight));

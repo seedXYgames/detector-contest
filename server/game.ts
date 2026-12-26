@@ -238,7 +238,7 @@ export class Game {
     this.month = month; this.main = area;
     this.caddies = new Caddies(this.db, month, f, this.now());
     for (const s of this.sessions) if (s.area === old) {
-      s.area = area; delete s.view.ride;
+      s.area = area; delete s.view.ride; delete s.view.seat;
       s.send({ t: 'caddies', list: this.caddies.views(), all: true });
     }
   }
@@ -567,31 +567,39 @@ export class Game {
     if (s.view.torch) this.setTorch(s, false);
     after.push(() => {
       const c = this.caddies.view(id), v = s.view;
-      this.caddies.take(id, s.player);
+      const seat = this.caddies.free(id, v, s.player);
+      if (seat) { this.caddies.sit(id, seat, s.player); v.seat = seat; } else this.caddies.take(id, s.player);
       v.ride = id; v.x = c.x; v.z = c.z; v.yaw = c.yaw; v.coil = null; s.instrument.reset();
       this.say(this.main, { t: 'caddies', list: [this.caddies.view(id)] });
     });
   }
   private park(s: Session, after: (() => void)[]): void {
     if (s.view.ride === undefined) return refuse('bad');
-    if (this.caddies.onBridge(s.view.ride)) refuse('parkBridge');
+    if (!s.view.seat && this.caddies.onBridge(s.view.ride)) refuse('parkBridge');
     after.push(() => { this.getOff(s); s.send({ t: 'place', x: s.view.x, z: s.view.z }); });
   }
   /** Scende dal caddy, anche quando ci si scollega o si viene chiamati a una gara. */
   private getOff(s: Session): void {
     const id = s.view.ride;
     if (id === undefined) return;
-    delete s.view.ride;
+    const seat = s.view.seat;
+    // da un ponte il caddy torna al parcheggio: nessuno deve restarci sopra
+    if (!seat && this.caddies.onBridge(id)) this.unload(id);
+    delete s.view.ride; delete s.view.seat;
     this.db.tx(() => {
-      const p = this.caddies.park(id, this.now());
+      if (seat) this.caddies.sit(id, seat, null);
+      const p = seat ? this.caddies.exit(id) : this.caddies.park(id, this.now());
       s.view.x = p.x; s.view.z = p.z; s.lastMove = this.now();
       this.db.run('UPDATE players SET x = ?, z = ? WHERE id = ?', p.x, p.z, s.player);
     });
     this.say(this.main, { t: 'caddies', list: [this.caddies.view(id)] });
   }
 
-  /** Il caddy sparisce in una nuvoletta; chi lo guidava si ritrova a piedi. */
+  /** Fa scendere i passeggeri. */
+  private unload(id: number): void { for (const p of this.caddies.aboard(id)) { const o = this.byPlayer.get(p); if (o?.view.ride === id) { this.getOff(o); o.send({ t: 'place', x: o.view.x, z: o.view.z }); } } }
+  /** Il caddy sparisce in una nuvoletta; chi era a bordo si ritrova a piedi. */
   private puff(id: number): void {
+    this.unload(id);
     const { x, z, by } = this.caddies.view(id), s = by === null ? undefined : this.byPlayer.get(by);
     if (s && s.view.ride === id) { this.getOff(s); s.send({ t: 'place', x: s.view.x, z: s.view.z }); }
     this.db.tx(() => this.caddies.vanish(id));
@@ -694,7 +702,7 @@ export class Game {
     s.shoved = t; for (const o of this.sessions) if (o !== s && o.area === s.area && Math.hypot(o.view.x - v.x, o.view.z - v.z) < NEARBY) o.send({ t: 'shove', x: x / l, z: z / l });
   }
   private honk(s: Session): void {
-    const t = this.now(), v = s.view; if (v.ride === undefined || t - s.honked < 400) return;
+    const t = this.now(), v = s.view; if (v.ride === undefined || v.seat || t - s.honked < 400) return;
     s.honked = t; for (const o of this.sessions) if (o !== s && o.area === s.area && Math.hypot(o.view.x - v.x, o.view.z - v.z) < NEARBY) o.send({ t: 'honk', player: s.player, x: v.x, z: v.z });
   }
   private move(s: Session, m: Extract<ClientMessage, { t: 'move' }>): void {
@@ -705,6 +713,8 @@ export class Game {
     v.yaw = num(m.yaw);
     if (m.tool === 'detector' || m.tool === 'digger' || m.tool === 'pinpointer' || m.tool === 'magnet' || m.tool === 'none') v.tool = m.tool satisfies Tool;
     if (v.tool !== 'detector') v.coil = null;
+    // chi è passeggero va dove lo portano
+    if (v.seat && v.ride !== undefined) { const c = this.caddies.view(v.ride); v.x = c.x; v.z = c.z; v.yaw = c.yaw; delete v.up; return; }
     if (s.line && v.tool !== 'magnet') this.reelIn(s);
     if (m.up === true && v.ride === undefined) v.up = true; else delete v.up;
     const f = s.area.field, match = s.area.match, top = v.ride === undefined ? MAX_SPEED : CADDY.top * 1.2;
@@ -714,7 +724,7 @@ export class Game {
     // di corsa il detector è in spalla: la piastra non resta indietro
     if (v.coil && Math.hypot(v.coil[0] - x, v.coil[1] - z) > REACH.coil) v.coil = null;
     if (s.line && (v.ride !== undefined || Math.hypot(s.line.x - x, s.line.z - z) > this.magnet(s).rope + 2)) this.reelIn(s);
-    if (v.ride !== undefined) this.caddies.drive(v.ride, v);
+    if (v.ride !== undefined) { this.caddies.drive(v.ride, v); for (const p of this.caddies.aboard(v.ride)) { const o = this.byPlayer.get(p)?.view; if (o) { o.x = x; o.z = z; o.yaw = v.yaw; } } }
     if (t - s.logged.at > 5000 && Math.hypot(x - s.logged.x, z - s.logged.z) > 3) {
       s.logged = { x, z, at: t };
       this.db.tx(() => {

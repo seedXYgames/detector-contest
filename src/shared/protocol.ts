@@ -37,11 +37,12 @@ export type ClientMessage =
 
 // ---------------------------------------------------------------- dal server
 
+export type Passenger = 1 | 2;
 export interface PlayerView {
   title?: number;
   id: number; name: string; level: number; club: string | null; x: number; z: number; yaw: number; tool: Tool;
   coil: [number, number] | null; torch: boolean; outfit: Outfit; body: Body; detector: string; digger: string; pinpointer: string; magnet: string; /** magnete in acqua */ line?: [number, number]; boosts?: Partial<Record<Tool, number>>;
-  badge: Badge | null; /** caddy che sta guidando */ ride?: number; /** a mezz'aria per un salto */ up?: boolean; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
+  badge: Badge | null; /** caddy su cui è salito */ ride?: number; /** assente = guida; 1 = accanto a chi guida; 2 = sul tetto */ seat?: Passenger; /** a mezz'aria per un salto */ up?: boolean; /** rango del Club, solo durante una guerra */ clubRank?: Rank; side?: 0 | 1;
 }
 /** Rango sopra il nome; `rank` nullo = in piazzamento. */
 export interface Badge { mode: Ranked; rank: Rank | null }
@@ -55,6 +56,7 @@ export interface HoleView {
 /** `by` = giocatore alla guida; null = parcheggiato */
 export interface CaddyView {
   serial: string; id: number; x: number; z: number; yaw: number; by: number | null;
+  /** passeggeri: accanto a chi guida e sul tetto */ seats?: [number | null, number | null];
   /** in mostra al posteggio: non si guida */ shop?: boolean;
   /** affittato o comprato: lo guida solo `owner` */ owner?: number; name?: string; color?: number; /** oggetto dello zaino da cui viene */ item?: string; /** ora del server in cui finisce il noleggio */ until?: number;
 }
