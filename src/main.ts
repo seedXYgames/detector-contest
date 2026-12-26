@@ -38,6 +38,8 @@ import { PIT } from './client/camp';
 import { Tracks } from './client/tracks';
 import { aspect } from './client/aspect';
 import { Keeper, KEEPERS } from './client/keepers';
+import { Drunkard } from './client/drunkard';
+import { ROAM, Stroll } from './client/stroll';
 import { newPage, thumb } from './client/thumbs';
 import { Picker } from './client/picker';
 import { drawMap,questMark,questPin } from './client/mapView';
@@ -139,6 +141,8 @@ const wildlife = new Wildlife(scene, (m) => env.cast(m));
 const fire = hearthFire(scene), bonfire = campFire(scene);
 const tracks = new Tracks(scene, { height: (x, z) => ground!.height(x, z), snowy: (x, z) => !(sheltered(x, z) && !world.arena) && shoreAt(world, x, z) > 0.1 && floorAt(world, x, z) - heightAt(world, x, z) < 0.01 && ground!.height(x, z) > heightAt(world, x, z) - 0.02 });
 const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
+/** L'ubriacone e il suo giro, che dipende dalla mappa del mese. */
+const drunk = { k: new Drunkard(scene, figureMat, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }), map: null as World | null, stroll: null as Stroll | null };
 const figure = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m, true); });
 figure.dress({ skin: 0, build: 1, hair: 0 }, DEFAULT_OUTFIT, 'grillo');
 interface Other { f: Figure; label: HTMLElement; view: PlayerView; x: number; z: number; yaw: number; speed: number; coil: Vector3 | null; line?: Vector3 | null; hop: Hop; up: boolean; /** ciò che sta dicendo */ say?: HTMLElement }
@@ -312,12 +316,13 @@ function nameKeepers():void {
   journal.dataset.key=key;
   journal.dataset.mark=mark;
   journal.title=t('quests')+' (J)'; journal.setAttribute('aria-label',t('quests'));
+  drunk.label.replaceChildren(el('div',{},drunk.k.name),el('small',{},t('drunk')));
   for(const {k,label} of keepers) {
     label.replaceChildren(el('div',{},k.name),el('small',{},t(k.id)));
     if(k.id==='tools' && open) label.prepend(el('div',{class:'questOver'},icon(PINS.quests),mark && el('b',{class:'questMark'},mark)));
   }
 }
-nameKeepers(); for (const x of keepers) x.label.style.display = 'none'; labels.append(...keepers.map((x) => x.label));
+nameKeepers(); for (const x of [...keepers, drunk]) { x.label.style.display = 'none'; labels.append(x.label); }
 labels.append(mouth);
 ui.append(god.root, labels, hud.root, panels.root, gate);
 ui.lang = getLang();
@@ -351,6 +356,7 @@ async function sendChat(text: string): Promise<void> {
   if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
   if (text.trim() === '\\colori') { hud.toast(t(rainbow() ? 'rainbowOn' : 'rainbowOff')); return; }
   if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
+  if (text.trim() === '\\ubriacone' || text.trim() === '\\drunk') { if (world.arena || !drunk.stroll?.call(Date.now() + clockSkew, me.x, me.z, me.yaw)) hud.toast(t('noDrunk')); return; }
   const beast = /^\\(?:(coniglio|rabbit)|(volpe|fox)|(cinghiale|boar)|(cervo|deer))$/.exec(text.trim());
   if (beast) { if (!wildlife.call(beast.findIndex((v, i) => i > 0 && !!v) - 1, world, trees, me.x, me.z, me.yaw)) hud.toast(t('noBeast')); return; }
   const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
@@ -376,6 +382,7 @@ async function sendChat(text: string): Promise<void> {
       ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
       ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica bagliore ne accende o spegne uno, \\grafica prova misura quanto costa', 'Graphics effects panel, only for you; \\graphics bloom toggles one, \\graphics test measures the cost'],
+      ['ubriacone', 'Fiasco davanti a te per 8 minuti, solo per te', 'Fiasco ahead of you for 8 minutes, only for you'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
@@ -1187,7 +1194,7 @@ function frame(): void {
   lamp.to.copyFrom(look).subtractInPlace(env.torch.position).normalize();
   Vector3.LerpToRef(lamp.dir, lamp.to, lamp.level > 0.05 ? 1 - Math.exp(-dt * 16) : 1, lamp.dir); lamp.dir.normalize();
   env.torch.direction.copyFrom(lamp.dir);
-  otherTorches();
+  rove(dt); otherTorches();
   env.update(dt, hour, sky, camera.position, new Vector3(me.x, y, me.z), lamp.level, (x, z) => { for (const h of ground!.holes.values()) if (Math.hypot(h.x - x, h.z - z) < 0.75 || Math.hypot(h.clod.x - x, h.clod.z - z) < 0.4) return true; return false; });
   // luce e fuoco dell'edificio in cui ci si trova
   const hearth = hearthAt(Date.now() + clockSkew + trial.shift), town = !world.arena && Math.hypot(me.x, me.z) < 75;
@@ -1202,7 +1209,7 @@ function frame(): void {
   if (playing && tracks.on) {
     if (riding) tracks.drive('me', me.x, me.z, me.body); else if (hop.y < 0.03) tracks.walk('me', me.x, me.z, me.speed);
     for (const [id, o] of others) if (Math.hypot(o.x - me.x, o.z - me.z) < 70) { if (o.view.ride !== undefined) tracks.drive(`p${id}`, o.x, o.z, o.yaw); else if (o.hop.y < 0.03) tracks.walk(`p${id}`, o.x, o.z, o.speed); }
-    if (town) for (const { k } of keepers) tracks.walk(k.id, k.x, k.z, 0.8);
+    if (town) { for (const { k } of keepers) tracks.walk(k.id, k.x, k.z, 0.8); tracks.walk('drunk', drunk.k.x, drunk.k.z, 0.7); }
     wildlife.each((id, x, z) => tracks.walk(id, x, z, 3, 'paw'));
   }
   tracks.update(dt); dirt.update(dt);
@@ -1250,15 +1257,30 @@ function gaze(): Vector3 {
   for (; k < 90; k += 0.08 + k * 0.02) if (p.y + dy * k <= heightAt(world, p.x + dx * k, p.z + dz * k)) break;
   return new Vector3(p.x + dx * k, p.y + dy * k, p.z + dz * k);
 }
-/** Le torce e i fari dei tre cercatori più vicini. */
+/** L'ubriacone in giro: con il buio accende la torcia e, passando accanto a un caddy, lo aggira. */
+function rove(dt: number): void {
+  const { k, label } = drunk;
+  if (!world.arena && drunk.map !== world) { drunk.map = world; drunk.stroll = new Stroll(world); }
+  const at = !world.arena && Math.hypot(me.x, me.z) < ROAM + 90 ? drunk.stroll!.where(Date.now() + clockSkew) : null, far = at ? Math.hypot(at.x - me.x, at.z - me.z) : Infinity;
+  if (at && far < 110) {
+    k.torch = k.torch ? env.day < 0.5 : env.day < 0.4;
+    k.update(dt, { ...at, ...collide(world, trees, at.x, at.z, 0.25) }, (x, z) => floorAt(world, x, z), far < 6 ? me : null); k.near(far < 10);
+  } else { k.hide(); k.torch = false; }
+  const p = far < 14 && playing ? project(k.x, floorAt(world, k.x, k.z) + k.top, k.z) : null;
+  label.style.display = p ? '' : 'none';
+  if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+}
+/** Le torce e i fari dei tre più vicini, ubriacone compreso. */
 function otherTorches(): void {
-  const night = 1 - env.day, near = [...others.values()].filter((o) => (o.view.ride !== undefined ? env.day < 0.45 : o.view.torch) && Math.hypot(o.x - me.x, o.z - me.z) < 120).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+  const night = 1 - env.day, away = (p: { x: number; z: number }) => Math.hypot(p.x - me.x, p.z - me.z);
+  const near = [...others.values()].filter((o) => o.view.ride !== undefined ? env.day < 0.45 : o.view.torch).map((o) => ({ x: o.x, z: o.z, yaw: o.yaw, front: o.view.ride !== undefined ? 1.1 : 0.32, lens: () => o.f.lens }));
+  if (drunk.k.torch) near.push({ x: drunk.k.x, z: drunk.k.z, yaw: drunk.k.yaw, front: 0.32, lens: () => drunk.k.lens });
+  const shown = near.filter((o) => away(o) < 120).sort((a, b) => away(a) - away(b));
   torches.slice(1).forEach((b, i) => {
-    const o = near[i];
+    const o = shown[i];
     if (!o) { b.p.w = 0; return; }
-    const s = Math.sin(o.yaw), c = Math.cos(o.yaw), f = o.view.ride !== undefined ? 1.1 : 0.32;
-    const at = o.f.lens;
-    if (at) b.p.set(at.x, at.y, at.z, night); else b.p.set(o.x + s * f, floorAt(world, o.x, o.z) + 1, o.z + c * f, night); b.d.set(s * 0.97, -0.2, c * 0.97, 0);
+    const s = Math.sin(o.yaw), c = Math.cos(o.yaw), at = o.lens();
+    if (at) b.p.set(at.x, at.y, at.z, night); else b.p.set(o.x + s * o.front, floorAt(world, o.x, o.z) + 1, o.z + c * o.front, night); b.d.set(s * 0.97, -0.2, c * 0.97, 0);
   });
 }
 /** Personaggio seduto al volante. */
@@ -1283,4 +1305,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { hall, sendChat, graphics, tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { drunk, hall, sendChat, graphics, tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
