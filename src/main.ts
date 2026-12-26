@@ -38,6 +38,7 @@ import { God } from './client/god';
 import { campFire, hearthAt, hearthFire, patrolAt } from './client/hearth';
 import { PIT } from './client/camp';
 import { Tracks } from './client/tracks';
+import { Contacts } from './client/contact';
 import { aspect } from './client/aspect';
 import { Keeper, KEEPERS } from './client/keepers';
 import { Drunkard } from './client/drunkard';
@@ -141,6 +142,7 @@ const trial = { snow: false, shift: 0 };
 const ufo = new Ufo(scene);
 const wildlife = new Wildlife(scene, (m) => env.cast(m));
 const fire = hearthFire(scene), bonfire = campFire(scene);
+const contacts = new Contacts(scene);
 const tracks = new Tracks(scene, { height: (x, z) => ground!.height(x, z), snowy: (x, z) => !(sheltered(x, z) && !world.arena) && shoreAt(world, x, z) > 0.1 && floorAt(world, x, z) - heightAt(world, x, z) < 0.01 && ground!.height(x, z) > heightAt(world, x, z) - 0.02 });
 const keepers = KEEPERS.map((id) => ({ k: new Keeper(scene, figureMat, id, (m) => env.cast(m)), label: el('div', { class: 'tagname keeper' }) }));
 /** L'ubriacone e il suo giro, che dipende dalla mappa del mese. */
@@ -1290,7 +1292,7 @@ function frame(): void {
     if (town) { for (const { k } of keepers) tracks.walk(k.id, k.x, k.z, 0.8); tracks.walk('drunk', drunk.k.x, drunk.k.z, 0.7); }
     wildlife.each((id, x, z) => tracks.walk(id, x, z, 3, 'paw'));
   }
-  tracks.update(dt); dirt.update(dt);
+  tracks.update(dt); dirt.update(dt); touchdown(dt, town);
   if (town) village.update(env.day);
   hall.update(net, me, world.arena, playing ? dt : 0);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
@@ -1313,6 +1315,16 @@ function frame(): void {
   const { wind, precip, precipType } = env.weather;
   sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
   graphics.draw(() => scene.render(), dt);
+}
+/** Ombra di contatto sotto chi sta in piedi, gli animali e i caddy. */
+function touchdown(dt: number, town: boolean): void {
+  if (drive.id === null) contacts.spot(me.x, me.z, 0.36, 0.36, 0, hop.y);
+  for (const o of others.values()) if (o.view.ride === undefined) contacts.spot(o.x, o.z, 0.36, 0.36, 0, o.hop.y);
+  for (const c of fleet.carts.values()) if (c.root.isEnabled()) contacts.spot(c.root.position.x, c.root.position.z, 0.8, 1.3, c.root.rotation.y, 0, 0.6);
+  if (town) for (const { k } of keepers) contacts.spot(k.x, k.z);
+  if (!world.arena && drunk.k.shown) contacts.spot(drunk.k.x, drunk.k.z, drunk.k.low ? 0.6 : 0.36);
+  wildlife.each((_id, x, z) => contacts.spot(x, z, 0.3));
+  contacts.update(world, trees, me.x, me.z, dt);
 }
 /** Metri dallo stagno o dal ruscello più vicino. */
 function bankAt(x: number, z: number): number {

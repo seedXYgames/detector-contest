@@ -8,6 +8,7 @@ import { hash2, lerp, smoothstep, valueNoise2 } from '../shared/rng';
 import { CANOPY, mineralAt, pathAt, shoreAt, DUNGEON, MUSEUM, PARKING, STATION, WAREHOUSE, WING, VILLAGE_R, type World } from '../shared/world';
 import { airy, NOISE_GLSL } from './matter';
 import { realAssets } from './realAssets';
+import { on } from './effects';
 
 export type C3 = [number, number, number];
 const GRASS: C3 = [0.33, 0.385, 0.2], GRASS_DRY: C3 = [0.47, 0.45, 0.24], LITTER: C3 = [0.36, 0.28, 0.18], RED: C3 = [0.52, 0.33, 0.22], PATH: C3 = [0.56, 0.46, 0.33], SHORE: C3 = [0.44, 0.39, 0.28], COBBLE: C3 = [0.56, 0.53, 0.47];
@@ -81,7 +82,8 @@ class GroundPlugin extends MaterialPluginBase {
   override getSamplers(s: string[]): void { s.push('gAlb', 'gNor'); }
   override getAttributes(a: string[], _s: Scene, _m: AbstractMesh): void { a.push('gp', 'gw'); }
   override isReadyForSubMesh(): boolean { return realAssets().ground.isReady() && realAssets().groundN.isReady(); }
-  override bindForSubMesh(u: UniformBuffer): void { u.setTexture('gAlb', realAssets().ground); u.setTexture('gNor', realAssets().groundN); }
+  override getUniforms() { return { ubo: [{ name: 'dcCrease', size: 1, type: 'float' }], fragment: '#ifdef DCGROUND\nuniform float dcCrease;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat('dcCrease', on.contact); u.setTexture('gAlb', realAssets().ground); u.setTexture('gNor', realAssets().groundN); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'attribute vec2 gp;\nattribute vec4 gw;\nvarying vec2 vGp;\nvarying vec4 vGw;\n', CUSTOM_VERTEX_MAIN_END: 'vGp=gp;vGw=gw;\n' };
     if (type !== 'fragment') return null;
@@ -128,6 +130,8 @@ vec3 gNw;float gWetK;`,
   float cover=(1.0-earth)*(1.0-wc)*(1.0-dirt)*smoothstep(16.0,26.0,length(vPositionW.xz));
   vec3 turf=mix(vec3(0.69,0.74,0.71),vec3(0.86,1.03,0.93),moss);
   baseColor.rgb=mix(det,macro,far*0.32)*mix(vec3(1.0),turf,cover);
+  // tra i sassi e nelle conche entra meno luce; il selciato resta com'è
+  if(dcCrease>0.5)baseColor.rgb*=1.0-0.34*smoothstep(0.5,0.14,nac.z)*(1.0-far)*(1.0-wc);
   vec2 gn=(nac.xy*2.0-1.0)*mix(1.25,0.35,far)*(1.0-0.6*earth);
   float sn=airA.x*(1.0-vGw.z)*smoothstep(airA.w,airA.w+0.3,normalW.y);
   if(sn>0.01){vec3 c5,n5;gLayer(5.0,vGp,gx,gy,0.3,alt,c5,n5);gn=mix(gn,(n5.xy*2.0-1.0)*0.9,sn);}

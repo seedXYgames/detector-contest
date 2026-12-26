@@ -17,9 +17,9 @@ export class SurfacePlugin extends MaterialPluginBase {
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCSURF = true; }
   override getSamplers(samplers: string[]): void { samplers.push('bAlb', 'bNor'); }
   override getAttributes(attributes: string[], _s: Scene, _m: AbstractMesh): void { if (!attributes.includes('color')) attributes.push('color'); }
-  override getUniforms() { return { ubo: [{ name: 'dcGloss', size: 1, type: 'float' }, { name: 'dcRelief', size: 1, type: 'float' }, { name: 'dcWet', size: 1, type: 'float' }], fragment: '#ifdef DCSURF\nuniform float dcGloss;\nuniform float dcRelief;\nuniform float dcWet;\n#endif\n' }; }
+  override getUniforms() { return { ubo: [{ name: 'dcGloss', size: 1, type: 'float' }, { name: 'dcRelief', size: 1, type: 'float' }, { name: 'dcWet', size: 1, type: 'float' }, { name: 'dcCrease', size: 1, type: 'float' }], fragment: '#ifdef DCSURF\nuniform float dcGloss;\nuniform float dcRelief;\nuniform float dcWet;\nuniform float dcCrease;\n#endif\n' }; }
   override isReadyForSubMesh(): boolean { return realAssets().build.isReady() && realAssets().buildN.isReady(); }
-  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat('dcGloss', on.noise); ubo.updateFloat('dcRelief', on.relief); ubo.updateFloat('dcWet', on.gloss); ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
+  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat('dcGloss', on.noise); ubo.updateFloat('dcRelief', on.relief); ubo.updateFloat('dcWet', on.gloss); ubo.updateFloat('dcCrease', on.contact); ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vLp;\nvarying vec3 vLn;\nvarying float vSkin;\n',
@@ -69,6 +69,8 @@ float sGloss,sSheenK,sWaterK;`,
     // la base è mancina: il segno va girato, e la mappa della pietra ha il verde capovolto
     if(dcRelief>0.5)d=id==8?vec2(-d.x,d.y):-d;
     normalW=normalize(normalW+(T*d.x+B*d.y)*k);
+    // nelle fughe e nei giunti entra meno luce; da lontano la mappa si appiana e l'effetto sfuma da solo
+    if(dcCrease>0.5)baseColor.rgb*=mix(0.7,1.0,smoothstep(0.68,0.95,n.z));
     // liscio e pulito riflette, fughe, venature e sporco no
     sGloss=clamp((n.z-0.55)*2.4,0.0,1.0)*(1.0-0.6*grime);
     sSheenK=sSheen[id];sWaterK=sWater[id]*(0.45+0.55*max(sGloss,0.0));

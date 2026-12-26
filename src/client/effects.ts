@@ -1,5 +1,5 @@
 // Gli effetti di luce che si possono spegnere uno per uno con \grafica. Se ne aggiunge uno alla volta.
-export const EFFECTS = ['bloom', 'noise', 'relief', 'gloss'] as const;
+export const EFFECTS = ['bloom', 'noise', 'relief', 'gloss', 'contact'] as const;
 export type Effect = (typeof EFFECTS)[number];
 /** Nomi con cui si chiamano in chat, nelle due lingue: il primo è quello scritto nel pannello. */
 export const CALLED: Record<Effect, { it: string[]; en: string[] }> = {
@@ -7,6 +7,7 @@ export const CALLED: Record<Effect, { it: string[]; en: string[] }> = {
   noise: { it: ['Rumore', 'rocce'], en: ['Noise', 'rocks'] },
   relief: { it: ['Rilievo', 'graffi'], en: ['Relief', 'scratches'] },
   gloss: { it: ['Lucentezza', 'lucido'], en: ['Gloss', 'shine'] },
+  contact: { it: ['Contatto', 'fessure'], en: ['Contact', 'crevices'] },
 };
 export const effectNamed = (word: string): Effect | undefined => {
   const w = word.trim().toLowerCase();
