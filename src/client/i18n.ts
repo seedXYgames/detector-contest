@@ -132,6 +132,7 @@ const S = {
   fixedName: ['Il tuo nome utente SeedXY', 'Your SeedXY username'], signInFirst: ['Il personaggio di questo browser è legato a un account SeedXY. Accedi per usarlo.', 'This browser’s character belongs to a SeedXY account. Sign in to use it.'], newGuest: ['Gioca con un personaggio nuovo', 'Play with a new character'],
 
   lore: ['Taccuino','Field notes'],
+  e_noUfo: ['Qui vicino non c’è niente che interessi all’UFO: allontanati dal villaggio.', 'Nothing around here interests the UFO: move away from the village.'],
   tabletKept: ['Non occupa lo zaino: è esposta nella Hall of Fame e si legge dal menu, in «Taccuino».', 'It takes no backpack space: it is on display in the Hall of Fame and can be read from the menu, under “Field notes”.'],
   museum: ['Hall of Fame', 'Hall of Fame'], seasonNow: ['Season attuale', 'Current season'], seasonPast: ['Season passate', 'Past seasons'], quests: ['Missioni', 'Missions'], market: ['Scambi e aste', 'Trades and auctions'],
   daysHours: ['{d} g {h} h', '{d} d {h} h'], completed: ['Completata', 'Completed'], reward: ['Premio', 'Reward'],

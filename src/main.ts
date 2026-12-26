@@ -361,7 +361,6 @@ async function sendChat(text: string): Promise<void> {
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
   if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
   if (text.trim() === '\\colori') { hud.toast(t(rainbow() ? 'rainbowOn' : 'rainbowOff')); return; }
-  if (text.trim() === '\\ufo') { ufo.call(Date.now() + clockSkew, me.x, me.z, me.yaw); return; }
   if (text.trim() === '\\ubriacone' || text.trim() === '\\drunk') { if (world.arena || !drunk.stroll?.call(Date.now() + clockSkew, me.x, me.z, me.yaw)) hud.toast(t('noDrunk')); else drunk.k.reset(); return; }
   const beast = /^\\(?:(coniglio|rabbit)|(volpe|fox)|(cinghiale|boar)|(cervo|deer))$/.exec(text.trim());
   if (beast) { if (!wildlife.call(beast.findIndex((v, i) => i > 0 && !!v) - 1, world, trees, me.x, me.z, me.yaw)) hud.toast(t('noBeast')); return; }
@@ -385,7 +384,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['reset', 'Rigenera la mappa come a fine stagione, restando in questa stagione', 'Rebuild the map as at season end, staying in this season'],
       ['teleport', 'Torna in città', 'Return to town'],
-      ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi, il caddy affittato fra 20', 'Your planted markers vanish in 15 seconds, your rented caddy in 20'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
+      ['ufo', 'L’UFO illumina subito un oggetto sepolto qui vicino, solo per te', 'The UFO lights up a buried find nearby right away, only for you'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi, il caddy affittato fra 20', 'Your planted markers vanish in 15 seconds, your rented caddy in 20'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
       ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica bagliore ne accende o spegne uno, \\grafica prova misura quanto costa', 'Graphics effects panel, only for you; \\graphics bloom toggles one, \\graphics test measures the cost'],
       ['ubriacone', 'Fiasco davanti a te per 8 minuti, solo per te', 'Fiasco ahead of you for 8 minutes, only for you'],
@@ -575,6 +574,7 @@ function receive(m: ServerMessage): void {
       if (!same) panels.refresh();
       break;
     }
+    case 'ufo': ufo.call(m.at, m.x, m.z, heightAt(world, m.x, m.z)); break;
     case 'copper':
       // una tavola non entra nello zaino: l'annuncio dice dove ritrovarla
       launchBeam(m.x,m.z,true);hud.celebrate(m.by,'copper-tablet','lore',settings.softFlash,undefined,roman[m.n-1]);sound.celebrate('lore');
@@ -1311,7 +1311,7 @@ function frame(): void {
     if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
   }
   hud.setClock(hour, sky, env.day > 0.4);
-  if (ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena)) sound.switchOff();
+  if (ufo.update(Date.now() + clockSkew, me.x, me.z, env.day, !world.arena)) sound.switchOff();
   const { wind, precip, precipType } = env.weather;
   sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
   graphics.draw(() => scene.render(), dt);

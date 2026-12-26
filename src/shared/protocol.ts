@@ -136,6 +136,7 @@ export const SLOTS = 3;
 export interface SlotView { name: string; level: number; club: string | null; body: Body; outfit: Outfit }
 
 export type ServerMessage =
+  | { t: 'ufo'; /** ora del server in cui arriva e oggetto sepolto che illumina */ at: number; x: number; z: number }
   | {t:'copper';n:number;by:string;x:number;z:number}
   | { t: 'social'; note?: 'friend' | 'invite' | 'joined' | 'left'; name?: string; party: number[] }
   /** clacson di chi guida nei dintorni */
