@@ -1,10 +1,11 @@
-import {findType} from './catalog';
+import {findType, isCaddy} from './catalog';
 import {hashString} from './rng';
 export const grades = [
   {it:'Corroso',en:'Corroded'}, {it:'Vissuto',en:'Worn'}, {it:'Ottimo',en:'Fine'}, {it:'Fior di conio',en:'Mint'}
 ];
 /** La matricola decide tutto: conservazione e colore, uno qualunque dei 16.777.216 codici RGB. Senza matricola è il disegno di catalogo. */
 export function finish(key:string,serial?:string):{rgb:number|null;grade:number} {
+  if(isCaddy(key))return {rgb:natural(key),grade:2};
   const id=key+'|'+serial,roll=(hashString(id)>>>8)%100;
   return {rgb:serial?hashString('rgb|'+id)&0xffffff:null,grade:!serial?2:roll<17?0:roll<54?1:roll<90?2:3};
 }

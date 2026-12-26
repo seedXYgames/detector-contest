@@ -343,6 +343,11 @@ body.steering canvas#game-canvas#game-canvas, body.steering #ui-root#ui-root, bo
 /* I quattro strumenti stanno nell'altezza del quadrante del metal */
 body:not(.touching) .deck { align-items: stretch; } body:not(.touching) .deck .pinm { align-self: flex-end; } body:not(.touching) .tools { gap: 3px; justify-content: space-between; }
 body:not(.touching) .tool { flex: 1; box-sizing: border-box; min-height: 0; padding: 0 6px; gap: 5px; border-radius: 7px; } body:not(.touching) .tool kbd { min-width: 0; padding: 1px 5px; font-size: 11px; line-height: 14px; border-radius: 4px; } body:not(.touching) .tool svg { display: block; width: 19px; height: 19px; }
+/* Caddy comprato: a sinistra dell'ultimo strumento */
+.tools { position: relative; } .tool.cart { border: 0; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; } .tool.cart.none { cursor: default; opacity: .5; } .tool.cart.none .i { opacity: .45; } .tool.cart.none::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: #e88a6a; transform: rotate(-20deg); border-radius: 2px; }
+body:not(.touching) .tool.cart { position: absolute; right: calc(100% + 6px); bottom: 0; height: calc((100% - 9px) / 4); }
+.rental .shot svg { width: 132px; height: 132px; } .rental .shot { margin: 0 auto; } .rental .stepper { justify-content: center; } .paints { display: grid; grid-template-columns: repeat(6, 30px); gap: 7px; justify-content: center; margin: 4px 0; }
+.paint { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid #173f4766; } .paint[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 3px var(--orange); }
 /* Zoom della carta */
 .mapbox .map { cursor: grab; touch-action: none; } .mapbox .map:active { cursor: grabbing; } .mapbox { overflow: hidden; }
 .zoomer { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; } .zoomer button { width: 40px; height: 40px; padding: 0; font: 800 24px/1 system-ui; border-radius: 10px; box-shadow: 0 2px 6px #0005; }

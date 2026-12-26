@@ -41,6 +41,8 @@ export const WELL = { x: -6.7, z: -0.7, r: 0.92 };
 export const STALL: Box = { x0: 6.1, x1: 7.4, z0: -2.1, z1: 0.9 };
 /** Posteggio dei caddy: contro il fianco sinistro della stazione, per chi ne esce. */
 export const PARKING = { x: 11.1, rows: [9.7, 11.9, 14.1, 16.3] };
+/** Vicino al posteggio si affitta e si compra. */
+export const atParking = (p: Vec2, slack = 0): boolean => Math.hypot(p.x - PARKING.x - 1, p.z - 13) < 6.5 + slack;
 export type PlaceId = 'warehouse' | 'museum' | 'tools' | 'smith' | 'wear' | 'club' | 'ledger' | 'dungeon';
 export const PLACES: Record<PlaceId, Vec2> = {
   warehouse: { x: -8, z: -18.2 },
@@ -649,7 +651,10 @@ export function stepOff(w: World, trees: TreeIndex, c: Pose): Vec2 {
   for (const p of around) { const q = collide(w, trees, p.x, p.z); if (Math.hypot(q.x - p.x, q.z - p.z) < 0.01 && w.walkable[at(w, p.x, p.z)]) return p; }
   return collide(w, trees, around[0].x, around[0].z);
 }
-export const VILLAGE_CADDIES: Pose[] = PARKING.rows.map((z) => ({ x: PARKING.x, z, yaw: Math.PI / 2 }));
+const bay = (i: number): Pose => ({ x: PARKING.x, z: PARKING.rows[i], yaw: Math.PI / 2 });
+/** Ai lati del posteggio i caddy in mostra; nelle piazzole di mezzo arrivano quelli affittati e comprati. */
+export const VILLAGE_CADDIES: Pose[] = [bay(0), bay(3)];
+export const BAYS: Pose[] = [bay(1), bay(2)];
 /** Parcheggi della mappa: accanto alla stazione, baite, campeggi, aree picnic e lungo i sentieri. `clear` esclude i punti con un pezzo sotto. */
 export function caddyHomes(w: World, trees: TreeIndex, clear: (c: Pose) => boolean): Pose[] {
   const out: Pose[] = [];

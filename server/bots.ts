@@ -2,7 +2,7 @@
 // Passano per le stesse regole di tutti (velocità, portata, denaro, presenza al portone). L'unico aiuto: quando il metal
 // detector suona, sanno in che punto scavare invece di cercarlo con il pinpointer.
 import { randomBytes } from 'node:crypto';
-import { ARMOURS, ARMOUR_SLOTS, isArmour, upgradePrice, WEAR_BY_KEY, BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCelebrated, RARITIES, SKINS, STICKER_SPOTS, toolLevel, TOOLS, WEAR, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
+import { ARMOURS, ARMOUR_SLOTS, isArmour, upgradePrice, WEAR_BY_KEY, BATTERY_PRICE, DIG_COOLDOWN, MARKER_PRICE, FACE, findType, HAIRS, isCaddy, isCelebrated, RARITIES, SKINS, STICKER_SPOTS, toolLevel, TOOLS, WEAR, WEAR_COLORS, type Outfit, type ToolSlot } from '../src/shared/catalog';
 import { gameHour, levelOf } from '../src/shared/clock';
 import type { BagItem, ClubView, Counts, DungeonView, MarketView, MuseumView, Profile, QuestsView, ServerMessage, TestView, Tool, TreasureView, WarView } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST } from '../src/shared/quests';
@@ -324,7 +324,7 @@ class Bot {
     const all = this.ask('traders').data as { id: number; name: string }[], people = all.filter((p) => !p.name.startsWith('Bot ') && this.g.db.get("SELECT count(*) AS n FROM offers WHERE b = ? AND state = 'open'", p.id)!.n < ASKS), own = all.filter((p) => p.name.startsWith('Bot '));
     const to = people.length && (!own.length || Math.random() < 0.2) ? pick(people) : own.length ? pick(own) : null;
     if (!to) return;
-    const has = this.ask('bagOf', { player: to.id }).data as Counts | undefined, types = Object.keys(has ?? {}).filter((k) => missing(k) && findType(k).value > 3);
+    const has = this.ask('bagOf', { player: to.id }).data as Counts | undefined, types = Object.keys(has ?? {}).filter((k) => !isCaddy(k) && missing(k) && findType(k).value > 3);
     if (!types.length) return;
     const type = types.sort((a, b) => findType(b).value - findType(a).value)[0], { value } = findType(type);
     const mine = rest.find((i) => i.type !== type && findType(i.type).value >= value * 0.95 && findType(i.type).value <= value * 1.6), pay = Math.ceil(value * range(1, 1.3));

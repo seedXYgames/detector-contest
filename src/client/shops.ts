@@ -1,6 +1,6 @@
 // Negozi del villaggio: l'emporio di Ottone e la sartoria. Ognuno ha il suo bottegaio, le sue schede e il conto sempre in vista.
 import {
-  ARMOURS, ARMOUR_SLOTS, isArmour, BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, MARKER_PRICE, MAGNETS, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS, isSpot, STICKER_SPOTS, wearKind,
+  ARMOURS, ARMOUR_SLOTS, isArmour, BAG_CAPACITY, BATTERY_MINUTES, BATTERY_PRICE, boosted, DETECTORS, DIGGERS, findType, isCaddy, MARKER_PRICE, MAGNETS, PINPOINTERS, RARITIES, toolRarity, WEAR, WEAR_BY_KEY, WEAR_COLORS, isSpot, STICKER_SPOTS, wearKind,
   type DetectorModel, type DiggerModel, type Outfit, type ToolSlot, type MagnetModel, type PinpointerModel, type WearKind, type WearSlot, type StickerSpot,
 } from '../shared/catalog';
 import { toolLevel } from '../shared/career';
@@ -46,12 +46,13 @@ export class Store {
     const { f } = this, worth = (l: BagItem[]) => l.reduce((a, i) => a + findType(i.type).value, 0), rank = (i: BagItem) => RARITIES.indexOf(findType(i.type).rarity);
     if (!bag.length) return [el('p', { class: 'empty' }, t('emptyBag'))];
     const sell = async (l: BagItem[]) => { const r = await f.act('sell', { items: l.map((i) => i.id) }); if (r.ok) { f.h.sound.coins(); f.h.toast(t('soldFor', { n: r.data.total })); } };
-    const sorted = [...bag].sort((a, b) => rank(b) - rank(a) || findType(b.type).value - findType(a.type).value), low = bag.filter((i) => rank(i) <= RARITIES.indexOf('common'));
+    const sorted = [...bag].sort((a, b) => rank(b) - rank(a) || findType(b.type).value - findType(a.type).value), low = bag.filter((i) => rank(i) <= RARITIES.indexOf('common')), finds = bag.filter((i) => !isCaddy(i.type));
     return [el('ul', { class: 'counter' }, ...sorted.map((i) => {
       const k = findType(i.type);
       return el('li', { class: `b-${k.rarity}` }, pic(i.type, i.serial), el('div', {}, el('b', {}, name(k.name)), el('span', {}, rarity(k.rarity), el('small', {}, name(grades[finish(i.type, i.serial).grade])), hue(i.type, i.serial))), money(k.value), button(t('sell'), () => void sell([i]), { class: 'small' }));
-    })), el('footer', { class: 'pay till' }, el('span', {}, t('bagWorth', { n: bag.length }), ' · ', money(worth(bag))),
-      el('div', { class: 'row' }, low.length > 0 && low.length < bag.length && button(el('span', {}, t('sellLow'), ' · ', num(worth(low))), () => void sell(low)), button(el('span', {}, t('sellAll'), ' · ', num(worth(bag))), () => void sell(bag), { class: 'primary' })))];
+    })), el('footer', { class: 'pay till' }, el('span', {}, t('bagWorth', { n: finds.length }), ' · ', money(worth(finds))),
+      el('div', { class: 'row' }, low.length > 0 && low.length < finds.length && button(el('span', {}, t('sellLow'), ' · ', num(worth(low))), () => void sell(low)), // il caddy non parte mai con «vendi tutto»: si vende solo da solo
+        finds.length > 0 && button(el('span', {}, t('sellAll'), ' · ', num(worth(finds))), () => void sell(finds), { class: 'primary' })))];
   }
 
   private tools(shelf: ToolSlot): Node[] {

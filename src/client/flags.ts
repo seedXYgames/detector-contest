@@ -15,7 +15,7 @@ const THEIRS = '#b8327a';
 const TALL = 0.75, FAR = 90, LABEL = 28;
 
 /** Tempo che resta a un marker: «1 h 58 min», poi i minuti, infine i secondi. */
-export const remains = (ms: number): string => { const s = Math.max(0, Math.ceil(Math.min(ms, MARKER_LIFE) / 1000)), m = Math.ceil(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : s > 60 ? `${m} min` : `${s} s`; };
+export const remains = (ms: number, most = MARKER_LIFE): string => { const s = Math.max(0, Math.ceil(Math.min(ms, most) / 1000)), m = Math.ceil(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : s > 60 ? `${m} min` : `${s} s`; };
 
 interface Planted { view: MarkerView; mesh: Mesh | null; label: HTMLElement | null }
 export class Flags {
