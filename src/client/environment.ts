@@ -13,9 +13,9 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Scene } from '@babylonjs/core/scene';
 import type { Weather } from '../shared/signal';
 import { HALL_LIGHTS, HALL_TINT, indoors } from './indoor';
-import { CANOPY, HALLS, HEARTH, heightAt, STATION, type World } from '../shared/world';
+import { CANOPY, HALLS, HEARTH, heightAt, STATION, type Pond, type World } from '../shared/world';
 import { makePalette, mix, skyColors, sstep, type SkyState, type WeatherState } from './envMath';
-import { air, airy, WaterPlugin } from './matter';
+import { air, airy, caustics, WaterPlugin } from './matter';
 import { Places } from './places';
 import { LOOKS, type Quality } from './quality';
 import { SkyRenderer } from './sky';
@@ -25,6 +25,9 @@ import { castWalls, holdBack, raiseWalls, reach } from './shade';
 import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchTexture } from './torch';
 import { Vegetation } from './vegetation';
 import { WeatherFx } from './weatherFx';
+
+/** Un velo d'acqua: punti, triangoli e, per ogni punto, visibilità e corrente. */
+type Sheet = (pos: number[], idx: number[], tint: number[]) => void;
 
 const LOOK: Record<Weather, Omit<WeatherState, 'windDir'>> = {
   sun: { cloud: 0.18, fog: 0.05, precip: 0, precipType: 'none', wind: 0.15 },
@@ -121,35 +124,53 @@ export class Environment {
     this.green.load(world); this.places.load(world);
     const waterMat = this.waterMat;
     // ogni vertice porta la profondità sotto di sé: serve alle rive sfumate, alla risacca e alle onde
-    const sheet = (pos: number[], idx: number[], level: (i: number) => number) => {
-      const m = new Mesh('water', this.scene), vd = new VertexData(), n = pos.length / 3, col = new Float32Array(n * 4).fill(1);
-      for (let i = 0; i < n; i++) col[i * 4 + 3] = level(i) - heightAt(world, pos[i * 3], pos[i * 3 + 2]);
+    // e nel colore quanto si vede (rosso) e la corrente (verde e blu, 0,5 = ferma)
+    const sheet: Sheet = (pos, idx, tint) => {
+      const m = new Mesh('water', this.scene), vd = new VertexData(), n = pos.length / 3, col = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) col[i * 4 + k] = tint[i * 3 + k]; col[i * 4 + 3] = pos[i * 3 + 1] - heightAt(world, pos[i * 3], pos[i * 3 + 2]); }
       vd.positions = pos; vd.normals = pos.map((_, i) => (i % 3 === 1 ? 1 : 0)); vd.indices = idx; vd.colors = col; vd.applyToMesh(m);
       m.material = waterMat; m.isPickable = false; m.receiveShadows = true; m.hasVertexAlpha = false; m.freezeWorldMatrix();
       this.water.push(m);
     };
     for (const p of world.ponds) {
-      const R = p.r + 1.2, rings = Math.ceil(R / 0.55), segs = Math.min(110, Math.ceil((R * 6.283) / 0.6)), pos: number[] = [], idx: number[] = [];
-      for (let j = 0; j <= rings; j++) for (let i = 0; i < segs; i++) { const a = (i / segs) * Math.PI * 2, r = (R * j) / rings; pos.push(p.x + Math.cos(a) * r, p.level, p.z + Math.sin(a) * r); }
+      const R = p.r + 1.2, rings = Math.ceil(R / 0.55), segs = Math.min(110, Math.ceil((R * 6.283) / 0.6)), pos: number[] = [], idx: number[] = [], tint: number[] = [];
+      for (let j = 0; j <= rings; j++) for (let i = 0; i < segs; i++) { const a = (i / segs) * Math.PI * 2, r = (R * j) / rings; pos.push(p.x + Math.cos(a) * r, p.level, p.z + Math.sin(a) * r); tint.push(1 - sstep(p.r, R, r), 0.5, 0.5); }
       for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) { const a = j * segs + i, b = j * segs + ((i + 1) % segs); idx.push(a, a + segs, b, b, a + segs, b + segs); }
-      sheet(pos, idx, () => p.level);
+      sheet(pos, idx, tint);
     }
-    for (const { pts } of world.streams) {
-      const pos: number[] = [], idx: number[] = [], lv: number[] = [], C = 8, M = 0.9; let row = 0;
-      // alla foce il ruscello lascia il posto allo stagno, senza sovrapporsi
-      const mouth = (x: number, z: number) => world.ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.r - 0.6);
-      pts.forEach((p, i) => {
-        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], q = pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, steps = q ? Math.max(1, Math.round(Math.hypot(q.x - p.x, q.z - p.z) / 0.8)) : 1;
-        const c = q && pts[Math.min(pts.length - 1, i + 2)], l2 = q ? Math.hypot(c!.x - p.x, c!.z - p.z) || 1 : 1, mx = q ? -(c!.z - p.z) / l2 : nx, mz = q ? (c!.x - p.x) / l2 : nz;
-        for (let s = 0; s < steps; s++) {
-          const t = s / steps, x = q ? mix(p.x, q.x, t) : p.x, z = q ? mix(p.z, q.z, t) : p.z, w = (q ? mix(p.w, q.w, t) : p.w) + M, y = (q ? mix(p.level, q.level, t) : p.level) + 0.02, ox = mix(nx, mx, t), oz = mix(nz, mz, t);
-          for (let k = 0; k <= C; k++) { const e = (k / C) * 2 - 1; pos.push(x + ox * w * e, y, z + oz * w * e); lv.push(mouth(x, z) ? -9 : y); }
-          if (row) for (let k = 0; k < C; k++) { const o = row * (C + 1) + k, u = o - C - 1; idx.push(u, u + 1, o, u + 1, o + 1, o); }
-          row++;
-        }
-      });
-      sheet(pos, idx, (i) => (lv[i] < -5 ? heightAt(world, pos[i * 3], pos[i * 3 + 2]) - 0.05 : lv[i]));
-    }
+    for (const { pts } of world.streams) this.brook(world, pts, sheet);
+  }
+
+  /** Nastro d'acqua di un ruscello. Alla foce segue il letto fino al pelo dello stagno e lì si dissolve, così le due acque sono una sola. */
+  private brook(world: World, pts: World['streams'][number]['pts'], sheet: Sheet): void {
+    const C = 8, M = 0.9, REACH = 9, pos: number[] = [], idx: number[] = [], tint: number[] = [];
+    const rows: { x: number; z: number; ox: number; oz: number; w: number; y: number; pond: Pond | null; d: number }[] = [];
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], q = pts[i + 1] ?? p, c = pts[Math.min(pts.length - 1, i + 2)];
+      const l = Math.hypot(q.x - a.x, q.z - a.z) || 1, nx = -(q.z - a.z) / l, nz = (q.x - a.x) / l, l2 = Math.hypot(c.x - p.x, c.z - p.z) || 1;
+      const mx = q === p ? nx : -(c.z - p.z) / l2, mz = q === p ? nz : (c.x - p.x) / l2, steps = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.z - p.z) / 0.8));
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps, x = mix(p.x, q.x, t), z = mix(p.z, q.z, t), pond = world.ponds.find((o) => Math.hypot(o.x - x, o.z - z) < o.r + REACH) ?? null, d = pond ? Math.hypot(pond.x - x, pond.z - z) - pond.r : REACH;
+        let y = mix(p.level, q.level, t);
+        // il torrente può arrivare più alto dello stagno: sulla riva scende con il letto invece di restare sospeso
+        if (pond && d < 1.5) y = Math.min(y, Math.max(pond.level, heightAt(world, x, z) + 0.45));
+        rows.push({ x, z, ox: mix(nx, mx, t), oz: mix(nz, mz, t), w: mix(p.w, q.w, t), y, pond, d });
+      }
+    });
+    rows.forEach((r, i) => {
+      const a = rows[Math.max(0, i - 2)], b = rows[Math.min(rows.length - 1, i + 2)], run = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      // più il letto scende e più l'acqua corre; dentro lo stagno si calma
+      const merge = r.pond ? sstep(-3.8, -1.2, r.d) : 1, speed = (0.35 + 0.65 * sstep(0.04, 0.45, (a.y - b.y) / run)) * merge;
+      for (let k = 0; k <= C; k++) {
+        const e = (k / C) * 2 - 1, off = Math.abs(e) * (r.w + M), x = r.x + r.ox * (r.w + M) * e, z = r.z + r.oz * (r.w + M) * e;
+        // dove il terreno cade di fianco l'acqua si assottiglia sul bordo e non sporge nel vuoto
+        const thin = heightAt(world, x, z) + 0.55 * (1 - sstep(r.w - 0.5, r.w + 0.6, off)), y = Math.min(r.y, r.pond && r.d < 1.5 ? Math.max(r.pond.level, thin) : thin);
+        pos.push(x, Math.max(y, r.y - 1.5) + 0.02, z);
+        tint.push(merge * (1 - sstep(r.w + 0.2, r.w + M, off)), 0.5 + 0.5 * speed * ((b.x - a.x) / run), 0.5 + 0.5 * speed * ((b.z - a.z) / run));
+      }
+      if (i) for (let k = 0; k < C; k++) { const o = i * (C + 1) + k, u = o - C - 1; idx.push(u, u + 1, o, u + 1, o + 1, o); }
+    });
+    sheet(pos, idx, tint);
   }
 
   /** Riquadro delle ombre del sole: spostato verso ciò che si guarda e agganciato ai propri punti, così camminando non tremola. */
@@ -193,6 +214,9 @@ export class Environment {
     if (Vector3.Dot(dir, aim) < SUN_STEP) dir.copyFrom(aim);
     this.sun.intensity = p.lightIntensity * (p.lightIsSun ? 1.1 : 0.9); this.sun.diffuse.set(...p.lightColor); this.sun.specular.set(...p.lightColor);
     this.frameShadows(focus, dir);
+    // la luna e il cielo coperto non disegnano reti di luce sul fondo
+    const beam = p.lightIsSun ? Math.max(0, p.lightIntensity - 0.15) / 0.7 : 0;
+    for (let i = 0; i < 3; i++) caustics[i] = p.lightColor[i] * beam;
     aimRim(p, this.day, w.cloud, !!this.world && !this.world.arena && [STATION, ...HALLS].some((b) => focus.x > b.x0 && focus.x < b.x1 && focus.z > b.z0 && focus.z < b.z1), dt);
     this.scene.fogColor.set(...p.fog);
     this.scene.fogDensity = 0.00155 + 0.0031 * p.night + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);

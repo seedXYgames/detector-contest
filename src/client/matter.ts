@@ -5,11 +5,13 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Scene } from '@babylonjs/core/scene';
 import { CANOPY, MUSEUM, STATION, WAREHOUSE, WING } from '../shared/world';
 import { on } from './effects';
-import { mirror, mirrorMap } from './reflection';
+import { mirror, mirrorMap, UPSTREAM } from './reflection';
 import { torchLit } from './torch';
 
 /** Stato dell'aria, aggiornato una volta per fotogramma. `mist`: intensità, quota del suolo, deriva dei banchi. */
 export const air = { snow: 0, wet: 0, village: 0, windX: 0, windZ: 0, time: 0, mist: [0, 0, 0, 0] as [number, number, number, number], sky: [0.3, 0.4, 0.6] as [number, number, number] };
+/** Luce del sole che arriva sul fondo dell'acqua, per canale: zero di notte e col cielo coperto. */
+export const caustics: [number, number, number] = [0, 0, 0];
 type Flags = Record<string, boolean>;
 
 export const NOISE_GLSL = `
@@ -177,21 +179,27 @@ export class WaterPlugin extends MaterialPluginBase {
   override getClassName(): string { return 'DcWater'; }
   override prepareDefines(d: object): void { (d as Flags).DCWATER = true; }
   override getSamplers(samplers: string[]): void { samplers.push('dcMirror'); }
-  override getUniforms() { return { ubo: [{ name: 'dcWat', size: 4, type: 'vec4' }, { name: 'dcMir', size: 4, type: 'vec4' }], vertex: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n', fragment: '#ifdef DCWATER\nuniform vec4 dcWat;\nuniform vec4 dcMir;\n#endif\n' }; }
+  override getUniforms() { return { ubo: [{ name: 'dcWat', size: 4, type: 'vec4' }, { name: 'dcMir', size: 4, type: 'vec4' }, { name: 'dcNet', size: 4, type: 'vec4' }], vertex: '#ifdef DCWATER\nuniform vec4 dcWat;\n#endif\n', fragment: '#ifdef DCWATER\nuniform vec4 dcWat;\nuniform vec4 dcMir;\nuniform vec4 dcNet;\n#endif\n' }; }
   override bindForSubMesh(u: UniformBuffer, scene: Scene): void {
     u.updateFloat4('dcWat', air.sky[0], air.sky[1], air.sky[2], air.time);
     u.updateFloat4('dcMir', mirror.x, mirror.z, mirror.r, mirror.power); u.setTexture('dcMirror', mirrorMap(scene));
+    u.updateFloat4('dcNet', caustics[0] * on.caustics, caustics[1] * on.caustics, caustics[2] * on.caustics, mirror.level);
   }
   override getCustomCode(type: string): { [k: string]: string } | null {
-    // `color.a` del vertice = profondità in metri: vicino alla riva l'onda si spegne e l'acqua si fa sottile
-    if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying float vWDep;\n', CUSTOM_VERTEX_MAIN_END: '#ifdef VERTEXCOLOR\nvWDep=color.a;\n#else\nvWDep=9.0;\n#endif\n', CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+    // `color.r` = quanto si vede, `color.gb` = corrente; `color.a` = profondità in metri: vicino alla riva l'onda si spegne e l'acqua si fa sottile
+    if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying float vWDep;\nvarying vec3 vWRun;\n', CUSTOM_VERTEX_MAIN_END: '#ifdef VERTEXCOLOR\nvWDep=color.a;vWRun=vec3(color.r,color.gb*2.0-1.0);vColor=vec4(1.0);\n#else\nvWDep=9.0;vWRun=vec3(1.0,0.0,0.0);\n#endif\n', CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef DCWATER
 #ifdef VERTEXCOLOR
 {float t=dcWat.w;vec2 p=worldPos.xz;worldPos.y+=clamp(color.a*1.6,0.0,1.0)*(0.026*sin(dot(p,vec2(0.92,0.55))*1.5+t*1.5)+0.018*sin(dot(p,vec2(-0.4,1.1))*2.3+t*2.1)+0.012*sin(dot(p,vec2(1.3,-0.7))*3.4-t*2.9));}
 #endif
 #endif` };
     return type !== 'fragment' ? null : {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCWATER\n${NOISE_GLSL.replace(/aH\(/g, 'wH(').replace(/aVn\(/g, 'wVn(')}\nuniform sampler2D dcMirror;\nvarying float vWDep;\nfloat wFres,wDep,wFoam;\n#endif\n`,
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCWATER\n${NOISE_GLSL.replace(/aH\(/g, 'wH(').replace(/aVn\(/g, 'wVn(')}\nuniform sampler2D dcMirror;\nvarying float vWDep;\nvarying vec3 vWRun;\nfloat wFres,wDep,wFoam,dcSh=1.0;\n#endif\n`,
+      // le luci arrivano in ordine, prima il cielo e poi il sole: di quello si tiene da parte l'ombra
+      '!aggShadow\\+=shadow;numLights\\+=1\\.0;': `aggShadow+=shadow;numLights+=1.0;
+#ifdef DCWATER
+if(numLights>1.5&&numLights<2.5)dcSh=shadow;
+#endif`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
 #ifdef DCWATER
 {
@@ -220,10 +228,21 @@ export class WaterPlugin extends MaterialPluginBase {
   float lap=0.045*sin(t*0.85+wVn(p*0.6)*6.3),lace=wVn(p*7.0+vec2(t*0.35,-t*0.2))*0.6+wVn(p*17.0-t*0.3)*0.4,dw=wDep+lap;
   wFoam=smoothstep(0.075,0.0,abs(dw-0.06))*smoothstep(0.34,0.6,lace)+0.55*smoothstep(0.045,0.0,abs(dw-0.2-0.03*sin(t*0.6+p.x)))*smoothstep(0.48,0.72,lace)+0.35*smoothstep(0.72,0.98,top)*smoothstep(0.52,0.75,lace)*calm*fine;
   diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.5,1.42,1.12),diffuseColor.rgb,smoothstep(0.0,0.55,wDep));
+  // corrente: due copie dello stesso disegno scivolano a valle e si danno il cambio, così non si stira mai
+  float run=length(vWRun.yz);
+  if(run>0.02){
+    float f0=fract(t*0.45),f1=fract(t*0.45+0.5),turn=abs(1.0-2.0*f0);vec2 u0=p-vWRun.yz*f0*3.2,u1=p-vWRun.yz*f1*3.2+13.7;
+    float r1=mix(wVn(u0*3.3),wVn(u1*3.3),turn),r2=mix(wVn(u0*6.1+5.0),wVn(u1*6.1+5.0),turn);
+    g+=run*(vec2(r1,r2)-0.5)*0.75;
+    diffuseColor.rgb*=1.0+run*(r1-0.5)*0.5;
+    diffuseColor.rgb+=vec3(0.2,0.3,0.29)*run*fine*smoothstep(0.56,0.8,r1*0.6+r2*0.4);
+    wFoam=max(wFoam,0.85*smoothstep(0.55,0.95,run)*smoothstep(0.42,0.68,r1*0.45+r2*0.55));
+  }
   wDep=dw;
 #endif
   normalW=normalize(vec3(g.x,1.0,g.y));
-  wFres=0.05+0.95*pow(1.0-max(dot(viewDirectionW,normalW),0.0),4.0);
+  // di taglio il cielo si specchia forte, dall'alto debole: il fondo resta visibile
+  wFres=0.1+0.88*pow(1.0-max(dot(viewDirectionW,normalW),0.0),2.6);
 }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
@@ -232,22 +251,33 @@ export class WaterPlugin extends MaterialPluginBase {
   vec3 wR=reflect(-viewDirectionW,normalW);
   vec3 wSky=mix(vFogColor*1.1,dcWat.rgb,pow(max(wR.y,0.0),0.5));
   // riflesso vero: un punto a pelo d'acqua sta nello stesso posto sullo schermo e nello specchio, le onde lo spostano
-  float wM=dcMir.w*(1.0-smoothstep(dcMir.z,dcMir.z+1.0,distance(vPositionW.xz,dcMir.xy)));
+  // risalendo il torrente sfuma piano: l'immagine vale solo vicino alla quota dello stagno
+  float wM=dcMir.w*(1.0-smoothstep(dcMir.z,dcMir.z+${num(UPSTREAM)},distance(vPositionW.xz,dcMir.xy)))*(1.0-smoothstep(0.4,1.6,abs(vPositionW.y-dcNet.w)));
   if(wM>0.003){
     vec2 ahead=normalize(-viewDirectionW.xz+vec2(1e-5,0.0)),push=vec2(dot(normalW.xz,vec2(ahead.y,-ahead.x)),dot(normalW.xz,ahead));
     vec2 at=gl_FragCoord.xy*0.5/vec2(textureSize(dcMirror,0))+push*vec2(0.055,0.1)/(1.0+0.05*distance(vPositionW,vEyePosition.xyz));
     wSky=mix(wSky,texture2D(dcMirror,clamp(at,vec2(0.002),vec2(0.998))).rgb,wM);
-    // di taglio forte, dall'alto debole: il fondo resta visibile
-    wFres=mix(wFres,0.1+0.88*pow(1.0-max(dot(viewDirectionW,normalW),0.0),2.6),wM);
   }
+#ifdef VERTEXCOLOR
+  // caustiche: il sole piegato dalle onde disegna reti di luce sul fondo basso, nitide fra 10 e 40 cm e sparite a un metro
+  float net=smoothstep(0.03,0.12,wDep)*(1.0-smoothstep(0.4,1.0,wDep))*clamp((dcSh-0.25)/0.75,0.0,1.0)*(1.0-smoothstep(28.0,55.0,distance(vPositionW,vEyePosition.xyz)));
+  if(net>0.004&&dcNet.r>0.004){
+    // il punto del fondo che si vede attraverso la superficie, poi mosso dalle onde
+    vec2 b=vPositionW.xz-viewDirectionW.xz*wDep*0.75/sqrt(1.0-0.565*(1.0-viewDirectionW.y*viewDirectionW.y))+normalW.xz*0.22;float t=dcWat.w;
+    b+=(vec2(wVn(b*1.7+t*0.3),wVn(b*1.7+vec2(23.0,-t*0.26)))-0.5)*0.5;
+    float n1=1.0-abs(2.0*wVn(b*2.7+vec2(t*0.34,t*0.21))-1.0),n2=1.0-abs(2.0*wVn(b*3.5+vec2(11.0-t*0.27,t*0.31))-1.0);
+    float lo=mix(0.74,0.4,smoothstep(0.4,1.0,wDep)),line=smoothstep(lo,1.0,n1)*0.6+smoothstep(lo,1.0,n2)*0.6;
+    color.rgb+=dcNet.rgb*vec3(0.5,0.6,0.52)*line*line*net/mix(0.45,1.0,smoothstep(0.02,0.5,wDep));
+  }
+#endif
   color.rgb=mix(color.rgb,wSky,clamp(wFres,0.0,1.0));
   float banks=wVn(wR.xz*4.0+vPositionW.xz*0.055);
-  color.rgb=mix(color.rgb,dcWat.rgb*vec3(0.16,0.29,0.26),smoothstep(0.12,0.65,wFres)*banks*0.64*(1.0-0.8*wM));
+  color.rgb=mix(color.rgb,dcWat.rgb*vec3(0.16,0.29,0.26),smoothstep(0.12,0.65,wFres)*banks*0.3*(1.0-0.57*wM));
   color.a=mix(0.72,0.98,clamp(wFres*1.6,0.0,1.0));
 #ifdef VERTEXCOLOR
   color.a*=mix(0.35,1.0,smoothstep(0.02,0.5,wDep));
   color.rgb=mix(color.rgb,vFogColor*0.55+vec3(0.42)*clamp(dot(vFogColor,vec3(0.5)),0.12,1.0),clamp(wFoam,0.0,0.85));color.a=max(color.a,wFoam*0.8);
-  color.a*=smoothstep(0.0,0.13,wDep);
+  color.a*=smoothstep(0.0,0.13,wDep)*clamp(vWRun.x,0.0,1.0);
 #endif
 }
 #endif`,

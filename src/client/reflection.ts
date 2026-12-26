@@ -21,8 +21,10 @@ const TREES = 480, THINGS = 190;
 /** Ciò che lo specchio non mostra: l'acqua stessa, il prato, le mani e la sagoma dell'inventario. */
 const HIDDEN = new Set(['water', 'meadow', 'hand', 'doll', 'doll-faint']);
 
-/** Letto dall'acqua: immagine, centro e raggio dello stagno, forza. */
-export const mirror = { map: null as BaseTexture | null, x: 0, z: 0, r: 0, power: 0 };
+/** Di quanti metri il riflesso risale il torrente, sfumando. */
+export const UPSTREAM = 10;
+/** Letto dall'acqua: immagine, centro, raggio e quota dello stagno, forza. */
+export const mirror = { map: null as BaseTexture | null, x: 0, z: 0, r: 0, level: 0, power: 0 };
 let blank: BaseTexture | null = null;
 export const mirrorMap = (scene: Scene): BaseTexture => mirror.map ?? (blank ??= RawTexture.CreateRGBATexture(new Uint8Array([0, 0, 0, 255]), 1, 1, scene, false, false));
 
@@ -35,7 +37,7 @@ export class PondMirror {
   constructor(private scene: Scene, private skyEye: Vector3) {}
 
   update(dt: number, ponds: readonly Pond[], cam: Vector3, allowed: boolean): void {
-    const planes = this.scene.frustumPlanes, seen = (p: Pond) => !planes || planes.every((q) => q.normal.x * p.x + q.normal.y * p.level + q.normal.z * p.z + q.d > -p.r - 2);
+    const planes = this.scene.frustumPlanes, seen = (p: Pond) => !planes || planes.every((q) => q.normal.x * p.x + q.normal.y * p.level + q.normal.z * p.z + q.d > -p.r - UPSTREAM);
     const away = (p: Pond) => Math.max(0, Math.hypot(p.x - cam.x, p.z - cam.z) - p.r);
     let best: Pond | null = null;
     if (allowed && on.mirror) for (const p of ponds) if (away(p) < GONE && cam.y > p.level + 0.05 && seen(p) && (!best || away(p) < away(best))) best = p;
@@ -53,7 +55,7 @@ export class PondMirror {
     }
     mirror.power = run ? this.power : 0;
     if (!run || !p) return;
-    mirror.x = p.x; mirror.z = p.z; mirror.r = p.r + 1.2;
+    mirror.x = p.x; mirror.z = p.z; mirror.r = p.r + 1.2; mirror.level = p.level;
     const now = this.map!.getSize(), size = this.half(); if (now.width !== size.width || now.height !== size.height) this.map!.resize(size);
     this.map!.mirrorPlane = new Plane(0, -1, 0, p.level);
     if ((this.wait -= dt) <= 0) { this.wait = 0.4; this.gather(p); }
