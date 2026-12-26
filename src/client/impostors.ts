@@ -20,7 +20,7 @@ import { growTree, INDIVIDUALS, SPECIES, type TreeArrays } from './treeGen';
 
 const COLS = 6, ROWS = 3, CW = 340, CH = 680;
 export interface ImpostorCell { u: number; v: number; w: number; h: number; half: number; tall: number }
-export interface TreeKit { near: VertexData[]; mid: VertexData[]; cells: ImpostorCell[]; atlas: RenderTargetTexture }
+export interface TreeKit { shapes: VertexData[]; cells: ImpostorCell[]; atlas: RenderTargetTexture }
 export const kindOf = (species: number, individual: number): number => species * INDIVIDUALS + individual;
 
 export function toVertexData(a: TreeArrays): VertexData {
@@ -43,18 +43,18 @@ export const treeKit = (): TreeKit => { if (!ready) throw new Error('alberi non 
 /** Genera gli alberi e scatta le foto dell'atlante. Si fa una volta sola, durante il caricamento. */
 export function prepareTrees(assets: RealAssets): Promise<TreeKit> {
   return kit ??= (async () => {
-    const near: VertexData[] = [], mid: VertexData[] = [], cells: ImpostorCell[] = [], scene: Scene = assets.vault, meshes: Mesh[] = [];
+    const shapes: VertexData[] = [], cells: ImpostorCell[] = [], scene: Scene = assets.vault, meshes: Mesh[] = [];
     const mat = new ShaderMaterial('dc.snap', scene, { vertex: 'dcSnap', fragment: 'dcSnap' }, { attributes: ['position', 'uv', 'color'], uniforms: ['worldViewProjection'], samplers: ['tex'] });
     mat.setTexture('tex', assets.tex.get('tree')!); mat.backFaceCulling = false;
     for (let s = 0; s < SPECIES; s++) for (let i = 0; i < INDIVIDUALS; i++) {
-      const a = growTree(s, i, 0);
-      near.push(toVertexData(a)); mid.push(toVertexData(growTree(s, i, 1)));
+      const a = growTree(s, i);
+      shapes.push(toVertexData(a));
       let half = 0, tall = 0;
       for (let k = 0; k < a.pos.length; k += 3) { half = Math.max(half, Math.abs(a.pos[k])); tall = Math.max(tall, a.pos[k + 1]); }
       half *= 1.03; tall *= 1.02;
       const n = kindOf(s, i), cx = n % COLS, cy = Math.floor(n / COLS);
       const m = new Mesh('dc.snap.' + n, scene);
-      near[n].applyToMesh(m); m.material = mat; m.alwaysSelectAsActiveMesh = true;
+      shapes[n].applyToMesh(m); m.material = mat; m.alwaysSelectAsActiveMesh = true;
       // ogni cella dell'atlante misura 1 x 2 unità; il margine evita che da lontano la base di un albero sbordi sulla cima di quello sotto
       m.scaling.set(0.485 / half, 1.8 / tall, 0.02); m.position.set(cx + 0.5, cy * 2 + 0.06, 5);
       meshes.push(m);
@@ -71,7 +71,7 @@ export function prepareTrees(assets: RealAssets): Promise<TreeKit> {
     atlas.render(false);
     atlas.renderList = [];
     for (const m of meshes) m.dispose();
-    ready = { near, mid, cells, atlas };
+    ready = { shapes, cells, atlas };
     return ready;
   })();
 }

@@ -1,5 +1,5 @@
 // Alberi procedurali: scheletro (tronco curvo con radici, branche) e fronde fotografiche. Modulo puro, deterministico.
-// La versione leggera (`lod` 1) ha gli stessi rami e le stesse fronde, con meno facce: avvicinandosi l'albero non cambia.
+// Un albero ha una forma sola a ogni distanza: avvicinandosi non cambia.
 // Ogni specie ha più individui (maturo, slanciato, vecchio o spezzato); altezza, inclinazione e tinta variano per istanza.
 import { Rng } from '../shared/rng';
 
@@ -16,14 +16,12 @@ const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] 
 
 class Tree {
   a: TreeArrays = { pos: [], nor: [], uv: [], col: [], idx: [] };
-  constructor(readonly r: Rng, readonly lod: 0 | 1, readonly tint: V) {}
+  constructor(readonly r: Rng, readonly tint: V, /** pezzi per fronda */ readonly seg = 2) {}
   v(p: V, n: V, u: number, w: number, k: number, c: V = [1, 1, 1]): number {
     const a = this.a;
     a.pos.push(p[0], p[1], p[2]); a.nor.push(n[0], n[1], n[2]); a.uv.push(u, w); a.col.push(c[0] * k, c[1] * k, c[2] * k, 1);
     return a.pos.length / 3 - 1;
   }
-  /** Consuma la sorte di un ramo che da lontano non si disegna: il resto dell'albero resta identico. */
-  skip(): void { this.r.next(); this.r.next(); this.r.next(); }
   /** Tubo lungo una spezzata. `bark` = colonna della corteccia nell'atlante. */
   tube(pts: V[], rad: number[], bark: number, sides: number, k = 1, flare = 0): void {
     const ph = this.r.next() * 6.28, lobes = 4 + Math.floor(this.r.next() * 3);
@@ -46,7 +44,7 @@ class Tree {
   }
   /** Fronda: striscia a tenda lungo il ramo, con la punta che ricade. */
   frond(p: V, dir: V, len: number, wid: number, cell: number, droop: number, roll: number, k0: number, k1: number, centre: V): void {
-    const seg = this.lod ? 1 : 3, d0 = norm([dir[0], 0, dir[2]]), up: V = [0, 1, 0];
+    const seg = this.seg, d0 = norm([dir[0], 0, dir[2]]), up: V = [0, 1, 0];
     const side = cross(up, d0), sr = Math.sin(roll), cr = Math.cos(roll);
     const u0 = 0.5 + (cell % 2) * 0.25, vm = 1 - (Math.floor(cell / 2) * 682 + 340) / 2048, hv = 336 / 2048;
     const flip = this.r.next() < 0.5 ? -1 : 1, w: V = [side[0] * cr, sr, side[2] * cr];
@@ -91,11 +89,11 @@ const CONIFER: Conifer[] = [
   { bark: 3, cells: [3, 3, 3], tint: [0.92, 0.88, 0.8], r0: 0.2, from: 0.16, n: 72, droop: 0.2, rise: 0.02, wid: 0.62, shape: (f) => Math.pow(1 - f, 0.8) * 0.9 + 0.08, bend: 0.5, stubs: 10 },
 ];
 
-export function growTree(species: number, individual: number, lod: 0 | 1): TreeArrays {
+export function growTree(species: number, individual: number): TreeArrays {
   const r = new Rng(`dc.albero.${species}.${individual}`), S = TREE_SIZE[species];
-  const slim = individual === 1, old = individual === 2, sides = lod ? 5 : 10, rings = 11;
+  const slim = individual === 1, old = individual === 2, sides = 8, rings = 11;
   if (species < 4) {
-    const C = CONIFER[species], t = new Tree(r, lod, C.tint);
+    const C = CONIFER[species], t = new Tree(r, C.tint);
     const broken = old && species !== 3, h = S.h * (slim ? 1.06 : old ? 0.96 : 1), top = broken ? h * 0.9 : h;
     const p = trunkPath(r, top, C.bend * (old ? 1.8 : 1), rings), r0 = C.r0 * (slim ? 0.82 : old ? 1.18 : 1);
     t.tube(p, p.map((q) => Math.max(0.015, r0 * (1 - Math.max(0, q[1]) / h * 0.93))), C.bark, sides, 1, 2.6);
@@ -109,7 +107,7 @@ export function growTree(species: number, individual: number, lod: 0 | 1): TreeA
       if (y > top || (old && gone < 0.16)) { r.next(); continue; }
       const L = S.r * C.shape(f) * (slim ? 0.8 : 1) * (0.72 + 0.5 * r.next()), dir: V = [Math.cos(an), C.rise + (f > 0.86 ? (f - 0.86) * 5 : 0) + (r.next() - 0.5) * 0.16, Math.sin(an)];
       const cell = C.cells[i % 3], low = 1 - f, dk = 0.4 + 0.25 * f;
-      if (L > 1.2) if (lod) t.skip(); else t.tube([c, add(c, dir, L * (species === 2 ? 0.8 : 0.45))], [0.028 + 0.012 * L, 0.012], C.bark, 3, 0.6);
+      if (L > 1.2) t.tube([c, add(c, dir, L * (species === 2 ? 0.8 : 0.45))], [0.028 + 0.012 * L, 0.012], C.bark, 3, 0.6);
       if (species === 2) {
         // pino: ciuffi separati lungo il ramo, orientati a caso, non un'unica fronda
         const m = 4;
@@ -131,7 +129,7 @@ export function growTree(species: number, individual: number, lod: 0 | 1): TreeA
     }
     return t.a;
   }
-  const dead = species === 5, t = new Tree(r, lod, dead ? [0.95, 0.95, 0.95] : [0.98, 1.0, 0.82]), bark = dead ? 3 : 2;
+  const dead = species === 5, t = new Tree(r, dead ? [0.95, 0.95, 0.95] : [0.98, 1.0, 0.82]), bark = dead ? 3 : 2;
   const snapped = dead && old, h = S.h * (snapped ? 0.55 : slim ? 1.1 : 1), r0 = (dead ? 0.25 : 0.2) * (old ? 1.2 : slim ? 0.8 : 1);
   const p = trunkPath(r, h * (dead ? 1 : 0.82), 0.7, rings);
   t.tube(p, p.map((q) => Math.max(0.02, r0 * (1 - Math.max(0, q[1]) / h * (snapped ? 0.35 : 0.88)))), bark, sides, 1, 2.4);
@@ -140,7 +138,7 @@ export function growTree(species: number, individual: number, lod: 0 | 1): TreeA
     const f = (i + 0.5) / limbs, y = h * (dead ? 0.3 + 0.65 * f : 0.3 + 0.5 * f) * (snapped ? 0.95 : 1), a = i * 2.4 + r.next() * 0.8, L = S.r * (dead ? 0.85 : 1.0) * (1 - f * 0.45) * (0.7 + 0.5 * r.next());
     const up = dead ? 0.25 + 0.5 * r.next() : 0.65 + 0.5 * f, c = along(p, Math.min(y, p[p.length - 1][1])), d: V = [Math.cos(a), up, Math.sin(a)];
     const mid = add(c, d, L * 0.5), tip: V = [mid[0] + Math.cos(a + 0.4) * L * 0.5, mid[1] + up * L * 0.6, mid[2] + Math.sin(a + 0.4) * L * 0.5];
-    t.tube([c, mid, tip], [r0 * 0.36 * (1 - f * 0.5), r0 * 0.2, 0.012], bark, lod ? 3 : 5, 0.85);
+    t.tube([c, mid, tip], [r0 * 0.36 * (1 - f * 0.5), r0 * 0.2, 0.012], bark, 4, 0.85);
     const m = dead ? 3 : 9;
     for (let j = 0; j < m; j++) {
       const g = 0.25 + 0.75 * ((j + 0.5) / m), q = g < 0.5 ? add(c, add(mid, c, -1), g * 2) : add(mid, add(tip, mid, -1), g * 2 - 1);
@@ -153,7 +151,7 @@ export function growTree(species: number, individual: number, lod: 0 | 1): TreeA
 
 /** Cespugli alti: getti di foglie (0 nocciolo, 1 ramaglia mista, 2 giovane abete). Altezza circa 1,2 m. */
 export function growBush(kind: number): TreeArrays {
-  const r = new Rng('dc.cespuglio.' + kind), t = new Tree(r, 1, kind === 0 ? [0.95, 1.05, 0.85] : kind === 1 ? [1.1, 0.95, 0.75] : [0.95, 1.05, 1]);
+  const r = new Rng('dc.cespuglio.' + kind), t = new Tree(r, kind === 0 ? [0.95, 1.05, 0.85] : kind === 1 ? [1.1, 0.95, 0.75] : [0.95, 1.05, 1], 1);
   const n = kind === 2 ? 26 : 22;
   for (let i = 0; i < n; i++) {
     const f = (i + 0.5) / n, a = i * 2.4 + r.next() * 0.6;

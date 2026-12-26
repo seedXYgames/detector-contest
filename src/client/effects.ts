@@ -7,7 +7,7 @@ export const CALLED: Record<Effect, { it: string[]; en: string[] }> = {
   noise: { it: ['Rumore', 'rocce'], en: ['Noise', 'rocks'] },
   relief: { it: ['Rilievo', 'graffi'], en: ['Relief', 'scratches'] },
   gloss: { it: ['Lucentezza', 'lucido'], en: ['Gloss', 'shine'] },
-  contact: { it: ['Contatto', 'fessure'], en: ['Contact', 'crevices'] },
+  contact: { it: ['Fessure', 'contatto'], en: ['Crevices', 'contact'] },
 };
 export const effectNamed = (word: string): Effect | undefined => {
   const w = word.trim().toLowerCase();
