@@ -1,4 +1,5 @@
 // Il villaggio permanente: stazione con emporio, officina e Club, magazzino, Hall of Fame, Dungeon, monumento e piazza.
+import { glows } from './glow';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
@@ -44,7 +45,7 @@ export class Village {
     this.station(g, lit, glass); this.warehouse(g, lit, glass); this.museum(g, lit, glass, props); this.wing(g, lit, glass, props); this.dungeon(g, lit, props); this.square(g, lit, props);
     this.add(g.build('village', scene, mat));
     this.meshes.push(...new Props(scene, props).meshes);
-    this.lit = new StandardMaterial('lit', scene);
+    this.lit = new StandardMaterial('lit', scene); glows(this.lit, 1);
     this.lit.emissiveColor.set(0.95, 0.72, 0.38); this.lit.diffuseColor.set(0.3, 0.3, 0.3); this.lit.maxSimultaneousLights = 8;
     this.add(lit.build('windows', scene, this.lit));
     // vetri: di giorno riflettono appena, la sera si scaldano della luce di dentro

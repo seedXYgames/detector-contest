@@ -1,4 +1,5 @@
 // Caddy: forma, ruote che girano e inclinazione sul terreno. Una forma per colore, ripetuta con istanze.
+import { glows } from './glow';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Material } from '@babylonjs/core/Materials/material';
 import '@babylonjs/core/Meshes/instancedMesh';
@@ -44,7 +45,7 @@ export class CaddyFleet {
   private shapes: Mesh[]; private lamp: Mesh; private tyre: Mesh;
   private lit: StandardMaterial;
   constructor(private scene: Scene, mat: Material, private cast: (m: Mesh) => void) {
-    this.lit = new StandardMaterial('caddy-lamp', scene); this.lit.specularColor.set(0, 0, 0); this.lit.maxSimultaneousLights = 8;
+    this.lit = new StandardMaterial('caddy-lamp', scene); this.lit.specularColor.set(0, 0, 0); this.lit.maxSimultaneousLights = 8; glows(this.lit, 1);
     const make = (name: string, draw: (g: Geo) => void, m: Material) => { const g = new Geo(3); draw(g); const q = g.build(name, scene, m); q.isVisible = false; q.isPickable = false; q.receiveShadows = true; return q; };
     this.shapes = PAINT.map((c, i) => make(`caddy${i}`, (g) => body(g, c), mat));
     this.lamp = make('caddy-lamps', lamps, this.lit); this.tyre = make('caddy-wheel', wheel, mat);

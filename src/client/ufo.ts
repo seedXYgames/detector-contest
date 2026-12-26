@@ -1,4 +1,5 @@
 // Ogni tanto, sopra il bosco, passa qualcosa che non dovrebbe esserci. Nessun avviso: chi guarda in su lo vede, e in lontananza si spegne come un vecchio televisore.
+import { glows } from './glow';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
@@ -33,8 +34,8 @@ export class Ufo {
     glow[0].sphere(0, -2.1, 0, 2.5, 0.7, 2.5, 0xffffff, 14, 6);
     const put = (m: Mesh): Mesh => { m.isPickable = false; m.applyFog = false; m.alwaysSelectAsActiveMesh = true; return m; };
     put(body.build('ufo.hull', scene, this.hull, this.root));
-    this.ring = put(glow[0].build('ufo.a', scene, (this.lights[0] = plain('ufo.a')), this.root));
-    put(glow[1].build('ufo.b', scene, (this.lights[1] = plain('ufo.b')), this.ring));
+    this.ring = put(glow[0].build('ufo.a', scene, (this.lights[0] = glows(plain('ufo.a'), 1.2)), this.root));
+    put(glow[1].build('ufo.b', scene, (this.lights[1] = glows(plain('ufo.b'), 1.2)), this.ring));
     this.root.setEnabled(false);
     const flare = (name: string, draw: (c: CanvasRenderingContext2D) => void): Mesh => {
       const tex = new DynamicTexture(name, { width: 256, height: 256 }, scene, true), m = plain(name), p = CreatePlane(name, { size: 1 }, scene);
