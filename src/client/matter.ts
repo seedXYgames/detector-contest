@@ -4,6 +4,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Scene } from '@babylonjs/core/scene';
 import { MUSEUM, STATION, WAREHOUSE, WING } from '../shared/world';
+import { on } from './effects';
 import { torchLit } from './torch';
 
 /** Stato dell'aria, aggiornato una volta per fotogramma. `mist`: intensità, quota del suolo, deriva dei banchi. */
@@ -70,7 +71,8 @@ airOut=1.0-${UNDER_ROOF};
 airOut*=1.0-vGw.z;
 #endif
 float airSn=airA.x*airOut*smoothstep(airA.w,airA.w+0.3,normalW.y);
-baseColor.rgb=mix(baseColor.rgb*(1.0-0.32*airA.y*airOut),vec3(0.80,0.86,0.95)*(0.86+0.2*aVn(vPositionW.xz*0.55)*aVn(vPositionW.xz*0.13+7.0)+0.06*aVn(vPositionW.xz*9.0)),airSn*0.92);
+baseColor.rgb*=1.0-0.32*airA.y*airOut;
+if(airSn>0.0)baseColor.rgb=mix(baseColor.rgb,vec3(0.80,0.86,0.95)*(0.86+0.2*aVn(vPositionW.xz*0.55)*aVn(vPositionW.xz*0.13+7.0)+0.06*aVn(vPositionW.xz*9.0)),airSn*0.92);
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
 #ifdef DCAIR
@@ -91,6 +93,27 @@ export function airy(name: string, scene: Scene, threshold = 0.35, sway = 0): St
   m.specularColor.set(0.02, 0.02, 0.02); m.specularPower = 24; m.maxSimultaneousLights = 8;
   torchLit(m); new AirPlugin(m, threshold, sway);
   return m;
+}
+
+/** Massi: chiazze larghe di muschio, dove l'acqua si ferma, e pietra scura. Nascono dal posto in cui sta il masso: non ce ne sono due uguali. */
+export class RockPlugin extends MaterialPluginBase {
+  constructor(m: StandardMaterial) { super(m, 'DcRock', 206, { DCROCK: false }); this._enable(true); }
+  override getClassName(): string { return 'DcRock'; }
+  override prepareDefines(d: object): void { (d as Flags).DCROCK = true; }
+  override getUniforms() { return { ubo: [{ name: 'dcRock', size: 1, type: 'float' }], fragment: '#ifdef DCROCK\nuniform float dcRock;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat('dcRock', on.noise); }
+  override getCustomCode(type: string): { [k: string]: string } | null {
+    return type !== 'fragment' ? null : { CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+#ifdef DCROCK
+if(dcRock>0.5){
+  // le pareti prendono la quota dentro la trama: niente strisce verticali
+  vec2 rp=vPositionW.xz+vPositionW.y*vec2(0.73,-0.58);
+  float ra=aVn(rp*0.42),rb=aVn(rp*1.7+5.0),rl=dot(baseColor.rgb,vec3(0.3,0.59,0.11));
+  float moss=smoothstep(0.5,0.74,ra*0.6+rb*0.4+0.2*(normalW.y-0.3)),dark=smoothstep(0.52,0.2,ra*0.7+rb*0.3);
+  baseColor.rgb=mix(baseColor.rgb*mix(vec3(1.0),vec3(0.74,0.74,0.79),dark),vec3(0.66,0.82,0.3)*(0.07+0.92*rl),moss*0.74);
+}
+#endif` };
+  }
 }
 
 /** Fascia in cui l'albero vero e il suo quadro si danno il cambio punto per punto: centro, raggio, larghezza. */

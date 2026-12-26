@@ -104,7 +104,9 @@ vec3 gNw;float gWetK;`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 {
   vec2 gx=dFdx(vGp),gy=dFdy(vGp);
-  float alt=smoothstep(0.35,0.65,gVn(vGp*0.23)),br=gVn(vGp*0.9)-0.5,fineN=gVn(vGp*3.7)-0.5;
+  // ogni scala del rumore si spegne quando diventa più fine di un pixel: da lontano non sfarfalla e non si calcola
+  float gpx=max(length(gx),length(gy)),fA=1.0-smoothstep(0.25,0.6,gpx*0.9),fB=1.0-smoothstep(0.25,0.6,gpx*3.7);
+  float alt=smoothstep(0.35,0.65,gVn(vGp*0.23)),br=fA>0.0?(gVn(vGp*0.9)-0.5)*fA:0.0,fineN=fB>0.0?(gVn(vGp*3.7)-0.5)*fB:0.0;
   float earth=smoothstep(0.3,0.7,vGw.z),dirt=max(smoothstep(0.25,0.75,vGw.y+br*0.5+fineN*0.25),earth);
   float wr=smoothstep(0.86,0.74,normalW.y+br*0.08)*(1.0-earth),wc=smoothstep(0.3,0.7,vGw.w+br*0.3)*(1.0-earth),wg=smoothstep(0.2,0.8,vGw.x+br*0.6);
   float w[5];
