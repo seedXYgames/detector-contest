@@ -19,6 +19,7 @@ import { air, airy, caustics, WaterPlugin } from './matter';
 import { Places } from './places';
 import { LOOKS, type Quality } from './quality';
 import { SkyRenderer } from './sky';
+import { driftFog, layFog } from './fog';
 import { PondMirror } from './reflection';
 import { aimRim } from './rim';
 import { castWalls, holdBack, raiseWalls, reach } from './shade';
@@ -57,7 +58,7 @@ export class Environment {
   private lamps: PointLight[] = [];
   private places: Places;
   private green: Vegetation;
-  private windPhase = 0; private mistY: number | null = null;
+  private windPhase = 0;
   private water: Mesh[] = [];
   private waterMat: StandardMaterial; private mirror: PondMirror;
   private world: World | null = null;
@@ -119,7 +120,7 @@ export class Environment {
   load(world: World): void {
     this.world = world; raiseWalls(world, this.scene);
     for (const m of this.water) m.dispose();
-    this.water = []; this.mistY = null;
+    this.water = []; layFog(world, this.scene);
     this.casters = this.casters.filter((c) => !c.isDisposed());
     this.green.load(world); this.places.load(world);
     const waterMat = this.waterMat;
@@ -240,7 +241,7 @@ export class Environment {
     this.fx.update(dt, this.time, cam, dry ? { ...w, precip: 0 } : w, p, 0, 0, this.torchPos, this.torchDir, lv);
     const glow = 1 - this.day, lit = this.world && !this.world.arena && Math.hypot(focus.x, focus.z) < 160;
     this.places.update(glow); indoors.power = 0.75 + 0.25 * glow;
-    this.breathe(dt, focus, p.zenith, p.night);
+    this.breathe(dt, p.zenith); driftFog(hour, p, w, air.wet, this.quality === 'low');
     this.mirror.update(dt, this.world?.ponds ?? [], cam, this.quality !== 'low');
     this.green.update(focus.x, focus.z, cam, clear); this.green.setWet(air.wet * (1 - air.snow));
     this.lamps.forEach((l, i) => { l.intensity = i === 3 && this.fireside ? this.fireside * (0.35 + 0.95 * glow) : !lit ? 0 : i < 2 ? 0.45 + 0.35 * glow : i === this.lent ? (this.lentPower + 0.25 * glow) : glow * 1.1; });
@@ -259,8 +260,8 @@ export class Environment {
     else { l.position.set(0, 3.4, 3); l.diffuse.set(1, 0.72, 0.4); l.range = 22; }
   }
 
-  /** Vento, suolo bagnato o innevato e foschia bassa seguono il meteo, senza scatti. */
-  private breathe(dt: number, focus: Vector3, zenith: readonly number[], night: number): void {
+  /** Vento e suolo bagnato o innevato seguono il meteo, senza scatti. */
+  private breathe(dt: number, zenith: readonly number[]): void {
     const w = this.weather, arena = !this.world || this.world.arena, amp = 0.1 + 0.9 * w.wind, wx = Math.sin(w.windDir) * amp, wz = Math.cos(w.windDir) * amp;
     const go = (v: number, to: number, s: number) => v + (to - v) * (1 - Math.exp(-dt / s));
     // neve a chiazze: il colore del terreno sotto resta riconoscibile
@@ -268,10 +269,7 @@ export class Environment {
     air.village = arena ? 0 : 1;
     this.windPhase += dt * (0.7 + 1.6 * w.wind); air.windX = wx; air.windZ = wz; air.time = this.windPhase % 4096;
     for (let k = 0; k < 3; k++) air.sky[k] = zenith[k];
-    const gy = this.world ? heightAt(this.world, focus.x, focus.z) : 0, m = air.mist;
-    m[0] = Math.min(1, (0.09 + 0.5 * night + 0.7 * w.fog + 0.2 * air.wet) * (1 - 0.45 * w.wind));
-    m[1] = this.mistY = this.mistY === null || Math.abs(gy - this.mistY) > 25 ? gy : this.mistY + (gy - this.mistY) * Math.min(1, dt * 0.5);
-    m[2] = (m[2] + dt * 0.012 * wx) % 1024; m[3] = (m[3] + dt * 0.012 * wz) % 1024;
+    const m = air.drift; m[0] = (m[0] + dt * 0.012 * wx) % 1024; m[1] = (m[1] + dt * 0.012 * wz) % 1024;
     this.fx.shelter(!arena);
   }
 }

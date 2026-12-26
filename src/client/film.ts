@@ -1,30 +1,46 @@
-// Resa finale: bagliore delle sole luci a un quarto di risoluzione, curva ACES, colore e vignettatura leggera.
+// Resa finale: bagliore delle sole luci e raggi del sole a un quarto di risoluzione, curva ACES, colore e vignettatura leggera.
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Effect } from '@babylonjs/core/Materials/effect';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import '@babylonjs/core/PostProcesses/postProcessManager';
+import { Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { on } from './effects';
+import { sstep } from './envMath';
+import { fog } from './fog';
 import '@babylonjs/core/Engines/Extensions/engine.renderTarget';
 
 Effect.ShadersStore.dcBrightFragmentShader = `
 precision highp float;varying vec2 vUV;uniform sampler2D textureSampler;uniform vec2 uTexel;
 // alfa oltre 1 = quanto brilla quel punto: chi è soltanto illuminato non conta, nemmeno la neve al sole
-vec3 b(vec2 o){vec4 c=texture2D(textureSampler,vUV+o*uTexel);return min(c.rgb,vec3(2.0))*clamp(c.a-1.0,0.0,2.0);}
-void main(void){gl_FragColor=vec4((b(vec2(-1.0,-1.0))+b(vec2(1.0,-1.0))+b(vec2(-1.0,1.0))+b(vec2(1.0,1.0)))*0.25,1.0);}`;
+// alfa sotto 1 = cielo aperto vicino al sole: è ciò che i raggi si portano dietro
+vec4 b(vec2 o){vec4 c=texture2D(textureSampler,vUV+o*uTexel);return vec4(min(c.rgb,vec3(2.0))*clamp(c.a-1.0,0.0,2.0),clamp(1.0-c.a,0.0,1.0));}
+void main(void){gl_FragColor=(b(vec2(-1.0,-1.0))+b(vec2(1.0,-1.0))+b(vec2(-1.0,1.0))+b(vec2(1.0,1.0)))*0.25;}`;
 Effect.ShadersStore.dcBlurFragmentShader = `
-precision highp float;varying vec2 vUV;uniform sampler2D textureSampler;uniform vec2 uStep;
+precision highp float;varying vec2 vUV;uniform sampler2D textureSampler;uniform vec2 uStep;uniform vec4 uRay; // sole sullo schermo, passo, calo lungo la strada
 void main(void){
   vec3 c=texture2D(textureSampler,vUV).rgb*0.16;
   for(int i=1;i<=6;i++){float f=float(i),w=0.14*exp(-f*f*0.085);c+=(texture2D(textureSampler,vUV+uStep*(f*1.5-0.5)).rgb+texture2D(textureSampler,vUV-uStep*(f*1.5-0.5)).rgb)*w;}
-  gl_FragColor=vec4(c,1.0);
+  // raggi: ogni punto guarda verso il sole quanto cielo aperto incontra. Due passi da 8 letture valgono come 64
+  float r=0.0;
+  if(uRay.z>0.0){
+    float n=0.0;
+    for(int i=0;i<8;i++){
+      float f=float(i)/8.0,w=1.0-uRay.w*f;vec2 q=vUV+(uRay.xy-vUV)*f*uRay.z,e=step(vec2(0.0),q)*step(q,vec2(1.0));
+      r+=texture2D(textureSampler,q).a*w*e.x*e.y;n+=w;
+    }
+    r/=n;
+  }
+  gl_FragColor=vec4(c,r);
 }`;
 Effect.ShadersStore.dcFinalFragmentShader = `
-precision highp float;varying vec2 vUV;uniform sampler2D textureSampler,uScene;uniform vec4 uP; // tempo, bagliore, vignettatura, grana
+precision highp float;varying vec2 vUV;uniform sampler2D textureSampler,uScene;uniform vec3 uSun;uniform vec4 uP; // tempo, bagliore, vignettatura, grana
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
 void main(void){
-  vec3 c=max(texture2D(uScene,vUV).rgb,vec3(0.0))+texture2D(textureSampler,vUV).rgb*uP.y;
+  vec4 s=texture2D(uScene,vUV),g=texture2D(textureSampler,vUV);
+  // sul cielo stesso i raggi quasi non si sommano: resta com'è
+  vec3 c=max(s.rgb,vec3(0.0))+g.rgb*uP.y+uSun*g.a*(1.0-0.8*clamp(1.0-s.a,0.0,1.0));
   // penombra leggibile: pioggia, sera e notte non si chiudono nel nero
   c*=1.0+0.42*(1.0-smoothstep(0.0,0.42,dot(c,vec3(0.3,0.59,0.11))));
   // le alte luci si piegano invece di tagliarsi; sotto una soglia vince l'originale, così la notte resta leggibile
@@ -38,6 +54,9 @@ void main(void){
   gl_FragColor=vec4(c,1.0);
 }`;
 
+/** Quanta strada verso il sole si guarda. */
+const REACH = 0.85;
+
 export class Film {
   private chain: PostProcess[] = [];
   time = 0;
@@ -45,12 +64,20 @@ export class Film {
     const engine = camera.getEngine(), half = engine.getCaps().textureHalfFloatRender ? 2 : 0;
     const mk = (name: string, uniforms: string[], samplers: string[] | null, ratio: number) => new PostProcess(name, name, uniforms, samplers, ratio, camera, Texture.BILINEAR_SAMPLINGMODE, engine, false, null, half);
     // la dimensione di ogni passo è quella dell'immagine in ingresso: la scena si disegna intera, i due passi di sfocatura a un quarto
-    const bright = mk('dcBright', ['uTexel'], null, 1), h = mk('dcBlur', ['uStep'], null, 0.25), v = mk('dcBlur', ['uStep'], null, 0.25), final = mk('dcFinal', ['uP'], ['uScene'], 0.25);
-    bright.onApply = (e) => { e.setFloat2('uTexel', 1 / bright.width, 1 / bright.height); };
-    h.onApply = (e) => { e.setFloat2('uStep', 1 / h.width, 0); };
-    v.onApply = (e) => { e.setFloat2('uStep', 0, 1 / v.height); };
-    final.onApply = (e) => { e.setTextureFromPostProcess('uScene', bright); e.setFloat4('uP', this.time, 2.3 * on.bloom, 0.26, 0.01); };
+    const bright = mk('dcBright', ['uTexel'], null, 1), h = mk('dcBlur', ['uStep', 'uRay'], null, 0.25), v = mk('dcBlur', ['uStep', 'uRay'], null, 0.25), final = mk('dcFinal', ['uP', 'uSun'], ['uScene'], 0.25);
+    bright.onApply = (e) => { this.aim(camera); e.setFloat2('uTexel', 1 / bright.width, 1 / bright.height); };
+    h.onApply = (e) => { e.setFloat2('uStep', 1 / h.width, 0); e.setFloat4('uRay', this.sun.x, this.sun.y, this.sun.z > 0 ? REACH / 8 : 0, 0); };
+    v.onApply = (e) => { e.setFloat2('uStep', 0, 1 / v.height); e.setFloat4('uRay', this.sun.x, this.sun.y, this.sun.z > 0 ? REACH : 0, 0.75); };
+    final.onApply = (e) => { e.setTextureFromPostProcess('uScene', bright); e.setFloat4('uP', this.time, 2.3 * on.bloom, 0.26, 0.01); const k = this.sun.z; e.setFloat3('uSun', fog.rays[0] * k, fog.rays[1] * k, fog.rays[2] * k); };
     this.chain = [bright, h, v, final];
+  }
+  /** Dove cade il sole sullo schermo; `z` = quanto contano i raggi: calano quando esce dall'inquadratura, zero se è alle spalle. */
+  private sun = new Vector4();
+  private aim(camera: Camera): void {
+    const [x, y, z] = fog.dir, m = camera.getTransformationMatrix().m, w = x * m[3] + y * m[7] + z * m[11];
+    if (w < 0.05 || fog.rays[0] < 0.002) { this.sun.set(0, 0, 0, 0); return; }
+    const u = (x * m[0] + y * m[4] + z * m[8]) / w, v = (x * m[1] + y * m[5] + z * m[9]) / w;
+    this.sun.set(u * 0.5 + 0.5, v * 0.5 + 0.5, 1 - sstep(0.7, 1.7, Math.max(Math.abs(u), Math.abs(v))), 0);
   }
   set samples(n: number) { this.chain[0].samples = n; }
 }

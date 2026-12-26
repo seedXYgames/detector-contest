@@ -5,6 +5,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Effect } from '@babylonjs/core/Materials/effect';
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { fog } from './fog';
 import { clamp01, dirFromAzEl, sstep, type RGB, type SkyPalette, type SkyState, type WeatherState } from './envMath';
 
 Effect.ShadersStore['dcSkyVertexShader'] = `
@@ -26,6 +27,7 @@ uniform vec3 uZenith,uHorizon,uFog,uCloud,uCloudLit,uSunGlow,uSunDir,uMoonDir;
 uniform vec4 uA; // sunGlowAmount, starVis, cloud, time
 uniform vec4 uB; // moonPhase, moonVis, starSeed, fogSky
 uniform vec4 uC; // cloudOffset.xy
+uniform vec4 uShaft; // verso il sole, raggi accesi
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float h31(vec3 p){p=fract(p*vec3(0.1031,0.1030,0.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
@@ -99,6 +101,8 @@ void main(void){
   float hz=exp(-max(d.y,0.0)*mix(22.0,1.6,uB.w));
   col=mix(col,uFog,clamp(hz*(0.55+0.45*uB.w)+uB.w*0.6,0.0,1.0));
   if(d.y<0.0)col=mix(col,uFog,smoothstep(0.0,-0.05,d.y));
+  // cielo aperto attorno al sole: resta scritto nell'alfa, da lì partono i raggi fra gli alberi
+  float open=uShaft.w*smoothstep(0.8,0.99,dot(d,uShaft.xyz))*(1.0-0.8*ca)*smoothstep(-0.03,0.02,d.y);
   if(d.y<0.42 && d.y> -0.22){
     vec2 az=normalize(d.xz);
     float angle=atan(az.y,az.x)*0.15915494;
@@ -115,11 +119,11 @@ void main(void){
       vec3 rock=mix(vec3(0.39,0.52,0.63),vec3(0.13,0.27,0.34),night);
       rock*=1.0-0.19*k+0.27*(shade-0.5);
       float veil=clamp(0.59-0.11*k+0.66*smoothstep(0.0,0.12,crest-rise)+uB.w*0.64,0.0,1.0);
-      col=mix(col,mix(uFog*rock,uFog,veil),smoothstep(-0.001,0.001,depth));
+      col=mix(col,mix(uFog*rock,uFog,veil),smoothstep(-0.001,0.001,depth));open*=1.0-0.9*smoothstep(-0.001,0.001,depth);
     }
     col=mix(col,uFog,1.0-smoothstep(-0.02,0.095,d.y+uC.w*0.00055));
   }
-  gl_FragColor=vec4(col,1.0);
+  gl_FragColor=vec4(col,1.0-clamp(open,0.0,1.0));
 }`;
 
 /** Uniform vettoriali persistenti: registrati una volta e poi mutati (nessuna allocazione per frame). */
@@ -133,7 +137,7 @@ export class SkyRenderer {
   private offX = 0; private offZ = 0;
   private tmp: RGB = [0, 0, 0];
   private u: Record<string, Vector3> = {};
-  private uA: Vector4; private uB: Vector4; private uC: Vector4;
+  private uA: Vector4; private uB: Vector4; private uC: Vector4; private uShaft: Vector4;
 
   constructor(scene: Scene) {
     const m = new Mesh('dc.sky', scene);
@@ -143,10 +147,10 @@ export class SkyRenderer {
     vd.applyToMesh(m, false);
     const names = ['uCam', 'uZenith', 'uHorizon', 'uFog', 'uCloud', 'uCloudLit', 'uSunGlow', 'uSunDir', 'uMoonDir'];
     this.mat = new ShaderMaterial('dc.sky', scene, { vertex: 'dcSky', fragment: 'dcSky' }, {
-      attributes: ['position'], uniforms: ['viewProjection', ...names, 'uA', 'uB', 'uC'],
+      attributes: ['position'], uniforms: ['viewProjection', ...names, 'uA', 'uB', 'uC', 'uShaft'],
     });
     for (const n of names) this.u[n] = u3(this.mat, n);
-    this.uA = u4(this.mat, 'uA'); this.uB = u4(this.mat, 'uB'); this.uC = u4(this.mat, 'uC');
+    this.uA = u4(this.mat, 'uA'); this.uB = u4(this.mat, 'uB'); this.uC = u4(this.mat, 'uC'); this.uShaft = u4(this.mat, 'uShaft');
     this.mat.backFaceCulling = false;
     this.mat.disableDepthWrite = true;
     this.mat.fogEnabled = false;
@@ -172,6 +176,7 @@ export class SkyRenderer {
     this.uA.set(pal.sunGlowAmount, clamp01(sky.starVisibility), clamp01(weather.cloud), time % 3600);
     this.uB.set(sky.moonPhase, sstep(-0.06, 0.03, sky.moonElevation), (sky.starSeed % 997) * 0.37, clamp01(Math.pow(clamp01(weather.fog), 0.8) + precip * 0.35));
     this.uC.set(this.offX, this.offZ, pal.night, cam.y);
+    this.uShaft.set(fog.dir[0], fog.dir[1], fog.dir[2], fog.rays[0] > 0.002 ? 1 : 0);
   }
 
   /** Il punto da cui si guarda: chi disegna un riflesso lo sposta. */

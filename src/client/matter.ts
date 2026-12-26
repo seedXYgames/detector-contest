@@ -5,11 +5,12 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Scene } from '@babylonjs/core/scene';
 import { CANOPY, MUSEUM, STATION, WAREHOUSE, WING } from '../shared/world';
 import { on } from './effects';
+import { fog, FOG_FRAGMENT, fogMap, FOG_VERTEX, FOG_VERTEX_END } from './fog';
 import { mirror, mirrorMap, UPSTREAM } from './reflection';
 import { torchLit } from './torch';
 
-/** Stato dell'aria, aggiornato una volta per fotogramma. `mist`: intensità, quota del suolo, deriva dei banchi. */
-export const air = { snow: 0, wet: 0, village: 0, windX: 0, windZ: 0, time: 0, mist: [0, 0, 0, 0] as [number, number, number, number], sky: [0.3, 0.4, 0.6] as [number, number, number] };
+/** Stato dell'aria, aggiornato una volta per fotogramma. `drift`: deriva dei banchi di nebbia. */
+export const air = { snow: 0, wet: 0, village: 0, windX: 0, windZ: 0, time: 0, drift: [0, 0] as [number, number], sky: [0.3, 0.4, 0.6] as [number, number, number] };
 /** Luce del sole che arriva sul fondo dell'acqua, per canale: zero di notte e col cielo coperto. */
 export const caustics: [number, number, number] = [0, 0, 0];
 type Flags = Record<string, boolean>;
@@ -44,15 +45,20 @@ class AirPlugin extends MaterialPluginBase {
   override getClassName(): string { return 'DcAir'; }
   override prepareDefines(d: object): void { (d as Flags).DCAIR = true; }
   override getUniforms() {
-    return { ubo: ['airA', 'airW', 'airM'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: '#ifdef DCAIR\nuniform vec4 airW;\n#endif\n', fragment: '#ifdef DCAIR\nuniform vec4 airA;\nuniform vec4 airM;\n#endif\n' };
+    return { ubo: ['airA', 'airW', 'airM', 'airG', 'airS', 'airC'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: '#ifdef DCAIR\nuniform vec4 airW;\nuniform vec4 airG;\n#endif\n', fragment: '#ifdef DCAIR\nuniform vec4 airA;\nuniform vec4 airM;\nuniform vec4 airS;\nuniform vec4 airC;\n#endif\n' };
   }
-  override bindForSubMesh(u: UniformBuffer): void {
+  override getSamplers(samplers: string[]): void { samplers.push('airMap'); }
+  override bindForSubMesh(u: UniformBuffer, scene: Scene): void {
     u.updateFloat4('airA', air.snow, air.wet, air.village, this.threshold);
     u.updateFloat4('airW', air.windX, air.windZ, air.time, this.sway);
-    u.updateFloat4('airM', air.mist[0], air.mist[1], air.mist[2], air.mist[3]);
+    u.updateFloat4('airM', fog.strength, fog.floor, air.drift[0], air.drift[1]);
+    u.updateFloat4('airG', fog.scale, fog.low, fog.span, 0);
+    u.updateFloat4('airS', fog.dir[0], fog.dir[1], fog.dir[2], 0); u.updateFloat4('airC', fog.rgb[0], fog.rgb[1], fog.rgb[2], 0);
+    u.setTexture('airMap', fogMap(scene));
   }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef DCAIR\n${FOG_VERTEX}#endif\n`, CUSTOM_VERTEX_MAIN_END: FOG_VERTEX_END,
       // vento: oscillazione lenta più un tremolio rapido, sfasati per posizione
       CUSTOM_VERTEX_UPDATE_WORLDPOS: `
 #ifdef DCAIR
@@ -66,7 +72,7 @@ if(airW.w>0.0){
     };
     if (type !== 'fragment') return null;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCAIR\n${NOISE_GLSL}${ROOF_GLSL}float airOut;\n#endif\n`,
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCAIR\n${NOISE_GLSL}${ROOF_GLSL}varying vec4 vAirF;\nfloat airOut;\n#endif\n`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 #ifdef DCAIR
 airOut=1.0-${UNDER_ROOF};
@@ -77,15 +83,7 @@ float airSn=airA.x*airOut*smoothstep(airA.w,airA.w+0.3,normalW.y);
 baseColor.rgb*=1.0-0.32*airA.y*airOut;
 if(airSn>0.0)baseColor.rgb=mix(baseColor.rgb,vec3(0.80,0.86,0.95)*(0.86+0.2*aVn(vPositionW.xz*0.55)*aVn(vPositionW.xz*0.13+7.0)+0.06*aVn(vPositionW.xz*9.0)),airSn*0.92);
 #endif`,
-      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
-#ifdef DCAIR
-// foschia che ristagna nelle conche e tra i tronchi: banchi lenti, più fitti in basso
-if(airM.x>0.001){
-  float md=distance(vEyePosition.xyz,vPositionW),mb=aVn(vPositionW.xz*0.021+airM.zw)*0.65+aVn(vPositionW.xz*0.063-airM.zw*1.7)*0.35;
-  float mk=airM.x*smoothstep(0.24,0.77,mb)*exp(-max(vPositionW.y-airM.y-1.5,0.0)*0.19)*smoothstep(6.0,48.0,md)*(1.0-0.6*smoothstep(200.0,600.0,md));
-  color.rgb=mix(color.rgb,vFogColor*1.15,clamp(mk,0.0,0.75));
-}
-#endif`,
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: FOG_FRAGMENT,
     };
   }
 }
