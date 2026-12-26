@@ -15,7 +15,8 @@ import { gameHour } from '../src/shared/clock';
 import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
-import { SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
+import { monthAfter, showcases, UNIQUES, type HallView } from '../src/shared/hall';
+import { ARCH, SEASON_CASES, UNIQUE_CASES, WING, SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -799,6 +800,43 @@ describe('Magazzino e Hall of Fame', () => {
       expect(rollCaddy(world, trees, x, front, Math.PI).z).toBeGreaterThan(front);
     }
   });
+
+  it('ha due sale collegate, con pavimento piano e nessun albero o sasso addosso', () => {
+    expect(UNIQUE_CASES).toHaveLength(UNIQUES.length);
+    const { world, trees } = game.main.field, mid = (WING.x0 + WING.x1) / 2;
+    for (let x = 15; x <= 18.6; x += 0.2) expect(collide(world, trees, x, ARCH.z)).toEqual({ x, z: ARCH.z });
+    for (let z = -5; z >= -9; z -= 0.2) expect(collide(world, trees, mid, z)).toEqual({ x: mid, z });
+    for (let seed = 1; seed < 5; seed++) {
+      const w = generateWorld(seed);
+      for (let x = WING.x0; x <= WING.x1; x += 0.5) for (let z = WING.z0; z <= WING.z1; z += 0.5) expect(heightAt(w, x, z)).toBeLessThan(0.05);
+      for (const t of [...w.trees, ...w.rocks]) expect(t.x < WING.x0 || t.x > WING.x1 + 0.5 || t.z < WING.z0 - 0.5 || t.z > WING.z1).toBe(true);
+    }
+  }, 30000);
+
+  it('tiene la season in corso e il passato in due viste, solo con dati veri', () => {
+    const p = new Player('Marta'), bot = new Player('Finto'), hall = () => p.req('hall').data as HallView;
+    game.db.run('UPDATE players SET bot=1 WHERE id=?', bot.s.player);
+    expect(hall()).toMatchObject({ now: { n: 1, month: '2027-01', trophies: [], top: [], ends: Date.UTC(2027, 1, 1) }, last: null, past: [] });
+    dig(bot, 'copper-coin').take();
+    expect(hall().now.tally).toMatchObject({ seekers: 0, pieces: 0, holes: 0 });
+    game.db.run('UPDATE players SET money=1000000, xp=1000000 WHERE id=?', p.s.player);
+    const it = item('three-swallows'); game.db.run("UPDATE items SET depth=0.12 WHERE id=?", it.id);
+    dig(p, 'three-swallows').take(); dig(p, 'copper-coin').take();
+    const v = hall();
+    expect(v.now.trophies).toMatchObject([{ type: 'three-swallows', by: 'Marta' }]);
+    expect(v.now.tally).toMatchObject({ seekers: 1, pieces: 2, rare: 1 });
+    expect(v.now.top).toMatchObject([{ rank: 1, name: 'Marta' }]);
+    expect(showcases(v).map((c) => c.state)).toEqual(['now', ...Array(SEASON_CASES.length - 1).fill('next')]);
+    clock = Date.UTC(2027, 1, 1, 0, 0, 5); game.tick();
+    const w = hall();
+    expect(w.now).toMatchObject({ n: 2, month: '2027-02', trophies: [], top: [] });
+    expect(w.last).toMatchObject({ n: 1, top: [{ rank: 1, name: 'Marta' }], tally: v.now.tally });
+    expect(w.past).toMatchObject([{ n: 1, trophies: [{ type: 'three-swallows', by: 'Marta' }] }]);
+    // dopo due anni le teche mostrano le season più vicine e l'elenco le conserva tutte
+    const many = { ...w, past: Array.from({ length: 24 }, (_, i) => ({ n: i + 1, month: monthAfter('2027-01', i), trophies: [] })), now: { ...w.now, n: 25, month: '2029-01' } };
+    expect(showcases(many).map((c) => c.n).at(-1)).toBe(26);
+    expect(showcases(many)).toHaveLength(SEASON_CASES.length);
+  }, 30000);
 
   it('riserva il posto per le aste e respinge gli scambi senza spazio prima del pagamento', () => {
     const a = new Player('Sole'), b = new Player('Luna');

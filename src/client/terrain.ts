@@ -5,7 +5,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { hash2, lerp, smoothstep, valueNoise2 } from '../shared/rng';
-import { mineralAt, pathAt, shoreAt, DUNGEON, MUSEUM, PARKING, STATION, WAREHOUSE, VILLAGE_R, type World } from '../shared/world';
+import { mineralAt, pathAt, shoreAt, DUNGEON, MUSEUM, PARKING, STATION, WAREHOUSE, WING, VILLAGE_R, type World } from '../shared/world';
 import { airy, NOISE_GLSL } from './matter';
 import { realAssets } from './realAssets';
 
@@ -44,7 +44,7 @@ const plaza = (w: World, x: number, z: number, n: number): number => {
   // e i piazzali degli altri edifici
   const yard = (x0: number, x1: number, z0: number, z1: number) => smoothstep(0.9, 0, Math.max(x0 - x, x - x1, z0 - z, z - z1) + 0.8 * n);
   return Math.max(smoothstep(12.2, 10.6, Math.hypot(x, z) + 1.6 * n), smoothstep(0.9, 0, front + 0.8 * n),
-    yard(MUSEUM.x0 - 0.8, MUSEUM.x1 + 0.8, MUSEUM.z0 - 0.6, -5), yard(WAREHOUSE.x0 - 0.6, WAREHOUSE.x1 + 0.6, WAREHOUSE.z0 - 0.4, -8), yard(STATION.x1, PARKING.x + 2.7, PARKING.rows[0] - 2, PARKING.rows[PARKING.rows.length - 1] + 2), yard(DUNGEON.x0 - 0.6, -8, DUNGEON.z0 - 1, DUNGEON.z1 + 1));
+    yard(MUSEUM.x0 - 0.8, MUSEUM.x1 + 0.8, MUSEUM.z0 - 0.6, -5), yard(WING.x0, WING.x1 + 0.6, WING.z0 - 0.4, -4.5), yard(WAREHOUSE.x0 - 0.6, WAREHOUSE.x1 + 0.6, WAREHOUSE.z0 - 0.4, -8), yard(STATION.x1, PARKING.x + 2.7, PARKING.rows[0] - 2, PARKING.rows[PARKING.rows.length - 1] + 2), yard(DUNGEON.x0 - 0.6, -8, DUNGEON.z0 - 1, DUNGEON.z1 + 1));
 };
 /** Colore e pesi (r, g, b, prato aperto, terra battuta, selciato) in un punto della griglia da 1 m. */
 export function paintAt(w: World, x: number, z: number): [number, number, number, number, number, number] {

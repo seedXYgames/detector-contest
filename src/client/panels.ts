@@ -102,6 +102,7 @@ export class Panels {
     stopSweeps();
     this.tailor.leave();
     this.forge.reset();
+    if (id === 'museum') this.activities.enterMuseum();
     this.current = id;
     this.root.hidden = false;
     const duo = id === 'inventory' || id === 'wear';

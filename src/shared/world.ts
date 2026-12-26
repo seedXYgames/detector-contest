@@ -27,10 +27,13 @@ export interface Site { kind: SiteKind; x: number; z: number; turn: 0 | 1 | 2 | 
 export const SPAWN: Vec2 = { x: 0, z: -6.4 };
 export const STATION: Box = { x0: -9, x1: 9, z0: 8, z1: 18 };
 export const DUNGEON: Box = { x0: -21, x1: -14, z0: -9, z1: -3 };
-/** Magazzino a sinistra, Hall of Fame a destra: due edifici in cui si entra, con la porta verso la piazza (+z). */
+/** Magazzino a sinistra, Hall of Fame a destra: edifici in cui si entra, con la porta verso la piazza (+z). */
 export const WAREHOUSE: Box = { x0: -11.5, x1: -4.5, z0: -21.5, z1: -15.5 };
 export const MUSEUM: Box = { x0: 5, x1: 17.5, z0: -20.5, z1: -10.5 };
-export const HALLS = [WAREHOUSE, MUSEUM];
+/** Ala della season in corso: attaccata al fianco destro della Hall of Fame, con una porta sulla piazza e un arco verso la sala del passato. */
+export const WING: Box = { x0: 17.5, x1: 24, z0: -16, z1: -7 };
+export const ARCH = { z: -11.85, half: 0.95, h: 2.9 };
+export const HALLS = [WAREHOUSE, MUSEUM, WING];
 const PEDESTRIAN_BUILDINGS = [STATION, ...HALLS];
 /** Monumento al centro della piazza, pozzo e bancarella dell'antiquario ai suoi lati. */
 export const MONUMENT = { x: 0, z: 0, r: 1.62 };
@@ -58,30 +61,32 @@ export const KEEPER_AT: Record<KeeperId, Vec2 & { yaw: number }> = {
 export const PLACE_REACH = 2.4;
 export function atPlace(p: PlaceId, pos: Vec2, tolerance = 0): boolean {
   const { x, z } = PLACES[p];
-  if (p === 'warehouse' || p === 'museum') { const b = p === 'warehouse' ? WAREHOUSE : MUSEUM; return pos.x > b.x0 + 0.25 && pos.x < b.x1 - 0.25 && pos.z > b.z0 + 0.25 && pos.z < b.z1 - 0.6; }
+  if (p === 'warehouse' || p === 'museum') return (p === 'warehouse' ? [WAREHOUSE] : [MUSEUM, WING]).some((b) => pos.x > b.x0 + 0.25 && pos.x < b.x1 - 0.25 && pos.z > b.z0 + 0.25 && pos.z < b.z1 - 0.6);
   return Math.hypot(pos.x - x, pos.z - z) <= PLACE_REACH + tolerance;
 }
 /** Metà larghezza della porta di un edificio. */
-export const doorOf = (b: Box): number => (b === MUSEUM ? 1.5 : 1.3);
+export const doorOf = (b: Box): number => (b === MUSEUM ? 1.5 : b === WING ? 1.1 : 1.3);
 export function hallWalls(b: Box): Box[] {
   const mid = (b.x0 + b.x1) / 2, d = doorOf(b);
   return [
-    { ...b, x1: b.x0 + 0.3 }, { ...b, x0: b.x1 - 0.3 },
+    // l'ala usa il muro della sala grande e ci aggiunge solo il tratto che sporge verso la piazza
+    b === WING ? { ...b, x1: b.x0 + 0.3, z0: MUSEUM.z1 } : { ...b, x1: b.x0 + 0.3 },
+    ...(b === MUSEUM ? [{ ...b, x0: b.x1 - 0.3, z1: ARCH.z - ARCH.half }, { ...b, x0: b.x1 - 0.3, z0: ARCH.z + ARCH.half }] : [{ ...b, x0: b.x1 - 0.3 }]),
     { ...b, z1: b.z0 + 0.3 },
     { ...b, z0: b.z1 - 0.3, x1: mid - d }, { ...b, z0: b.z1 - 0.3, x0: mid + d },
   ];
 }
 /** Bancone del magazzino. */
 export const STORE_DESK: Box = { x0: -10.4, x1: -5.6, z0: -21, z1: -20.1 };
-/** Teche della Hall of Fame: [x, z, reperto]; l'ultima, al centro della sala, custodisce il pezzo unico. */
-export const CASES: [number, number, string][] = [
-  ...['eclipse-coin', 'duke-ring', 'royal-cup', 'wild-crown', 'ruby-ring'].map((k, i) => [6.15, -12.4 - i * 1.65, k] as [number, number, string]),
-  ...['oath-blade', 'aurora-pin', 'empire-plate', 'heart-lake', 'gilded-compass'].map((k, i) => [16.35, -12.4 - i * 1.65, k] as [number, number, string]),
-  [11.25, -17.4, 'three-swallows'],
+/** Sala del passato, una teca per season lungo le pareti: [x, z, verso in cui guarda]. */
+export const SEASON_CASES: [number, number, 1 | -1][] = [
+  ...[0, 1, 2, 3, 4, 5].map((i): [number, number, 1] => [6.0, -12 - i * 1.42, 1]),
+  ...[1, 2, 3, 4, 5].map((i): [number, number, -1] => [16.5, -12 - i * 1.42, -1]),
 ];
-/** Piedistalli con le sculture ai lati della sala. */
+/** Sala della season in corso: una teca per ogni pezzo unico del mese. */
+export const UNIQUE_CASES: [number, number][] = [-9.8, -11.4, -13].flatMap((z): [number, number][] => [[19.8, z], [21.7, z]]);
+/** Podio della season precedente, in fondo alla sala del passato. */
 export const PODIUM = [{x:11.25,z:-19.55,h:1.04},{x:10.15,z:-19.55,h:0.74},{x:12.35,z:-19.55,h:0.52}];
-export const PEDESTALS: [number, number, string, number][] = [[8.9, -19.8, 'marble_bust_01', 1.25], [13.6, -19.8, 'bronze_whale_statue', 0.6]];
 /** Camino della stazione, contro il muro di sinistra. */
 export const HEARTH = { x: -8.2, z: 13.35, half: 0.95 };
 /** Salotto davanti al camino: tappeto ovale e lampada a stelo. */
@@ -114,7 +119,7 @@ const POSTS: { x: number; z: number; r: number }[] = [
   ...FURNITURE.flatMap(([, x, z, a, r, , row]) => (row ?? [0]).map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r }))),
   { x: LOUNGE.lamp[0], z: LOUNGE.lamp[1], r: 0.16 }, ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })),
   ...PODIUM.map(({x,z})=>({x,z,r:0.46})),
-  ...CASES.map(([x, z]) => ({ x, z, r: 0.5 })), ...PEDESTALS.map(([x, z]) => ({ x, z, r: 0.38 })),
+  ...SEASON_CASES.flatMap(([x, z]) => [-0.25, 0.25].map((d) => ({ x, z: z + d, r: 0.42 }))), ...UNIQUE_CASES.map(([x, z]) => ({ x, z, r: 0.5 })),
   ...BEDS.arcs.flatMap(([a, b]) => Array.from({ length: 7 }, (_, i) => { const t = ((a + ((b - a) * i) / 6) * Math.PI) / 180; return { x: Math.cos(t) * BEDS.r, z: Math.sin(t) * BEDS.r, r: BEDS.half }; })),
   ...(['warehouse', 'museum'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),
   ...BENCHES.flatMap(([x, z, a]) => [-0.5, 0, 0.5].map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r: 0.3 }))),
@@ -404,6 +409,9 @@ function build(seed: number, size: Size, arena: boolean): World {
       strokes(n, grid, { x, z }, { x: x + 0.001, z }, 4.5, (k, d) => { if (shoreF[k] > 0.2) heights[k] = lerp(heights[k], b.y, smoothstep(4.5, 1.2, d)); });
     }
 
+  // l'ala della Hall of Fame arriva dove il terreno comincia a ondulare: sotto il pavimento resta piano
+  if (!arena) for (let j = Math.floor(WING.z0) - 3; j <= WING.z1; j++) for (let i = Math.floor(WING.x0); i <= WING.x1 + 3; i++)
+    heights[(j + grid) * n + i + grid] *= smoothstep(1, 3, Math.hypot(Math.max(0, i - WING.x1), Math.max(0, WING.z0 - j)));
   const w: World = {
     seed, half, grid, n, arena, heights, path, shore, paths, ponds, streams, bridges, sites, trees: [], rocks: [],
     colliders: [...(arena ? [] : COLLIDERS), ...sites.flatMap((s) => SITE_BOXES[s.kind].map(([x, z, a, b]) => turnBox(s, x, z, a, b)))], walkable: new Uint8Array(n * n),
@@ -481,7 +489,7 @@ export function bridgeAt(w: World, x: number, z: number, margin = 0): Bridge | n
 export function floorAt(w: World, x: number, z: number): number {
   const h = heightAt(w, x, z);
   if (!w.arena && x > STATION.x0 && x < STATION.x1 && z > STATION.z0 && z < STATION.z1) return h + 0.06;
-  if (!w.arena && z < -10 && z > -22 && Math.abs(x) < 18 && HALLS.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) return h + 0.05;
+  if (!w.arena && z < -7 && z > -22 && x > -12 && x < 24 && HALLS.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) return h + 0.05;
   const b = bridgeAt(w, x, z);
   return b ? Math.max(h, b.y + 0.06) : h;
 }
@@ -505,7 +513,7 @@ export function sameVillage(a: World, b: World): boolean {
   const built = (w: World) => JSON.stringify(w.colliders.filter((c) => Math.hypot((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2) < VILLAGE_R + 5)), bare = (w: World) => ![...w.trees, ...w.rocks].some((t) => inVillage(w, t.x, t.z));
   return built(a) === built(b) && bare(a) && bare(b);
 }
-export const inVillage = (w: World, x: number, z: number): boolean => !w.arena && Math.hypot(x, z) < VILLAGE_R + 1;
+export const inVillage = (w: World, x: number, z: number): boolean => !w.arena && (Math.hypot(x, z) < VILLAGE_R + 1 || (x > WING.x0 && x < WING.x1 && z > WING.z0 && z < WING.z1));
 
 function floodWalkable(w: World): void {
   const { n, grid, half, walkable } = w, open = new Uint8Array(n * n);
@@ -540,7 +548,7 @@ export const DIG_GAP = 0.2, BURY_GAP = 0.6;
 export function solidGap(w: World, trees: TreeIndex, x: number, z: number): number {
   let g = 1;
   for (const t of trees.near(x, z, 5.5)) g = Math.min(g, Math.hypot(t.x - x, t.z - z) - footprint(t));
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [MONUMENT, WELL, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 3) for (const p of [MONUMENT, WELL, ...POSTS]) g = Math.min(g, Math.hypot(p.x - x, p.z - z) - p.r);
   for (const c of trees.caddies.values()) if (Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3) for (const e of caddyEnds(c)) g = Math.min(g, Math.hypot(e.x - x, e.z - z) - CADDY.r);
   for (const b of trees.boxes(x, z)) {
     const dx = Math.max(b.x0 - x, x - b.x1), dz = Math.max(b.z0 - z, z - b.z1);
@@ -680,7 +688,7 @@ export function collide(w: World, trees: TreeIndex, x: number, z: number, r = 0.
     if (l < 1e-3) break;
     x += (gx / l) * (0.04 - s); z += (gz / l) * (0.04 - s);
   }
-  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 2) for (const p of [MONUMENT, WELL, ...POSTS]) round(p.x, p.z, p.r);
+  if (!w.arena && Math.hypot(x, z) < VILLAGE_R + 3) for (const p of [MONUMENT, WELL, ...POSTS]) round(p.x, p.z, p.r);
   for (const b of trees.boxes(x, z)) {
     const px = clamp(x, b.x0, b.x1), pz = clamp(z, b.z0, b.z1);
     if (px === x && pz === z) {

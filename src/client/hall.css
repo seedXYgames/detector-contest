@@ -1,0 +1,20 @@
+.hall { display: grid; gap: 12px; margin-bottom: 16px; }
+.hall h3, .hall h4 { margin: 0; }
+.hall-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: linear-gradient(112deg, #183d3b, #24534f); color: #fff3d4; border: 2px solid #12312e; border-radius: 12px; padding: 14px 18px; box-shadow: inset 0 0 0 3px #cc995963; }
+.hall-head h3 { color: inherit; font: bold 1.5em Georgia, serif; }
+.hall-head h3::first-letter { text-transform: uppercase; }
+.hall-head small { display: block; letter-spacing: .14em; color: #e3c28e; }
+.hall-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.hall-facts div { background: #fffaf0; border: 2px solid #d8c199; border-radius: 10px; padding: 8px 10px; }
+.hall-facts small { display: block; } .hall-facts b { font-size: 17px; }
+.hall-shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.hall-shelf div { display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; background: #fff3cc; border: 2px solid #e0a81a; border-radius: 10px; padding: 8px; }
+.hall-shelf .gap { background: #efe4c9; border: 2px dashed #b9a578; }
+.hall-shelf i { width: 44px; height: 44px; display: grid; place-items: center; font: bold 24px Georgia, serif; color: #8a744a; }
+.hall-shelf b { font-size: 13px; line-height: 1.2; }
+.hall-ranks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.hall-case { display: grid; gap: 8px; background: #fffaf0; border: 2px solid #d8c199; border-radius: 12px; padding: 12px; }
+.hall-case .line { justify-content: space-between; margin: 0; }
+.hall-site { margin: 0; padding: 14px; border: 2px solid #1d1f22; border-radius: 12px; background: linear-gradient(#fff6dcf2, #fff6dcf2) padding-box, repeating-linear-gradient(-45deg, #1d1f22 0 12px, #e0a93f 12px 24px) border-box; border: 6px solid transparent; }
+/* le cronache della season attuale restano su quella: le altre si leggono da «Season passate» */
+.hall + .chron .chron-head select { display: none; }

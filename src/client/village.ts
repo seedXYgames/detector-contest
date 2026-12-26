@@ -5,7 +5,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { BEDS, BENCHES, CASES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, LOUNGE, MUSEUM, PODIUM, PEDESTALS, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, type KeeperId } from '../shared/world';
+import { ARCH, BEDS, BENCHES, COLUMNS, doorOf, DUNGEON, FURNITURE, HEARTH, KEEPER_AT, LAMPS, LOUNGE, MUSEUM, PODIUM, PLANTERS, PARKING, PORCH, STALL, STATION, STORE_DESK, TOWERS, WAREHOUSE, WELL, WING, type KeeperId } from '../shared/world';
 import { detectorParts } from './detectors';
 import { probeParts } from './tools';
 import { DETECTORS, PINPOINTERS } from '../shared/catalog';
@@ -16,7 +16,6 @@ import { column, gable, gableWall, lathe, sash, slab, wall, type Hole, type Roof
 import { airy } from './matter';
 import { Props, type Prop } from './props';
 import { BUILD } from './realAssets';
-import { Relics } from './relics';
 import { SurfacePlugin } from './surface';
 import lettering from './assets/fonts/cinzel.woff2?url';
 
@@ -25,19 +24,24 @@ const CREAM = 0xe9dcc0, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DAR
 const GRAIL = 2.35;
 const KEEP = 0x99917f, SLATE = 0x5f6b70, SLATE_PLUM = 0x5c5566, OAK = 0x5a4030, BRICK = 0xa8674c, SOIL = 0x3d2a1c, BEAM = 0x553522, PARQUET = 0xb98a5a, MARBLE = 0xe2dccb, PALE = 0xf0ebdd, BARN = 0x5d7a70, PLANK = 0xb98d5e, COUNTER_RED = 0x9a4a3a, PLUM = 0x5a3d6b, WHITE = 0xf2ecdc, GOLD = 0xd8b04c, VELVET = 0x6d1f2c, GREEN = 0x2f4a3c;
 
+/** Tinte degli arredi delle sale. */
+export const HALL_TINTS = { MARBLE, PALE, BEAM, OAK, GOLD, VELVET, GREEN, PLANK, WHITE, HONEY };
+/** Colore → materiale fotografico degli edifici. */
+export const coated = (g: Geo): Geo => g.paint(BUILD.plank, TEAL, PLUM, COUNTER_RED, BARN, WHITE).paint(BUILD.log, WOOD, DARK, 0xd9b27a, 0xc79a62, COPPER).paint(BUILD.stone, STONE, KEEP, 0x7d7880).paint(BUILD.tile, ROOF).paint(BUILD.slate, SLATE, SLATE_PLUM)
+      .paint(BUILD.plaster, CREAM, PLASTER).paint(BUILD.floor, PLANK).paint(BUILD.cloth, 0x8c3b3b, HONEY, VELVET, GREEN).paint(BUILD.door, OAK).paint(BUILD.brick, BRICK).paint(BUILD.ashlar, MARBLE, PALE).paint(BUILD.parquet, PARQUET).paint(BUILD.trim, BEAM);
+
 export class Village {
   private signs: { mesh: Mesh; tex: DynamicTexture; key: Key; look: SignLook }[] = [];
-  private lit: StandardMaterial; private glass: StandardMaterial;
-   private relics: Relics;
+  /** Materiali degli edifici: li usano anche gli allestimenti della Hall of Fame. */
+  readonly stone: StandardMaterial; readonly lit: StandardMaterial; readonly glass: StandardMaterial;
   readonly meshes: Mesh[] = [];
 
   constructor(private scene: Scene) {
-    const mat = airy('village', scene, 0.35); mat.specularColor.set(0.05, 0.05, 0.05); new SurfacePlugin(mat);
+    const mat = this.stone = airy('village', scene, 0.35); mat.specularColor.set(0.05, 0.05, 0.05); new SurfacePlugin(mat);
     const g = new Geo(11), lit = new Geo(3), glass = new Geo(4); g.jit = 0.035;
-    g.paint(BUILD.plank, TEAL, PLUM, COUNTER_RED, BARN, WHITE).paint(BUILD.log, WOOD, DARK, 0xd9b27a, 0xc79a62, COPPER).paint(BUILD.stone, STONE, KEEP, 0x7d7880).paint(BUILD.tile, ROOF).paint(BUILD.slate, SLATE, SLATE_PLUM)
-      .paint(BUILD.plaster, CREAM, PLASTER).paint(BUILD.floor, PLANK).paint(BUILD.cloth, 0x8c3b3b, HONEY, VELVET, GREEN).paint(BUILD.door, OAK).paint(BUILD.brick, BRICK).paint(BUILD.ashlar, MARBLE, PALE).paint(BUILD.parquet, PARQUET).paint(BUILD.trim, BEAM);
+    coated(g);
     const props: Prop[] = this.goods();
-    this.station(g, lit, glass); this.warehouse(g, lit, glass); this.museum(g, lit, glass, props); this.dungeon(g, lit, props); this.square(g, lit, props);
+    this.station(g, lit, glass); this.warehouse(g, lit, glass); this.museum(g, lit, glass, props); this.wing(g, lit, glass, props); this.dungeon(g, lit, props); this.square(g, lit, props);
     this.add(g.build('village', scene, mat));
     this.meshes.push(...new Props(scene, props).meshes);
     this.lit = new StandardMaterial('lit', scene);
@@ -48,12 +52,14 @@ export class Village {
     this.glass.alpha = 0.3; this.glass.specularColor.set(0.9, 0.9, 0.85); this.glass.specularPower = 90; this.glass.maxSimultaneousLights = 8; this.glass.backFaceCulling = false;
     const panes = glass.build('glass', scene, this.glass); panes.freezeWorldMatrix(); this.panes = panes;
     this.meshes.push(...new Monument(scene, mat).meshes);
-    this.relics = new Relics(scene);
 
     const wood: SignLook = { board: '#3a2418', edge: '#c8963f', ink: '#f3d58a' }, stone: SignLook = { board: '', edge: '', ink: '#7a5a1e' };
     this.sign('station', 0, 3.72, 6.28, 3.3, 0.6, 0, wood);
     this.sign('warehouse', -8, 2.94, WAREHOUSE.z1 + 0.13, 3.5, 0.52, Math.PI, wood);
     this.sign('museum', 11.25, 4.5, -8.42, 7.4, 0.56, Math.PI, stone);
+    // ingressi delle due sale: ala sulla piazza, arco visto dalle due parti
+    this.sign('seasonNow', (WING.x0 + WING.x1) / 2, 3.62, WING.z1 + 0.13, 4.6, 0.5, Math.PI, stone);
+    this.sign('seasonNow', MUSEUM.x1 - 0.4, 3.3, ARCH.z, 2.1, 0.4, Math.PI / 2, wood); this.sign('seasonPast', WING.x0 + 0.1, 3.3, ARCH.z, 2.1, 0.4, -Math.PI / 2, wood);
     this.sign('dungeon', DUNGEON.x1 + 0.34, 3.86, -6, 2.9, 0.56, -Math.PI / 2, { board: '#241d1b', edge: '#8c6a3a', ink: '#e8c06a' });
     this.sign('tools', -5.4, 2.82, 17.6, 3.7, 0.5, 0, wood); this.sign('wear', 5.4, 2.82, 17.6, 3.7, 0.5, 0, wood);
     this.sign('ledger', 0, 2.6, 17.6, 3, 0.44, 0, wood);
@@ -61,7 +67,7 @@ export class Village {
     const engraved: SignLook = { board: '', edge: '', ink: '#e8c06a' };
     (['graalTitle', 'graalOf', 'graalYear'] as const).forEach((k, i) => this.sign(k, 0, PLAQUE.lines[i], PLAQUE.z, PLAQUE.w, PLAQUE.h, 0, engraved));
     this.sign('caddyPark', STATION.x1 + 0.16, 2.72, 12.4, 2.3, 0.46, -Math.PI / 2, wood);
-    this.paintings();
+    this.painting();
     this.relabel();
     const face = new FontFace('Cinzel', `url(${lettering})`, { weight: '800' });
     face.load().then((f) => { document.fonts.add(f); this.relabel(); }, () => undefined);
@@ -276,16 +282,21 @@ export class Village {
     g.box(cx, 0.015, cz, x1 - x0, 0.06, z1 - z0, PARQUET); g.box(cx, 0.03, (z1 + porch) / 2 - 0.1, x1 - x0 + 0.3, 0.06, porch - z1 + 0.5, MARBLE); g.box(cx, 0.015, porch + 0.35, x1 - x0 + 0.9, 0.03, 0.7, MARBLE);
     const door: Hole = { c: cx, w: d * 2, y0: 0, y1: 3.15 }, front: Hole[] = [-1, 1].map((s) => ({ c: cx + s * 3.85, w: 1.45, y0: 1.2, y1: 3.1 })), side: Hole[] = [-12.8, -15.5, -18.2].map((c) => ({ c, w: 1.5, y0: 2.75, y1: 3.75 }));
     wall(g, 'x', z1 - T / 2, x0, x1, 0, H + 0.6, T, MARBLE, [door, ...front]); wall(g, 'x', z0 + T / 2, x0, x1, 0, H + 0.6, T, MARBLE);
-    for (const x of [x0 + T / 2, x1 - T / 2]) wall(g, 'z', x, z0 + T, z1 - T, 0, H + 0.6, T, MARBLE, side);
+    const east = [{ c: ARCH.z, w: ARCH.half * 2, y0: 0, y1: ARCH.h }, side[2]];
+    wall(g, 'z', x0 + T / 2, z0 + T, z1 - T, 0, H + 0.6, T, MARBLE, side); wall(g, 'z', x1 - T / 2, z0 + T, z1 - T, 0, H + 0.6, T, MARBLE, east);
     const look: Sash = { frame: WHITE, sill: PALE };
     for (const h of front) sash(g, glass, h.c, z1, 0, { ...h, c: 0 }, T, look, 2, 4);
-    for (const s of [-1, 1]) for (const h of side) sash(g, glass, s < 0 ? x0 : x1, h.c, (s * Math.PI) / 2, { ...h, c: 0 }, T, look, 3, 1);
+    for (const s of [-1, 1]) for (const h of s < 0 ? side : side.slice(2)) sash(g, glass, s < 0 ? x0 : x1, h.c, (s * Math.PI) / 2, { ...h, c: 0 }, T, look, 3, 1);
     // zoccolo, lesene, cornicione
-    for (const s of [-1, 1]) { const x = s < 0 ? x0 : x1; g.box(x, 0.3, cz, 0.16, 0.6, z1 - z0 + 0.16, PALE); g.box(cx + s * 3.9, 0.3, z1, 4.7, 0.6, 0.16, PALE); for (const z of [z1 - 0.3, -14.15, -16.85, z0 + 0.3]) { g.box(x, 2.3, z, 0.18, 3.7, 0.55, PALE); g.box(x, 4.08, z, 0.26, 0.16, 0.66, PALE); } }
+    for (const s of [-1, 1]) {
+      // sul fianco destro il muro è libero solo oltre l'ala
+      const x = s < 0 ? x0 : x1, end = s < 0 ? z1 + 0.08 : WING.z0;
+      g.box(x, 0.3, (z0 - 0.08 + end) / 2, 0.16, 0.6, end - z0 + 0.08, PALE); g.box(cx + s * 3.9, 0.3, z1, 4.7, 0.6, 0.16, PALE);
+      for (const z of s < 0 ? [z1 - 0.3, -14.15, -16.85, z0 + 0.3] : [-16.85, z0 + 0.3]) { g.box(x, 2.3, z, 0.18, 3.7, 0.55, PALE); g.box(x, 4.08, z, 0.26, 0.16, 0.66, PALE); }
+    }
     g.box(cx, 0.3, z0, x1 - x0 + 0.16, 0.6, 0.16, PALE);
     // portale
-    for (const s of [-1, 1]) { g.box(cx + s * (d + 0.14), 1.58, z1 + 0.04, 0.3, 3.16, 0.24, PALE); g.box(cx + s * (d - 0.06), 1.55, z1 - 0.62, 0.07, 3.05, 0.95, BEAM); for (const y of [0.55, 1.55, 2.5]) g.box(cx + s * (d - 0.1), y, z1 - 0.62, 0.05, 0.72, 0.7, OAK); g.sphere(cx + s * (d - 0.17), 1.2, z1 - 0.98, 0.05, 0.05, 0.05, GOLD, 8, 6); }
-    g.box(cx, 3.28, z1 + 0.04, d * 2 + 0.62, 0.26, 0.24, PALE); g.box(cx, 3.46, z1 + 0.09, d * 2 + 0.9, 0.1, 0.36, PALE);
+    this.portal(g, cx, z1, d);
     // colonne, trabeazione e timpano
     for (const [x, z] of COLUMNS) column(g, x, z, 0.06, 4.05, 0.31, PALE);
     const w = x1 - x0 + 0.5, zc = (z1 + porch) / 2, zd = porch - z1;
@@ -306,7 +317,9 @@ export class Village {
 
     // sala: pareti rivestite, cornice, soffitto a cassettoni con lucernario
     const panel = (x: number, z: number, sx: number, sz: number) => { const X = sx < 0.1, a = X ? 0.05 : sx, b = X ? sz : 0.05; g.box(x, 0.5, z, a, 0.92, b, BEAM); g.box(x, 1.8, z, X ? 0.03 : sx, 1.66, X ? sz : 0.03, GREEN); g.box(x, 0.98, z, X ? 0.09 : sx, 0.07, X ? sz : 0.09, BEAM); g.box(x, 2.66, z, X ? 0.08 : sx, 0.07, X ? sz : 0.08, GOLD); };
-    for (const x of [x0 + T + 0.02, x1 - T - 0.02]) panel(x, cz, 0, z1 - z0 - 0.62);
+    const jamb = ARCH.z - ARCH.half - 0.1;
+    panel(x0 + T + 0.02, cz, 0, z1 - z0 - 0.62); panel(x1 - T - 0.02, (z0 + T + jamb) / 2, 0, jamb - z0 - T);
+    this.arch(g);
     panel(cx, z0 + T + 0.02, x1 - x0 - 0.62, 0);
     g.box(cx, H + 0.06, cz, x1 - x0 - 0.5, 0.1, z1 - z0 - 0.5, PALE);
     for (let i = 0; i <= 5; i++) g.box(x0 + 0.4 + ((x1 - x0 - 0.8) * i) / 5, H - 0.06, cz, 0.22, 0.18, z1 - z0 - 0.6, BEAM); for (let i = 0; i <= 4; i++) g.box(cx, H - 0.055, z0 + 0.4 + ((z1 - z0 - 0.8) * i) / 4, x1 - x0 - 0.6, 0.16, 0.22, BEAM);
@@ -314,25 +327,51 @@ export class Village {
     // tappeto con cordoni: finisce prima della soglia di marmo e le sta sopra, altrimenti i due piani sfarfallano
     g.box(cx, 0.06, -13.32, 2.2, 0.03, 4.76, VELVET); for (const s of [-1, 1]) g.box(cx + s * 1.0, 0.068, -13.32, 0.07, 0.03, 4.76, GOLD);
     for (const s of [-1, 1]) { const p = [-16.2, -18.6].map((z) => [cx + s * 1.15, z] as const); for (const [x, z] of p) lathe(g, x, z, [[0.13, 0.05], [0.13, 0.08], [0.025, 0.12], [0.025, 0.86], [0.05, 0.9], [0, 0.96]], GOLD, 12); for (let i = 0; i < 8; i++) { const a = i / 8, b = (i + 1) / 8, y = (k: number) => 0.84 - 0.28 * Math.sin(k * Math.PI), z = (k: number) => p[0][1] + (p[1][1] - p[0][1]) * k; g.beam([p[0][0], y(a), z(a)], [p[0][0], y(b), z(b)], 0.045, VELVET); } }
-    // teche
-    for (const [x, z, key] of CASES) {
-      const big = key === 'three-swallows', s = big ? 0.92 : 0.8, h = big ? 1.05 : 0.92, tall = big ? 0.85 : 0.66;
-      g.box(x, 0.09, z, s + 0.08, 0.1, s + 0.08, PALE); g.box(x, h / 2 + 0.05, z, s - 0.06, h - 0.1, s - 0.06, BEAM); g.box(x, h, z, s + 0.04, 0.07, s + 0.04, PALE); g.box(x, h + 0.05, z, s - 0.08, 0.05, s - 0.08, big ? VELVET : GREEN);
-      for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(x + (a * (s - 0.03)) / 2, h + tall / 2, z + (b * (s - 0.03)) / 2, 0.022, tall, 0.022, GOLD);
-      for (const a of [-1, 1]) { g.box(x, h + tall, z + (a * (s - 0.03)) / 2, s, 0.03, 0.03, GOLD); g.box(x + (a * (s - 0.03)) / 2, h + tall, z, 0.03, 0.03, s, GOLD); }
-      glass.box(x, h + tall / 2 + 0.03, z, s - 0.05, tall - 0.04, s - 0.05, 0xd8ecee); for (const a of [-1, 1]) lit.box(x, h + tall - 0.03, z + a * (s / 2 - 0.05), s - 0.12, 0.018, 0.018, 0xfff0cc);
-      const side = big ? 0 : x < cx ? 1 : -1; if (side) g.box(x + side * (s / 2 - 0.02), 0.72, z, 0.03, 0.16, 0.36, GOLD); else g.box(x, 0.82, z + s / 2 - 0.02, 0.4, 0.16, 0.03, GOLD);
-    }
     for(const [i,{x,z,h}] of PODIUM.entries()) {
       g.box(x,h/2,z,0.94,h,0.88,MARBLE);
       g.box(x,h,z,1,0.08,0.94,[GOLD,WHITE,0xb8733a][i]);
       for(let j=0;j<=i;j++) g.box(x+(j-i/2)*0.085,h/2,z+0.45,0.04,0.2,0.03,BEAM);
     }
-    for (const [x, z, model, scale] of PEDESTALS) { g.box(x, 0.1, z, 0.66, 0.12, 0.66, PALE); g.box(x, 0.5, z, 0.52, 0.8, 0.52, MARBLE); g.box(x, 0.94, z, 0.62, 0.08, 0.62, PALE); props.push({ model, x, y: 0.98, z, yaw: 0, scale }); }
     const hang = (model: string, x: number, y: number, z: number, yaw: number, scale: number) => props.push({ model, x, y, z, yaw, scale });
-    const wz = z0 + T + 0.05; hang('fancy_picture_frame_02', 7.3, 1.35, wz, 0, 1.35); hang('fancy_picture_frame_02', cx, 1.42, wz, 0, GRAIL); hang('fancy_picture_frame_02', 15.2, 1.35, wz, 0, 1.35);
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) hang(i % 2 ? 'hanging_picture_frame_02' : 'hanging_picture_frame_03', s < 0 ? x0 + T + 0.05 : x1 - T - 0.05, i % 2 ? 1.78 : 1.72, -13.22 - i * 1.65, (-s * Math.PI) / 2, i % 2 ? 1.2 : 1.35);
+    const wz = z0 + T + 0.05; hang('fancy_picture_frame_02', cx, 1.42, wz, 0, GRAIL);
     for (const z of [-13, -17.4]) { hang('lantern_chandelier_01', cx, 3.05, z, 0.3, 1.15); lit.sphere(cx, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
+  }
+
+  /** Portale di pietra con i battenti di quercia aperti verso l'interno; `d` = metà della luce. */
+  private portal(g: Geo, cx: number, z1: number, d: number): void {
+    for (const s of [-1, 1]) { g.box(cx + s * (d + 0.14), 1.58, z1 + 0.04, 0.3, 3.16, 0.24, PALE); g.box(cx + s * (d - 0.06), 1.55, z1 - 0.62, 0.07, 3.05, 0.95, BEAM); for (const y of [0.55, 1.55, 2.5]) g.box(cx + s * (d - 0.1), y, z1 - 0.62, 0.05, 0.72, 0.7, OAK); g.sphere(cx + s * (d - 0.17), 1.2, z1 - 0.98, 0.05, 0.05, 0.05, GOLD, 8, 6); }
+    g.box(cx, 3.28, z1 + 0.04, d * 2 + 0.62, 0.26, 0.24, PALE); g.box(cx, 3.46, z1 + 0.09, d * 2 + 0.9, 0.1, 0.36, PALE);
+  }
+  /** Arco fra le due sale: stipiti, architrave e soglia di marmo. */
+  private arch(g: Geo): void {
+    const { z, half, h } = ARCH, x = MUSEUM.x1 - 0.15;
+    for (const s of [-1, 1]) g.box(x, h / 2, z + s * (half + 0.02), 0.44, h, 0.14, PALE);
+    g.box(x, h + 0.06, z, 0.44, 0.2, half * 2 + 0.3, PALE); g.box(x, 0.045, z, 0.6, 0.05, half * 2, MARBLE);
+  }
+
+  /** Ala della season in corso: sala bassa di marmo addossata alla Hall of Fame. Le pareti di fondo e di destra sono per le tavole. */
+  private wing(g: Geo, lit: Geo, glass: Geo, props: Prop[]): void {
+    const { x0, x1, z0, z1 } = WING, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = 4.2, T = 0.3, d = doorOf(WING), lip = MUSEUM.z1;
+    g.box(cx, 0.015, cz, x1 - x0, 0.06, z1 - z0, PARQUET); g.box(cx, 0.02, z1 + 0.45, d * 2 + 1.2, 0.05, 0.9, MARBLE);
+    const front: Hole[] = [-1, 1].map((s) => ({ c: cx + s * 2.2, w: 1, y0: 1.2, y1: 3 }));
+    wall(g, 'x', z1 - T / 2, x0, x1, 0, H + 0.4, T, MARBLE, [{ c: cx, w: d * 2, y0: 0, y1: 3.15 }, ...front]); wall(g, 'x', z0 + T / 2, x0, x1, 0, H + 0.4, T, MARBLE);
+    wall(g, 'z', x1 - T / 2, z0 + T, z1 - T, 0, H + 0.4, T, MARBLE); wall(g, 'z', x0 + T / 2, lip, z1 - T, 0, H + 0.4, T, MARBLE);
+    for (const h of front) sash(g, glass, h.c, z1, 0, { ...h, c: 0 }, T, { frame: WHITE, sill: PALE }, 2, 4);
+    // zoccolo, lesene, cornicione e tetto basso
+    g.box(x1, 0.3, cz, 0.16, 0.6, z1 - z0 + 0.16, PALE); g.box(cx, 0.3, z0, x1 - x0 + 0.16, 0.6, 0.16, PALE); g.box(x0, 0.3, (lip + z1) / 2, 0.16, 0.6, z1 - lip, PALE);
+    for (const s of [-1, 1]) g.box(cx + s * 2.24, 0.3, z1, 2.02, 0.6, 0.16, PALE);
+    for (const z of [z0 + 0.3, -13, -10, z1 - 0.3]) { g.box(x1, 2.2, z, 0.18, 3.7, 0.55, PALE); g.box(x1, 4.02, z, 0.26, 0.16, 0.66, PALE); }
+    g.box(cx + 0.1, 4.6, cz, x1 - x0 + 0.3, 0.2, z1 - z0 + 0.5, PALE); g.box(cx + 0.1, 4.44, cz, x1 - x0 + 0.1, 0.14, z1 - z0 + 0.26, PALE);
+    g.frustum(cx, cz, 4.7, x1 - x0, z1 - z0, 5.02, x1 - x0 - 3, z1 - z0 - 3, SLATE_PLUM);
+    this.portal(g, cx, z1, d);
+    // sala: pareti rivestite come nella sala grande, soffitto chiaro e due lampadari
+    const inner = (x: number, z: number, sx: number, sz: number) => { const X = sx === 0, a = X ? 0.05 : sx, b = X ? sz : 0.05; g.box(x, 0.5, z, a, 0.92, b, BEAM); g.box(x, 2.5, z, X ? 0.03 : sx, 3.1, X ? sz : 0.03, GREEN); g.box(x, 0.98, z, X ? 0.09 : sx, 0.07, X ? sz : 0.09, BEAM); g.box(x, 4.03, z, X ? 0.08 : sx, 0.07, X ? sz : 0.08, GOLD); };
+    inner(x1 - T - 0.02, cz, 0, z1 - z0 - 0.62); inner(cx, z0 + T + 0.02, x1 - x0 - 0.32, 0);
+    const s0 = ARCH.z - ARCH.half - 0.1; inner(x0 + 0.02, (z0 + T + s0) / 2, 0, s0 - z0 - T); inner(x0 + T + 0.02, (lip + z1 - T) / 2, 0, z1 - T - lip);
+    g.box(cx, H + 0.06, cz, x1 - x0 - 0.1, 0.1, z1 - z0 - 0.5, PALE);
+    for (let i = 0; i <= 3; i++) g.box(cx, H - 0.05, z0 + 0.45 + ((z1 - z0 - 0.9) * i) / 3, x1 - x0 - 0.3, 0.16, 0.2, BEAM);
+    for (const z of [-9.9, -13.4]) { props.push({ model: 'lantern_chandelier_01', x: cx, y: 3.05, z, yaw: 0.3, scale: 1.15 }); lit.sphere(cx, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
+    g.box(cx, 0.055, cz + 0.1, 3.6, 0.03, 5.8, GREEN); for (const s of [-1, 1]) g.box(cx + s * 1.72, 0.064, cz + 0.1, 0.06, 0.03, 5.8, GOLD);
   }
 
   /** Dungeon: corpo di guardia fra due torri merlate, portone di quercia, trofei di metal detector. */
@@ -499,28 +538,13 @@ export class Village {
     return out;
   }
 
-  /** Tele dentro le cornici della Hall of Fame: i paesaggi della valle. */
-  private paintings(): void {
-    const tex = new DynamicTexture('paintings', { width: 1024, height: 512 }, this.scene, true), c = tex.getContext() as unknown as CanvasRenderingContext2D;
-    [['#e8b27a', '#8d6f86', '#4d5a72', '#5d6b3c'], ['#a9c6d6', '#7c94a8', '#4c6b70', '#7d8a45']].forEach(([sky, far, near, field], k) => {
-      const x0 = k * 512, q = c.createLinearGradient(0, 0, 0, 340); q.addColorStop(0, k ? '#6f97b8' : '#5a5f8c'); q.addColorStop(1, sky);
-      c.save(); c.beginPath(); c.rect(x0, 0, 512, 512); c.clip(); c.fillStyle = q; c.fillRect(x0, 0, 512, 512);
-      c.fillStyle = '#fff2cf'; c.beginPath(); c.arc(x0 + (k ? 380 : 140), 190, 26, 0, 7); c.fill();
-      [[far, 250, 90, 0.021], [near, 310, 60, 0.034], [field, 380, 18, 0.013]].forEach(([col, y, a, f], j) => { c.fillStyle = col as string; c.beginPath(); c.moveTo(x0, 512); for (let x = 0; x <= 512; x += 8) c.lineTo(x0 + x, (y as number) - Math.abs(Math.sin(x * (f as number) + j * 2 + k)) * (a as number) - Math.sin(x * 0.11 + j) * 6); c.lineTo(x0 + 512, 512); c.fill(); });
-      c.fillStyle = '#2f4433'; for (let i = 0; i < 26; i++) { const x = x0 + ((i * 83) % 512), y = 400 + ((i * 37) % 70), h = 40 + ((i * 29) % 50); c.beginPath(); c.moveTo(x, y - h); c.lineTo(x + h * 0.22, y); c.lineTo(x - h * 0.22, y); c.fill(); }
-      // pennellate
-      for (let i = 0; i < 1500; i++) { const x = (i * 197) % 512, y = (i * 311) % 512; c.fillStyle = i % 2 ? '#ffffff12' : '#00000012'; c.fillRect(x0 + x, y, 14 + (i % 9), 2 + (i % 3)); }
-      c.restore();
-    });
-    tex.update();
-    const mat = new StandardMaterial('paintings', this.scene); mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.emissiveColor.set(0.25, 0.25, 0.25); mat.specularColor.set(0.04, 0.04, 0.04); mat.maxSimultaneousLights = 8; mat.backFaceCulling = false;
-    const p: number[] = [], u: number[] = [], id: number[] = [], n: number[] = [], z = MUSEUM.z0 + 0.36;
+  /** Tela dentro la cornice della Hall of Fame. */
+  private painting(): void {
+    const z = MUSEUM.z0 + 0.36;
     // al centro della parete, il Ritrovamento del Santo Graal
     const art = new StandardMaterial('grail', this.scene), pic = new Texture('./textures/grail.webp', this.scene), gv = new VertexData(), gm = new Mesh('grail', this.scene), a = 0.285 * GRAIL, y0 = 1.42 + 0.07 * GRAIL, y1 = 1.42 + 0.685 * GRAIL, X = (MUSEUM.x0 + MUSEUM.x1) / 2, Z = z + 0.028;
     pic.anisotropicFilteringLevel = 8; art.diffuseTexture = pic; art.emissiveTexture = pic; art.emissiveColor.set(0.4, 0.4, 0.4); art.specularColor.set(0.05, 0.05, 0.05); art.maxSimultaneousLights = 8; art.backFaceCulling = false;
     gv.positions = [X + a, y0, Z, X - a, y0, Z, X - a, y1, Z, X + a, y1, Z]; gv.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; gv.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]; gv.indices = [0, 1, 2, 0, 2, 3]; gv.applyToMesh(gm); gm.material = art; gm.isPickable = false; this.add(gm);
-    [[7.3, 0], [15.2, 1]].forEach(([x, k], i) => { p.push(x + 0.385, 1.44, z, x - 0.385, 1.44, z, x - 0.385, 2.28, z, x + 0.385, 2.28, z); u.push(k * 0.5 + 0.1, 0, k * 0.5 + 0.4, 0, k * 0.5 + 0.4, 1, k * 0.5 + 0.1, 1); n.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1); id.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
-    const m = new Mesh('paintings', this.scene), vd = new VertexData(); vd.positions = p; vd.uvs = u; vd.normals = n; vd.indices = id; vd.applyToMesh(m); m.material = mat; m.isPickable = false; this.add(m);
   }
 
   private sign(key: Key, x: number, y: number, z: number, w: number, h: number, ry: number, look: SignLook): void {
@@ -537,7 +561,6 @@ export class Village {
   }
   /** Ridisegna le insegne nella lingua scelta: lettere d'oro incise nel legno o nella pietra. */
   relabel(): void {
-    this.relics.relabel();
     for (const s of this.signs) {
       const c = s.tex.getContext() as unknown as CanvasRenderingContext2D, { width: w, height: h } = s.tex.getSize(), { board, edge, ink } = s.look;
       c.clearRect(0, 0, w, h);
@@ -558,11 +581,10 @@ export class Village {
     }
   }
   /** Nelle arene il villaggio non c'è. */
-  setVisible(on: boolean): void { for (const m of [...this.meshes, this.panes]) m.setEnabled(on); for (const s of this.signs) s.mesh.setEnabled(on); this.relics.setVisible(on); }
-  update(day: number, dt = 0): void {
+  setVisible(on: boolean): void { for (const m of [...this.meshes, this.panes]) m.setEnabled(on); for (const s of this.signs) s.mesh.setEnabled(on); }
+  update(day: number): void {
     const night = 1 - day, k = 0.35 + 0.65 * night;
     this.lit.emissiveColor.set(0.95 * k, 0.72 * k, 0.38 * k); this.glass.emissiveColor.set(0.1 + 0.85 * night, 0.12 + 0.5 * night, 0.13 + 0.12 * night);
-    this.relics.update(dt);
   }
 }
 interface SignLook { /** vuoto = lettere direttamente sulla pietra */ board: string; edge: string; ink: string }

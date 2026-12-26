@@ -3,7 +3,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { MUSEUM, heightAt, type TreeIndex, type World, type Vec2 } from '../shared/world';
+import { WING, heightAt, type TreeIndex, type World, type Vec2 } from '../shared/world';
 import { roman, type Page, type Stone } from '../shared/lore';
 import { relief } from './engraving';
 import { punch } from './metalwork';
@@ -24,16 +24,18 @@ export class Antiquity {
     private cast: (m: Mesh) => void,
   ) {
     for (const side of [-1, 1]) {
-      const m = CreatePlane('copper wall', { width: 5.6, height: 1.75 }, scene);
-      const tex = new DynamicTexture('chronicle', { width: 1280, height: 400 }, scene, true);
+      const m = CreatePlane('copper wall', { width: 5.9, height: 2.16 }, scene);
+      const tex = new DynamicTexture('chronicle', { width: 1600, height: 586 }, scene, true);
       const metal = new StandardMaterial('engraved', scene);
       metal.diffuseTexture = tex;
       metal.emissiveTexture = tex;
       metal.emissiveColor.set(0.35, 0.29, 0.24);
       metal.specularColor.set(0.05, 0.04, 0.03);
       m.material = metal;
-      m.position.set(side === 1 ? MUSEUM.x0 + 0.48 : MUSEUM.x1 - 0.48, 2.96, -15.7);
-      m.rotation.y = (-side * Math.PI) / 2;
+      // i racconti sulla parete di fondo, di fronte all'ingresso; le figure su quella di destra
+      if (side < 0) m.position.set((WING.x0 + WING.x1) / 2, 2.4, WING.z0 + 0.41);
+      else m.position.set(WING.x1 - 0.41, 2.4, (WING.z0 + WING.z1) / 2);
+      m.rotation.y = side < 0 ? Math.PI : Math.PI / 2;
       m.isPickable = false;
       m.setEnabled(false);
       this.walls.push({ m, tex });
@@ -56,26 +58,26 @@ export class Antiquity {
     for (const [side, { tex, m }] of this.walls.entries()) {
       const ctx = tex.getContext() as CanvasRenderingContext2D;
       ctx.fillStyle = '#39291f';
-      ctx.fillRect(0, 0, 1280, 400);
+      ctx.fillRect(0, 0, 1600, 586);
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#c39855';
       ctx.lineWidth = 4;
       for (let j = 0; j < 10; j++) {
         const n = side * 10 + j + 1,
           p = pages.find((x) => x.n === n),
-          x = (j % 5) * 256 + 8,
-          y = Math.floor(j / 5) * 200 + 8;
+          x = (j % 5) * 318 + 9,
+          y = Math.floor(j / 5) * 288 + 9;
         ctx.fillStyle = p ? '#cb9160' : '#241d19';
-        ctx.fillRect(x, y, 240, 184);
-        ctx.strokeRect(x, y, 240, 184);
+        ctx.fillRect(x, y, 310, 280);
+        ctx.strokeRect(x, y, 310, 280);
         ctx.fillStyle = p ? '#3c2318' : '#977953';
-        ctx.font = p ? 'bold 20px Georgia' : '40px Georgia';
-        ctx.fillText(p ? roman[n - 1] + ' · ' + p.by : roman[n - 1], x + 120, y + (p ? 172 : 106), 220);
+        ctx.font = p ? 'bold 30px Georgia' : '64px Georgia';
+        ctx.fillText(p ? roman[n - 1] + ' · ' + p.by : roman[n - 1], x + 155, y + (p ? 252 : 160), 290);
         if (p) {
           const img = new Image();
           img.onload = () => {
             if (call === this.latest) {
-              ctx.drawImage(img, x + 4, y + 2, 232, 145);
+              ctx.drawImage(img, x + 5, y + 14, 300, 188);
               tex.update();
             }
           };

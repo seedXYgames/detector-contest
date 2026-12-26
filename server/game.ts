@@ -23,6 +23,7 @@ import { Market } from './market';
 import { Lore } from './lore';
 import { tablet } from '../src/shared/lore';
 import { TARGETS } from '../src/shared/catalog';
+import { Hall } from './hall';
 import { Museum } from './museum';
 import { Social } from './social';
 import { Careers } from './career';
@@ -89,6 +90,7 @@ export class Game {
   readonly bots = new Bots(this);
   readonly lore = new Lore(this);
   readonly museum = new Museum(this);
+  readonly hall = new Hall(this);
   readonly careers = new Careers(this);
   readonly social = new Social(this);
   readonly quests = new Quests(this);
@@ -879,6 +881,7 @@ export class Game {
     lore:(s,a)=>this.lore.view(s,a.month),
     loreStones:s=>this.lore.nearby(s),
     loreWall:()=>this.lore.display(),
+    hall: () => this.hall.view(),
     lorePrint:(s,a)=>this.lore.print(s.player,str(a.serial,18)),
     replicas:(s,a)=>this.db.all('SELECT month,n FROM copper WHERE player=? ORDER BY month DESC,n',a.player==null?s.player:num(a.player)),
     bag: s => this.findsAt(s.player, 'bag'),

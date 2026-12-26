@@ -79,7 +79,7 @@ export function terrain(w: World, cx: number, cz: number, span: number, W: numbe
   for (const s of w.sites) if (near(s.x, s.z)) sign(g, s.kind, ...P(s.x, s.z));
   if (!w.arena) {
     const house = (q: Box, color: string) => { const [a, b] = P(q.x0, q.z1), [c1, d] = P(q.x1, q.z0); g.fillStyle = color; g.fillRect(a, b, c1 - a, d - b); };
-    house(STATION, '#b5533a'); house(DUNGEON, '#5b5662'); house(HALLS[0], '#5d7a70'); house(HALLS[1], '#c9b98a');
+    house(STATION, '#b5533a'); house(DUNGEON, '#5b5662'); house(HALLS[0], '#5d7a70'); house(HALLS[1], '#c9b98a'); house(HALLS[2], '#c9b98a');
   }
   return c;
 }

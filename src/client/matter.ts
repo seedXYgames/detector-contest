@@ -3,7 +3,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Scene } from '@babylonjs/core/scene';
-import { MUSEUM, STATION, WAREHOUSE } from '../shared/world';
+import { MUSEUM, STATION, WAREHOUSE, WING } from '../shared/world';
 import { torchLit } from './torch';
 
 /** Stato dell'aria, aggiornato una volta per fotogramma. `mist`: intensità, quota del suolo, deriva dei banchi. */
@@ -16,12 +16,12 @@ float aVn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(aH
 `;
 /** Sotto i tetti non nevica e non piove: stazione, magazzino, Hall of Fame con il suo portico. Lati, quota del tetto. */
 const ROOFS: [number, number, number, number, number][] = [
-  [STATION.x0 - 0.5, STATION.x1 + 0.5, STATION.z0 - 1, STATION.z1 + 1, 3.25], [WAREHOUSE.x0 - 0.5, WAREHOUSE.x1 + 0.5, WAREHOUSE.z0 - 0.5, WAREHOUSE.z1 + 0.5, 3.3], [MUSEUM.x0 - 0.5, MUSEUM.x1 + 0.5, MUSEUM.z0 - 0.5, MUSEUM.z1 + 2, 4.3],
+  [STATION.x0 - 0.5, STATION.x1 + 0.5, STATION.z0 - 1, STATION.z1 + 1, 3.25], [WAREHOUSE.x0 - 0.5, WAREHOUSE.x1 + 0.5, WAREHOUSE.z0 - 0.5, WAREHOUSE.z1 + 0.5, 3.3], [MUSEUM.x0 - 0.5, MUSEUM.x1 + 0.5, MUSEUM.z0 - 0.5, MUSEUM.z1 + 2, 4.3], [WING.x0, WING.x1 + 0.3, WING.z0 - 0.3, WING.z1 + 0.3, 4.3],
 ];
 /** Fascia in cui la neve si dirada verso i muri: da dentro a fuori dal filo del tetto, in metri. */
 const EDGE = [-0.42, 0.8] as const;
 const num = (v: number): string => v.toFixed(2);
-const UNDER_ROOF = `airA.z*max(max(${roof(ROOFS[0])},${roof(ROOFS[1])}),${roof(ROOFS[2])})`;
+const UNDER_ROOF = `airA.z*${ROOFS.map(roof).reduce((a, b) => `max(${a},${b})`)}`;
 function roof([x0, x1, z0, z1, y]: [number, number, number, number, number]): string { return `roofIn(${[x0, x1, z0, z1, y].map(num).join(',')})`; }
 /** Bordo mosso: grandi lingue di neve portate dal vento e grana fine. */
 const ROOF_GLSL = `

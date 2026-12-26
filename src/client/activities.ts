@@ -2,6 +2,9 @@
 import { Archive } from './archive';
 import { lang,label,marks } from './engraving';
 import { Community, tutorial } from './community';
+import { nowSection, pastSection } from './hallPanel';
+import type { HallView } from '../shared/hall';
+import { ARCH, WING } from '../shared/world';
 import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
 import { QUEST } from '../shared/quests';
@@ -43,12 +46,24 @@ export class Activities {
 
   // ------------------------------------------------------------ collezione
 
-  private museumTab: 'mine' | 'others' | 'seasons' | 'archive' = 'archive';
+  private museumTab: 'now' | 'past' | 'mine' | 'others' = 'now';
+  /** cronache di una season conclusa, aperte dalla sezione del passato */
+  private reading = false;
+  /** Si apre sulla sala in cui ci si trova. */
+  enterMuseum(): void { const { x, z } = this.h.me(); this.museumTab = x > WING.x0 && z > WING.z0 && z < WING.z1 ? 'now' : Math.abs(z - ARCH.z) < 9 && this.h.at('museum') ? 'past' : 'now'; this.reading = false; }
+  /** Apre la tavola di una replica nella sezione della sua season. */
+  private leaf(month: string, n: number): void { this.reading = month !== this.h.month(); this.museumTab = this.reading ? 'past' : 'now'; this.archive.open(month, n); }
   private visiting: number | null = null;
   async museum(): Promise<Node[]> {
-    const tabs = this.f.tabs([['archive',lang('Cronache','Chronicles')],['mine', t('myMuseum')], ['others', t('otherMuseums')],['seasons',t('seasons')]], this.museumTab, (v) => { this.museumTab = v; this.visiting = null; });
-    if(this.museumTab==='archive')return [tabs,...await this.archive.show(true)];
-    if(this.museumTab==='seasons') return [tabs,...await this.community.history()];
+    const tabs = this.f.tabs([['now', t('seasonNow')], ['past', t('seasonPast')], ['mine', t('myMuseum')], ['others', t('otherMuseums')]], this.museumTab, (v) => { this.museumTab = v; this.visiting = null; this.reading = false; });
+    if (this.museumTab === 'past' && this.reading) return [tabs, button(t('back'), () => { this.reading = false; this.f.redraw(); }, { class: 'small' }), ...(await this.archive.show(true))];
+    if (this.museumTab === 'now' || this.museumTab === 'past') {
+      const v = await this.read<HallView>('hall');
+      if (!v) return [tabs];
+      if (this.museumTab === 'past') return [tabs, ...pastSection(v, (month) => { this.reading = true; this.archive.open(month, 0); })];
+      this.archive.turnTo(v.now.month);
+      return [tabs, ...nowSection(v, () => this.h.now()), ...(await this.archive.show(true))];
+    }
     if (this.museumTab === 'others' && this.visiting === null) {
       const rows = ((await this.read<MuseumRow[]>('museums')) ?? []).filter((r) => !r.me);
       return [tabs, rows.length ? el('ul', { class: 'list' }, ...rows.map((r) => el('li', {}, el('div', {}, el('b', {}, r.name), r.club && el('span', { class: 'dim' }, ` [${r.club}]`)),
@@ -64,11 +79,11 @@ export class Activities {
       tabs,
       !v.mine && el('div', { class: 'row' }, button(t('back'), () => { this.visiting = null; this.f.redraw(); }, { class: 'small' }), el('b', { class: 'big' }, t('museumOf', { n: v.name })), v.club && el('span', { class: 'dim' }, `[${v.club}]`)),
       v.mine && el('p', { class: 'dim' }, t('publicDisplay')),
-      copies.length?el('div',{class:'row'},lang('Repliche','Replicas'),...copies.map(c=>button(c.month+' · '+c.n,()=>{this.museumTab='archive';this.archive.open(c.month,c.n)},{class:'small'}))):null,
+      copies.length?el('div',{class:'row'},lang('Repliche','Replicas'),...copies.map(c=>button(c.month+' · '+c.n,()=>this.leaf(c.month,c.n),{class:'small'}))):null,
       el('h3', {}, `${t('onShow')} (${v.items.length})`),
       v.items.length ? el('ul', { class: 'list' }, ...v.items.map(i => this.row(i.type,i.serial,
         el('span', { class: 'dim', title: t('foundBy') }, [i.serial, i.by].filter(Boolean).join(' · ')),
-        marks.has(i.serial)&&button(lang('Calco','Rubbing'),()=>{this.museumTab='archive';this.archive.copy(i.serial)},{class:'small'}),
+        marks.has(i.serial)&&button(lang('Calco','Rubbing'),()=>{this.museumTab='now';this.archive.copy(i.serial)},{class:'small'}),
         v.mine && button(t(full ? 'bagFull' : 'takeBack'), () => void this.f.act('museumBack', { items: [i.id] }), { class: 'small', disabled: full })))) : el('p', { class: 'empty' }, t('emptyMuseum')),
       v.mine && el('h3', {}, `${t('bag')} (${bag.length})`),
       v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type,i.serial, el('span', {}, i.serial),

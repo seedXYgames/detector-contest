@@ -32,12 +32,19 @@ In chat `\help` elenca i comandi di prova, `\teleport` ti riporta in città fuor
 Per le prove, in chat `\god` mostra tutti i pezzi sepolti, sul terreno e sulla mappa; `\gode` torna alla normalità. `\mappa` ti dà subito una mappa del tesoro. `\testaserver` fa entrare 100 giocatori simulati, senza grafica, che cercano, vendono, salgono di livello, fondano Club e si sfidano; `\testaservere` chiude la prova e toglie dal mondo ciò che hanno fatto. Funziona tutto da `localhost`; su un server online solo per i nomi in `GOD_PLAYERS`.
 Per provare la League da soli bastano due finestre con personaggi diversi e `RANKED_MINUTES=1 npm start`.
 
+## Hall of Fame
+
+Due sale collegate da un arco, ciascuna con il proprio ingresso dalla piazza. Mostrano solo ciò che è successo davvero sul server.
+
+- **Season attuale**: le venti tavole di rame alle pareti, una teca per ogni pezzo unico del mese, la classifica e i numeri della season.
+- **Season passate**: podio e statistiche della season appena conclusa e una teca per ogni season con i suoi pezzi unici. Le teche delle season future sono in allestimento.
+
 ## Cronache della valle
 
 Ogni nuova mappa mensile conserva le tracce di tre popoli. La ricerca è facoltativa. Le venti tavole di rame sono condivise da tutto il server. Chi ne recupera una firma l’originale nella Hall of Fame e ottiene una replica nella collezione personale.
 
 - In **Menu → Taccuino** filtra i tuoi ritrovamenti per cultura e tocca la carta per disegnare una rotta. Scegli se tenere la nota privata o condividerla con il Club.
-- In **Hall of Fame → Cronache** confronta i racconti e le figure. Le tavole scoperte si possono leggere in qualsiasi ordine. I tipi di reperto documentati dalla comunità rivelano il significato dei glifi.
+- In **Hall of Fame → Season attuale** confronta i racconti e le figure. Le tavole scoperte si possono leggere in qualsiasi ordine. I tipi di reperto documentati dalla comunità rivelano il significato dei glifi.
 - In **Calchi** scegli due impronte, ruotale e controlla il retro. Puoi copiare anche un pezzo esposto da un altro cercatore. Il presidente del Club può pubblicare una propria ipotesi e un calco senza divulgare i punti della carta.
 - In **Mistero** deposita la risposta privata dalla Hall. Puoi cambiarla fino alla chiusura del mese. Solo se la comunità ha raccolto prove sufficienti vengono pubblicate la soluzione e la spiegazione, con un distintivo per chi ha risposto correttamente.
 

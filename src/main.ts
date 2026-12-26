@@ -55,6 +55,7 @@ import { rankName, rankSvg } from './client/rank';
 import { Fishing } from './client/fishing';
 import { Flags } from './client/flags';
 import { Antiquity } from './client/antiquity';
+import { Hall } from './client/hall';
 import {roman} from './shared/lore';
 import {describe} from './client/engraving';
 import { Stakes } from './client/stakes';
@@ -66,7 +67,7 @@ import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage,
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { CADDY, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, WAREHOUSE, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { ARCH, CADDY, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, MUSEUM, WAREHOUSE, WING, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -113,6 +114,7 @@ figureMat.specularColor.set(0.06, 0.06, 0.05); figureMat.maxSimultaneousLights =
 torchLit(figureMat); new Coat(figureMat);
 const sound = new Sound();
 const god = new God(scene);
+const hall = new Hall(scene, village);
 const antiquity=new Antiquity(scene,figureMat,m=>env.cast(m));
 const stakes = new Stakes(scene, figureMat);
 const fleet = new CaddyFleet(scene, figureMat, (m) => env.cast(m));
@@ -253,7 +255,7 @@ const host: Host = {
   turn: (dx) => { portrait.turn += dx * 0.01; },
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
-  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
+  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); hall.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
   party:()=>party,
   whisper: (id,n) => { panels.close(); openChat(id,n); },
   gesture: action => { panels.close(); void act('emote',{action}); },
@@ -493,7 +495,7 @@ function receive(m: ServerMessage): void {
       profile = m.profile; nameKeepers(); dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
       clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
       me.x = m.x; me.z = m.z; restCoil();
-      if(!m.arena)void antiquity.wall(net);
+      if(!m.arena){void antiquity.wall(net);void hall.load(net);}
       void podium(month);
       for (const h of m.holes) showHole(h);
       hud.log.replaceChildren(); for (const e of m.log) hud.add(e, true);
@@ -530,7 +532,7 @@ function receive(m: ServerMessage): void {
       if (e.kind === 'find' && isNotable(e.rarity) && (world.arena || !isCelebrated(e.rarity))) sound.celebrate(e.rarity, e.name === profile?.name ? 1 : 0.5);
       break;
     }
-    case 'beam': launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash,m.serial); sound.celebrate(m.rarity); break;
+    case 'beam': if (m.rarity === 'unique' && !world.arena) void hall.load(net); launchBeam(m.x, m.z, m.rarity === 'unique'); hud.celebrate(m.name, m.type, m.rarity, settings.softFlash,m.serial); sound.celebrate(m.rarity); break;
     case 'profile': {
       const stage=m.profile.career?.tutorial;
       if (stage && stage!==profile?.career?.tutorial && !panels.current) hud.toast(t('firstSignal')+' · '+objective(stage));
@@ -546,7 +548,7 @@ function receive(m: ServerMessage): void {
     }
     case 'copper':
       hud.toast(m.by+' · '+(getLang()==='it'?'Tavola di rame ':'Copper tablet ')+roman[m.n-1]);
-      void antiquity.wall(net);panels.refresh('museum');panels.refresh('lore');break;
+      void antiquity.wall(net);void hall.load(net);panels.refresh('museum');panels.refresh('lore');break;
     case 'sky': clockSkew = m.sky.now - Date.now(); weather = m.sky.weather; break;
     case 'club': panels.refresh(); break;
     case 'dungeon': if (m.note) { hud.toast(t(`n_${m.note}`, { n: m.club ?? '' })); if (m.note !== 'queueLeft') sound.click(); } panels.refresh('dungeon'); break;
@@ -980,9 +982,11 @@ function updateCamera(dt: number): void {
     // la gronda della stazione non deve coprire la vista di chi guida
     const eave = drive.id !== null && x > -10 && x < 10 && z > 6.4 && z < 19.6 && h > 2.8;
     // dentro il magazzino e la Hall of Fame la vista resta sotto il soffitto e non attraversa la facciata
-    const hall = !world.arena && z < -8 && HALLS.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 && z < b.z1 + 0.1 && (h > (b === WAREHOUSE ? 3 : 3.9) || (z > b.z1 - 0.4 && (h > (b === WAREHOUSE ? 2.4 : 3) || Math.abs(x - (b.x0 + b.x1) / 2) > doorOf(b) - 0.1))));
+    const indoors = !world.arena && z < -6.8 && HALLS.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 && z < b.z1 + 0.1 && (h > (b === WAREHOUSE ? 3 : 3.9) || (z > b.z1 - 0.4 && (h > (b === WAREHOUSE ? 2.4 : 3) || Math.abs(x - (b.x0 + b.x1) / 2) > doorOf(b) - 0.1))));
+    // il muro fra le due sale: si passa con lo sguardo solo dall'arco
+    const between = !world.arena && x > MUSEUM.x1 - 0.42 && x < MUSEUM.x1 + 0.42 && z > MUSEUM.z0 && z < WING.z1 && h < 5 && (h > ARCH.h - 0.12 || Math.abs(z - ARCH.z) > ARCH.half - 0.1);
     const statue=!world.arena && Math.hypot(x,z)<0.9 && h<3.1;
-    if (wall || hall || roof || eave || statue || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
+    if (wall || indoors || between || roof || eave || statue || h < heightAt(world, x, z) + 0.12) { d = Math.max(0.15, k - 0.12); break; }
   }
   camera.position.set(pivot.x - ray.x * d, pivot.y - ray.y * d, pivot.z - ray.z * d);
   camera.rotation.set(me.pitch, me.yaw, 0);
@@ -1195,7 +1199,8 @@ function frame(): void {
     wildlife.each((id, x, z) => tracks.walk(id, x, z, 3, 'paw'));
   }
   tracks.update(dt); dirt.update(dt);
-  if (town) village.update(env.day, dt);
+  if (town) village.update(env.day);
+  hall.update(net, me, world.arena, playing ? dt : 0);
   wildlife.update(world, trees, me.x, me.z, me.yaw, dt);
   for(const {statue,tag,rank} of champions) {
     const {x,z,h}=PODIUM[rank-1],near=town && Math.hypot(me.x-x,me.z-z)<14;
@@ -1271,4 +1276,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { hall, tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });

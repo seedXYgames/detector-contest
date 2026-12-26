@@ -29,6 +29,11 @@ export class Archive {
   private redraw() {
     this.f.redraw();
   }
+  /** Mese da leggere, senza ridisegnare. */
+  turnTo(month: string) {
+    if (this.month !== month) this.selected = 0;
+    this.month = month;
+  }
   open(month: string, n: number) {
     this.month = month;
     this.lastHall = true;
