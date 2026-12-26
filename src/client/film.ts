@@ -1,14 +1,16 @@
-// Resa finale: bagliore selettivo a un quarto di risoluzione, curva ACES, colore e vignettatura leggera.
+// Resa finale: bagliore delle sole luci a un quarto di risoluzione, curva ACES, colore e vignettatura leggera.
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Effect } from '@babylonjs/core/Materials/effect';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import '@babylonjs/core/PostProcesses/postProcessManager';
+import { on } from './effects';
 import '@babylonjs/core/Engines/Extensions/engine.renderTarget';
 
 Effect.ShadersStore.dcBrightFragmentShader = `
 precision highp float;varying vec2 vUV;uniform sampler2D textureSampler;uniform vec2 uTexel;
-vec3 b(vec2 o){vec3 c=min(texture2D(textureSampler,vUV+o*uTexel).rgb,vec3(4.0));float l=max(c.r,max(c.g,c.b));return c*smoothstep(0.85,1.4,l)/(1.0+0.25*l);}
+// alfa oltre 1 = quanto brilla quel punto: chi è soltanto illuminato non conta, nemmeno la neve al sole
+vec3 b(vec2 o){vec4 c=texture2D(textureSampler,vUV+o*uTexel);return min(c.rgb,vec3(2.0))*clamp(c.a-1.0,0.0,2.0);}
 void main(void){gl_FragColor=vec4((b(vec2(-1.0,-1.0))+b(vec2(1.0,-1.0))+b(vec2(-1.0,1.0))+b(vec2(1.0,1.0)))*0.25,1.0);}`;
 Effect.ShadersStore.dcBlurFragmentShader = `
 precision highp float;varying vec2 vUV;uniform sampler2D textureSampler;uniform vec2 uStep;
@@ -47,7 +49,7 @@ export class Film {
     bright.onApply = (e) => { e.setFloat2('uTexel', 1 / bright.width, 1 / bright.height); };
     h.onApply = (e) => { e.setFloat2('uStep', 1 / h.width, 0); };
     v.onApply = (e) => { e.setFloat2('uStep', 0, 1 / v.height); };
-    final.onApply = (e) => { e.setTextureFromPostProcess('uScene', bright); e.setFloat4('uP', this.time, 0.5, 0.26, 0.01); };
+    final.onApply = (e) => { e.setTextureFromPostProcess('uScene', bright); e.setFloat4('uP', this.time, 2.3 * on.bloom, 0.26, 0.01); };
     this.chain = [bright, h, v, final];
   }
   set samples(n: number) { this.chain[0].samples = n; }

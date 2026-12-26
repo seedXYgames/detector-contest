@@ -1,4 +1,5 @@
 // Cercatori: proporzioni degli abitanti del villaggio, stivali robusti, cuffie vistose. I modelli stanno in people.ts.
+import { glows } from './glow';
 import { Aura } from './aura';
 import { Bulk, Mast, type Spot } from './clash';
 import { Probe, type Soil } from './probe';
@@ -112,7 +113,7 @@ export class Figure {
       }
       const glow = (this.shine[tool] ??= new StandardMaterial('polish', this.scene));
       const pulse = n < 5 ? 0 : (n < 7 ? 0.1 : 0.18 + (n - 7) * 0.082) * (1 + 0.25 * Math.sin(this.glint * 1.7));
-      glow.specularPower = 36 + n * 8;
+      glow.specularPower = 36 + n * 8; glows(glow, n < 7 ? 0 : 0.35 + (n - 7) * 0.15);
       glow.specularColor.setAll(n / 9);
       const spectrum=n===9?[1.5,0.69,0.09]:n===8?[1.17,0.22,1.48]:n===7?[0.1,1.17,1.45]:[0.27,0.84,0.58];
       glow.emissiveColor.set(pulse*spectrum[0],pulse*spectrum[1],pulse*spectrum[2]);
@@ -257,7 +258,7 @@ export class Figure {
     if (!this.lamp) {
       const make = (name: string) => { const m = new Mesh(name, this.scene); m.material = this.mat; m.isPickable = false; m.receiveShadows = true; m.setEnabled(false); this.meshes.push(m); this.onMesh(m, false); return m; };
       this.lamp = make('torch'); this.lamp.parent = this.root; this.lamp.scaling.setAll(0.44); wearShape(this.lamp, { kind: 'tool', part: 'torch', key: '', low: this.other }, 2);
-      const glass = new StandardMaterial('glass', this.scene); glass.disableLighting = true; glass.emissiveColor.set(1, 0.94, 0.74);
+      const glass = new StandardMaterial('glass', this.scene); glass.disableLighting = true; glows(glass, 1.6); glass.emissiveColor.set(1, 0.94, 0.74);
       const g = new Geo(1); g.jit = 0; g.cyl(0, 0, 0.358, 0.14, 0.14, 0.012, 0xffffff, 'z', 20);
       this.meshes.push(g.build('lens', this.scene, glass, this.lamp));
       this.shaft = make('shaft'); this.coil = make('coil'); this.spade = make('spade'); this.pin = make('pin'); this.mag = make('mag'); this.stem = make('stem');

@@ -1,4 +1,5 @@
 // Scintille attorno ai pezzi d'armatura potenziati: azzurre a +7, viola a +8, dorate a +9. Vanno sempre alla stessa velocità.
+import { glows } from './glow';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -18,7 +19,7 @@ const moulds = new WeakMap<Scene, (Mesh | undefined)[]>();
 function spark(scene: Scene, tier: number): Mesh {
   let list = moulds.get(scene); if (!list) moulds.set(scene, (list = []));
   const old = list[tier]; if (old && !old.isDisposed()) return old;
-  const mat = new StandardMaterial('aura', scene), g = new Geo(1), c = SHADE[tier]; mat.disableLighting = true; mat.emissiveColor.set(1, 1, 1);
+  const mat = new StandardMaterial('aura', scene), g = new Geo(1), c = SHADE[tier]; mat.disableLighting = true; glows(mat, 0.8); mat.emissiveColor.set(1, 1, 1);
   g.jit = 0;
   for (let ray = 0; ray < 3; ray++) {
     g.push(); if (ray === 1) g.rz(Math.PI / 2); if (ray === 2) g.rx(Math.PI / 2);

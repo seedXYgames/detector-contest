@@ -1,4 +1,5 @@
 // Luoghi della mappa del mese: ponti, baite, campeggi e aree picnic. Una forma per tipo, ripetuta con istanze.
+import { glows } from './glow';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import '@babylonjs/core/Meshes/instancedMesh';
@@ -60,7 +61,7 @@ export class Places {
 
   constructor(private scene: Scene, private cast: (m: Mesh) => void) {
     this.wood = airy('places', scene, 0.35); new SurfacePlugin(this.wood);
-    this.lit = new StandardMaterial('places-lit', scene);
+    this.lit = new StandardMaterial('places-lit', scene); glows(this.lit, 1);
     this.lit.diffuseColor.set(0.4, 0.4, 0.4); this.lit.maxSimultaneousLights = 8;
   }
   private shape(key: string, draw: (g: Geo, lit: Geo) => void): Mesh[] {

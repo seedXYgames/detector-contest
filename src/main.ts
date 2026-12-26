@@ -23,6 +23,8 @@ import { Film } from './client/film';
 import { prepareTrees } from './client/impostors';
 import { LOOKS } from './client/quality';
 import { RealAssets, setRealAssets } from './client/realAssets';
+import { keepGlow } from './client/glow';
+import { Graphics } from './client/graphics';
 import { Sharpness } from './client/sharpness';
 import { Coat, gleam } from './client/coat';
 import { Figure, LEAP, type Hop } from './client/figure';
@@ -82,6 +84,7 @@ setLang(localStorage.getItem(LANG) === 'en' ? 'en' : 'it');
 
 const engine = new Engine(canvas, true, { stencil: false, powerPreference: 'high-performance' });
 const scene = new Scene(engine);
+keepGlow(engine);
 scene.skipPointerMovePicking = true;
 const camera = new TargetCamera('cam', new Vector3(-1, 3.2, -8), scene);
 camera.minZ = 0.06; camera.maxZ = 1400; camera.rotation.set(0.1, -0.1, 0); camera.inputs?.clear();
@@ -241,6 +244,7 @@ function launchBeam(x: number, z: number, unique: boolean): void {
 const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void sendChat(text); }, (k) => setTool(k));
 const matchHud = new MatchHud(() => void act('matchQuit'), (go) => (go ? sound.celebrate('uncommon') : sound.click()));
 hud.root.append(matchHud.root);
+const graphics = new Graphics(hud.root, engine, (text) => hud.add({ kind: 'chat', name: '\\grafica', text, at: Date.now() }));
 const host: Host = {
   changeCharacter: () => changeCharacter(),
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
@@ -337,6 +341,8 @@ function rainbow(): boolean {
 async function sendChat(text: string): Promise<void> {
   // solo sullo schermo di chi lo scrive: serve a vedere il passaggio senza aspettare
   // prove visive: cambiano solo ciò che vede chi scrive
+  const fx = /^\\(?:grafica|graphics)(?:\s+(.*))?$/.exec(text.trim());
+  if (fx) { graphics.command(fx[1] ?? ''); return; }
   if (text.trim() === '\\neve') { trial.snow = !trial.snow; return; }
   const at = /^\\ora(?:\s+(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text.trim());
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
@@ -367,6 +373,7 @@ async function sendChat(text: string): Promise<void> {
       ['teleport', 'Torna in città', 'Return to town'],
       ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
+      ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica bagliore ne accende o spegne uno, \\grafica prova misura quanto costa', 'Graphics effects panel, only for you; \\graphics bloom toggles one, \\graphics test measures the cost'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
@@ -1061,7 +1068,7 @@ let last = performance.now(), lastMove = 0, lastProbe = 0, stepAt = 0;
 function frame(): void {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
   last = now; film.time = (now / 1000) % 1000;
-  if (sharpness.frame(dt)) sharpen();
+  if (!graphics.busy && sharpness.frame(dt)) sharpen();
   // le gare si giocano sempre di giorno e con il sereno
   const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow + trial.shift), sky: Weather = world.arena ? 'sun' : trial.snow ? 'snow' : weather;
   if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
@@ -1215,7 +1222,7 @@ function frame(): void {
   if (ufo.update(Date.now() + clockSkew, me.x, me.z, y, env.day, !world.arena)) sound.switchOff();
   const { wind, precip, precipType } = env.weather;
   sound.ambience({ wind, rain: precipType === 'rain' ? precip : 0, snow: precipType === 'snow', day: env.day, water: () => bankAt(me.x, me.z) }, hudTalking());
-  scene.render();
+  graphics.draw(() => scene.render(), dt);
 }
 /** Metri dallo stagno o dal ruscello più vicino. */
 function bankAt(x: number, z: number): number {
@@ -1271,4 +1278,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { sendChat, graphics, tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
