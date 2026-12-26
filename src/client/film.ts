@@ -99,6 +99,17 @@ void main(void){
   gl_FragColor=s/w;
 }`;
 
+// ---- bagliore: tutto ciò che è solo illuminato si ferma sotto la soglia, resta chi emette luce
+Effect.ShadersStore.dcBrightFragmentShader = `${HEAD}uniform sampler2D uScene;uniform vec2 uTexel;
+vec3 b(vec2 o){vec3 c=min(texture2D(uScene,vUV+o*uTexel).rgb,vec3(12.0));float l=max(c.r,max(c.g,c.b));return c*max(0.0,l-${WHITE.toFixed(2)})/max(l,1e-3);}
+void main(void){gl_FragColor=vec4((b(vec2(-1.0,-1.0))+b(vec2(1.0,-1.0))+b(vec2(-1.0,1.0))+b(vec2(1.0,1.0)))*0.25,1.0);}`;
+Effect.ShadersStore.dcBlurFragmentShader = `${HEAD}uniform vec2 uStep;
+void main(void){
+  vec3 c=texture2D(textureSampler,vUV).rgb*0.16;
+  for(int i=1;i<=6;i++){float f=float(i),w=0.14*exp(-f*f*0.085);c+=(texture2D(textureSampler,vUV+uStep*(f*1.5-0.5)).rgb+texture2D(textureSampler,vUV-uStep*(f*1.5-0.5)).rgb)*w;}
+  gl_FragColor=vec4(c,1.0);
+}`;
+
 Effect.ShadersStore.dcFinalFragmentShader = `${HEAD}
 #ifndef FIRST
 uniform sampler2D uScene;
@@ -165,8 +176,8 @@ export class Film {
     this.right.set(w[0] * tx, w[1] * tx, w[2] * tx); this.up.set(w[4] * ty, w[5] * ty, w[6] * ty); this.fwd.set(w[8], w[9], w[10]);
     this.tx = tx; this.ty = ty;
     const shafts = this.fog && !!this.env.shadows && on.ombre > 0 && this.env.sun.shadowEnabled;
-    const key = [this.ao, this.fog, shafts, false, this.look.samples, this.look.fog].join();
-    if (key !== this.built) { this.built = key; this.build(this.ao, this.fog, shafts, false); }
+    const key = [this.ao, this.fog, shafts, on.bloom > 0, this.look.samples, this.look.fog].join();
+    if (key !== this.built) { this.built = key; this.build(this.ao, this.fog, shafts, on.bloom > 0); }
   }
   private tx = 1; private ty = 1;
 
@@ -195,6 +206,11 @@ export class Film {
         e.setFloat4('uCas', end[0], end[1], end[2], end[3]);
       } });
       add({ name: 'dcFogBlur', out: L.fogSize, uniforms: ['uTexel'], samplers: ['uScene'], apply: (e) => { scene(e); texel(e, L.fogSize); } });
+    }
+    if (bloom) {
+      add({ name: 'dcBright', out: 0.25, uniforms: ['uTexel'], samplers: ['uScene'], apply: (e) => { scene(e); texel(e, 1); } });
+      add({ name: 'dcBlur', out: 0.25, uniforms: ['uStep'], samplers: [], apply: (e, p) => e.setFloat2('uStep', 1 / p.width, 0) }, 'h');
+      add({ name: 'dcBlur', out: 0.25, uniforms: ['uStep'], samplers: [], apply: (e, p) => e.setFloat2('uStep', 0, 1 / p.height) }, 'v');
     }
     const from = (e: Effect, name: string, tag: string) => e.setTextureFromPostProcess(name, this.chain[at[tag]]);
     add({ name: 'dcFinal', out: 1, uniforms: ['uP', 'uQ'], samplers: ['uScene', 'uAoTex', 'uFogTex', 'uBloomTex'], defines: `${steps.length ? '' : '#define FIRST\n'}${ao ? '#define AO\n' : ''}${fog ? '#define FOG\n' : ''}${bloom ? '#define BLOOM\n' : ''}`, apply: (e) => {
