@@ -159,11 +159,12 @@ export class Db {
           SELECT NEW.id FROM n;
       END;
     `);
+    // la torcia è personale: non è un oggetto con matricola
+    this.sql.exec("DROP TRIGGER IF EXISTS serial_players; DELETE FROM object_ids WHERE ref GLOB 'torch:*'");
     const migrate = !this.meta('objectIds');
     const refs = {
       items: "'item:' || @id",
       owned: "'owned:' || @player || ':' || @key",
-      players: "'torch:' || @id",
       caddies: "'caddy:' || @month || ':' || @id",
       treasures: "'map:' || @id",
     };

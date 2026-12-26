@@ -18,8 +18,11 @@ export interface Look { body: Body; outfit: Outfit; kit: { detector: string; dig
 /** Lontano da luci, ombre e case del villaggio. */
 const AWAY = 500, FOV = 0.42, SIZE = 1.95, WIDTH = 1.3;
 
+/** Grandezza della figura appena si apre il menu: 1 = riempie il riquadro. */
+export const REST_ZOOM = 0.78;
 export class Portrait {
-  turn = 0;
+  turn = 0; zoom = REST_ZOOM;
+  scale(k: number): void { this.zoom = Math.max(0.55, Math.min(2.6, this.zoom * k)); }
   private figure: Figure | null = null; private map: RenderTargetTexture | null = null;
   private eye: TargetCamera; private card: Mesh; private paint: StandardMaterial;
   constructor(private scene: Scene, private mat: Material, private view: TargetCamera, private hemi: HemisphericLight, private sun: DirectionalLight) {
@@ -48,9 +51,9 @@ export class Portrait {
     } else { const s = map.getSize(); if (s.width !== w || s.height !== h) map.resize({ width: w, height: h }); }
     const meshes = f.meshList(); for (const m of meshes) m.layerMask = 0;
     map.renderList = meshes;
-    // figura intera, al centro
-    const aspect = w / h, d = Math.max(SIZE, WIDTH / aspect) / (2 * Math.tan(FOV / 2)), a = this.turn + 0.3;
-    this.eye.position.set(Math.sin(a) * d, AWAY + 0.95, Math.cos(a) * d); this.eye.setTarget(new Vector3(0, AWAY + 0.74, 0));
+    // figura intera, al centro; da vicino si sale verso il viso
+    const aspect = w / h, d = Math.max(SIZE, WIDTH / aspect) / (2 * Math.tan(FOV / 2)) / this.zoom, up = Math.max(0, Math.min(1, (this.zoom - 1) / 1.2)) * 0.55, a = this.turn + 0.3;
+    this.eye.position.set(Math.sin(a) * d, AWAY + 0.95 + up, Math.cos(a) * d); this.eye.setTarget(new Vector3(0, AWAY + 0.74 + up, 0));
     this.eye.freezeProjectionMatrix(Matrix.PerspectiveFovLH(FOV, aspect, 0.2, 30));
     if (!this.card.isEnabled(false)) { this.card.setEnabled(true); this.scene.customRenderTargets.push(map); }
     const z = this.view.minZ * 4, k = (z * 2 * Math.tan(this.view.fov / 2)) / innerHeight;

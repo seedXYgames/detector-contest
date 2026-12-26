@@ -24,7 +24,7 @@ export class Hud {
   private meter = el('div', { class: 'meter' }); private pinEl = el('div', { class: 'pinm', hidden: true }); private pinFill = el('div', { class: 'fill' });
   /** esperienza verso il prossimo livello, sopra il quadrante */
   private lvNum = el('b'); private xpFill = el('div', { class: 'fill' }); private xpText = el('span'); private lv = 0;
-  private xpBar = el('div', { class: 'xpbar' }, el('div', { class: 'track' }, this.xpFill, this.xpText), el('div', { class: 'star' }, this.lvNum));
+  private xpBar = el('div', { class: 'xpbar' }, el('div', { class: 'track' }, this.xpFill, this.xpText), el('div', { class: 'crest' }, this.lvNum));
   private pinName = el('b', {}, 'PIN');
   private prompts = el('div', { class: 'prompts' });
   readonly log = el('ul', { class: 'log', 'aria-live': 'polite' });

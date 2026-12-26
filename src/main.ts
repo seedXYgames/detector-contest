@@ -30,7 +30,7 @@ import { Sharpness } from './client/sharpness';
 import { Coat, gleam } from './client/coat';
 import { Figure, LEAP, type Hop } from './client/figure';
 import { Dirt } from './client/dirt';
-import { Portrait } from './client/portrait';
+import { Portrait, REST_ZOOM } from './client/portrait';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEATS } from './client/caddy';
 import { Clouds } from './client/clouds';
@@ -265,6 +265,7 @@ const host: Host = {
   face: (back) => { behind = back; portrait.turn = back ? BEHIND : 0; },
   tryOn: (o) => { tryOutfit = o; dressMe(); },
   turn: (dx) => { portrait.turn += dx * 0.01; },
+  zoom: (k) => portrait.scale(k),
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
   setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); hall.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
@@ -1204,7 +1205,7 @@ function frame(): void {
   figure.setVisible(playing && (peer > 0 || Vector3.Distance(camera.position, pivot) > 0.7));
   // l'inventario ha un personaggio suo: quello nel mondo resta com'è
   const box = panels.stage?.isConnected ? panels.stage.getBoundingClientRect() : null, gear = kit();
-  if (framed !== panels.current) { framed = panels.current; portrait.turn = behind && framed === 'wear' ? BEHIND : 0; }
+  if (framed !== panels.current) { framed = panels.current; portrait.zoom = REST_ZOOM; portrait.turn = behind && framed === 'wear' ? BEHIND : 0; }
   if (panels.current !== 'inventory' && panels.current !== 'wear') portrait.hide(); else if (box?.width && profile && gear) portrait.show(dt, box, { body: profile.body, outfit: tryOutfit ?? profile.outfit, kit: gear, levels: figure.levels }, sharpness.ratio);
   const digger = kit()?.digger;
   const wetAim = me.tool === 'magnet' && !fishing.out && fishable(world, aim.x, aim.z);

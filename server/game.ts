@@ -222,7 +222,6 @@ export class Game {
       for (const table of [...tables, 'object_ids']) db.run(`DELETE FROM ${table}`);
       db.run("DELETE FROM sqlite_sequence WHERE name <> 'players'");
       db.run("DELETE FROM meta WHERE key IN ('testaserver', 'ufo', 'restock')");
-      db.run("INSERT INTO object_ids (ref) SELECT 'torch:' || id FROM players");
       for (const k of [DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, ...FREE_WEAR]) db.run('INSERT INTO owned SELECT id, ? FROM players', k);
       this.prepare(month);
       db.run('UPDATE worlds SET active_from = ? WHERE month = ?', t, month);
@@ -1633,7 +1632,6 @@ export class Game {
       JOIN object_ids s ON s.ref='owned:'||o.player||':'||o.key WHERE o.player=?`, player);
     const owned = gear.map(o => o.key as string);
     const serials = Object.fromEntries(gear.map(o => [o.key, o.code]));
-    serials.torch = this.db.serial('torch:' + player);
     const batteryIds = this.db.all("SELECT printf('#%06d', serial) AS code FROM object_ids WHERE batteryOwner=? ORDER BY serial", player).map(r => r.code);
     return {
       id: r.id, name: r.name, account: !!r.uid, ranks: { r1: this.dungeon.standing(player, 'r1'), r5: this.dungeon.standing(player, 'r5') }, shown: r.shown, money: r.money, xp: r.xp, points: this.db.get('SELECT coalesce(sum(points), 0) AS n FROM finds WHERE player = ?', player)!.n,

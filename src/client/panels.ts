@@ -63,6 +63,8 @@ export interface Host {
   face(back: boolean): void;
   /** gira il personaggio nell'inventario */
   turn(dx: number): void;
+  /** Avvicina o allontana il ritratto. */
+  zoom(k: number): void;
   toast(text: string): void;
   saveSettings(): void;
   setLanguage(l: 'it' | 'en'): void;
@@ -230,8 +232,13 @@ export class Panels {
   }
   private myMaps() { return this.h.maps().filter((m) => m.mine); }
 
+  /** Nome su una riga sola: rimpicciolisce per starci e il potenziamento si legge sempre. */
+  private fit(label: string, ...before: Node[]): HTMLElement {
+    const [, text, plus] = /^(.*?)( \+\d+)?$/.exec(label)!;
+    return el('b', { class: 'fit', style: `--n:${label.length + before.length * 2}` }, ...before, el('span', {}, text), plus && el('i', {}, plus.trim()));
+  }
   private tile(pic: string, rare: Rarity, label: string, serial: string, action: string, go: () => unknown, o: { disabled?: boolean; on?: boolean } = {}): HTMLElement {
-    const b = button(el('span', {}, icon(pic, 'pic s'), el('b', {}, label), el('small', {}, serial), action && el('strong', {}, action)),
+    const b = button(el('span', {}, icon(pic, 'pic s'), this.fit(label), el('small', {}, serial), action && el('strong', {}, action)),
       () => { b.disabled = true; void Promise.resolve(go()).then(() => { b.disabled = !!o.disabled; }); }, { class: `stockTile b-${rare}`, title: `${label} · ${t(`r_${rare}`)}`, disabled: o.disabled, 'aria-pressed': o.on === undefined ? undefined : o.on ? 'true' : 'false' });
     return b;
   }
@@ -294,7 +301,8 @@ export class Panels {
     const stage = el('div', { class: 'mirror', on: {
       pointerdown: (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) stage.setPointerCapture(e.pointerId); },
       pointermove: (e: PointerEvent) => { if (stage.hasPointerCapture(e.pointerId)) this.h.turn(e.movementX); },
-    } }, ...inside);
+      wheel: (e: WheelEvent) => { e.preventDefault(); this.h.zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004)); },
+    } }, ...inside, el('div', { class: 'lens' }, button('+', () => this.h.zoom(1.2), { title: t('zoomIn'), 'aria-label': t('zoomIn') }), button('−', () => this.h.zoom(1 / 1.2), { title: t('zoomOut'), 'aria-label': t('zoomOut') })));
     return (this.stage = stage);
   }
   /** Camerino: a sinistra il personaggio con ciò che prova, a destra gli abiti. */
@@ -308,13 +316,12 @@ export class Panels {
     const worn = (slot: ToolSlot, at: string) => {
       const x = this.toolOf(slot, p.equipped[slot]);
       return this.hovers(el('div', { class: `slot ${at} b-${toolRarity(x.key)}`, 'data-slot': slot }, el('b', { class: 'tag' }, t(slot)), icon(gearIcon(x.key)),
-        el('span', {}, el('i', { class: 'dot', style: `background:${x.color}` }), `${name(x.name)} +${p.upgrades[x.key] ?? 0}`), el('small', { class: 'dim' }, p.serials?.[x.key])), () => this.sheet(slot, x.key));
+        this.fit(`${name(x.name)} +${p.upgrades[x.key] ?? 0}`, el('i', { class: 'dot', style: `background:${x.color}` })), el('small', { class: 'dim' }, p.serials?.[x.key])), () => this.sheet(slot, x.key));
     };
     const stage = this.mirror(
       worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'), worn('magnet', 'ml'),
       el('div', { class: 'br' },
-        el('div', { class: 'slot small' }, el('b', { class: 'tag' }, t('markers')), icon(gearIcon('marker')), el('span', {}, t('spareN', { n: p.markers }))),
-        el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), el('small', { class: 'dim' }, p.serials?.torch), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))));
+        el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))));
     const body = stats ? await this.numbers() : await this.belongings();
     const gift = !!p.career && lv >= p.career.milestone + 5;
     return [stage, el('div', { class: 'packing' },
@@ -342,7 +349,7 @@ export class Panels {
       // il proprio caddy si chiama anche da qui
       const out = this.h.fleet().some((c) => c.item === i.id);
       return this.hovers(this.tile(findArt(i.type), 'exceptional', itemLabel(i.type, i.serial), i.serial, t(out ? 'awayIt' : 'callIt'), async () => { if ((await this.act('callCaddy', { item: i.id })).ok) this.close(); }, { on: out }), () => relic(i));
-    })) : this.kind === 'quest' ? this.mapTiles()
+    }), p.markers > 0 ? [el('div', { class: 'stockTile b-common', title: t('spareN', { n: p.markers }) }, el('span', {}, icon(gearIcon('marker'), 'pic s'), this.fit(t('markers')), el('small', {}, `×${p.markers}`)))] : []) : this.kind === 'quest' ? this.mapTiles()
       : bag.map((i) => this.hovers(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), () => relic(i)));
     return [this.kinds(spare.length + carts.length, bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.grid(tiles, 16)];
   }

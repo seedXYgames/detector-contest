@@ -179,10 +179,10 @@ body:not(.touching) .hud:has(.minimap:not([hidden])) .left { bottom: calc(clamp(
 .storage section + section { background: #d3e2d6; }
 .storage h3 { margin-top: 0; }
 .stockGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 8px 0; } .storage .stockGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.stockGrid .cell { min-height: 92px; border: 2px dashed #cbb48a; border-radius: 10px; background: #0000000a; }
-.stockTile { padding: 6px 3px; min-height: 92px; background: #fff9eb; border: 3px solid var(--rim, #bca278); border-radius: 10px; font-size: 11.5px; letter-spacing: -.01em; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; box-shadow: inset 0 0 10px color-mix(in srgb, var(--rim, #bca278) 35%, transparent); }
-.stockTile .pic.s svg { width: 76px; height: 76px; } .stockTile .pic.rim { border: 0; background: none; }
-.stockTile > span { display: grid; justify-items: center; gap: 4px; }
+.stockGrid .cell { min-height: 74px; border: 2px dashed #cbb48a; border-radius: 10px; background: #0000000a; }
+.stockTile { padding: 4px 4px; min-height: 74px; background: #fff9eb; border: 3px solid var(--rim, #bca278); border-radius: 10px; font-size: 11.5px; letter-spacing: -.01em; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; box-shadow: inset 0 0 10px color-mix(in srgb, var(--rim, #bca278) 35%, transparent); }
+.stockTile .pic.s svg { width: 54px; height: 54px; } .stockTile .pic.rim { border: 0; background: none; }
+.stockTile > span { display: grid; justify-items: center; gap: 1px; width: 100%; container-type: inline-size; grid-template-columns: minmax(0, 1fr); }
 .stockTile small { font-variant-numeric: tabular-nums; color: var(--dim); }
 .stockTile strong { color: #155950; }
 .stockTile:enabled:hover { background: #fff0c9; } .stockTile[aria-pressed=true] { background: #fbe3a6; color: var(--ink); }
@@ -294,7 +294,7 @@ body.orbiting > canvas { cursor:grabbing!important; }
 .duo .panel-body { flex: 1; min-height: 0; overflow: hidden; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .packing { min-height: 0; overflow: auto; padding: 14px 18px 18px; background: var(--paper) url(/textures/parchment.webp) center / 2048px; border-left: 3px solid var(--copper); }
 .mirror { position: relative; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; box-shadow: inset 0 0 70px #0d222859; } .mirror:active { cursor: grabbing; }
-.mirror .slot { width: 128px; padding: 7px; gap: 2px; font-size: 12px; justify-items: center; text-align: center; overflow-wrap: anywhere; pointer-events: none; } .mirror .slot button { pointer-events: auto; }
+.mirror .slot { width: 108px; padding: 5px; container-type: inline-size; grid-template-columns: minmax(0, 1fr); gap: 2px; font-size: 12px; justify-items: center; text-align: center; overflow-wrap: anywhere; pointer-events: none; } .mirror .slot button { pointer-events: auto; }
 .mirror .slot .bar { grid-template-columns: 1fr auto; font-size: 11px; } .mirror .slot .bar > span:first-child { display: none; }
 .mirror > * { position: absolute; } .mirror .tl { top: 24px; left: 12px; } .mirror .tr { top: 24px; right: 12px; } .mirror .bl { bottom: 12px; left: 12px; } .mirror .ml { top: 50%; left: 12px; transform: translateY(-50%); }
 .mirror .br { bottom: 12px; right: 12px; display: grid; gap: 22px; pointer-events: none; } .mirror .slot.small { grid-template-columns: auto 1fr; align-items: center; text-align: left; } .mirror .slot.small svg { width: 32px; height: 32px; }
@@ -355,7 +355,7 @@ body:not(.touching) .tool.cart { position: absolute; right: calc(100% + 6px); bo
 .mapbox .map { cursor: grab; touch-action: none; } .mapbox .map:active { cursor: grabbing; } .mapbox { overflow: hidden; }
 .zoomer { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; } .zoomer button { width: 40px; height: 40px; padding: 0; font: 800 24px/1 system-ui; border-radius: 10px; box-shadow: 0 2px 6px #0005; }
 
-/* Livello: barra blu sopra il quadrante, con la stella del livello a sinistra */
+/* Livello: barra blu sopra il quadrante, con lo scudo del livello a sinistra */
 .mainframe { position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
 .xpbar { position: relative; height: 24px; padding-left: 17px; margin-bottom: 8px; } body:not(.touching) .xpbar { position: absolute; right: 0; bottom: 100%; width: 100%; box-sizing: border-box; }
 body:not(.touching) .mainframe { min-width: 356px; } @media (max-width: 720px) { body:not(.touching) .mainframe { min-width: 256px; } }
@@ -363,6 +363,11 @@ body:not(.touching) .mainframe { min-width: 356px; } @media (max-width: 720px) {
 .xpbar .fill { height: 100%; border-radius: 4px; background: linear-gradient(#7fd0ff 0 14%, #3fa9ff 14% 50%, #1f86f2 50%); transition: width .5s; }
 .xpbar .track span { position: absolute; inset: 0; display: grid; place-items: center; font: 800 13px/1 "Trebuchet MS", system-ui; }
 .xpbar span, .xpbar b { color: #fff; text-shadow: 0 1px 0 #0a1424, 1px 0 0 #0a1424, -1px 0 0 #0a1424, 0 -1px 0 #0a1424, 0 2px 1px #0a1424; font-variant-numeric: tabular-nums; }
-.xpbar .star { position: absolute; left: -5px; top: 50%; width: 44px; height: 44px; transform: translateY(-52%); display: grid; place-items: center; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%238fd8ff'/%3E%3Cstop offset='.5' stop-color='%23359fff'/%3E%3Cstop offset='1' stop-color='%231668d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M24 4l6.2 12.2 13.6 2.1-9.7 9.7 2.1 13.6L24 35.4l-12.2 6.2L13.9 28 4.2 18.3l13.6-2.1z' fill='url(%23g)' stroke='%230a1424' stroke-width='3.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E") center/contain no-repeat; }
-.xpbar .star b { font: 900 16px/1 "Trebuchet MS", system-ui; padding-top: 3px; }
+.xpbar .crest { position: absolute; left: -5px; top: 50%; width: 44px; height: 44px; transform: translateY(-52%); display: grid; place-items: center; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%238fd8ff'/%3E%3Cstop offset='.5' stop-color='%23359fff'/%3E%3Cstop offset='1' stop-color='%231668d8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M24 3.5L41 9v14.5c0 9.8-7 16.6-17 21-10-4.4-17-11.2-17-21V9z' fill='url(%23g)' stroke='%230a1424' stroke-width='3.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E") center/contain no-repeat; }
+.xpbar .crest b { font: 900 16px/1 "Trebuchet MS", system-ui; padding-bottom: 3px; }
 .xpbar.up { animation: lvup .9s ease-out; } @keyframes lvup { 30% { filter: brightness(1.7); transform: scale(1.06); } }
+/* Un oggetto, una riga: il nome si stringe, il potenziamento resta intero */
+.fit { display: flex; justify-content: center; align-items: baseline; gap: .28em; width: 100%; white-space: nowrap; font-weight: 700; letter-spacing: -.03em; font-size: clamp(8.5px, calc(172cqw / var(--n)), 12px); line-height: 1.35; } .fit > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fit > i { flex: none; font-style: normal; } .fit > .dot { align-self: center; margin: 0; }
+.mirror .slot > .i svg { width: 48px; height: 48px; display: block; } div.stockTile { box-sizing: border-box; text-align: center; }
+/* Zoom del personaggio: anche con la rotella */
+.mirror .lens { bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; } .mirror .lens button { width: 32px; height: 32px; padding: 0; font-size: 19px; line-height: 1; border-radius: 9px; }
