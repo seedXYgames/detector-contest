@@ -72,7 +72,9 @@ export interface Profile {
 /** Marker piantato nella mappa del mese: lo vedono tutti, con il nome di chi l'ha messo. */
 export interface MarkerView { id: number; player: number; name: string; x: number; z: number; /** ora del server in cui sparisce */ until: number }
 export interface BagItem { serial: string; id: string; type: string; month: string; at: number }
-export type ItemPlace = 'warehouse' | 'bag' | 'museum' | 'sale' | 'sold' | 'traded';
+/** Oggetto gettato a terra: reperto, caddy o, con `level`, uno strumento e il suo potenziamento. */
+export interface LitterView { id: number; type: string; serial: string; level?: number; x: number; z: number; /** ora del server in cui sparisce */ until: number; mark?: import('./lore').Mark }
+export type ItemPlace = 'warehouse' | 'bag' | 'museum' | 'sale' | 'sold' | 'traded' | 'ground' | 'lost' | 'hall';
 export interface FindEntry { serial: string; id: string; type: string; month: string; at: number; player: string; sold?: boolean; /** dove si trova adesso il pezzo */ place: ItemPlace }
 
 // ---------------------------------------------------------------- collezione, missioni, mappe, scambi
@@ -182,6 +184,13 @@ export type ServerMessage =
   /** `all` = elenco completo della mappa */
   | { t: 'markers'; list: MarkerView[]; all?: boolean }
   | { t: 'markerGone'; id: number }
+  /** `all` = elenco completo */
+  | { t: 'litter'; list: LitterView[]; all?: boolean }
+  | { t: 'litterGone'; id: number }
+  /** un pezzo unico abbandonato è diventato del museo */
+  | { t: 'rescued'; type: string; serial: string }
+  /** monete maturate dalla collezione mentre non si era collegati */
+  | { t: 'museumPay'; coins: number }
   | { t: 'achievement'; key: string }
   | { t: 'quest'; key: string }
   | { t: 'maps'; list: TreasureView[]; note?: MapNote; name?: string; coins?: number }

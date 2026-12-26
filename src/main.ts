@@ -60,11 +60,12 @@ import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
 import { rankName, rankSvg } from './client/rank';
 import { Fishing } from './client/fishing';
+import { Litter, litterName } from './client/litter';
 import { Flags, remains } from './client/flags';
 import { Antiquity } from './client/antiquity';
 import { Hall } from './client/hall';
 import {roman} from './shared/lore';
-import {describe} from './client/engraving';
+import {describe,label as itemLabel} from './client/engraving';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
@@ -313,7 +314,7 @@ async function podium(season:string) {
     tag.hidden=true;labels.append(tag);champions.push({statue,tag,mat,rank:w.rank});
   }
 }
-const flags = new Flags(scene, figureMat, labels);
+const flags = new Flags(scene, figureMat, labels), litter = new Litter(scene, figureMat, labels);
 function nameKeepers():void {
   const stage=profile?.career?.tutorial, mark=questMark(stage), open=stage!==undefined && stage!==8;
   const key=getLang()+mark+open;
@@ -388,7 +389,7 @@ async function sendChat(text: string): Promise<void> {
       ['hreset', 'Azzera tutto per tutti: livelli, Club, guerre, monete, oggetti e mappa. Restano nome e aspetto dei personaggi', 'Wipe everything for everyone: levels, Clubs, wars, coins, items and map. Characters keep name and looks'],
       ['bot', 'Elenca i bot per carattere, con abilità e ore al giorno', 'List bots by character, with skill and hours a day'],
       ['teleport', 'Torna in città', 'Return to town'],
-      ['ufo', 'L’UFO illumina subito un oggetto sepolto qui vicino, solo per te', 'The UFO lights up a buried find nearby right away, only for you'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi, il caddy affittato fra 20', 'Your planted markers vanish in 15 seconds, your rented caddy in 20'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
+      ['ufo', 'L’UFO illumina subito un oggetto sepolto qui vicino, solo per te', 'The UFO lights up a buried find nearby right away, only for you'], ['scade', 'Gli oggetti a terra e i tuoi marker spariscono fra 15 secondi, il caddy affittato fra 20', 'Items on the ground and your markers vanish in 15 seconds, your rented caddy in 20'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
       ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica bagliore ne accende o spegne uno, \\grafica prova misura quanto costa', 'Graphics effects panel, only for you; \\graphics bloom toggles one, \\graphics test measures the cost'],
       ['equipaggio', 'Due passeggeri di prova sul caddy che guidi, solo per te; di nuovo per farli scendere', 'Two test passengers on the caddy you drive, only for you; again to drop them'],
@@ -487,7 +488,7 @@ function travel(m: { area: string; month: string; arena: Extract<ServerMessage, 
     for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
     for (const id of [...others.keys()]) forget(id);
     fleet.clear(); getOff(); tracks.clear();
-    antiquity.clear();stakes.clear(); flags.clear(); maps = [];
+    antiquity.clear();stakes.clear(); flags.clear(); litter.clear(); maps = [];
     ground.update(m.x, m.z, true);
     sound.quiet(); holding = false; keys.clear(); panels.close();
     // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
@@ -598,6 +599,10 @@ function receive(m: ServerMessage): void {
     case 'flag': plantMarker(m.x, m.z, m.name); sound.click(); break;
     case 'markers': flags.set(m.list, !!m.all); break;
     case 'markerGone': flags.remove(m.id); break;
+    case 'litter': litter.set(m.list, !!m.all); break;
+    case 'litterGone': litter.remove(m.id); break;
+    case 'rescued': hud.note(findArt(m.type, m.serial), t('theMuseum'), t('rescued', { n: itemLabel(m.type, m.serial) }), '', 9000); break;
+    case 'museumPay': hud.toast(t('museumPay', { n: m.coins })); sound.coins(); break;
     case 'achievement': hud.achievement(m.key); sound.coins(); panels.refresh(); break;
     case 'quest': { const q = QUEST.get(m.key); if (q) { hud.note(PINS.quests, t('questDone'), name(q.text), t('coinsXp', { n: q.coins, x: q.xp })); sound.coins(); } panels.refresh('quests'); break; }
     case 'maps': {
@@ -838,7 +843,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer'); if (e.code === 'Digit4') setTool('magnet');
   if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) mark();
   if (e.code === 'KeyZ') zooming = true;
-  if (e.code === 'KeyE') void interact();
+  if (e.code === 'KeyE') void interact(); if (e.code === 'KeyX') void pickUp();
   if (e.code === 'KeyR') void coverHole(); if (e.code === 'KeyH') honk(); if (e.code === 'KeyC' && !e.altKey) callCaddy();
   if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
@@ -890,6 +895,7 @@ async function interact(): Promise<void> {
   const p = nearPlace();
   if (p) return openPanel(panelOf(p));
   const h = nearHole();
+  if (!h && fallen()) return pickUp();
   if (!h) { const c = nearCaddy(); if (!world.arena && atKiosk(me)) openPanel('rental'); else if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
@@ -897,6 +903,9 @@ async function interact(): Promise<void> {
     if (r.ok) { const f = findType(r.data.type); if (isNotable(f.rarity)) figure.cheer(); else if (f.rarity === 'junk') figure.sigh(); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
+/** Oggetto a terra a portata di mano. */
+const fallen = () => (world.arena || drive.id !== null ? null : litter.near(me.x, me.z));
+async function pickUp(): Promise<void> { const o = fallen(); if (o && (await act('pick', { id: o.id })).ok) { sound.cover(); hud.toast(t('picked', { n: litterName(o) })); } }
 const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z, profile?.id ?? 0));
 /** Che posto tocca a chi sale. */
 const boarding = (c: CaddyView): 'rideOn' | 'hopOn' | 'hopRoof' => c.by === null ? 'rideOn' : c.seats?.[0] != null ? 'hopRoof' : 'hopOn';
@@ -1237,6 +1246,7 @@ function frame(): void {
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
     else if (!world.arena && atKiosk(me)) list.push({ key: 'E', label: t('rentHere', { n: KEEPER_LOOKS.caddy.name }), icon: ICONS.caddy, run: go });
     else if (nearCaddy()) list.push({ key: 'E', label: t(boarding(nearCaddy()!)), icon: ICONS.caddy, run: go });
+    const thing = riding ? null : fallen(); if (thing) list.push({ key: 'X', label: t('pickUp', { n: litterName(thing) }), run: () => void pickUp() });
     if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     if (!riding && me.tool === 'magnet' && !touch.on) {
@@ -1251,7 +1261,7 @@ function frame(): void {
   const lips = mouth.firstChild && playing && peer < 0.5 && zoom < 0.5 ? project(me.x, y + hop.y + (riding ? 2.05 : 1.58), me.z) : null;
   mouth.style.display = lips ? '' : 'none';
   if (lips) mouth.style.transform = `translate(${lips.x}px, ${lips.y}px) translate(-50%, -100%)`;
-  if (!world.arena) flags.update(world, Date.now() + clockSkew, profile?.id ?? 0, me.x, me.z, playing, project);
+  if (!world.arena) { flags.update(world, Date.now() + clockSkew, profile?.id ?? 0, me.x, me.z, playing, project); litter.update(world, Date.now() + clockSkew, me.x, me.z, playing, project); }
   god.update(world, me.x, me.z, false, project);
   const vp = scene.getTransformMatrix(), W = canvas.clientWidth, H = canvas.clientHeight, view = camera.viewport.toGlobal(W, H);
   // i pezzi fini solo per i pochi più vicini

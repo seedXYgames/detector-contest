@@ -75,7 +75,7 @@ export interface Host {
 }
 const PLACE_PANEL: Record<PlaceId, PanelId> = { warehouse: 'warehouse', museum: 'museum', tools: 'tools', smith: 'smith', wear: 'wear', club: 'club', ledger: 'ledger', dungeon: 'dungeon' };
 /** Dove si trova adesso un proprio ritrovamento. */
-const WHERE: Record<ItemPlace, Key> = { warehouse: 'warehouse', bag: 'inBag', museum: 'inMuseum', sale: 'onSale', sold: 'sold', traded: 'traded' };
+const WHERE: Record<ItemPlace, Key> = { warehouse: 'warehouse', bag: 'inBag', museum: 'inMuseum', sale: 'onSale', sold: 'sold', traded: 'traded', ground: 'onGround', lost: 'lostIt', hall: 'atHall' };
 export const panelOf = (p: PlaceId): PanelId => PLACE_PANEL[p];
 
 export class Panels {
@@ -200,30 +200,49 @@ export class Panels {
       p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved })));
   }
 
-  /** scheda aperta nello zaino e nel Magazzino */
-  /** Trascina un oggetto dello zaino: segue il puntatore e, lasciato sul suo spazio, si indossa. */
-  private draggable(b: HTMLElement, pic: string, slot: ToolSlot, drop: () => unknown): HTMLElement {
-    let from: { x: number; y: number } | null = null, ghost: HTMLElement | null = null, moved = false;
-    const goal = () => this.stage?.querySelector<HTMLElement>(`[data-slot="${slot}"]`) ?? null;
-    const over = (e: PointerEvent) => { const r = goal()?.getBoundingClientRect(); return !!r && e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14; };
-    const end = () => { from = null; ghost?.remove(); ghost = null; goal()?.classList.remove('want', 'onto'); };
-    b.classList.add('grab');
-    b.addEventListener('pointerdown', (e) => { if (e.button) return; from = { x: e.clientX, y: e.clientY }; moved = false; b.setPointerCapture(e.pointerId); });
-    b.addEventListener('pointermove', (e) => {
-      if (!from) return;
+  private async toss(what: { item: string } | { tool: string }): Promise<void> { if ((await this.act('toss', what)).ok) this.h.sound.cover(); }
+  /** Trascina un oggetto dello zaino: segue il puntatore; sul suo spazio si indossa, fuori dalla finestra o sulla striscia in basso si getta a terra. */
+  private draggable(b: HTMLElement, pic: string, what: { item: string } | { tool: string }, slot?: ToolSlot, wear?: () => unknown): HTMLElement {
+    let from: { x: number; y: number; id: number } | null = null, ghost: HTMLElement | null = null, floor: HTMLElement | null = null, moved = false;
+    const goal = () => (slot ? this.stage?.querySelector<HTMLElement>(`[data-slot="${slot}"]`) ?? null : null);
+    const inside = (n: Element | null | undefined, e: PointerEvent, m = 0) => { const r = n?.getBoundingClientRect(); return !!r && e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; };
+    const over = (e: PointerEvent) => inside(goal(), e, 14), out = (e: PointerEvent) => !!floor && (inside(floor, e) || !inside(this.root.querySelector('.panel'), e));
+    const end = () => {
+      from = null; ghost?.remove(); floor?.remove(); ghost = floor = null; goal()?.classList.remove('want', 'onto');
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel);
+    };
+    const move = (e: PointerEvent) => {
+      if (!from || e.pointerId !== from.id) return;
       if (!ghost) {
         if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
-        moved = true; ghost = el('div', { class: 'ghost' }, icon(pic)); this.root.append(ghost); goal()?.classList.add('want');
+        moved = true; ghost = el('div', { class: 'ghost' }, icon(pic)); goal()?.classList.add('want');
+        // in gara non si getta nulla
+        if (!this.h.match()) this.root.append((floor = el('div', { class: 'tossTo' }, t('toss'))));
+        this.root.append(ghost);
       }
       ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
-      goal()?.classList.toggle('onto', over(e));
+      goal()?.classList.toggle('onto', over(e)); floor?.classList.toggle('onto', !over(e) && out(e));
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== from?.id) return;
+      const on = !!ghost && over(e), down = !!ghost && !on && out(e); end();
+      if (on && wear) { this.h.sound.click(); void wear(); } else if (down) void this.toss(what);
+      setTimeout(() => { moved = false; });
+    };
+    const cancel = (e: PointerEvent) => { if (e.pointerId === from?.id) end(); };
+    b.classList.add('grab');
+    // il trascinamento delle immagini del browser interrompeva quello del gioco
+    b.addEventListener('dragstart', (e) => e.preventDefault());
+    b.addEventListener('pointerdown', (e) => {
+      if (e.button || from) return;
+      from = { x: e.clientX, y: e.clientY, id: e.pointerId }; moved = false;
+      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
     });
-    b.addEventListener('pointerup', (e) => { const hit = !!ghost && over(e); end(); if (hit) { this.h.sound.click(); void drop(); } });
-    b.addEventListener('pointercancel', end);
     // il rilascio dopo un trascinamento non vale come clic
     b.addEventListener('click', (e) => { if (moved) { moved = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     return b;
   }
+  /** scheda aperta nello zaino e nel Magazzino */
   private kind: 'gear' | 'finds' | 'quest' = 'gear';
   /** reperto dello zaino di cui si legge la scheda */
   private picked = '';
@@ -321,7 +340,7 @@ export class Panels {
     const stage = this.mirror(
       worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'), worn('magnet', 'ml'),
       el('div', { class: 'br' },
-        el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', {}, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))));
+        el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', { class: 'spares' }, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))));
     const body = stats ? await this.numbers() : await this.belongings();
     const gift = !!p.career && lv >= p.career.milestone + 5;
     return [stage, el('div', { class: 'packing' },
@@ -338,19 +357,19 @@ export class Panels {
   /** Zaino: strumenti di riserva, reperti, mappe. */
   private async belongings(): Promise<Node[]> {
     const p = this.h.profile(), used = p.bagUsed ?? 0, all = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), carts = all.filter((i) => isCaddy(i.type)), bag = all.filter((i) => !isCaddy(i.type)), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
-    const relic = (i: BagItem) => this.card(i.type, i.serial, el('div', { class: 'line' }, money(findType(i.type).value), el('small', { class: 'dim' }, i.serial)));
+    const relic = (i: BagItem) => this.card(i.type, i.serial, el('div', { class: 'line' }, money(findType(i.type).value), el('small', { class: 'dim' }, i.serial), !this.h.match() && button(t('toss'), () => this.toss({ item: i.id }), { class: 'small' })));
     this.note = el('div', { class: 'note' }, this.kind === 'finds' ? (sel ?? bag[0]) && relic(sel ?? bag[0]) : this.kind === 'gear' && this.sheet('detector', p.equipped.detector));
     const tiles = this.kind === 'gear' ? spare.map((x) => {
       const wear = () => this.act('equip', { key: x.key }), a = traits(this.toolOf(x.slot, x.key), p.upgrades[x.key] ?? 0), w = traits(this.toolOf(x.slot, p.equipped[x.slot]), p.upgrades[p.equipped[x.slot]] ?? 0);
       const better = a.reduce((n, r, i) => n + Math.sign(Math.round((r.raw - w[i].raw) * (r.less ? -1 : 1) * 1e6)), 0), tile = this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), wear);
       if (better) tile.append(el('i', { class: `trend ${better > 0 ? 'good' : 'bad'}` }, better > 0 ? '▲' : '▼'));
-      return this.hovers(this.draggable(tile, gearIcon(x.key), x.slot, wear), () => this.sheet(x.slot, x.key));
+      return this.hovers(this.draggable(tile, gearIcon(x.key), { tool: x.key }, x.slot, wear), () => this.sheet(x.slot, x.key));
     }).concat(carts.map((i) => {
       // il proprio caddy si chiama anche da qui
       const out = this.h.fleet().some((c) => c.item === i.id);
-      return this.hovers(this.tile(findArt(i.type), 'exceptional', itemLabel(i.type, i.serial), i.serial, t(out ? 'awayIt' : 'callIt'), async () => { if ((await this.act('callCaddy', { item: i.id })).ok) this.close(); }, { on: out }), () => relic(i));
+      return this.hovers(this.draggable(this.tile(findArt(i.type), 'exceptional', itemLabel(i.type, i.serial), i.serial, t(out ? 'awayIt' : 'callIt'), async () => { if ((await this.act('callCaddy', { item: i.id })).ok) this.close(); }, { on: out }), findArt(i.type), { item: i.id }), () => relic(i));
     }), p.markers > 0 ? [el('div', { class: 'stockTile b-common', title: t('spareN', { n: p.markers }) }, el('span', {}, icon(gearIcon('marker'), 'pic s'), this.fit(t('markers')), el('small', {}, `×${p.markers}`)))] : []) : this.kind === 'quest' ? this.mapTiles()
-      : bag.map((i) => this.hovers(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), () => relic(i)));
+      : bag.map((i) => this.hovers(this.draggable(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), findArt(i.type, i.serial), { item: i.id }), () => relic(i)));
     return [this.kinds(spare.length + carts.length, bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.grid(tiles, 16)];
   }
 

@@ -12,13 +12,6 @@ const photo = (file: string): string => svg(64, `<image href="./relics/${file}.w
 export const gearIcon = (key: string): string => photo(key);
 /** Metallo in grigio per grado di conservazione, e le parti che non cambiano colore. */
 const layer = (key: string, part: number | 'rest'): string => `./relics/${findType(key).key}-${part}.webp`;
-/** Caddy visto di lato, nel suo colore. */
-function cart(color: string): string {
-  return svg(64, `<ellipse cx="32" cy="54" rx="26" ry="3" fill="#0003"/><path d="M15 17L18 38M46 17L51 36" stroke="#b9c0c2" stroke-width="2.4" stroke-linecap="round"/><path d="M9 12.500q0-3 3-3h35q4 0 4.500 3.500l.5 3.500H9z" fill="${color}" stroke="#173f47" stroke-width="2" stroke-linejoin="round"/><path d="M10 16.500h41" stroke="#fff4d8" stroke-width="2"/>` +
-    `<path d="M5 34h10v10H5z" fill="#8a5f3c" stroke="#173f47" stroke-width="2" stroke-linejoin="round"/><path d="M17 25q0-2 2-2h2q2 0 2 2l1 9h9q2 0 2 2v3H18z" fill="#fff4d8" stroke="#173f47" stroke-width="2" stroke-linejoin="round"/><path d="M41 31l-4-5" stroke="#173f47" stroke-width="2.600" stroke-linecap="round"/><path d="M34.500 28l5-4" stroke="#173f47" stroke-width="2.600" stroke-linecap="round"/>` +
-    `<path d="M10 38h26v5h4l2-12q.5-2 3-2h6q7 1.500 8 9v7q0 2-2 2H12q-2 0-2-2z" fill="${color}" stroke="#173f47" stroke-width="2" stroke-linejoin="round"/><path d="M46 32.500h5q4 1 5 4" stroke="#fff" stroke-opacity=".55" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="57" cy="40" r="2" fill="#ffe9a8" stroke="#173f47"/>` +
-    [18, 48].map((x) => `<circle cx="${x}" cy="48" r="7" fill="#24343a" stroke="#173f47" stroke-width="1.500"/><circle cx="${x}" cy="48" r="3.200" fill="#fff4d8"/>`).join(''));
-}
 let filters = 0;
 /** Colora il metallo: ombre verso il nero, grigio medio = il colore del pezzo, riflessi verso il bianco. */
 function painted(key: string, rgb: number, grade: number): string {
@@ -29,7 +22,7 @@ function painted(key: string, rgb: number, grade: number): string {
 /** Il disegno di catalogo come file a sé, per chi lo dipinge su una tela. */
 export const portraitUrl = (key: string): { metal: string; rest: string; color: string } => ({ metal: layer(key, 2), rest: layer(key, 'rest'), color: code(natural(key)) });
 export function findArt(key:string, serial?:string):string {
-  if(isCaddy(key))return cart(findType(key).color);
+  if(isCaddy(key))return photo(key);
   if(key==='copper-tablet')return svg(64,'<rect x="11" y="6" width="42" height="52" rx="4" fill="#be8152" stroke="#6b391c" stroke-width="3"/><path d="M18 17H46M18 23H42M18 29H46M18 35H44M18 41H46M18 47H42" stroke="#552e18" stroke-width="3"/>');
   const mark=serial?marks.get(serial):undefined;
   const {rgb,grade}=finish(key,serial), rarity=findType(key).rarity, color=rgb??natural(key);

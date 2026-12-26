@@ -33,6 +33,14 @@ export const HELM = { x: -0.25, y: 0.88, z: 0.15, r: 0.14, tilt: 0.62 };
 /** Fondo del cesto dietro il sedile: qui viaggia lo zaino. */
 export const RACK = { x: 0, y: 0.49, z: -0.82 };
 
+/** Caddy intero e fermo, per la sua fotografia. */
+export function caddyParts(g: Geo, paint: number): Geo {
+  body(g, paint); lamps(g);
+  for (const [x, z] of WHEELS) { g.push().tr(x, WHEEL, z); wheel(g); g.pop(); }
+  g.push().tr(HELM.x, HELM.y, HELM.z).rx(HELM.tilt); helm(g); g.pop();
+  return g;
+}
+
 function body(g: Geo, paint: number): void {
   g.jit = 0.03;
   g.box(0, 0.34, 0, 0.98, 0.14, 2.02, paint); g.box(0, 0.42, 0.18, 0.9, 0.03, 0.8, DARK);

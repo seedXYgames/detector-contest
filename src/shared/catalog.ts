@@ -240,6 +240,11 @@ export const haulSpeed = (weight: number, force: number): number => 1.5 * (1 - 0
 export const MARKER_PRICE = 5, MARKERS_START = 3, MARKERS_MAX = 10;
 /** Durata di un marker piantato: due ore vere, anche a gioco chiuso. */
 export const MARKER_LIFE = 2 * 3600_000;
+/** Quanto resta a terra un oggetto gettato. */
+export const TOSS_LIFE = 5 * 60_000;
+/** Monete per ora vera di un pezzo esposto nella collezione: in poco più di un giorno rende quanto venderlo. */
+export const MUSEUM_PAY: Partial<Record<Rarity, number>> = { rare: 4, exceptional: 15, unique: 50 };
+export const museumPay = (key: string): number => MUSEUM_PAY[findType(key).rarity] ?? 0;
 /** Attesa fra una scavata e l'altra, in ms. */
 export const DIG_COOLDOWN = 1000;
 export const BATTERY_PRICE = 5;

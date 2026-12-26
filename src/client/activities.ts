@@ -5,7 +5,7 @@ import { Community, tutorial } from './community';
 import { nowSection, pastSection } from './hallPanel';
 import type { HallView } from '../shared/hall';
 import { ARCH, WING } from '../shared/world';
-import { BAG_CAPACITY, findType, isCaddy, RARITIES } from '../shared/catalog';
+import { BAG_CAPACITY, findType, isCaddy, museumPay, RARITIES } from '../shared/catalog';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
 import { QUEST } from '../shared/quests';
 import { ICONS } from './art';
@@ -73,6 +73,7 @@ export class Activities {
     if (!v) return [tabs, el('p', { class: 'empty' }, t('noMuseums'))];
     const copies=await this.read<{month:string;n:number}[]>('replicas',{player:v.id})??[];
     const bag = v.mine ? ((await this.read<BagItem[]>('bag')) ?? []).filter((i) => !isCaddy(i.type)) : [];
+    const pay = (type: string) => museumPay(type) > 0 && el('b', { class: 'pay' }, money(museumPay(type)), t('perHour')), rate = v.items.reduce((n, i) => n + museumPay(i.type), 0);
     const show = (items: string[]) => void this.f.act('museumShow', { items });
     const full = this.h.profile().bagUsed >= BAG_CAPACITY;
     return tidy([
@@ -80,13 +81,13 @@ export class Activities {
       !v.mine && el('div', { class: 'row' }, button(t('back'), () => { this.visiting = null; this.f.redraw(); }, { class: 'small' }), el('b', { class: 'big' }, t('museumOf', { n: v.name })), v.club && el('span', { class: 'dim' }, `[${v.club}]`)),
       v.mine && el('p', { class: 'dim' }, t('publicDisplay')),
       copies.length?el('div',{class:'row'},lang('Repliche','Replicas'),...copies.map(c=>button(c.month+' · '+c.n,()=>this.leaf(c.month,c.n),{class:'small'}))):null,
-      el('h3', {}, `${t('onShow')} (${v.items.length})`),
+      el('h3', {}, `${t('onShow')} (${v.items.length})`, v.mine && rate > 0 && el('b', { class: 'pay' }, money(rate), t('perHour'))),
       v.items.length ? el('ul', { class: 'list' }, ...v.items.map(i => this.row(i.type,i.serial,
-        el('span', { class: 'dim', title: t('foundBy') }, [i.serial, i.by].filter(Boolean).join(' · ')),
+        el('span', { class: 'dim', title: t('foundBy') }, [i.serial, i.by].filter(Boolean).join(' · ')), v.mine && pay(i.type),
         marks.has(i.serial)&&button(lang('Calco','Rubbing'),()=>{this.museumTab='now';this.archive.copy(i.serial)},{class:'small'}),
         v.mine && button(t(full ? 'bagFull' : 'takeBack'), () => void this.f.act('museumBack', { items: [i.id] }), { class: 'small', disabled: full })))) : el('p', { class: 'empty' }, t('emptyMuseum')),
       v.mine && el('h3', {}, `${t('bag')} (${bag.length})`),
-      v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type,i.serial, el('span', {}, i.serial),
+      v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type,i.serial, el('span', {}, i.serial), pay(i.type),
         button(t('exhibit'), () => show([i.id]), { class: 'small' })))) : el('p', { class: 'empty' }, t('emptyBag'))),
     ]);
   }

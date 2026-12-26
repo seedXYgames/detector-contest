@@ -20,9 +20,10 @@ import { Db, type Row } from './db';
 import { Dungeon, type Match } from './dungeon';
 import { Field, Refusal, refuse, type Hole, type Item, type Show, type Store } from './field';
 import { Market } from './market';
+import { Litter } from './litter';
 import { Lore } from './lore';
 import { tablet } from '../src/shared/lore';
-import { TARGETS } from '../src/shared/catalog';
+import { TARGETS, TOSS_LIFE } from '../src/shared/catalog';
 import { Hall } from './hall';
 import { Museum } from './museum';
 import { Social } from './social';
@@ -101,6 +102,7 @@ export class Game {
   readonly quests = new Quests(this);
   readonly market = new Market(this);
   readonly treasures: Treasures;
+  readonly litter: Litter;
   private leftIn = new WeakMap<Area, number[]>();
   caddies!: Caddies;
   private byPlayer = new Map<number, Session>();
@@ -109,7 +111,7 @@ export class Game {
   private weather: Weather = 'sun';
   private weatherUntil = 0;
   private lastTick: number;
-  private nextStockCheck = 0; private nextUfoLook = 0; private ufo = { day: -1, at: 0 };
+  private nextStockCheck = 0; private nextUfoLook = 0; private nextPay = 0; private ufo = { day: -1, at: 0 };
   private replenish(t: number): void {
     this.nextStockCheck = t + MINUTE;
     const {day} = localTime(t, this.tz);
@@ -145,6 +147,7 @@ export class Game {
     this.weatherUntil = Number(db.meta('weatherUntil') ?? 0);
     this.dungeon = new Dungeon(this, { ranked: o.rankedMinutes ?? 8, war: o.warMinutes ?? 15 });
     this.treasures = new Treasures(this);
+    this.litter = new Litter(this);
     this.tick();
   }
   time(): number { return this.now(); }
@@ -215,7 +218,7 @@ export class Game {
     this.dungeon.clear(); this.social.clear();
     db.tx(() => {
       db.run('DELETE FROM players WHERE bot = 1 OR gone IS NOT NULL');
-      db.run(`UPDATE players SET created_at = ?, money = 0, xp = 0, earned = 0, shown = 'r1', batteries = 0, charge = 1, torch = 0, markers = ?, caddy = NULL,
+      db.run(`UPDATE players SET created_at = ?, money = 0, xp = 0, earned = 0, shown = 'r1', batteries = 0, charge = 1, torch = 0, markers = ?, caddy = NULL, museum_at = NULL, museum_due = 0,
         detector = ?, digger = ?, pinpointer = ?, magnet = ?, outfit = ?, x = ?, z = ?`, t, MARKERS_START, DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, JSON.stringify(DEFAULT_OUTFIT), SPAWN.x, SPAWN.z);
       // ogni altra tabella si svuota, anche quelle che verranno; object_ids per ultima, perché le altre la toccano
       const tables = db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT IN ('players', 'meta', 'object_ids')").map((r) => r.name as string);
@@ -229,7 +232,7 @@ export class Game {
     });
     this.treasures.monthChanged();
     this.ufo = { day: -1, at: 0 };
-    this.load(month);
+    this.load(month); this.litter.load();
     for (const s of this.sessions) {
       const r = this.row(s.player);
       s.tutorial = 0;
@@ -346,6 +349,8 @@ export class Game {
     this.dungeon.tick(t);
     this.treasures.tick();
     this.expireMarkers(t);
+    this.litter.tick(t);
+    this.payMuseums(t);
     this.market.tick(t);
     const back = this.caddies.tidy(t, [...this.sessions].filter((s) => s.area === this.main).map((s) => s.view));
     if (back.length) this.say(this.main, { t: 'caddies', list: back });
@@ -363,6 +368,14 @@ export class Game {
       }
     });
     for (const s of lit) s.send({ t: 'profile', profile: this.profile(s.player) });
+  }
+
+  /** Una volta al minuto la collezione di chi è collegato versa le sue monete. */
+  private payMuseums(t: number): void {
+    if (t < this.nextPay) return; this.nextPay = t + MINUTE;
+    const after: (() => void)[] = [];
+    this.db.tx(() => { for (const s of this.sessions) this.museum.settle(s.player, after); });
+    for (const f of after) f();
   }
 
   /** L'UFO: una volta per giorno di gioco, a un'ora a caso, sopra un pezzo che gli interessa vicino a chi è nei campi. */
@@ -449,6 +462,10 @@ export class Game {
     if (match) this.enter(s, match.area, this.dungeon.startOf(match, row.id));
     else { this.badge(s); this.welcome(s, first); }
     this.publish({ kind: 'join', at: t, name: row.name }, row.id);
+    // ciò che la collezione ha reso mentre non c'era
+    const after: (() => void)[] = [], coins = this.db.tx(() => this.museum.settle(row.id, after));
+    for (const f of after) f();
+    if (coins) s.send({ t: 'museumPay', coins });
     this.dungeon.changed();
     return s;
   }
@@ -500,6 +517,7 @@ export class Game {
       const rented = this.caddies.rental(id); if (rented) this.puff(rented.id);
       for (const table of ['applications', 'markers']) this.db.run(`DELETE FROM ${table} WHERE player = ?`, id);
       this.db.run('DELETE FROM friendships WHERE sender = ? OR recipient = ?', id, id);
+      this.museum.settle(id, after);
       this.db.run("UPDATE items SET place = 'bag' WHERE owner = ? AND place = 'museum'", id);
       this.db.run('UPDATE players SET uid = NULL, slot = 0, token = ?, name = ?, gone = ? WHERE id = ?', `gone:${id}`, `${row.name} †${id}`, this.now(), id);
       this.log('erased', id, { name: row.name, slot: row.slot, uid: row.uid });
@@ -531,7 +549,7 @@ export class Game {
       log: match ? this.recentLog().filter((e) => e.kind !== 'find') : this.recentLog(), sky: this.sky(), x: s.view.x, z: s.view.z,
     });
     s.send(this.left(s.area));
-    if (!match) { s.send({ t: 'caddies', list: this.caddies.views(), all: true }); s.send({ t: 'markers', list: this.markers(), all: true }); }
+    if (!match) { s.send({ t: 'caddies', list: this.caddies.views(), all: true }); s.send({ t: 'markers', list: this.markers(), all: true }); s.send({ t: 'litter', list: this.litter.views(), all: true }); }
     s.send({ t: 'match', match: match ? this.dungeon.view(match, s.player) : null });
     this.treasures.tell(s);
     if (s.god) this.showGod(s);
@@ -722,7 +740,7 @@ export class Game {
     return { out: true };
   }
   /** Avvisa a 5 minuti e a 1 minuto dalla fine, poi il caddy affittato se ne va. Un caddy venduto o scambiato sparisce. */
-  private checkCaddies(t: number): void {
+  checkCaddies(t: number): void {
     for (const c of this.caddies.rentals()) {
       const left = c.until! - t, step = left <= MINUTE ? 1 : left <= 5 * MINUTE ? 5 : 0, s = this.byPlayer.get(c.owner!);
       if (left <= 0) { this.puff(c.id); s?.send({ t: 'rental', left: 0 }); } else if (step && s && c.warned !== step) { c.warned = step; s.send({ t: 'rental', left }); }
@@ -1016,7 +1034,9 @@ export class Game {
     loreReport:(s,a)=>{this.outside(s);this.lore.report(s,a)},
     loreNote:(s,a)=>{this.outside(s);this.lore.write(s,a)},
     museumShow: (s, a, after) => { this.at(s, 'museum'); return this.museum.show(s, this.itemIds(a.items), after); },
-    museumBack: (s, a) => { this.at(s, 'museum'); const ids = this.itemIds(a.items); this.requireSpace(s.player, ids.length); this.museum.back(s, ids); },
+    toss: (s, a, after) => { this.outside(s); if (s.view.ride !== undefined) refuse('riding'); this.litter.toss(s, a, after); },
+    pick: (s, a, after) => { this.outside(s); if (s.view.ride !== undefined) refuse('riding'); return this.litter.pick(s, num(a.id), after); },
+    museumBack: (s, a, after) => { this.at(s, 'museum'); const ids = this.itemIds(a.items); this.requireSpace(s.player, ids.length); this.museum.back(s, ids, after); },
     mapShare: (s, a, after) => this.treasures.share(s, num(a.map), after),
     mapDrop: (s, a, after) => this.treasures.drop(s, num(a.map), after),
     auction: (s, a, after) => this.market.sell(s, str(a.item, 32), num(a.min), a.buyout == null ? null : num(a.buyout), num(a.minutes), after),
@@ -1425,10 +1445,11 @@ export class Game {
     // \tenuta minatore 7 veste un completo intero; da solo passa al successivo; \tenute li dà tutti
     const suit = /^\\(?:tenut|corazz)(a|e)(?:\s+([a-zà-ù]+))?(?:\s*\+?\s*(\d+))?$/.exec(text);
     if (suit) return this.armour(s, suit[2] ?? '', suit[3] ? Number(suit[3]) : null, suit[1] === 'e');
-    // \scade porta i propri marker agli ultimi 15 secondi e il noleggio del caddy agli ultimi 20
+    // \scade porta i propri marker agli ultimi 15 secondi e il noleggio del caddy agli ultimi 20; ciò che è a terra sparisce fra 15
     if (text === '\\scade') {
       this.db.run('UPDATE markers SET at = ? WHERE player = ? AND month = ?', this.now() - MARKER_LIFE + 15_000, s.player, this.month);
-      after.push(() => { this.say(this.main, { t: 'markers', list: this.markers(), all: true }); const c = this.caddies.rental(s.player); if (c) this.say(this.main, { t: 'caddies', list: [this.db.tx(() => this.caddies.extend(c, this.now() + 20_000))] }); }); return;
+      this.db.run('UPDATE ground SET at = ?', this.now() - TOSS_LIFE + 15_000);
+      after.push(() => { this.litter.load(); this.say(this.main, { t: 'litter', list: this.litter.views(), all: true }); this.say(this.main, { t: 'markers', list: this.markers(), all: true }); const c = this.caddies.rental(s.player); if (c) this.say(this.main, { t: 'caddies', list: [this.db.tx(() => this.caddies.extend(c, this.now() + 20_000))] }); }); return;
     }
     // \ufo lo chiama subito su un pezzo qui vicino, solo per chi scrive e senza contare per il giorno
     if (text === '\\ufo') { this.outside(s); const it = this.ufoTarget(s.view) ?? refuse('noUfo'); after.push(() => s.send({ t: 'ufo', at: this.now(), x: it.x, z: it.z })); return; }

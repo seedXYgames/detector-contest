@@ -33,9 +33,9 @@ export class Hall {
   }
   private trophies(month: string): Trophy[] {
     const seen = new Set<string>();
-    return this.db.all(`SELECT f.type, f.at, f.item, p.name, printf('#%06d', o.serial) serial FROM finds f JOIN players p ON p.id = f.player JOIN object_ids o ON o.ref = 'item:' || f.item
+    return this.db.all(`SELECT f.type, f.at, f.item, p.name, printf('#%06d', o.serial) serial, (SELECT place FROM items WHERE id = f.item) place FROM finds f JOIN players p ON p.id = f.player JOIN object_ids o ON o.ref = 'item:' || f.item
       WHERE f.month = ? AND p.bot = 0 AND f.type IN (${SOLO}) ORDER BY f.at`, month)
-      .filter((r) => !seen.has(r.type) && seen.add(r.type)).map((r) => ({ type: r.type, serial: r.serial, by: plain(r.name), at: r.at, mark: this.g.lore.mark(r.item) }));
+      .filter((r) => !seen.has(r.type) && seen.add(r.type)).map((r) => ({ type: r.type, serial: r.serial, by: plain(r.name), at: r.at, mark: this.g.lore.mark(r.item), ...(r.place === 'hall' ? { kept: true } : {}) }));
   }
   private tally(month: string): Tally {
     const f = this.db.get(`SELECT count(DISTINCT f.player) seekers, count(*) pieces, coalesce(sum(f.points), 0) points, coalesce(sum(f.type IN (${FINE})), 0) rare
