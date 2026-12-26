@@ -166,6 +166,19 @@ export const FIND = new Map(FINDS.map((f) => [f.key, f]));
 export const TABLET:FindType={key:'copper-tablet',art:'plate',rarity:'unique',name:{it:'Tavola di rame',en:'Copper tablet'},story:{it:'Conservata nella Hall of Fame',en:'Kept in the Hall of Fame'},count:20,color:'#c07e50',id:69,value:0,depth:[0.05,0.2],size:1.15,elong:0};
 FIND.set(TABLET.key,TABLET);
 export const TARGETS=[...FINDS,TABLET];
+/** Caddy: colori fra cui scegliere comprandolo, prezzi in monete, ore vere di noleggio. */
+export const CADDY_COLORS: { color: string; name: Text }[] = [
+  { color: '#2f7f86', name: { it: 'petrolio', en: 'teal' } }, { color: '#d9812e', name: { it: 'arancio', en: 'orange' } }, { color: '#c9a13a', name: { it: 'ocra', en: 'ochre' } }, { color: '#b5342b', name: { it: 'rosso', en: 'red' } },
+  { color: '#2f5fa8', name: { it: 'blu', en: 'blue' } }, { color: '#4f8a3a', name: { it: 'verde', en: 'green' } }, { color: '#7a4a9a', name: { it: 'viola', en: 'purple' } }, { color: '#d9739b', name: { it: 'rosa', en: 'pink' } },
+  { color: '#6fb7d6', name: { it: 'celeste', en: 'sky blue' } }, { color: '#e9e4d6', name: { it: 'bianco', en: 'white' } }, { color: '#7d858a', name: { it: 'grigio', en: 'grey' } }, { color: '#2b2f33', name: { it: 'nero', en: 'black' } },
+];
+export const CADDY_PRICE = 900, CADDY_RESALE = 450, CADDY_RENT = 20, CADDY_HOURS = 12;
+/** Un caddy comprato è un oggetto dello zaino: si vende, si scambia e va all'asta come gli altri. */
+export const caddyKey = (color: number): string => `caddy-${color}`;
+export const isCaddy = (key: string): boolean => key.startsWith('caddy-');
+export const caddyColor = (key: string): number => Number(key.slice(6));
+CADDY_COLORS.forEach((c, i) => FIND.set(caddyKey(i), { key: caddyKey(i), art: 'iron', rarity: 'exceptional', name: { it: `Caddy ${c.name.it}`, en: `${c.name.en[0].toUpperCase()}${c.name.en.slice(1)} caddy` },
+  story: { it: 'Tutto tuo: con C appare accanto a te, e con C se ne va.', en: 'All yours: press C and it appears beside you, press C and it goes.' }, count: 0, value: CADDY_RESALE, color: c.color, id: 0, size: 1, elong: 0, depth: [0, 0] }));
 export const findType = (key: string): FindType => {
   const f = FIND.get(key);
   if (!f) throw new Error(`reperto sconosciuto: ${key}`);

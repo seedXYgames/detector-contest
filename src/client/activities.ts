@@ -5,7 +5,7 @@ import { Community, tutorial } from './community';
 import { nowSection, pastSection } from './hallPanel';
 import type { HallView } from '../shared/hall';
 import { ARCH, WING } from '../shared/world';
-import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
+import { BAG_CAPACITY, findType, isCaddy, RARITIES } from '../shared/catalog';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
 import { QUEST } from '../shared/quests';
 import { ICONS } from './art';
@@ -72,7 +72,7 @@ export class Activities {
     const v = await this.read<MuseumView>('museum', this.museumTab === 'others' ? { player: this.visiting } : {});
     if (!v) return [tabs, el('p', { class: 'empty' }, t('noMuseums'))];
     const copies=await this.read<{month:string;n:number}[]>('replicas',{player:v.id})??[];
-    const bag = v.mine ? ((await this.read<BagItem[]>('bag')) ?? []) : [];
+    const bag = v.mine ? ((await this.read<BagItem[]>('bag')) ?? []).filter((i) => !isCaddy(i.type)) : [];
     const show = (items: string[]) => void this.f.act('museumShow', { items });
     const full = this.h.profile().bagUsed >= BAG_CAPACITY;
     return tidy([

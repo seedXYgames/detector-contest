@@ -8,10 +8,12 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { CaddyView } from '../shared/protocol';
+import { CADDY_COLORS } from '../shared/catalog';
 import { CADDY, floorAt, type Pose, type World } from '../shared/world';
 import { Geo } from './geo';
 
-const PAINT = [0x2f7f86, 0xd9812e, 0xc9a13a], CREAM = 0xf0e2c4, DARK = 0x24343a, METAL = 0xb9c0c2, WOOD = 0x8a5f3c;
+/** Colori dei caddy in giro per la valle; quelli comprati hanno il loro. */
+const PAINT = 3, CREAM = 0xf0e2c4, DARK = 0x24343a, METAL = 0xb9c0c2, WOOD = 0x8a5f3c;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 const WHEEL = 0.25, SEEN = 170;
 const WHEELS: [number, number][] = [[-0.5, 0.66], [0.5, 0.66], [-0.5, -0.66], [0.5, -0.66]];
@@ -38,16 +40,16 @@ function body(g: Geo, paint: number): void {
 function lamps(g: Geo): void { g.jit = 0; for (const s of [-1, 1]) { g.sphere(s * 0.32, 0.62, 0.98, 0.075, 0.075, 0.05, 0xfff0c0, 8, 6); g.box(s * 0.36, 0.42, -1.03, 0.1, 0.05, 0.03, 0xd24a3a); } }
 function wheel(g: Geo): void { g.jit = 0.02; g.cyl(0, 0, 0, WHEEL, WHEEL, 0.17, DARK, 'x', 14); g.cyl(0, 0, 0, 0.13, 0.13, 0.19, CREAM, 'x', 10); for (let i = 0; i < 5; i++) { const a = i * 1.2566; g.box(0, Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0.2, 0.03, 0.03, METAL); } }
 
-interface Cart { view: CaddyView; root: TransformNode; /** scocca sulle sospensioni */ shell: TransformNode; was: { x: number; z: number; yaw: number; f: number; steer: number } | null; pitch: number; roll: number; vp: number; vr: number; rear: number; copies: InstancedMesh[]; wheels: InstancedMesh[]; spin: number }
+interface Cart { view: CaddyView; root: TransformNode; /** scocca sulle sospensioni */ shell: TransformNode; was: { x: number; z: number; yaw: number; f: number; steer: number } | null; pitch: number; roll: number; vp: number; vr: number; rear: number; copies: InstancedMesh[]; wheels: InstancedMesh[]; spin: number; /** appena apparso: cresce da 0 a 1 */ grow: number }
 
 export class CaddyFleet {
   readonly carts = new Map<number, Cart>();
-  private shapes: Mesh[]; private lamp: Mesh; private tyre: Mesh;
+  private shapes = new Map<number, Mesh>(); private paint: (color: number) => Mesh; private lamp: Mesh; private tyre: Mesh;
   private lit: StandardMaterial;
   constructor(private scene: Scene, mat: Material, private cast: (m: Mesh) => void) {
     this.lit = new StandardMaterial('caddy-lamp', scene); this.lit.specularColor.set(0, 0, 0); this.lit.maxSimultaneousLights = 8; glows(this.lit, 1);
     const make = (name: string, draw: (g: Geo) => void, m: Material) => { const g = new Geo(3); draw(g); const q = g.build(name, scene, m); q.isVisible = false; q.isPickable = false; q.receiveShadows = true; return q; };
-    this.shapes = PAINT.map((c, i) => make(`caddy${i}`, (g) => body(g, c), mat));
+    this.paint = (i) => { let m = this.shapes.get(i); if (!m) this.shapes.set(i, (m = make(`caddy${i}`, (g) => body(g, parseInt(CADDY_COLORS[i].color.slice(1), 16)), mat))); return m; };
     this.lamp = make('caddy-lamps', lamps, this.lit); this.tyre = make('caddy-wheel', wheel, mat);
   }
 
@@ -59,7 +61,7 @@ export class CaddyFleet {
         const root = new TransformNode('caddy', this.scene), shell = new TransformNode('caddy-shell', this.scene), add = (m: Mesh, on = shell) => { const i = m.createInstance(m.name); i.parent = on; i.isPickable = false; this.cast(i as unknown as Mesh); return i; };
         shell.parent = root;
         const wheels = WHEELS.map(([x, z]) => { const i = add(this.tyre, root); i.rotation.set(0, 0, 0); i.position.set(x, WHEEL, z); return i; });
-        this.carts.set(v.id, (c = { view: v, root, shell, was: null, pitch: 0, roll: 0, vp: 0, vr: 0, rear: 0, copies: [add(this.shapes[v.id % PAINT.length]), add(this.lamp), ...wheels], wheels, spin: 0 }));
+        this.carts.set(v.id, (c = { view: v, root, shell, was: null, pitch: 0, roll: 0, vp: 0, vr: 0, rear: 0, copies: [add(this.paint(v.color ?? v.id % PAINT)), add(this.lamp), ...wheels], wheels, spin: 0, grow: 1 }));
       }
       c.view = v;
       this.place(w, v.id, v, 0);
@@ -91,15 +93,22 @@ export class CaddyFleet {
     c.was = { x: p.x, z: p.z, yaw: p.yaw, f: speed, steer };
   }
   /** Si disegnano solo quelli nei dintorni. */
-  update(x: number, z: number, night: number): void {
-    for (const c of this.carts.values()) { const on = Math.hypot(c.root.position.x - x, c.root.position.z - z) < SEEN; if (c.root.isEnabled(false) !== on) c.root.setEnabled(on); }
+  update(x: number, z: number, night: number, dt: number): void {
+    for (const c of this.carts.values()) {
+      // chi appare si gonfia un filo oltre misura e poi si assesta
+      if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt / 0.45); const k = c.grow - 1; c.root.scaling.setAll(Math.max(0.01, 1 + 2.7 * k ** 3 + 1.7 * k ** 2)); }
+      const on = Math.hypot(c.root.position.x - x, c.root.position.z - z) < SEEN; if (c.root.isEnabled(false) !== on) c.root.setEnabled(on); }
     const g = 0.25 + 0.75 * night; this.lit.emissiveColor.set(g, g * 0.85, g * 0.6);
   }
   /** Caddy libero più vicino, a portata per salire. */
-  near(x: number, z: number): CaddyView | null {
+  near(x: number, z: number, me: number): CaddyView | null {
     let best: CaddyView | null = null, d = CADDY.reach;
-    for (const { view: v } of this.carts.values()) { const k = Math.hypot(v.x - x, v.z - z); if (v.by === null && k < d) { d = k; best = v; } }
+    for (const { view: v } of this.carts.values()) { const k = Math.hypot(v.x - x, v.z - z); if (v.by === null && (v.owner === undefined || v.owner === me) && k < d) { d = k; best = v; } }
     return best;
   }
-  clear(): void { for (const c of this.carts.values()) { for (const m of c.copies) m.dispose(); c.shell.dispose(); c.root.dispose(); } this.carts.clear(); }
+  /** Il proprio caddy comprato, se è in giro. */
+  mine(me: number): CaddyView | undefined { return [...this.carts.values()].find((c) => c.view.owner === me && c.view.item)?.view; }
+  appear(id: number): void { const c = this.carts.get(id); if (c) { c.grow = 0; c.root.scaling.setAll(0.01); } }
+  remove(id: number): void { const c = this.carts.get(id); if (!c) return; for (const m of c.copies) m.dispose(); c.shell.dispose(); c.root.dispose(); this.carts.delete(id); }
+  clear(): void { for (const id of [...this.carts.keys()]) this.remove(id); }
 }

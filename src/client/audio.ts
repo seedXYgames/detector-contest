@@ -119,6 +119,8 @@ export class Sound {
     this.motor.o.frequency.setTargetAtTime(58 + 190 * (v ?? 0), t, 0.08); this.motor.g.gain.setTargetAtTime(v === null ? 0 : 0.012 + 0.07 * v, t, 0.08);
   }
   bump(k = 1): void { this.burst(260, 0.18, 0.5 * k); this.burst(1900, 0.09, 0.3 * k, 0.01); this.blip(92, 0.16, 0.2 * k, 'triangle', 0, this.world); }
+  /** Caddy che appare o svanisce. */
+  puff(k = 1): void { if (k < 0.02) return; this.burst(480, 0.34, 0.9 * k); this.burst(1700, 0.5, 0.3 * k, 0.03); this.blip(190, 0.2, 0.12 * k, 'sine', 0, this.world); this.blip(640, 0.14, 0.05 * k, 'sine', 0.06, this.world); }
   /** Fiasco: singhiozzo, tonfo e russata, più piano da lontano. */
   drunk(what: 'hic' | 'thud' | 'snore', k: number): void {
     if (k < 0.02) return;

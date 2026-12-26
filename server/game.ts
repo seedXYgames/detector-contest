@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  BAG_CAPACITY, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
+  BAG_CAPACITY, CADDY_COLORS, CADDY_HOURS, CADDY_PRICE, CADDY_RENT, caddyColor, caddyKey, isCaddy, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   ARMOURS, ARMOUR_SLOTS, isArmour, worn, WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
@@ -11,7 +11,7 @@ import { SLOTS } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { CADDY, COIL_R, collide, fishable, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, sameVillage, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { atParking, CADDY, COIL_R, type Pose, collide, fishable, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, sameVillage, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { Bots } from './bots';
 import { bury, monthStock, scatter, sink, waterStock, type Buried, type Stock } from './bury';
@@ -61,7 +61,7 @@ export interface Session {
 type Gift = { list: true } | { suit: string; level: number } | { key?: string; level: number };
 export interface GameOptions { now?: () => number; timeZone?: string; /** durata della chiazza, ms (per le prove) */ fadeMs?: () => number; random?: () => number; /** durata delle gare */ rankedMinutes?: number; warMinutes?: number; /** nomi utente SeedXY ammessi alla modalità god */ gods?: string[] }
 
-const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 3], ['snow', 1]];
+const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 1], ['snow', 1]];
 const WEATHER_MINUTES = [4, 14] as const;
 const MAX_SPEED = 6;
 const REACH = { coil: 1.5, dig: 2.6, probe: 2.8, hand: 2.8 };
@@ -78,6 +78,8 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 const str = (v: unknown, max: number): string => (typeof v === 'string' && v.length <= max ? v.trim() : refuse('bad'));
 const clean = (s: string): string => s.replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
 
+/** Livrea dei caddy a noleggio. */
+const RENT_COLOR = 1;
 /** Ciò che non si può fare dal sedile di un caddy. */
 const HANDS = new Set(['dig', 'cover', 'sift', 'take', 'cast', 'haul']);
 
@@ -309,6 +311,7 @@ export class Game {
     this.market.tick(t);
     const back = this.caddies.tidy(t, [...this.sessions].filter((s) => s.area === this.main).map((s) => s.view));
     if (back.length) this.say(this.main, { t: 'caddies', list: back });
+    this.checkCaddies(t);
 
     // un solo salvataggio per tutte le torce accese
     const lit = dt ? [...this.sessions].filter((s) => s.view.torch) : [];
@@ -435,6 +438,7 @@ export class Game {
       this.market.dropPlayers(ids, after, true);
       this.treasures.dropPlayers(ids, after);
       if (this.clubOf(id)) this.clubLeave(id, id, after);
+      const rented = this.caddies.rental(id); if (rented) this.puff(rented.id);
       for (const table of ['applications', 'markers']) this.db.run(`DELETE FROM ${table} WHERE player = ?`, id);
       this.db.run('DELETE FROM friendships WHERE sender = ? OR recipient = ?', id, id);
       this.db.run("UPDATE items SET place = 'bag' WHERE owner = ? AND place = 'museum'", id);
@@ -504,6 +508,7 @@ export class Game {
     this.social.leave(s.player);
     if (this.byPlayer.get(s.player) === s) this.byPlayer.delete(s.player);
     this.getOff(s); this.reelIn(s);
+    const mine = this.caddies.called(s.player); if (mine) this.puff(mine.id);
     this.db.tx(() => {
       if (!s.area.match) this.db.run('UPDATE players SET x = ?, z = ? WHERE id = ?', s.view.x, s.view.z, s.player);
       this.db.run('UPDATE players SET torch = 0 WHERE id = ?', s.player);
@@ -558,7 +563,7 @@ export class Game {
   private ride(s: Session, id: number, after: (() => void)[]): void {
     if (s.area.match) refuse('bad');
     if (s.view.ride !== undefined) refuse('riding');
-    this.caddies.free(id, s.view);
+    this.caddies.free(id, s.view, s.player);
     if (s.view.torch) this.setTorch(s, false);
     after.push(() => {
       const c = this.caddies.view(id), v = s.view;
@@ -583,6 +588,71 @@ export class Game {
       this.db.run('UPDATE players SET x = ?, z = ? WHERE id = ?', p.x, p.z, s.player);
     });
     this.say(this.main, { t: 'caddies', list: [this.caddies.view(id)] });
+  }
+
+  /** Il caddy sparisce in una nuvoletta; chi lo guidava si ritrova a piedi. */
+  private puff(id: number): void {
+    const { x, z, by } = this.caddies.view(id), s = by === null ? undefined : this.byPlayer.get(by);
+    if (s && s.view.ride === id) { this.getOff(s); s.send({ t: 'place', x: s.view.x, z: s.view.z }); }
+    this.db.tx(() => this.caddies.vanish(id));
+    this.say(this.main, { t: 'caddyGone', id, x, z });
+  }
+  private bring(s: Session, o: { color: number; item?: string; until?: number }, at: Pose): void {
+    const c = this.db.tx(() => this.caddies.deliver({ owner: s.player, name: s.view.name, ...o }, at, this.now()));
+    this.say(this.main, { t: 'caddies', list: [c] });
+  }
+  /** Caddy nello zaino, con quello scelto per primo. */
+  private garage(player: number): Row[] {
+    return this.db.all("SELECT i.id, i.type FROM items i JOIN players p ON p.id = i.owner WHERE i.owner = ? AND i.type GLOB 'caddy-*' AND i.place = 'bag' AND i.sold_at IS NULL ORDER BY i.id = p.caddy DESC, i.rowid DESC", player);
+  }
+  private atPark(s: Session): void {
+    this.outside(s);
+    if (s.view.ride !== undefined) refuse('riding');
+    if (!atParking(s.view, 1)) refuse('notPark');
+  }
+  private buyCaddy(s: Session, color: number, after: (() => void)[]): void {
+    this.atPark(s);
+    if (!Number.isInteger(color) || !CADDY_COLORS[color]) refuse('bad');
+    this.requireSpace(s.player);
+    this.pay(s, CADDY_PRICE);
+    const item = `c${randomBytes(12).toString('hex')}`;
+    this.db.run("INSERT INTO items (id, month, type, x, z, depth, angle, salt, state, owner, src) VALUES (?, 'caddy', ?, 0, 0, 0, 0, 0, 'taken', ?, 'caddy')", item, caddyKey(color), s.player);
+    this.db.run('UPDATE players SET caddy = ? WHERE id = ?', item, s.player);
+    this.log('buyCaddy', s.player, { item, color, price: CADDY_PRICE });
+    after.push(() => { const old = this.caddies.called(s.player); if (old) this.puff(old.id); this.bring(s, { color, item }, this.caddies.bay()); });
+  }
+  /** Ore vere, che passano anche a gioco chiuso; affittando di nuovo si allunga. */
+  private rentCaddy(s: Session, hours: number, after: (() => void)[]): void {
+    this.atPark(s);
+    if (!Number.isInteger(hours) || hours < 1 || hours > CADDY_HOURS) refuse('bad');
+    const t = this.now(), old = this.caddies.rental(s.player), until = Math.max(t, old?.until ?? 0) + hours * 60 * MINUTE;
+    if (until - t > CADDY_HOURS * 60 * MINUTE) refuse('rentLong');
+    this.pay(s, CADDY_RENT * hours);
+    this.log('rentCaddy', s.player, { hours, until, price: CADDY_RENT * hours });
+    after.push(() => {
+      const c = this.caddies.rental(s.player);
+      if (c) this.say(this.main, { t: 'caddies', list: [this.db.tx(() => this.caddies.extend(c, until))] }); else this.bring(s, { color: RENT_COLOR, until }, this.caddies.bay());
+    });
+  }
+  /** Fa apparire accanto a sé il caddy comprato, oppure lo ripone. */
+  private callCaddy(s: Session, want: unknown, after: (() => void)[]): { out: boolean } {
+    this.outside(s);
+    if (s.view.ride !== undefined) refuse('riding');
+    const all = this.garage(s.player), out = this.caddies.called(s.player), pick = typeof want === 'string' ? all.find((i) => i.id === want) : all[0];
+    if (out && (!pick || typeof want !== 'string' || out.item === pick.id)) { after.push(() => this.puff(out.id)); return { out: false }; }
+    if (!pick) return refuse('noCaddy');
+    const at = this.caddies.beside(s.view, [...this.sessions].filter((o) => o !== s && o.area === s.area).map((o) => o.view)) ?? refuse('noRoom');
+    this.db.run('UPDATE players SET caddy = ? WHERE id = ?', pick.id, s.player);
+    after.push(() => { if (out) this.puff(out.id); this.bring(s, { color: caddyColor(pick.type), item: pick.id }, at); });
+    return { out: true };
+  }
+  /** Avvisa a 5 minuti e a 1 minuto dalla fine, poi il caddy affittato se ne va. Un caddy venduto o scambiato sparisce. */
+  private checkCaddies(t: number): void {
+    for (const c of this.caddies.rentals()) {
+      const left = c.until! - t, step = left <= MINUTE ? 1 : left <= 5 * MINUTE ? 5 : 0, s = this.byPlayer.get(c.owner!);
+      if (left <= 0) { this.puff(c.id); s?.send({ t: 'rental', left: 0 }); } else if (step && s && c.warned !== step) { c.warned = step; s.send({ t: 'rental', left }); }
+    }
+    for (const c of this.caddies.owned()) if (!this.db.get("SELECT 1 FROM items WHERE id = ? AND owner = ? AND place = 'bag' AND sold_at IS NULL", c.item, c.owner)) this.puff(c.id);
   }
 
   sessionOf(player: number): Session | undefined { return this.byPlayer.get(player); }
@@ -838,6 +908,9 @@ export class Game {
     dress: (s, a) => this.dress(s, a.outfit),
     ride: (s, a, after) => this.ride(s, num(a.caddy), after),
     park: (s, _a, after) => this.park(s, after),
+    buyCaddy: (s, a, after) => this.buyCaddy(s, num(a.color), after),
+    rentCaddy: (s, a, after) => this.rentCaddy(s, num(a.hours), after),
+    callCaddy: (s, a, after) => this.callCaddy(s, a.item, after),
     chat: (s, a, after) => this.chat(s, str(a.text, 400), after, a.channel, a.target),
     tutorial: (s,a) => { this.at(s,'tools'); this.careers.tutorial(s,a.claim===true); },
     milestone: s => this.careers.claim(s),
@@ -976,7 +1049,7 @@ export class Game {
       const page=this.lore.claim(s,id);
       after.push(()=>{
         this.main.field.remove(it,h);
-        this.say(this.main,{t:'copper',n:page.n,by:s.view.name});
+        this.say(this.main,{t:'copper',n:page.n,by:s.view.name,x:h.x,z:h.z});
       });
       return page;
     }
@@ -1028,17 +1101,18 @@ export class Game {
     this.at(s, 'tools');
     if (!Array.isArray(items) || !items.length || items.length > 500) refuse('bad');
     const t = this.now();
-    let total = 0;
+    let total = 0, finds = 0;
     for (const id of items as unknown[]) {
       const r = this.db.get("SELECT type FROM items WHERE id = ? AND owner = ? AND sold_at IS NULL AND place = 'bag'", str(id, 32), s.player);
       if (!r) return refuse('notYours');
       this.db.run('UPDATE items SET sold_at = ? WHERE id = ?', t, id);
-      total += findType(r.type).value;
+      total += findType(r.type).value; if (!isCaddy(r.type)) finds += findType(r.type).value;
     }
-    this.db.run('UPDATE players SET money = money + ?, earned = earned + ? WHERE id = ?', total, total, s.player);
-    if (!this.careers.advance(s,6,7)) this.careers.advance(s,5,9);
+    this.db.run('UPDATE players SET money = money + ?, earned = earned + ? WHERE id = ?', total, finds, s.player);
+    // rivendere un caddy non vale come vendere reperti
+    if (finds && !this.careers.advance(s,6,7)) this.careers.advance(s,5,9);
     this.log('sell', s.player, { items, total });
-    this.quests.hit(s.player, { sell: total }, after);
+    if (finds) this.quests.hit(s.player, { sell: finds }, after);
     this.award(s.player, after);
     return { total };
   }
@@ -1272,10 +1346,10 @@ export class Game {
     // \tenuta minatore 7 veste un completo intero; da solo passa al successivo; \tenute li dà tutti
     const suit = /^\\(?:tenut|corazz)(a|e)(?:\s+([a-zà-ù]+))?(?:\s*\+?\s*(\d+))?$/.exec(text);
     if (suit) return this.armour(s, suit[2] ?? '', suit[3] ? Number(suit[3]) : null, suit[1] === 'e');
-    // \scade porta i propri marker agli ultimi 15 secondi
+    // \scade porta i propri marker agli ultimi 15 secondi e il noleggio del caddy agli ultimi 20
     if (text === '\\scade') {
       this.db.run('UPDATE markers SET at = ? WHERE player = ? AND month = ?', this.now() - MARKER_LIFE + 15_000, s.player, this.month);
-      after.push(() => this.say(this.main, { t: 'markers', list: this.markers(), all: true })); return;
+      after.push(() => { this.say(this.main, { t: 'markers', list: this.markers(), all: true }); const c = this.caddies.rental(s.player); if (c) this.say(this.main, { t: 'caddies', list: [this.db.tx(() => this.caddies.extend(c, this.now() + 20_000))] }); }); return;
     }
     // \reset rigenera la mappa senza cambiare stagione
     if (text === '\\reset') { after.push(() => this.regenerate(s)); return; }
@@ -1481,7 +1555,7 @@ export class Game {
       career, ...this.capacity(player), storedTools: this.db.all('SELECT key FROM stored_tools WHERE player=?', player).map(o => o.key),
       serials, batteryIds, upgrades: this.upgrades(player), equipped: { detector: r.detector, digger: r.digger, pinpointer: r.pinpointer, magnet: r.magnet },
       tools: owned.filter((k) => !WEAR_BY_KEY.has(k)), wear: owned.filter((k) => WEAR_BY_KEY.has(k)),
-      batteries: r.batteries, markers: r.markers, charge: r.charge, torch: !!r.torch, outfit: this.wearing(player), body: JSON.parse(r.body),
+      batteries: r.batteries, markers: r.markers, caddies: this.garage(player).length, charge: r.charge, torch: !!r.torch, outfit: this.wearing(player), body: JSON.parse(r.body),
     };
   }
 

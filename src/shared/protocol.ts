@@ -53,14 +53,18 @@ export interface HoleView {
   seen: SeenItem[];
 }
 /** `by` = giocatore alla guida; null = parcheggiato */
-export interface CaddyView { serial: string; id: number; x: number; z: number; yaw: number; by: number | null }
+export interface CaddyView {
+  serial: string; id: number; x: number; z: number; yaw: number; by: number | null;
+  /** in mostra al posteggio: non si guida */ shop?: boolean;
+  /** affittato o comprato: lo guida solo `owner` */ owner?: number; name?: string; color?: number; /** oggetto dello zaino da cui viene */ item?: string; /** ora del server in cui finisce il noleggio */ until?: number;
+}
 export interface Standing { rank: Rank | null; /** partite di piazzamento già giocate */ games: number; wins: number; losses: number; draws: number }
 export interface Profile {
   career: import('./career').Career;
   id: number; name: string; /** personaggio legato all'account SeedXY */ account: boolean; ranks: Record<Ranked, Standing>; shown: Ranked; money: number; xp: number; points: number; club: { id: number; name: string; leader: boolean; vice: boolean } | null;
   storedTools: string[]; bagUsed: number; reserved: number;
   serials: Record<string, string>; batteryIds: string[];
-  equipped: Record<ToolSlot, string>; upgrades: Record<string, number>; tools: string[]; batteries: number; /** marker di scorta */ markers: number; charge: number; torch: boolean;
+  equipped: Record<ToolSlot, string>; upgrades: Record<string, number>; tools: string[]; batteries: number; /** marker di scorta */ markers: number; /** caddy nello zaino */ caddies: number; charge: number; torch: boolean;
   wear: string[]; outfit: Outfit; body: Body;
 }
 /** Marker piantato nella mappa del mese: lo vedono tutti, con il nome di chi l'ha messo. */
@@ -130,7 +134,7 @@ export const SLOTS = 3;
 export interface SlotView { name: string; level: number; club: string | null; body: Body; outfit: Outfit }
 
 export type ServerMessage =
-  | {t:'copper';n:number;by:string}
+  | {t:'copper';n:number;by:string;x:number;z:number}
   | { t: 'social'; note?: 'friend' | 'invite' | 'joined' | 'left'; name?: string; party: number[] }
   /** clacson di chi guida nei dintorni */
   | { t: 'honk'; player: number; x: number; z: number }
@@ -147,6 +151,10 @@ export type ServerMessage =
   | { t: 'players'; list: PlayerView[]; all: boolean }
   | { t: 'place'; x: number; z: number }
   | { t: 'caddies'; list: CaddyView[]; /** elenco completo della mappa */ all?: boolean }
+  /** un caddy svanisce in una nuvoletta */
+  | { t: 'caddyGone'; id: number; x: number; z: number }
+  /** noleggio agli sgoccioli (`left` ms) o finito */
+  | { t: 'rental'; left: number }
   /** letture arrivate dallo strumento, in ordine: [ID, intensità, quota buona] */
   | { t: 'signal'; r: [number, number, number][] }
   | { t: 'pin'; v: number }

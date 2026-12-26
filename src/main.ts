@@ -33,6 +33,7 @@ import { Dirt } from './client/dirt';
 import { Portrait } from './client/portrait';
 import { Geo } from './client/geo';
 import { CaddyFleet, SEAT } from './client/caddy';
+import { Clouds } from './client/clouds';
 import { God } from './client/god';
 import { campFire, hearthAt, hearthFire, patrolAt } from './client/hearth';
 import { PIT } from './client/camp';
@@ -58,7 +59,7 @@ import { Net, type Reply } from './client/net';
 import { panelOf, Panels, type Host, type Settings } from './client/panels';
 import { rankName, rankSvg } from './client/rank';
 import { Fishing } from './client/fishing';
-import { Flags } from './client/flags';
+import { Flags, remains } from './client/flags';
 import { Antiquity } from './client/antiquity';
 import { Hall } from './client/hall';
 import {roman} from './shared/lore';
@@ -66,7 +67,7 @@ import {describe} from './client/engraving';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
-import { ARMOURS, ARENA_KIT, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, FINDS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
+import { ARMOURS, ARENA_KIT, caddyKey, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, FINDS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
 import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
@@ -177,7 +178,7 @@ const clods = new Map<number, Mesh[]>();
 const markers: { m: Mesh; mate: boolean }[] = [];
 const beams: { m: Mesh; mat: StandardMaterial; t: number }[] = [];
 
-const dirt = new Dirt(scene, figureMat);
+const dirt = new Dirt(scene, figureMat), clouds = new Clouds(scene, figureMat);
 const under = new Underfoot(scene, figureMat, (x, z) => heightAt(world, x, z));
 /** Terra, zolla e reperti di scena: ciò che ferma il pinpointer. */
 const earthAt = (x: number, z: number): number => Math.max(heightAt(world, x, z) + Math.max(ground!.mound(x, z), -ground!.dug(x, z)), under.top(x, z));
@@ -248,7 +249,7 @@ function launchBeam(x: number, z: number, unique: boolean): void {
 
 // ---------------------------------------------------------------- interfaccia
 
-const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void sendChat(text); }, (k) => setTool(k));
+const hud = new Hud((text) => { hud.openChat(false); if (text?.trim()) void sendChat(text); }, (k) => setTool(k), () => callCaddy());
 const matchHud = new MatchHud(() => void act('matchQuit'), (go) => (go ? sound.celebrate('uncommon') : sound.click()));
 hud.root.append(matchHud.root);
 const graphics = new Graphics(hud.root, engine, (text) => hud.add({ kind: 'chat', name: '\\grafica', text, at: Date.now() }));
@@ -256,7 +257,7 @@ const host: Host = {
   changeCharacter: () => changeCharacter(),
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
-  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null).map((c) => c.view), match: () => matchHud.view, maps: () => maps, markers: () => flags.own(profile?.id ?? 0), now: () => Date.now() + clockSkew,
+  god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null && (c.view.owner === undefined || c.view.owner === profile?.id)).map((c) => c.view), fleet: () => [...fleet.carts.values()].map((c) => c.view), leave: () => panels.close(), match: () => matchHud.view, maps: () => maps, markers: () => flags.own(profile?.id ?? 0), now: () => Date.now() + clockSkew,
   at: (p) => !world.arena && atPlace(p, me),
   act,
   face: (back) => { behind = back; portrait.turn = back ? BEHIND : 0; },
@@ -380,7 +381,7 @@ async function sendChat(text: string): Promise<void> {
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['reset', 'Rigenera la mappa come a fine stagione, restando in questa stagione', 'Rebuild the map as at season end, staying in this season'],
       ['teleport', 'Torna in città', 'Return to town'],
-      ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi', 'Your planted markers vanish in 15 seconds'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
+      ['ufo', 'Guarda in alto', 'Look up'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi, il caddy affittato fra 20', 'Your planted markers vanish in 15 seconds, your rented caddy in 20'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
       ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica bagliore ne accende o spegne uno, \\grafica prova misura quanto costa', 'Graphics effects panel, only for you; \\graphics bloom toggles one, \\graphics test measures the cost'],
       ['ubriacone', 'Fiasco davanti a te per 8 minuti, solo per te', 'Fiasco ahead of you for 8 minutes, only for you'],
@@ -536,7 +537,13 @@ function receive(m: ServerMessage): void {
     }
     case 'players': syncPlayers(m.list, m.all); break;
     case 'place': me.x = m.x; me.z = m.z; drive.v = 0; wheels.reset(); if (drive.id === null) restCoil(); break;
-    case 'caddies': syncCaddies(m.list, !!m.all); break;
+    case 'caddies': {
+      const fresh = m.all ? [] : m.list.filter((v) => !fleet.carts.has(v.id));
+      syncCaddies(m.list, !!m.all); for (const v of fresh) { fleet.appear(v.id); puff(v.x, v.z); }
+      break;
+    }
+    case 'caddyGone': fleet.remove(m.id); syncCaddies([], false); puff(m.x, m.z); break;
+    case 'rental': hud.note(findArt(caddyKey(1)), t('rentTitle'), m.left ? t('rentSoon', { t: remains(m.left) }) : t('rentOver'), '', 9000); sound.click(); panels.refresh('rental'); break;
     case 'signal': playSignal(m.r); break;
     case 'pin': pinValue = m.v; break;
     case 'mag': fishing.sense(m.v, m.load); break;
@@ -565,6 +572,8 @@ function receive(m: ServerMessage): void {
       break;
     }
     case 'copper':
+      // una tavola non entra nello zaino: l'annuncio dice dove ritrovarla
+      launchBeam(m.x,m.z,true);hud.celebrate(m.by,'copper-tablet','unique',settings.softFlash,undefined,roman[m.n-1]);sound.celebrate('unique');
       hud.toast(m.by+' · '+(getLang()==='it'?'Tavola di rame ':'Copper tablet ')+roman[m.n-1]);
       void antiquity.wall(net);void hall.load(net);panels.refresh('museum');panels.refresh('lore');break;
     case 'sky': clockSkew = m.sky.now - Date.now(); weather = m.sky.weather; break;
@@ -629,6 +638,22 @@ function syncCaddies(list: CaddyView[], all: boolean): void {
   drive.id = mine.id; drive.v = 0; wheels.reset(); drive.looked = 0; holding = false;
   me.x = mine.x; me.z = mine.z; me.vx = me.vz = 0; me.yaw = me.body = mine.yaw; me.pitch = 0.3;
   sound.quiet(); sound.click(); hud.ride(0);
+}
+/** Nuvolette e botto, più piano da lontano. */
+function puff(x: number, z: number): void { const d = Math.hypot(x - me.x, z - me.z); if (d > 120) return; clouds.puff(x, floorAt(world, x, z), z); sound.puff(Math.max(0, 1 - d / 60) ** 2); }
+function callCaddy(): void { if (!playing || world.arena) return; if (!profile?.caddies && !fleet.mine(profile?.id ?? 0)) return hud.toast(t('e_noCaddy')); void act('callCaddy'); }
+/** Di chi è un caddy privato, e quanto manca alla fine del proprio noleggio. */
+const cartTags = new Map<number, HTMLElement>();
+function tagCaddies(): void {
+  const seen = new Set<number>();
+  if (playing) for (const { view: v } of fleet.carts.values()) {
+    if (v.owner === undefined || v.by !== null || Math.hypot(v.x - me.x, v.z - me.z) > 14) continue;
+    const s = project(v.x, floorAt(world, v.x, v.z) + 2.15, v.z); if (!s) continue;
+    seen.add(v.id); let e = cartTags.get(v.id); if (!e) { cartTags.set(v.id, (e = el('div', { class: `tagname flag${v.owner === profile?.id ? ' mine' : ''}` }))); labels.append(e); }
+    const text = t('caddyOf', { n: v.name ?? '' }) + (v.until && v.owner === profile?.id ? ` · ${remains(v.until - host.now(), Infinity)}` : ''); if (e.textContent !== text) e.textContent = text;
+    e.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
+  }
+  for (const [id, e] of cartTags) if (!seen.has(id)) { e.remove(); cartTags.delete(id); }
 }
 function getOff(): void {
   if (drive.id === null) return;
@@ -790,7 +815,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) mark();
   if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact();
-  if (e.code === 'KeyR') void coverHole(); if (e.code === 'KeyH') honk();
+  if (e.code === 'KeyR') void coverHole(); if (e.code === 'KeyH') honk(); if (e.code === 'KeyC' && !e.altKey) callCaddy();
   if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
 });
@@ -839,14 +864,14 @@ async function interact(): Promise<void> {
   const p = nearPlace();
   if (p) return openPanel(panelOf(p));
   const h = nearHole();
-  if (!h) { const c = nearCaddy(); if (c) await act('ride', { caddy: c.id }); return; }
+  if (!h) { const c = nearCaddy(); if (c?.shop) openPanel('rental'); else if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
     if(r.ok&&r.data.mark)hud.toast(describe(r.data.mark));
     if (r.ok) { const f = findType(r.data.type); if (isNotable(f.rarity)) figure.cheer(); else if (f.rarity === 'junk') figure.sigh(); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
-const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z));
+const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z, profile?.id ?? 0));
 async function coverHole(): Promise<void> { if (drive.id !== null) return; const h = nearHole(); if (h && (await act('cover', { hole: h.id })).ok) sound.cover(); }
 
 // ---------------------------------------------------------------- ciclo
@@ -905,7 +930,7 @@ function driveMe(dt: number, gas: number, steer: number): void {
     if ((drive.dust -= dt) < 0) { drive.dust = 0.07; const e = Math.random() < 0.5 ? -0.5 : 0.5, x = me.x + Math.cos(me.body) * e - Math.sin(me.body) * 0.7, z = me.z - Math.sin(me.body) * e - Math.cos(me.body) * 0.7, y = floorAt(world, x, z); dirt.burst(new Vector3(x, y, z), y, 1 + Math.round(rub * 2), new Vector3(wheels.vx * 0.35, 0.3 * rub, wheels.vz * 0.35)); }
   }
   me.speed = wheels.speed;
-  sound.drive(me.speed / CADDY.top); hud.ride(Math.round(me.speed * 3.6));
+  sound.drive(me.speed / CADDY.top); { const v = fleet.carts.get(drive.id!)?.view; hud.ride(Math.round(me.speed * 3.6), v?.until ? remains(v.until - host.now(), Infinity) : ''); }
 }
 
 /** Fiasco è solido: camminando ci si ferma contro, di corsa lo si manda a terra. Da sdraiato si scavalca saltando. */
@@ -1123,7 +1148,7 @@ function frame(): void {
   figure.eyes = peer > 0.45; figure.bare = figure.eyes && me.tool === 'pinpointer' && probing();
   figure.torch = !!profile?.torch && !world.arena && !riding; figure.gaze = figure.torch ? gaze() : null;
   if (riding) seat(figure, dt, me.x, y, me.z, me.body, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
-  fleet.update(camera.position.x, camera.position.z, 1 - env.day);
+  fleet.update(camera.position.x, camera.position.z, 1 - env.day, dt); clouds.update(dt); tagCaddies(); hud.setCart(world.arena ? 0 : profile?.caddies ?? 0, !!fleet.mine(profile?.id ?? 0));
   if (fishing.out && (!steady() || riding || me.tool !== 'magnet') && !panels.current) fishing.drop();
   fishing.update(dt, me.yaw);
   { const feet = playing && hop.y < 0.1 ? [new Vector3(me.x, y, me.z)] : []; if (figure.probe.live) feet.push(figure.probe.tip); if (me.tool === 'digger' && tip.on) feet.push(aim); under.update(dt, me.x, me.z, crawl, feet); }
@@ -1159,7 +1184,7 @@ function frame(): void {
     else if (riding) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go }, { key: 'H', label: t('horn'), run: honk }, { key: getLang() === 'it' ? 'Spazio' : 'Space', label: t('handbrake') });
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
-    else if (nearCaddy()) list.push({ key: 'E', label: t('rideOn'), icon: ICONS.caddy, run: go });
+    else if (nearCaddy()) list.push({ key: 'E', label: t(nearCaddy()!.shop ? 'rentHere' : 'rideOn'), icon: ICONS.caddy, run: go });
     if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     if (!riding && me.tool === 'magnet' && !touch.on) {
@@ -1339,4 +1364,4 @@ engine.runRenderLoop(frame);
 net.connect();
 
 // solo per le prove automatiche nel browser: assente nella versione pubblicata
-if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { flags, drunk, hall, sendChat, graphics, tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });
+if (import.meta.env.VITE_DEBUG) Object.assign(window, { dc: { clouds, puff, callCaddy, flags, drunk, hall, sendChat, graphics, tracks, air, fishing, figure, me, coil, aim, god, touch, matchHud, account, settings, env, net, engine, scene, frame, setTool, moveCoil, fleet, drive, keys, camera, lamp, set zooming(v: boolean) { zooming = v; }, act, others, openPanel, panels, dig, interact, sharpness, get ground() { return ground; }, get world() { return world; }, get profile() { return profile; }, set weather(w: Weather) { weather = w; }, set skew(ms: number) { clockSkew = ms; }, set playing(v: boolean) { playing = v; } } });

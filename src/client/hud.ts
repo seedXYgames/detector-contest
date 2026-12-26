@@ -34,11 +34,16 @@ export class Hud {
   private samples: { id: number; s: number }[] = [];
   private promptKey = ''; private bannerTimer = 0; private pulse = 0;
 
-  constructor(onChat: (text: string | null) => void, onTool: (k: Tool) => void) {
+  /** caddy comprato: si chiama e si ripone */
+  private cart: HTMLButtonElement;
+
+  constructor(onChat: (text: string | null) => void, onTool: (k: Tool) => void, onCart: () => void) {
     this.meter.append(el('div', { class: 'screen' }, this.idEl, this.kind, el('div', { class: 'bars' }, ...this.bars)), this.trace);
     this.pinEl.append(this.pinName, el('div', { class: 'track' }, this.pinFill));
     this.torch.append(icon(ICONS.torch), el('div', { class: 'track' }, this.torchBar), this.spare);
     const slots = el('div', { class: 'tools' }, ...(['detector', 'digger', 'pinpointer', 'magnet'] as Tool[]).map((k, i) => (this.tools[k] = el('div', { class: 'tool', on: { click: () => onTool(k) } }, el('kbd', {}, i + 1), icon(ICONS[k as ToolSlot])))));
+    this.cart = el('button', { type: 'button', class: 'tool cart', tabindex: -1, on: { click: onCart } }, el('kbd', {}, 'C'), icon(ICONS.caddy)); this.setCart(0, false);
+    slots.insertBefore(this.cart, this.tools.magnet);
     this.chat.append(this.chatInput);
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
@@ -84,10 +89,16 @@ export class Hud {
   }
   /** Attesa prima della prossima scavata. */
   cool(ms: number): void { this.tools.digger.append(el('i', { class: 'cool', style: `animation-duration:${ms}ms`, on: { animationend: (e: Event) => (e.target as HTMLElement).remove() } })); }
-  /** Alla guida gli strumenti si ripongono: resta la velocità. */
-  ride(kmh: number | null): void {
+  /** Senza un caddy nello zaino il pulsante è spento e barrato; acceso = il caddy è fuori. */
+  setCart(n: number, out: boolean): void {
+    const k = `${n > 0}${out}`; if (this.cart.dataset.k === k) return;
+    this.cart.dataset.k = k; this.cart.disabled = !n && !out; this.cart.classList.toggle('none', !n && !out); this.cart.classList.toggle('on', out);
+    const label = t(out ? 'cartAway' : n ? 'cartCall' : 'e_noCaddy'); this.cart.title = label; this.cart.setAttribute('aria-label', label);
+  }
+  /** Alla guida gli strumenti si ripongono: resta la velocità, con il tempo di noleggio. */
+  ride(kmh: number | null, left = ''): void {
     this.root.classList.toggle('riding', kmh !== null);
-    const s = kmh === null ? '' : `${kmh} km/h`;
+    const s = kmh === null ? '' : `${kmh} km/h${left && ` · ${left}`}`;
     if (this.speed.textContent !== s) this.speed.textContent = s;
   }
   signal(id: number, s: number, good: number): void {
@@ -133,8 +144,8 @@ export class Hud {
   toast(text: string): void { this.push(el('div', { class: 'toast' }, text), 3200); }
   private push(e: HTMLElement, ms: number): void { this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild!.remove(); setTimeout(() => e.remove(), ms); }
   /** Annuncio in primo piano per i ritrovamenti da Raro in su, con il fascio di luce in piccolo. */
-  celebrate(who: string, type: string, r: Rarity, soft: boolean,serial?:string): void {
-    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type,serial), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name)), hue(type, serial)));
+  celebrate(who: string, type: string, r: Rarity, soft: boolean,serial?:string,tablet?:string): void {
+    this.banner.replaceChildren(el('div', { class: `ray ${soft ? 'soft' : ''}` }), icon(findArt(type,serial), 'pic xl'), el('div', {}, el('span', { class: `rarity r-${r}` }, t(`c_${r === 'unique' ? 'unique' : r === 'exceptional' ? 'exceptional' : 'rare'}`)), el('p', {}, el('b', {}, who), ` ${t('found')}`), el('h2', {}, name(findType(type).name), tablet && ` ${tablet}`), tablet ? el('p', { class: 'kept' }, t('tabletKept')) : hue(type, serial)));
     this.banner.hidden = false;
     clearTimeout(this.bannerTimer); this.bannerTimer = window.setTimeout(() => { this.banner.hidden = true; }, 8000);
   }

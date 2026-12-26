@@ -16,7 +16,7 @@ import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
 import { monthAfter, showcases, UNIQUES, type HallView } from '../src/shared/hall';
-import { ARCH, UNIQUE_CASES, WING, SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
+import { ARCH, BAYS, PARKING, UNIQUE_CASES, WING, SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -965,7 +965,7 @@ describe('caddy', () => {
   it('spegne la torcia quando si sale e la blocca fino alla discesa', () => {
     const p = new Player('Luna');
     expect(p.req('torch',{on:true}).ok).toBe(true);
-    expect(board(p,spots()[0].id).ok).toBe(true);
+    expect(board(p,spots()[2].id).ok).toBe(true);
     expect(p.profile.torch).toBe(false);
     expect(p.req('torch',{on:true}).err).toBe('riding');
     expect(p.req('park').ok).toBe(true);
@@ -978,7 +978,7 @@ describe('caddy', () => {
   it('sono sparsi su tutta la mappa, in punti liberi e senza pezzi sotto', () => {
     const w = game.world, trees = new TreeIndex(w), l = spots(), items = game.db.all('SELECT x, z FROM items');
     expect(l.length).toBeGreaterThan(45);
-    expect(l.filter((c) => Math.hypot(c.x, c.z) < VILLAGE_R).length).toBe(4);
+    expect(l.filter((c) => Math.hypot(c.x, c.z) < VILLAGE_R).length).toBe(2);
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) expect(l.filter((c) => c.x * sx > 60 && c.z * sz > 60).length).toBeGreaterThan(4);
     for (const c of l) for (const e of caddyEnds(c)) {
       expect(solidGap(w, trees, e.x, e.z)).toBeGreaterThan(CADDY.r);
@@ -989,15 +989,15 @@ describe('caddy', () => {
   });
 
   it('uno solo guida, va più veloce che a piedi, e gli attrezzi restano fermi', () => {
-    const a = new Player('Marta'), b = new Player('Nico'), id = spots()[0].id;
+    const a = new Player('Marta'), b = new Player('Nico'), id = spots()[2].id;
     b.go(60, 60);
     expect(b.req('ride', { caddy: id }).err).toBe('far');
     expect(board(a, id).ok).toBe(true);
-    const c = spots()[0];
+    const c = spots()[2];
     expect(c.by).toBe(a.s.player);
     b.go(c.x + 1.4, c.z);
     expect(b.req('ride', { caddy: id }).err).toBe('caddyTaken');
-    expect(a.req('ride', { caddy: spots()[1].id }).err).toBe('riding');
+    expect(a.req('ride', { caddy: spots()[3].id }).err).toBe('riding');
     // si parte verso sud, lungo la piazza libera
     a.go(30, -60); game.caddies.drive(id, { x: 30, z: -60, yaw: 0 });
     const w = game.world, trees = new TreeIndex(w), open = (() => { for (let x = 30; x < 400; x++) for (let z = -300; z < 300; z += 3) if (Array.from({ length: 13 }, (_, k) => rollCaddy(w, trees, x, z + k, 0)).every((q, k) => q.x === x && q.z === z + k)) return { x, z }; })()!;
@@ -1028,21 +1028,74 @@ describe('caddy', () => {
   });
 
   it('chi si scollega lascia il caddy; dopo dieci minuti senza nessuno intorno torna al parcheggio; sui ponti non si lascia', () => {
-    const a = new Player('Marta'), home = spots()[0], b = game.world.bridges[0];
+    const a = new Player('Marta'), home = spots()[2], b = game.world.bridges[0];
     board(a, home.id);
     a.go(b.x, b.z); game.caddies.drive(home.id, { x: b.x, z: b.z, yaw: b.rot });
     expect(a.req('park').err).toBe('parkBridge');
     const far = spots()[20];
     a.go(far.x + 3, far.z); game.caddies.drive(home.id, { x: far.x + 3, z: far.z, yaw: 0 });
     game.leave(a.s);
-    expect(spots()[0]).toMatchObject({ x: far.x + 3, by: null });
+    expect(spots()[2]).toMatchObject({ x: far.x + 3, by: null });
     clock += 9 * MIN; game.tick();
-    expect(spots()[0].x).toBe(far.x + 3);
+    expect(spots()[2].x).toBe(far.x + 3);
     const near = new Player('Nico').go(far.x + 20, far.z);
     clock += 2 * MIN; game.tick();
-    expect(spots()[0].x).toBe(far.x + 3);
+    expect(spots()[2].x).toBe(far.x + 3);
     near.go(-600, 600); game.tick();
-    expect(spots()[0]).toEqual(home);
+    expect(spots()[2]).toEqual(home);
+  });
+
+  const park = (p: Player) => p.go(PARKING.x + 3, 13), rich = (p: Player, money = 5000) => { game.db.run('UPDATE players SET money = ? WHERE id = ?', money, p.s.player); return p; };
+  const of = (p: Player) => spots().filter((c) => c.owner === p.s.player);
+
+  it('quelli in mostra non si guidano; il noleggio si paga a ore, è solo proprio, avvisa, fa scendere e sparisce', () => {
+    const a = rich(new Player('Marta'), 50), b = new Player('Nico'), show = spots().find((c) => c.shop)!;
+    a.go(show.x + 1.6, show.z); expect(a.req('ride', { caddy: show.id }).err).toBe('caddyShop');
+    a.go(60, 60); expect(a.req('rentCaddy', { hours: 1 }).err).toBe('notPark');
+    park(a); expect(a.req('rentCaddy', { hours: 3 }).err).toBe('money');
+    expect(a.req('rentCaddy', { hours: 2 }).ok).toBe(true);
+    expect(a.profile.money).toBe(10);
+    const c = of(a)[0]; expect(BAYS.some((p) => p.x === c.x && p.z === c.z)).toBe(true);
+    b.go(c.x + 1.6, c.z); expect(b.req('ride', { caddy: c.id }).err).toBe('caddyPrivate');
+    a.go(c.x + 1.6, c.z); expect(a.req('ride', { caddy: c.id }).ok).toBe(true);
+    const left = c.until! - clock; expect(left).toBeGreaterThan(119 * MIN);
+    clock += left - 4 * MIN; game.tick(); game.tick(); expect(a.got('rental')).toHaveLength(1);
+    clock += 3.5 * MIN; game.tick(); expect(a.got('rental')).toHaveLength(2);
+    expect(a.s.view.ride).toBe(c.id);
+    clock += MIN; game.tick();
+    expect(a.got('rental').at(-1)!.left).toBe(0); expect(a.s.view.ride).toBeUndefined(); expect(of(a)).toEqual([]);
+    expect(b.got('caddyGone').at(-1)).toMatchObject({ id: c.id });
+    restart(); expect(spots().some((k) => k.until)).toBe(false);
+  });
+  it('il noleggio si allunga fino a 12 ore e sopravvive al riavvio', () => {
+    const a = rich(new Player('Marta')); park(a);
+    expect(a.req('rentCaddy', { hours: 8 }).ok).toBe(true);
+    const { until, color } = of(a)[0];
+    expect(a.req('rentCaddy', { hours: 5 }).err).toBe('rentLong');
+    expect(a.req('rentCaddy', { hours: 4 }).ok).toBe(true); expect(of(a)).toHaveLength(1);
+    expect(of(a)[0].until).toBe(until! + 240 * MIN);
+    restart(); expect(spots().find((c) => c.until)).toMatchObject({ until: until! + 240 * MIN, color });
+  });
+  it('comprato va nello zaino, si chiama e si ripone, si rivende e si scambia', () => {
+    const a = rich(new Player('Marta')), b = rich(new Player('Nico'));
+    expect(a.req('callCaddy').err).toBe('noCaddy');
+    park(a); expect(a.req('buyCaddy', { color: 99 }).err).toBe('bad');
+    expect(a.req('buyCaddy', { color: 4 }).ok).toBe(true);
+    expect(a.profile).toMatchObject({ money: 4100, caddies: 1, bagUsed: 1 }); expect(of(a)[0]).toMatchObject({ color: 4 });
+    // un secondo tocco lo ripone, poi riappare accanto a chi lo chiama
+    expect(a.req('callCaddy').data).toEqual({ out: false }); expect(of(a)).toEqual([]);
+    const spot = spots()[20], far = collide(game.world, game.main.field.trees, spot.x + 4, spot.z); a.go(far.x, far.z); expect(a.req('callCaddy').data).toEqual({ out: true });
+    const c = of(a)[0]; expect(Math.hypot(c.x - a.s.view.x, c.z - a.s.view.z)).toBeLessThan(5);
+    a.go(c.x + 1.6, c.z); expect(a.req('ride', { caddy: c.id }).ok).toBe(true); expect(a.req('callCaddy').err).toBe('riding'); a.req('park');
+    expect(a.visit('museum').req('museumShow', { items: [c.item!] }).err).toBe('notYours');
+    // scambiato mentre è in giro: sparisce, e lo chiama il nuovo proprietario
+    expect(a.req('offer', { to: b.s.player, give: { 'caddy-4': 1 }, want: {}, pay: 0, ask: 700 }).ok).toBe(true);
+    expect(b.req('offerAnswer', { offer: 1, accept: true }).ok).toBe(true);
+    game.tick(); expect(of(a)).toEqual([]); expect(a.profile).toMatchObject({ caddies: 0, money: 4800 }); expect(b.profile.caddies).toBe(1);
+    b.go(far.x, far.z); expect(b.req('callCaddy').ok).toBe(true); expect(of(b)).toHaveLength(1);
+    expect(b.visit('tools').req('sell', { items: [c.item!] }).data).toEqual({ total: 450 }); game.tick(); expect(of(b)).toEqual([]);
+    // chi si scollega se lo porta via
+    park(a); a.req('buyCaddy', { color: 0 }); expect(of(a)).toHaveLength(1); game.leave(a.s); expect(of(a)).toEqual([]);
   });
 });
 
@@ -1182,6 +1235,7 @@ describe('Cronache della valle',()=>{
    const item=collect(p,10);
    expect(q.go(item.x,item.z).req('take',{month:game.month,item:item.id}).ok).toBe(false);
    expect(q.got('copper')).toHaveLength(1);
+   expect(q.got('copper')[0]).toMatchObject({by:p.s.view.name,x:expect.any(Number),z:expect.any(Number)});
    expect(q.req('lore').data.pages[0]).toMatchObject({n:10,by:'Anna',mine:false});
    expect(p.req('bag').data).toHaveLength(0);
    expect(p.req('replicas').data).toHaveLength(1);

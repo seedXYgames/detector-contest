@@ -13,7 +13,7 @@ export class Museum {
     const { db } = this.g;
     let fresh = 0;
     for (const id of items) {
-      if (!db.run("UPDATE items SET place = 'museum' WHERE id = ? AND owner = ? AND sold_at IS NULL AND place = 'bag'", id, s.player).changes) refuse('notYours');
+      if (!db.run("UPDATE items SET place = 'museum' WHERE type NOT GLOB 'caddy-*' AND id = ? AND owner = ? AND sold_at IS NULL AND place = 'bag'", id, s.player).changes) refuse('notYours');
       fresh += db.run('UPDATE finds SET exhibited = 1 WHERE item = ? AND exhibited = 0', id).changes;
     }
     this.g.log('museumShow', s.player, { items });

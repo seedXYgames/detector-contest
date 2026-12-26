@@ -1,12 +1,12 @@
 // Schermate del menu e della stazione.
 import type { Quality } from './quality';
 import {
-  BAG_CAPACITY, boosted, toolRarity, upgradePrice, UPGRADE_CHANCES, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, DETECTORS, DIGGERS, FINDS, findType, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
+  BAG_CAPACITY, boosted, toolRarity, upgradePrice, UPGRADE_CHANCES, BATTERY_MINUTES, BATTERY_PRICE, MARKER_PRICE, DETECTORS, DIGGERS, FINDS, findType, isCaddy, PINPOINTERS, RARITIES, TOOLS, WEAR, WEAR_BY_KEY, WEAR_COLORS,
   type Outfit, type Rarity, type ToolSlot, type WearSlot,
 } from '../shared/catalog';
 import { levelOf, xpForLevel } from '../shared/clock';
 import { ACHIEVEMENT } from '../shared/achievements';
-import type { AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage, LifeStats, MarkerView } from '../shared/protocol';
+import type { CaddyView, AchievementView, BagItem, BoardRow, ClubView, DungeonView, FindEntry, ItemPlace, MatchView, PlayerView, Profile, TreasureView, WarRow, WarView, LedgerPage, LifeStats, MarkerView } from '../shared/protocol';
 import { PLACEMENT, WAR_MAX, type Rank, type Ranked } from '../shared/rank';
 import type { Weather } from '../shared/signal';
 import type { PlaceId, World } from '../shared/world';
@@ -27,10 +27,11 @@ import { getLang, monthName, name, num, t, type Key } from './i18n';
 import { drawMap, drawSpot, hold, mapLegend, questPin, refine, type View } from './mapView';
 import type { Net, Reply } from './net';
 import { rankChip } from './rank';
+import { Rental } from './rental';
 import { Store, Tailor } from './shops';
 import { stopSweeps } from './sweep';
 
-export type PanelId = 'lore' | 'warehouse' | 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'smith' | 'wear' | 'ledger';
+export type PanelId = 'lore' | 'warehouse' | 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'smith' | 'wear' | 'ledger' | 'rental';
 export interface Settings { volume: number; quality: Quality; softFlash: boolean; sensitivity: number }
 
 /** Ciò che le schermate possono chiedere al gioco. */
@@ -40,6 +41,10 @@ export interface Host {
   net: Net; sound: Sound; settings: Settings; account: AccountLink; god: God;
   /** caddy liberi */
   caddies(): { x: number; z: number }[];
+  /** tutti i caddy del mondo */
+  fleet(): CaddyView[];
+  /** chiude la schermata e torna in piazza */
+  leave(): void;
   /** pezzi ancora da trovare, per rarità */
   left(): number[];
   /** marker piantati, propri e altrui */
@@ -83,13 +88,13 @@ export class Panels {
   /** pulsante del mouse premuto: ridisegnare adesso farebbe perdere il clic */
   private down = false;
   private marketTimer = 0;
-  private readonly forge: Forge; private readonly store: Store; private readonly tailor: Tailor;
+  private readonly forge: Forge; private readonly store: Store; private readonly tailor: Tailor; private readonly rental: Rental;
   constructor(private h: Host, private onClose: () => void) {
     this.root.addEventListener('mousedown', (e) => { if (e.target === this.root) this.close(); });
     this.root.addEventListener('pointerdown', () => { this.down = true; });
     for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { this.down = false; });
     this.activities = new Activities(this.frame = { h, act: (op, args) => this.act(op, args), redraw: () => void this.render(), tabs: (items, now, pick) => this.tabs(items, now, pick), openMap: () => { this.wide = true; this.open('map'); } });
-    this.store = new Store(this.frame); this.tailor = new Tailor(this.frame); this.forge = new Forge(this.frame, () => this.current === 'smith');
+    this.store = new Store(this.frame); this.tailor = new Tailor(this.frame); this.rental = new Rental(this.frame); this.forge = new Forge(this.frame, () => this.current === 'smith');
   }
   /** Aste e proposte cambiano spesso: al massimo un ridisegno ogni due secondi, e mai mentre si scrive. */
   marketChanged(): void {
@@ -151,6 +156,7 @@ export class Panels {
       case 'wear': return this.fitting();
       case 'tools': return this.store.nodes();
       case 'smith': return this.forge.nodes();
+      case 'rental': return this.rental.nodes();
       case 'guide': return [guidePanel(this.h.sound)];
       case 'ledger': return this.ledger();
       case 'finds': return this.finds();
@@ -254,10 +260,11 @@ export class Panels {
     const side = (stored: boolean): HTMLElement => {
       const label = t(stored ? (full ? 'bagFull' : 'retrieve') : 'deposit'), disabled = stored && full, to = stored ? 'bag' : 'warehouse';
       if (this.kind === 'quest') return stored ? el('p', { class: 'empty' }, t('questStay')) : this.grid(this.mapTiles(), 12);
-      return this.grid(this.kind === 'gear' ? this.spare(p, stored).map((x) => this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], label, () => this.act('transfer', { tool: x.key, to }), { disabled }))
-        : this.byRarity(stored ? stock.data : bag.data).map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, label, () => this.act('transfer', { item: i.id, to }), { disabled })), 12);
+      const items = (carts: boolean) => this.byRarity(((stored ? stock.data : bag.data) as BagItem[]).filter((i) => isCaddy(i.type) === carts)).map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, label, () => this.act('transfer', { item: i.id, to }), { disabled }));
+      return this.grid(this.kind === 'gear' ? [...this.spare(p, stored).map((x) => this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], label, () => this.act('transfer', { tool: x.key, to }), { disabled })), ...items(true)] : items(false), 12);
     };
-    return [this.kinds(this.spare(p, false).length + this.spare(p, true).length, bag.data.length + stock.data.length),
+    const carts = [...bag.data, ...stock.data].filter((i: BagItem) => isCaddy(i.type)).length;
+    return [this.kinds(this.spare(p, false).length + this.spare(p, true).length + carts, bag.data.length + stock.data.length - carts),
       el('div', { class: 'storage' }, el('section', {}, this.bagTitle(p), side(false)),
         el('section', {}, el('h3', {}, `${t('warehouse')} · ${stock.data.length + p.storedTools.length}`), side(true)))];
   }
@@ -323,7 +330,7 @@ export class Panels {
 
   /** Zaino: strumenti di riserva, reperti, mappe. */
   private async belongings(): Promise<Node[]> {
-    const p = this.h.profile(), used = p.bagUsed ?? 0, bag = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
+    const p = this.h.profile(), used = p.bagUsed ?? 0, all = this.byRarity(((await this.h.net.request('bag')).data ?? []) as BagItem[]), carts = all.filter((i) => isCaddy(i.type)), bag = all.filter((i) => !isCaddy(i.type)), spare = this.spare(p, false), sel = bag.find((i) => i.id === this.picked);
     const relic = (i: BagItem) => this.card(i.type, i.serial, el('div', { class: 'line' }, money(findType(i.type).value), el('small', { class: 'dim' }, i.serial)));
     this.note = el('div', { class: 'note' }, this.kind === 'finds' ? (sel ?? bag[0]) && relic(sel ?? bag[0]) : this.kind === 'gear' && this.sheet('detector', p.equipped.detector));
     const tiles = this.kind === 'gear' ? spare.map((x) => {
@@ -331,9 +338,13 @@ export class Panels {
       const better = a.reduce((n, r, i) => n + Math.sign(Math.round((r.raw - w[i].raw) * (r.less ? -1 : 1) * 1e6)), 0), tile = this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), wear);
       if (better) tile.append(el('i', { class: `trend ${better > 0 ? 'good' : 'bad'}` }, better > 0 ? '▲' : '▼'));
       return this.hovers(this.draggable(tile, gearIcon(x.key), x.slot, wear), () => this.sheet(x.slot, x.key));
-    }) : this.kind === 'quest' ? this.mapTiles()
+    }).concat(carts.map((i) => {
+      // il proprio caddy si chiama anche da qui
+      const out = this.h.fleet().some((c) => c.item === i.id);
+      return this.hovers(this.tile(findArt(i.type), 'exceptional', itemLabel(i.type, i.serial), i.serial, t(out ? 'awayIt' : 'callIt'), async () => { if ((await this.act('callCaddy', { item: i.id })).ok) this.close(); }, { on: out }), () => relic(i));
+    })) : this.kind === 'quest' ? this.mapTiles()
       : bag.map((i) => this.hovers(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), () => relic(i)));
-    return [this.kinds(spare.length, bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.grid(tiles, 16)];
+    return [this.kinds(spare.length + carts.length, bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.grid(tiles, 16)];
   }
 
   /** Statistiche: carriera, ritrovamenti per rarità, sfide e valori veri dell'equipaggiamento. */
