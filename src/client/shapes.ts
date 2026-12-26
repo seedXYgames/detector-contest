@@ -1,18 +1,17 @@
 // Ordini di scultura: descrivono un pezzo di personaggio senza dipendere da scena e materiali.
 import type { Body, Outfit } from '../shared/catalog';
 import { DIGGERS, MAGNETS, PINPOINTERS } from '../shared/catalog';
-import type { KeeperId } from '../shared/world';
 import { Rough, Soft, Stuff } from './clay';
 import { detectorParts } from './detectors';
 import type { Geo } from './geo';
-import { sculptKeeper, type KeeperPart } from './keeperShapes';
+import { sculptKeeper, type FolkId, type KeeperPart } from './keeperShapes';
 import { sculptHero } from './heroShape';
 import { partKey, sculpt, type PartName } from './people';
 import { sculptRemain, type RemainKey } from './remains';
 import { magnetParts, probeParts, spadeParts, torchParts } from './tools';
 
 export type ToolPart = 'shaft' | 'coil' | 'spade' | 'pin' | 'mag' | 'torch' | 'stem';
-export type PartJob = { kind: 'person'; part: PartName; body: Body; outfit: Outfit; equipped: boolean; low: boolean } | { kind: 'keeper'; id: KeeperId; part: KeeperPart; low: boolean } | { kind: 'tool'; part: ToolPart; key: string; low: boolean };
+export type PartJob = { kind: 'person'; part: PartName; body: Body; outfit: Outfit; equipped: boolean; low: boolean } | { kind: 'keeper'; id: FolkId; part: KeeperPart; low: boolean } | { kind: 'tool'; part: ToolPart; key: string; low: boolean };
 /** Più pezzi in un modello solo, ognuno legato al proprio osso. */
 export interface DollJob { kind: 'doll'; of: PartJob[]; /** per chi è molto lontano */ faint?: boolean; /** da vicino: i pezzi restano interi */ whole?: boolean }
 /** La statua della piazza. */

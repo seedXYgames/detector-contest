@@ -10,10 +10,10 @@ import { Doll } from './doll';
 import { fits, wearShape } from './models';
 
 /** Un cercatore è alto circa 1,25 m. */
-const SIZE = 0.72;
+export const SIZE = 0.72;
 
 /** Dove sta ogni pezzo: gambe, testa e braccia ruotano attorno al proprio perno. */
-const spot = (part: KeeperPart, w: number): [number, number, number] =>
+export const spot = (part: KeeperPart, w: number): [number, number, number] =>
   part === 'head' ? [0, 1.42, 0] : part === 'armR' ? [0.225 * w + 0.03, 1.31, 0] : part === 'armL' ? [-0.225 * w - 0.03, 1.31, 0] : part === 'legR' ? [0.105 * w, 0.84, 0] : part === 'legL' ? [-0.105 * w, 0.84, 0] : [0, 0, 0];
 
 export class Keeper {
@@ -69,4 +69,4 @@ export class Keeper {
   near(v: boolean): void { const fine = v && this.parts.every(fits); if (this.group.isEnabled(false) !== fine) this.group.setEnabled(fine); this.doll.seen = !fine; }
   hide(): void { this.root.setEnabled(false); }
 }
-export const KEEPERS = Object.keys(LOOKS) as KeeperId[];
+export const KEEPERS = Object.keys(KEEPER_AT) as KeeperId[];
