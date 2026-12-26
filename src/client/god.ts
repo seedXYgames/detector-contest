@@ -3,7 +3,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { FINDS, RARITIES, type Rarity } from '../shared/catalog';
+import { TARGETS as FINDS, RARITIES, type Rarity } from '../shared/catalog';
 import type { GodItem } from '../shared/protocol';
 import { heightAt, type World } from '../shared/world';
 import { el } from './dom';

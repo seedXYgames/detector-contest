@@ -1,4 +1,6 @@
 // Schermate di collezione, missioni, mappe del tesoro, aste e scambi.
+import { Archive } from './archive';
+import { lang,label,marks } from './engraving';
 import { Community, tutorial } from './community';
 import { BAG_CAPACITY, findType, RARITIES } from '../shared/catalog';
 import type { BagItem, Clue, Counts, MarketView, MuseumRow, MuseumView, OfferView, QuestsView, QuestView, TreasureView } from '../shared/protocol';
@@ -33,17 +35,19 @@ export function clueText(c: Clue): string {
 
 export class Activities {
   readonly community: Community;
-  constructor(private f: Frame) {this.community=new Community(f);}
+  readonly archive:Archive;
+  constructor(private f: Frame) {this.community=new Community(f);this.archive=new Archive(f);}
   private get h(): Host { return this.f.h; }
   private async read<T>(op: string, args: Record<string, unknown> = {}): Promise<T | undefined> { const r = await this.h.net.request(op, args); return r.ok ? (r.data as T) : undefined; }
-  private row(type: string, serial:string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, pic(type,serial), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity), hue(type, serial)), ...right); }
+  private row(type: string, serial:string, ...right: (Node | false | null)[]): HTMLElement { const f = findType(type); return el('li', {}, pic(type,serial), el('div', {}, el('b', {}, label(type,serial)), rarity(f.rarity), hue(type, serial)), ...right); }
 
   // ------------------------------------------------------------ collezione
 
-  private museumTab: 'mine' | 'others' | 'seasons' = 'others';
+  private museumTab: 'mine' | 'others' | 'seasons' | 'archive' = 'archive';
   private visiting: number | null = null;
   async museum(): Promise<Node[]> {
-    const tabs = this.f.tabs([['mine', t('myMuseum')], ['others', t('otherMuseums')],['seasons',t('seasons')]], this.museumTab, (v) => { this.museumTab = v; this.visiting = null; });
+    const tabs = this.f.tabs([['archive',lang('Cronache','Chronicles')],['mine', t('myMuseum')], ['others', t('otherMuseums')],['seasons',t('seasons')]], this.museumTab, (v) => { this.museumTab = v; this.visiting = null; });
+    if(this.museumTab==='archive')return [tabs,...await this.archive.show(true)];
     if(this.museumTab==='seasons') return [tabs,...await this.community.history()];
     if (this.museumTab === 'others' && this.visiting === null) {
       const rows = ((await this.read<MuseumRow[]>('museums')) ?? []).filter((r) => !r.me);
@@ -52,6 +56,7 @@ export class Activities {
     }
     const v = await this.read<MuseumView>('museum', this.museumTab === 'others' ? { player: this.visiting } : {});
     if (!v) return [tabs, el('p', { class: 'empty' }, t('noMuseums'))];
+    const copies=await this.read<{month:string;n:number}[]>('replicas',{player:v.id})??[];
     const bag = v.mine ? ((await this.read<BagItem[]>('bag')) ?? []) : [];
     const show = (items: string[]) => void this.f.act('museumShow', { items });
     const full = this.h.profile().bagUsed >= BAG_CAPACITY;
@@ -59,9 +64,11 @@ export class Activities {
       tabs,
       !v.mine && el('div', { class: 'row' }, button(t('back'), () => { this.visiting = null; this.f.redraw(); }, { class: 'small' }), el('b', { class: 'big' }, t('museumOf', { n: v.name })), v.club && el('span', { class: 'dim' }, `[${v.club}]`)),
       v.mine && el('p', { class: 'dim' }, t('publicDisplay')),
+      copies.length?el('div',{class:'row'},lang('Repliche','Replicas'),...copies.map(c=>button(c.month+' · '+c.n,()=>{this.museumTab='archive';this.archive.open(c.month,c.n)},{class:'small'}))):null,
       el('h3', {}, `${t('onShow')} (${v.items.length})`),
       v.items.length ? el('ul', { class: 'list' }, ...v.items.map(i => this.row(i.type,i.serial,
         el('span', { class: 'dim', title: t('foundBy') }, [i.serial, i.by].filter(Boolean).join(' · ')),
+        marks.has(i.serial)&&button(lang('Calco','Rubbing'),()=>{this.museumTab='archive';this.archive.copy(i.serial)},{class:'small'}),
         v.mine && button(t(full ? 'bagFull' : 'takeBack'), () => void this.f.act('museumBack', { items: [i.id] }), { class: 'small', disabled: full })))) : el('p', { class: 'empty' }, t('emptyMuseum')),
       v.mine && el('h3', {}, `${t('bag')} (${bag.length})`),
       v.mine && (bag.length ? el('ul', { class: 'list' }, ...bag.map(i => this.row(i.type,i.serial, el('span', {}, i.serial),

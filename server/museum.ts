@@ -29,14 +29,14 @@ export class Museum {
     return {
       id: p.id, name: p.name, club: this.g.clubOf(player)?.name ?? null, mine: player === me,
       items: db.all("SELECT i.id, printf('#%06d', s.serial) AS serial, i.type, i.month, q.name AS by FROM items i JOIN object_ids s ON s.ref='item:'||i.id LEFT JOIN finds f ON f.item = i.id LEFT JOIN players q ON q.id = f.player WHERE i.owner = ? AND i.place = 'museum' AND i.sold_at IS NULL ORDER BY f.at DESC", player)
-        .map((r) => ({ id: r.id, serial: r.serial, type: r.type, month: r.month, by: r.by })),
+        .map((r) => ({ id: r.id, mark:this.g.lore.mark(r.id), serial: r.serial, type: r.type, month: r.month, by: r.by })),
     };
   }
   /** Collezioni da visitare: prima quelle con più tipi diversi. */
   list(me: number): MuseumRow[] {
     return this.g.db.all(
       `SELECT p.id, p.name, c.name AS club, count(*) AS pieces, count(DISTINCT i.type) AS kinds
-       FROM items i JOIN players p ON p.id = i.owner LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club
+       FROM (SELECT owner,type,place,sold_at FROM items UNION ALL SELECT player,'copper-tablet','museum',NULL FROM copper WHERE player IS NOT NULL) i JOIN players p ON p.id = i.owner LEFT JOIN members m ON m.player = p.id LEFT JOIN clubs c ON c.id = m.club
        WHERE i.place = 'museum' AND i.sold_at IS NULL GROUP BY p.id ORDER BY kinds DESC, pieces DESC, p.name`)
       .map((r) => ({ id: r.id, name: r.name, club: r.club, pieces: r.pieces, kinds: r.kinds, me: r.id === me }));
   }

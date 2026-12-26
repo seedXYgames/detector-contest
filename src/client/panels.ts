@@ -14,6 +14,7 @@ import type { AccountLink } from './account';
 import { toolLevel, type Emote } from '../shared/career';
 import { finish, grades } from '../shared/finish';
 import { career, tutorial } from './community';
+import {label as itemLabel,describe,marks} from './engraving';
 import { Activities, type Frame } from './activities';
 import { findArt, gearIcon, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
@@ -29,7 +30,7 @@ import { rankChip } from './rank';
 import { Store, Tailor } from './shops';
 import { stopSweeps } from './sweep';
 
-export type PanelId = 'warehouse' | 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'smith' | 'wear' | 'ledger';
+export type PanelId = 'lore' | 'warehouse' | 'menu' | keyof typeof PINS | 'guide' | 'tools' | 'smith' | 'wear' | 'ledger';
 export interface Settings { volume: number; quality: Quality; softFlash: boolean; sensitivity: number }
 
 /** Ciò che le schermate possono chiedere al gioco. */
@@ -153,6 +154,7 @@ export class Panels {
       case 'ledger': return this.ledger();
       case 'finds': return this.finds();
       case 'warehouse': return this.warehouse();
+      case 'lore': return this.activities.archive.show(false);
       case 'museum': return this.activities.museum();
       case 'quests': return this.activities.quests();
       case 'market': return this.activities.market();
@@ -172,7 +174,7 @@ export class Panels {
   private menu(): Node[] {
     return [
       el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).filter(k => k !== 'map' && k !== 'quests' && k !== 'settings' && k !== 'museum' && k !== 'chat').map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
-      el('div', { class: 'row menuActions' }, button(t('map'), () => this.open('map')), button(t('guide'), () => this.open('guide')), button(t('settings'), () => this.open('settings')), button(t('resume'), () => this.close(), { class: 'primary' }), this.h.match() && this.quit()),
+      el('div', { class: 'row menuActions' }, button(t('map'), () => this.open('map')), !this.h.match() && button(t('lore'), () => this.open('lore')), button(t('guide'), () => this.open('guide')), button(t('settings'), () => this.open('settings')), button(t('resume'), () => this.close(), { class: 'primary' }), this.h.match() && this.quit()),
     ];
   }
 
@@ -252,7 +254,7 @@ export class Panels {
       const label = t(stored ? (full ? 'bagFull' : 'retrieve') : 'deposit'), disabled = stored && full, to = stored ? 'bag' : 'warehouse';
       if (this.kind === 'quest') return stored ? el('p', { class: 'empty' }, t('questStay')) : this.grid(this.mapTiles(), 12);
       return this.grid(this.kind === 'gear' ? this.spare(p, stored).map((x) => this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], label, () => this.act('transfer', { tool: x.key, to }), { disabled }))
-        : this.byRarity(stored ? stock.data : bag.data).map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, label, () => this.act('transfer', { item: i.id, to }), { disabled })), 12);
+        : this.byRarity(stored ? stock.data : bag.data).map((i) => this.tile(findArt(i.type,i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, label, () => this.act('transfer', { item: i.id, to }), { disabled })), 12);
     };
     return [this.kinds(this.spare(p, false).length + this.spare(p, true).length, bag.data.length + stock.data.length),
       el('div', { class: 'storage' }, el('section', {}, this.bagTitle(p), side(false)),
@@ -329,7 +331,7 @@ export class Panels {
       if (better) tile.append(el('i', { class: `trend ${better > 0 ? 'good' : 'bad'}` }, better > 0 ? '▲' : '▼'));
       return this.hovers(this.draggable(tile, gearIcon(x.key), x.slot, wear), () => this.sheet(x.slot, x.key));
     }) : this.kind === 'quest' ? this.mapTiles()
-      : bag.map((i) => this.hovers(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, name(findType(i.type).name), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), () => relic(i)));
+      : bag.map((i) => this.hovers(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), () => relic(i)));
     return [this.kinds(spare.length, bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.grid(tiles, 16)];
   }
 
@@ -363,7 +365,7 @@ export class Panels {
 
   private card(key: string, serial:string, ...extra: (Node | false)[]): HTMLElement {
     const f = findType(key);
-    return el('article', { class: `card b-${f.rarity}` }, icon(findArt(key,serial), 'pic xl'), el('div', {}, el('b', {}, name(f.name)), rarity(f.rarity), el('p',{class:'line'},name(grades[finish(key,serial).grade]),hue(key,serial)), el('p', {}, name(f.story)), ...extra));
+    return el('article', { class: `card b-${f.rarity}` }, icon(findArt(key,serial), 'pic xl'), el('div', {}, el('b', {}, itemLabel(key,serial)), rarity(f.rarity), marks.has(serial)&&el('p',{},describe(marks.get(serial)!)), el('p',{class:'line'},name(grades[finish(key,serial).grade]),hue(key,serial)), el('p', {}, name(f.story)), ...extra));
   }
 
   private filter = { tab: 'mine' as 'mine' | 'all' | 'goals', player: '', rarity: '' };
@@ -380,7 +382,7 @@ export class Panels {
     return [
       tabs,
       !mine && el('div', { class: 'row' }, select(t('allPlayers'), f.player, people.map((x) => [x, x]), (v) => { f.player = v; }), select(t('allRarities'), f.rarity, RARITIES.slice(1).map((r) => [r, t(`r_${r}`)]), (v) => { f.rarity = v; })),
-      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, pic(x.type,x.serial), el('div', {}, el('b', {}, name(findType(x.type).name)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity), hue(x.type, x.serial)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
+      shown.length ? el('ul', { class: 'list' }, ...shown.map((x) => el('li', {}, pic(x.type,x.serial), el('div', {}, el('b', {}, itemLabel(x.type,x.serial)), el('small', { class: 'dim' }, ' ' + x.serial), rarity(findType(x.type).rarity), hue(x.type, x.serial)), el('span', { class: 'dim' }, mine ? t(WHERE[x.place]) : x.player), el('time', {}, when(x.at))))) : el('p', { class: 'empty' }, t('noFinds')),
     ].filter(Boolean) as Node[];
   }
 

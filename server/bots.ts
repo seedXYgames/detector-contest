@@ -163,7 +163,7 @@ class Bot {
       this.g.handle(this.s, { t: 'coil', p });
       if (this.heard > 0.22) {
         const it = this.under(p[1][0], p[1][1]);
-        if (it) { if (yield* this.dig(it)) taken++; this.hold('detector', yaw); turn += 8000; }
+        if (it && it.type !== 'copper-tablet') { if (yield* this.dig(it)) taken++; this.hold('detector', yaw); turn += 8000; }
       }
       yield 150;
     }

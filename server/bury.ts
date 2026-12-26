@@ -84,7 +84,7 @@ export function scatter(world: World, trees: TreeIndex, at: { x: number; z: numb
   return out;
 }
 
-export function bury(world: World, stock: Stock, prefix: string, secret: string, existing: Target[] = []): Buried[] {
+export function bury(world: World, stock: Stock, prefix: string, secret: string, existing: Target[] = [], prefer?: (key:string,k:number,free:(x:number,z:number)=>boolean)=>{x:number;z:number}|undefined): Buried[] {
   const r = new Rng(`dc:bury:${secret}`), trees = new TreeIndex(world), best = DETECTORS[DETECTORS.length - 1];
   const out: Target[] = [], cells = new Map<number, Target[]>();
   const key = (i: number, j: number) => (j + 1000) * 4000 + i + 1000;
@@ -144,7 +144,7 @@ export function bury(world: World, stock: Stock, prefix: string, secret: string,
   for (const [type, count] of stock) {
     if (type === nail) continue;
     for (let k = 0; k < count; k++) {
-      const { x, z } = spot(), t = make(type, x, z);
+      const { x, z } = prefer?.(type.key,k,(x,z)=>free(x,z)&&!crowded(x,z)) ?? spot(), t = make(type, x, z);
       if (type.id > IRON_MAX && nails > 0 && r.chance(NAIL_BESIDE)) {
         const a = r.range(0, Math.PI * 2), d = r.range(0.11, 0.17), n = make(nail, x + Math.cos(a) * d, z + Math.sin(a) * d);
         if (free(n.x, n.z) && readable(t, [t, n])) { add(n); nails--; }

@@ -20,6 +20,9 @@ import { Db, type Row } from './db';
 import { Dungeon, type Match } from './dungeon';
 import { Field, Refusal, refuse, type Hole, type Item, type Show, type Store } from './field';
 import { Market } from './market';
+import { Lore } from './lore';
+import { tablet } from '../src/shared/lore';
+import { TARGETS } from '../src/shared/catalog';
 import { Museum } from './museum';
 import { Social } from './social';
 import { Careers } from './career';
@@ -64,7 +67,7 @@ const REACH = { coil: 1.5, dig: 2.6, probe: 2.8, hand: 2.8 };
 /** Fra una scavata e l'altra; al giocatore ne vengono chiesti DIG_COOLDOWN, qui si tollera il ritardo della rete. */
 const DIG_PAUSE = DIG_COOLDOWN - 100;
 const MINUTE = 60000;
-const TYPE_INDEX = new Map(FINDS.map((f, i) => [f.key, i]));
+const TYPE_INDEX = new Map(TARGETS.map((f, i) => [f.key, i]));
 /** Entro questa distanza (m) i movimenti degli altri arrivano in tempo reale. */
 const NEARBY = 150;
 
@@ -84,6 +87,7 @@ export class Game {
   readonly dungeon: Dungeon;
   /** giocatori simulati della prova dal vivo */
   readonly bots = new Bots(this);
+  readonly lore = new Lore(this);
   readonly museum = new Museum(this);
   readonly careers = new Careers(this);
   readonly social = new Social(this);
@@ -145,8 +149,8 @@ export class Game {
   prepare(month: string, prefix = month): void {
     if (this.db.get('SELECT 1 FROM worlds WHERE month = ?', month)) return;
     const seed = randomInt(1, 2 ** 31), secret = randomBytes(16).toString('hex');
-    const world = generateWorld(seed), items = [...bury(world, monthStock(), prefix, secret), ...sink(world, waterStock(), prefix + '-w', secret)];
     this.db.tx(() => {
+      const items=this.lore.generate(month,seed,secret,prefix);
       this.db.run('INSERT INTO worlds (month, seed, secret, generator, prepared_at) VALUES (?, ?, ?, ?, ?)', month, seed, secret, GENERATOR_VERSION, this.now());
       for (const t of items) this.db.run('INSERT INTO items (id, month, type, x, z, depth, depth0, angle, salt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', t.id, month, t.type, t.x, t.z, t.depth, t.depth, t.angle, t.salt);
     });
@@ -157,6 +161,7 @@ export class Game {
     this.db.tx(() => {
       const t = this.now();
       this.careers.finish(this.month);
+      this.lore.finish(this.month);
       this.db.run('UPDATE worlds SET closed_at = ? WHERE active_from IS NOT NULL AND closed_at IS NULL', t);
       this.db.run('UPDATE worlds SET active_from = ? WHERE month = ? AND active_from IS NULL', t, month);
       // la mappa cambia sotto i piedi di tutti: si riparte dal villaggio
@@ -174,7 +179,7 @@ export class Game {
    * Rifà la mappa come a un cambio di stagione, restando nella stagione in corso: niente premi né albo d'oro.
    * La mappa vecchia va in archivio con i suoi ritrovamenti; personaggi, zaini, monete e Club non cambiano.
    */
-  private regenerate(by: Session): void {
+  regenerate(by?: Session): void {
     const from = performance.now(), month = this.month, old = this.main.field.world, tables = ['worlds', 'items', 'holes', 'finds', 'treasures', 'markers'];
     this.db.backup(`${month}-reset-${new Date(this.now()).toISOString().slice(0, 19).replace(/[:T]/g, '-')}`, Number.MAX_SAFE_INTEGER);
     this.db.tx(() => {
@@ -186,19 +191,19 @@ export class Game {
       this.prepare(month, `${month}-r${n}`);
       this.db.run('UPDATE worlds SET active_from = ? WHERE month = ?', this.now(), month);
       this.db.run('UPDATE players SET x = ?, z = ?', SPAWN.x, SPAWN.z);
-      this.log('reset', by.player, { month, n });
+      this.log('reset', by?.player ?? null, { month, n });
     });
     this.treasures.monthChanged();
     this.load(month);
     for (const s of this.sessions) if (!s.area.match) this.enter(s, this.main, SPAWN);
-    by.send({ t: 'reset', pieces: this.main.field.items.size, holes: this.main.field.holes.size, square: sameVillage(old, this.main.field.world), seconds: (performance.now() - from) / 1000 });
+    by?.send({ t: 'reset', pieces: this.main.field.items.size, holes: this.main.field.holes.size, square: sameVillage(old, this.main.field.world), seconds: (performance.now() - from) / 1000 });
   }
 
   private load(month: string): void {
     let w = this.db.get('SELECT seed, generator FROM worlds WHERE month = ?', month)!;
     if (w.generator !== GENERATOR_VERSION) { this.replaceWorld(month, w.generator); w = this.db.get('SELECT seed, generator FROM worlds WHERE month = ?', month)!; }
     const area: Area = { key: `month:${month}:${w.seed}`, match: null, field: undefined as unknown as Field };
-    const f = (area.field = new Field(generateWorld(w.seed), this.monthStore(month), this.showIn(area), this.now));
+    const f = (area.field = new Field(this.lore.load(month,w.seed), this.monthStore(month), this.showIn(area), this.now));
     const counts = new Map(this.db.all('SELECT type, count(*) n FROM items WHERE month = ? GROUP BY type', month).map(r => [r.type, r.n]));
     const extra: Stock = [];
     for (const [type, n] of monthStock()) {
@@ -238,8 +243,8 @@ export class Game {
     const {seed,secret} = this.db.get('SELECT seed,secret FROM worlds WHERE month=?',month)!;
     const counts = new Map(this.db.all("SELECT type,count(*) n FROM items WHERE month=? AND state='taken' GROUP BY type",month).map(r=>[r.type,r.n]));
     const stock: Stock = monthStock().map(([f,n])=>[f,Math.max(0,n-(counts.get(f.key)??0))]);
-    const items = bury(generateWorld(seed),stock,month+'-v'+GENERATOR_VERSION,secret);
     this.db.tx(() => {
+      const items = this.lore.generate(month,seed,secret,month+'-v'+GENERATOR_VERSION,stock);
       this.db.run("DELETE FROM items WHERE month=? AND state<>'taken' AND (src IS NULL OR src NOT GLOB 't[0-9]*')",month);
       this.db.run("UPDATE items SET state='buried',hole=NULL WHERE month=? AND state<>'taken'",month);
       for (const t of items) this.db.run('INSERT INTO items (id,month,type,x,z,depth,depth0,angle,salt) VALUES (?,?,?,?,?,?,?,?,?)',t.id,month,t.type,t.x,t.z,t.depth,t.depth,t.angle,t.salt);
@@ -261,6 +266,7 @@ export class Game {
     const db = this.db;
     return {
       serial:id=>db.serial('item:'+id),
+      mark:(id,type)=>this.lore.visible(id,type),
       item: (it) => { db.run('UPDATE items SET x = ?, z = ?, depth = ?, state = ?, hole = ? WHERE id = ?', it.x, it.z, it.depth, it.state, it.hole, it.id); },
       open: (h, player, at) => db.run('INSERT INTO holes (month, x, z, scoops, clod_x, clod_z, opened_by, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', month, h.x, h.z, '[]', h.clod.x, h.clod.z, player, at).id,
       scoops: (h) => { db.run('UPDATE holes SET scoops = ? WHERE id = ?', JSON.stringify(h.scoops), h.id); },
@@ -846,6 +852,9 @@ export class Game {
     warWithdraw: (s, a, after) => this.dungeon.withdraw(s, num(a.war), after),
     warLine: (s, a, after) => this.dungeon.lineUp(s, num(a.war), a.players, after),
     warReady: (s, a, after) => this.dungeon.confirm(s, num(a.war), after),
+    loreVote:(s,a)=>{this.at(s,'museum');this.lore.vote(s,a)},
+    loreReport:(s,a)=>{this.outside(s);this.lore.report(s,a)},
+    loreNote:(s,a)=>{this.outside(s);this.lore.write(s,a)},
     museumShow: (s, a, after) => { this.at(s, 'museum'); return this.museum.show(s, this.itemIds(a.items), after); },
     museumBack: (s, a) => { this.at(s, 'museum'); const ids = this.itemIds(a.items); this.requireSpace(s.player, ids.length); this.museum.back(s, ids); },
     mapShare: (s, a, after) => this.treasures.share(s, num(a.map), after),
@@ -863,20 +872,26 @@ export class Game {
     return v.map((id) => str(id, 32));
   }
   private findsAt(player: number, place: 'bag' | 'warehouse'): BagItem[] {
-    return this.db.all("SELECT i.id, printf('#%06d', s.serial) AS serial, i.type, i.month, coalesce(f.at, 0) AS at FROM items i JOIN object_ids s ON s.ref='item:'||i.id LEFT JOIN finds f ON f.item = i.id WHERE i.owner = ? AND i.sold_at IS NULL AND i.place = ? ORDER BY f.at DESC", player, place) as BagItem[];
+    return this.db.all("SELECT i.id, printf('#%06d', s.serial) AS serial, i.type, i.month, coalesce(f.at, 0) AS at FROM items i JOIN object_ids s ON s.ref='item:'||i.id LEFT JOIN finds f ON f.item = i.id WHERE i.owner = ? AND i.sold_at IS NULL AND i.place = ? ORDER BY f.at DESC", player, place).map(i=>({id:i.id,serial:i.serial,type:i.type,month:i.month,at:i.at,mark:this.lore.mark(i.id)}));
   }
   private readonly reads: Record<string, (s: Session, a: Record<string, unknown>) => unknown> = {
     // un pezzo avuto da un giocatore di prova può non avere più il suo ritrovamento
+    lore:(s,a)=>this.lore.view(s,a.month),
+    loreStones:s=>this.lore.nearby(s),
+    loreWall:()=>this.lore.display(),
+    lorePrint:(s,a)=>this.lore.print(s.player,str(a.serial,18)),
+    replicas:(s,a)=>this.db.all('SELECT month,n FROM copper WHERE player=? ORDER BY month DESC,n',a.player==null?s.player:num(a.player)),
     bag: s => this.findsAt(s.player, 'bag'),
     warehouse: s => { this.at(s, 'warehouse'); return this.findsAt(s.player, 'warehouse'); },
     myFinds: (s): FindEntry[] => this.findRows('WHERE f.player = ?', s.player),
     allFinds: (): FindEntry[] => this.findRows('WHERE f.month = ? AND f.points > 0', this.month),
     ledger: () => ({
       month: this.month,
-      types: this.db.all("SELECT type, count(*) AS total, sum(state <> 'taken') AS left FROM items WHERE month = ? GROUP BY type", this.month),
+      types: this.db.all("SELECT type, count(*) AS total, sum(state <> 'taken') AS left FROM items WHERE month = ? AND type <> 'copper-tablet' GROUP BY type", this.month),
     }),
     /** pezzi uno per uno di un tipo, prima i trovati; dove sta un pezzo si dice solo se è già stato trovato */
     ledgerItems: (_s, a): LedgerPage => {
+      if (a.type === tablet) refuse('bad');
       const kinds = a.type === 'unique' ? FINDS.filter((f) => f.rarity === 'unique').map((f) => f.key) : [findType(str(a.type, 40)).key], any = kinds.map(() => '?').join(','), page = Math.max(0, Math.floor(num(a.page))), show = a.show === 'found' ? "AND i.state = 'taken'" : a.show === 'left' ? "AND i.state <> 'taken'" : '';
       const rows = this.db.all(`SELECT printf('#%06d', s.serial) AS serial, i.type, i.state = 'taken' AS found, i.x, i.z, f.at, p.name AS player FROM items i JOIN object_ids s ON s.ref = 'item:' || i.id
         LEFT JOIN finds f ON f.item = i.id LEFT JOIN players p ON p.id = f.player WHERE i.month = ? AND i.type IN (${any}) ${show} ORDER BY found DESC, f.at DESC, s.serial LIMIT ? OFFSET ?`, this.month, ...kinds, LEDGER_PAGE, page * LEDGER_PAGE) as { serial: string; type: string; found: number; x: number; z: number; at: number | null; player: string | null }[];
@@ -948,6 +963,14 @@ export class Game {
     if (month !== this.month) refuse('oldMonth');
     const { it, hole: h } = this.main.field.exposed(id);
     this.near(s, h.x, h.z, REACH.hand);
+    if(it.type===tablet){
+      const page=this.lore.claim(s,id);
+      after.push(()=>{
+        this.main.field.remove(it,h);
+        this.say(this.main,{t:'copper',n:page.n,by:s.view.name});
+      });
+      return page;
+    }
     return this.gain(s, it, h, () => this.main.field.remove(it, h), after);
   }
   /** Assegna un pezzo trovato in `h`, dallo scavo o dall'acqua; `lift` lo toglie dal terreno. */
@@ -979,7 +1002,7 @@ export class Game {
       if (isCelebrated(type.rarity)) this.say(this.main, { t: 'beam', serial:this.db.serial('item:'+id), x: h.x, z: h.z, name: s.view.name, type: it.type, rarity: type.rarity });
     });
     this.award(s.player, after);
-    return { serial: this.db.serial('item:' + id), type: it.type, ...gain };
+    return { serial: this.db.serial('item:' + id), type: it.type, mark:this.lore.record(id,it.type), ...gain };
   }
 
   // ------------------------------------------------------------ emporio
@@ -1429,7 +1452,7 @@ export class Game {
   }
   private findRows(where: string, arg: unknown): FindEntry[] {
     return this.db.all(`SELECT f.item AS id, printf('#%06d', s.serial) AS serial, f.type, f.month, f.at, p.name AS player, i.sold_at IS NOT NULL AS sold, i.place, i.owner <> f.player AS traded FROM finds f JOIN players p ON p.id = f.player JOIN items i ON i.id = f.item JOIN object_ids s ON s.ref='item:'||i.id ${where} ORDER BY f.at DESC LIMIT 300`, arg)
-      .map((r) => ({ id: r.id, serial: r.serial, type: r.type, month: r.month, at: r.at, player: r.player, sold: !!r.sold, place: r.traded ? 'traded' : r.sold ? 'sold' : r.place }));
+      .map((r) => ({ id: r.id, mark:this.lore.mark(r.id), serial: r.serial, type: r.type, month: r.month, at: r.at, player: r.player, sold: !!r.sold, place: r.traded ? 'traded' : r.sold ? 'sold' : r.place }));
   }
 
   private row(player: number): Row { return this.db.get('SELECT * FROM players WHERE id = ?', player)!; }

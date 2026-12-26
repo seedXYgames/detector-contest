@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DETECTORS, FINDS } from '../src/shared/catalog';
 import { findGoodPass, Instrument, IRON_MAX, isGood, reachOf, respond, type Reading, type Target, type Weather } from '../src/shared/signal';
 
-const [starter, , top] = DETECTORS;
+const starter=DETECTORS[0],top=DETECTORS.at(-1)!;
 const BROWN = 0.12, RED = 0.8;
 const at = (type: string, depth: number, x = 0, z = 0, angle = 0.4, salt = 77): Target => ({ type, x, z, depth, angle, salt });
 /** Passata di 40 cm centrata sul punto, letta ogni centimetro. */

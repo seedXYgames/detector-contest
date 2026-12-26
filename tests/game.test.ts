@@ -1,4 +1,5 @@
-import { QUEST } from '../src/shared/quests';
+import { weekOf } from '../src/shared/clock';
+import { questsOf, QUEST } from '../src/shared/quests';
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,12 +10,12 @@ import { arenaStock, bury } from '../server/bury';
 import { Db } from '../server/db';
 import { Game, type Session } from '../server/game';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
-import { BAG_CAPACITY, BATTERY_MINUTES, DETECTORS, findType, FINDS, REWARD } from '../src/shared/catalog';
+import { BAG_CAPACITY, BATTERY_MINUTES, DETECTORS, findType, isSunk, FINDS, REWARD } from '../src/shared/catalog';
 import { gameHour } from '../src/shared/clock';
 import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
-import { SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
+import { SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -52,6 +53,7 @@ const unearth = (p: Player, it: any): number => {
   expect(p.req('sift', { hole }).data.found).toBeGreaterThan(0);
   return hole;
 };
+const weeklyRare=questsOf(weekOf('2027-01-11')).find(q=>q.key==='w-rare');
 const AWARDS = (...keys: string[]) => ACHIEVEMENTS.filter((a) => keys.includes(a.key)).reduce((s, a) => s + a.coins, 0);
 const dig = (p: Player, type: string) => { const it = item(type); const hole = unearth(p, it); return { it, hole, take: (id?: string) => p.req('take', { item: it.id, month: game.month }, id) }; };
 
@@ -59,7 +61,7 @@ const dig = (p: Player, type: string) => { const it = item(type); const hole = u
 const template = join(mkdtempSync(join(tmpdir(), 'dc-')), 'world.db');
 beforeAll(() => { path = template; game = open(); game.db.close(); });
 beforeEach(() => { clock = START; path = join(mkdtempSync(join(tmpdir(), 'dc-')), 'world.db'); copyFileSync(template, path); game = open(); });
-afterEach(() => { try { game.db.close(); } catch { /* già chiuso */ }
+afterEach(async () => { await new Promise<void>(resolve=>setImmediate(resolve)); try { game.db.close(); } catch { /* già chiuso */ }
   if (path && path !== template) rmSync(dirname(path), { recursive: true, force: true });
 });
 afterAll(() => rmSync(dirname(template), { recursive: true, force: true }));
@@ -76,9 +78,10 @@ describe('mappa del mese', () => {
     const best = DETECTORS.at(-1)!;
     const w = game.world, trees = new TreeIndex(w);
     for (const [k, i] of all.entries()) {
+      if(isSunk(findType(i.type))){expect(fishable(w,i.x,i.z)).toBe(true);continue}
       const m = mineralAt(w, i.x, i.z);
       if (!(i.depth < reachOf(i.type, best, m)) || !diggable(w, i.x, i.z, trees)) throw new Error(`fuori portata: ${i.id}`);
-      if (k % 60 === 0 && FINDS.find((f) => f.key === i.type)!.rarity !== 'junk') expect(findGoodPass(i as any, all as any, best, m), i.id).not.toBeNull();
+      if (k % 60 === 0 && findType(i.type).rarity !== 'junk') expect(findGoodPass(i as any, all as any, best, m), i.id).not.toBeNull();
     }
     // nessuna zona da 100 m resta vuota
     const zones = new Map<number, number>();
@@ -231,7 +234,7 @@ describe('scavo e recupero', () => {
     restart(); a.join();
     expect(f.take('same')).toMatchObject({ ok: true, data: { type: 'three-swallows' } });
     for (const p of [a, b, c]) { expect(p.finds('three-swallows')).toHaveLength(1); expect(p.got('beam')).toHaveLength(1); }
-    expect(a.profile.xp).toBe(REWARD.unique.xp + QUEST.get('w-rare')!.xp);
+    expect(a.profile.xp).toBe(REWARD.unique.xp + (weeklyRare?.xp??0));
     expect(b.profile.xp).toBe(0);
     expect(game.db.all('SELECT * FROM finds')).toHaveLength(1);
   });
@@ -254,7 +257,7 @@ describe('scavo e recupero', () => {
     expect(p.req('sell', { items: [f.it.id] }).err).toBe('notYours');
     expect(p.req('buyTool', { key: 'gufo' }).ok).toBe(true);
     restart(); p.join();
-    expect(p.profile.money).toBe(1500 - 650 + QUEST.get('w-rare')!.coins + AWARDS('first', 'unique', 'level5', 'earned'));
+    expect(p.profile.money).toBe(1500 - 650 + (weeklyRare?.coins??0) + AWARDS('first', 'unique', 'level5', 'earned'));
     expect(p.profile.equipped.detector).toBe('grillo');
     expect(p.profile.bagUsed).toBe(1);
     expect(p.req('equip', { key: 'gufo' }).ok).toBe(true);
@@ -747,7 +750,7 @@ describe('traguardi, account e modalità god', () => {
     game.leave(p.s); p.join(true);
     expect(p.req('chat', { text: '\\god' }).ok).toBe(true);
     const all = p.got('god').at(-1)!.items!;
-    expect(all).toHaveLength(FINDS.reduce((a, f) => a + f.count, 0));
+    expect(all).toHaveLength(FINDS.reduce((a, f) => a + f.count, 20));
     const f = dig(p, 'copper-coin'); f.take();
     expect(p.got('godGone').map((m) => m.id)).toContain(f.it.id);
     expect(q.got('godGone')).toHaveLength(0);
@@ -760,11 +763,11 @@ describe('traguardi, account e modalità god', () => {
 describe('pezzi rimasti', () => {
   it('tutti sanno quanti ne restano per rarità, mai dove, e il numero cala a ogni ritrovamento', () => {
     const a = new Player('Marta'), b = new Player('Nico'), last = (p: Player) => p.got('left').at(-1)!;
-    expect(last(b).n).toEqual([30000, 16000, 3600, 380, 20, 5]);
+    expect(last(b).n).toEqual([30660, 16640, 3780, 410, 25, 26]);
     const total = game.db.all('SELECT id FROM items').length;
     expect(last(b).n.reduce((x, y) => x + y, 0)).toBe(total);
     expect(dig(a, 'copper-coin').take().ok).toBe(true);
-    expect(last(a).n).toEqual([30000, 15999, 3600, 380, 20, 5]);
+    expect(last(a).n).toEqual([30660, 16639, 3780, 410, 25, 26]);
     expect(last(b)).toEqual(last(a));
     expect(Object.keys(last(b))).toEqual(['t', 'n']);
     const coin = FINDS.find((f) => f.key === 'copper-coin')!;
@@ -1062,7 +1065,7 @@ describe('Comunità',()=>{
     expect(send('party')).toBe(true);
     expect(chat(c)).toBe(0);
     expect(chat(b)).toBe(3);
-    expect(a.req('inspect',{target:b.s.player}).data.tools).toHaveLength(3);
+    expect(a.req('inspect',{target:b.s.player}).data.tools).toHaveLength(4);
     expect(a.req('emote',{action:'wave'}).ok).toBe(true);
     expect(b.got('emote').at(-1)?.action).toBe('wave');
     game.leave(b.s);
@@ -1116,5 +1119,91 @@ it('migra la mappa del mese conservando la matricola dei pezzi trovati senza dup
   restart();p.join();
   expect(p.req('bag').data).toContainEqual(expect.objectContaining({id:piece.it.id,serial:result.data.serial}));
   expect(game.db.get("SELECT count(*) n FROM items WHERE type='three-swallows'")!.n).toBe(1);
-  expect(game.db.get("SELECT count(distinct type) n FROM items")!.n).toBe(FINDS.length);
+  expect(game.db.get("SELECT count(distinct type) n FROM items")!.n).toBe(FINDS.length+1);
 },15000);
+
+describe('Cronache della valle',()=>{
+ const tabletAt=(n:number)=>game.db.get('SELECT i.* FROM copper c JOIN items i ON i.id=c.item WHERE c.n=? AND c.month=?',n,game.month)!;
+ const collect=(p:Player,n:number)=>{
+   const it=tabletAt(n);
+   unearth(p,it);
+   expect(p.req('take',{item:it.id,month:game.month})).toMatchObject({ok:true,data:{n,points:0}});
+   return it;
+ };
+ it('venti originali, segnali raggiungibili, nessuno spoiler e ritiro atomico',()=>{
+   const p=new Player('Anna'),q=new Player('Leo');
+   const all=game.db.all("SELECT * FROM items WHERE type='copper-tablet'");
+   expect(all).toHaveLength(20);
+   for(const t of all){
+     expect(diggable(game.world,t.x,t.z,game.main.field.trees,BURY_GAP)).toBe(true);
+     expect(findGoodPass(t as any,game.main.field.around(t.x,t.z),DETECTORS[0],mineralAt(game.world,t.x,t.z),'snow')).not.toBeNull();
+   }
+   const initial=p.req('lore').data;
+   expect(initial.pages).toEqual([]);expect(initial.solution).toBeUndefined();expect(initial.land).toBeUndefined();
+   expect(q.req('ledgerItems',{type:'copper-tablet',page:0}).ok).toBe(false);
+   const item=collect(p,10);
+   expect(q.go(item.x,item.z).req('take',{month:game.month,item:item.id}).ok).toBe(false);
+   expect(q.got('copper')).toHaveLength(1);
+   expect(q.req('lore').data.pages[0]).toMatchObject({n:10,by:'Anna',mine:false});
+   expect(p.req('bag').data).toHaveLength(0);
+   expect(p.req('replicas').data).toHaveLength(1);
+   expect(p.req('sell',{items:[item.id]}).ok).toBe(false);
+   expect(q.req('museums').data[0].name).toBe('Anna');
+ });
+ it('reset e riavvio conservano storia e scopritori senza duplicare gli originali',()=>{
+   const p=new Player('Anna'),before=p.req('lore').data;
+   collect(p,18);
+   const old=game.world.seed;
+   game.regenerate();restart();p.join();
+   expect(game.world.seed).not.toBe(old);
+   const d=p.req('lore').data;
+   expect(d.title).toEqual(before.title);expect(d.people).toEqual(before.people);
+   expect(d.pages[0]).toMatchObject({n:18,mine:true});
+   expect(game.db.all("SELECT * FROM items WHERE month=? AND type='copper-tablet'",game.month)).toHaveLength(19);
+   expect(game.db.all('SELECT DISTINCT item FROM copper')).toHaveLength(20);
+ },30000);
+ it('voto privato modificabile, prova alternativa e chiusura del mese',()=>{
+   const a=new Player('Anna'),b=new Player('Leo'),month=game.month;
+   const d=a.req('lore').data,choice=d.answers.findIndex((x:any)=>x.it==='Guardia dei granai');
+   expect(a.req('loreVote',{month,choice}).ok).toBe(false);
+   a.visit('museum');
+   expect(a.req('loreVote',{month,choice:(choice+1)%3}).ok).toBe(true);
+   expect(a.req('loreVote',{month,choice}).ok).toBe(true);
+   expect(b.req('lore').data.vote).toBeUndefined();
+   collect(b,8);collect(b,16);
+   expect(a.req('lore').data.solution).toBeUndefined();
+   clock=Date.UTC(2027,1,1,10);game.tick();
+   expect(a.req('lore',{month}).data).toMatchObject({closed:true,badge:true,solution:choice});
+   expect(b.req('lore',{month}).data.badge).toBe(false);
+   expect(a.req('lore').data.pages).toHaveLength(0);
+   expect(a.req('lore').data.title).not.toEqual(d.title);
+   expect(a.visit('museum').req('loreVote',{month,choice}).ok).toBe(false);
+ },30000);
+ it('archivia senza soluzione se le prove sono incomplete',()=>{
+   const p=new Player('Anna').visit('museum'),month=game.month;
+   p.req('loreVote',{month,choice:0});
+   clock=Date.UTC(2027,1,1,10);game.tick();
+   const d=p.req('lore',{month}).data;
+   expect(d.closed).toBe(true);expect(d.solution).toBeUndefined();expect(d.badge).toBe(false);
+ },30000);
+ it('conserva il punzone dopo la vendita, separa note private, calchi e percorsi del Club',()=>{
+   const a=new Player('Anna').visit('club'),b=new Player('Leo').visit('club'),c=new Player('Guido');
+   a.req('clubCreate',{name:'Nord',open:true});b.req('clubJoin',{club:a.profile.club!.id});
+   const piece=dig(a,'three-swallows'),serial=piece.take().data.serial;
+   expect(a.req('lorePrint',{serial}).data.variant).toBe('seal');
+   expect(b.req('lorePrint',{serial}).ok).toBe(false);
+   const note={text:'Spighe',points:[{x:40,z:30}],month:game.month,seed:game.world.seed,serial};
+   expect(a.req('loreNote',note).ok).toBe(true);
+   expect(a.req('loreNote',{...note,share:true}).ok).toBe(true);
+   expect(b.req('lore').data.notes).toHaveLength(1);
+   expect(c.req('lore').data.notes).toHaveLength(0);
+   const id=a.req('lore').data.notes[0].id;
+   expect(b.req('loreReport',{id,month:game.month}).ok).toBe(false);
+   expect(a.req('loreReport',{id,month:game.month}).ok).toBe(true);
+   const report=c.req('lore').data.reports[0];
+   expect(report.stamp.variant).toBe('seal');expect(report.points).toBeUndefined();
+   a.visit('tools').req('sell',{items:[piece.it.id]});
+   expect(a.req('lore').data.finds[0].variant).toBe('seal');
+   expect(a.req('loreNote',{...note,points:[{x:5000,z:30}]}).ok).toBe(false);
+ });
+});

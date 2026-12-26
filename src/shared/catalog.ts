@@ -163,6 +163,9 @@ export const ARENA_STOCK = { duel: { good: 240, junk: 100, sunk: 28 }, team: { g
 /** Nel Dungeon tutti usano la stessa dotazione. */
 export const ARENA_KIT = { detector: 'tasso', digger: 'vanghetta', pinpointer: 'pungiglione', magnet: 'polpo' } as const;
 export const FIND = new Map(FINDS.map((f) => [f.key, f]));
+export const TABLET:FindType={key:'copper-tablet',art:'plate',rarity:'unique',name:{it:'Tavola di rame',en:'Copper tablet'},story:{it:'Conservata nella Hall of Fame',en:'Kept in the Hall of Fame'},count:20,color:'#c07e50',id:69,value:0,depth:[0.05,0.2],size:1.15,elong:0};
+FIND.set(TABLET.key,TABLET);
+export const TARGETS=[...FINDS,TABLET];
 export const findType = (key: string): FindType => {
   const f = FIND.get(key);
   if (!f) throw new Error(`reperto sconosciuto: ${key}`);

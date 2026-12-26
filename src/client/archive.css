@@ -1,0 +1,189 @@
+.chron {
+  --bronze: #a16437;
+  --paper: #f6e8c9;
+  --ink: #39251c;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.chron-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: linear-gradient(112deg, #183d3b, #24534f);
+  color: #fff3d4;
+  padding: 16px 18px;
+  border: 2px solid #12312e;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 3px #cc995963;
+}
+.chron .chron-head h3 {
+  margin: 0;
+  color: inherit;
+  font:
+    bold 1.5em Georgia,
+    serif;
+}
+.chron-head small {
+  letter-spacing: 0.14em;
+  color: #e3c28e;
+}
+.chron select,
+.chron input:not([type='checkbox']) {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #b68b58;
+  border-radius: 6px;
+  padding: 8px;
+  max-width: 100%;
+  margin-block: 5px;
+}
+.chron .tabs {
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.chron-walls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px;
+}
+.chron-walls h3 {
+  margin: 4px 0;
+  font:
+    bold 1.2em Georgia,
+    serif;
+}
+.chron-wall {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 9px;
+  gap: 5px;
+  border: 2px solid #62472d;
+  border-radius: 9px;
+  background: #573e2f;
+}
+.chron-wall button {
+  padding: 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  border: 1px solid #966b43;
+  border-radius: 4px;
+  color: #371f13;
+  font:
+    bold 16px Georgia,
+    serif;
+}
+.chron-wall button:disabled {
+  background: #362d25;
+  color: #c7ac87;
+  box-shadow: inset 1px 3px 6px #160e07;
+  opacity: 1;
+}
+.chron-wall button[aria-pressed='true'] {
+  outline: 2px solid #ffdc93;
+  outline-offset: 1px;
+}
+.chron .patina {
+  background:
+    radial-gradient(ellipse at 2% 16%, #30645b99, transparent 36%), radial-gradient(ellipse at 98% 90%, #337264aa, transparent 30%),
+    repeating-linear-gradient(173deg, #ffd18018, transparent 3px), linear-gradient(125deg, #aa6840, #f6bc83 48%, #ac6b45 74%, #c88e54);
+  box-shadow:
+    inset 0 0 0 2px #e6aa6a,
+    0 3px 5px #23190950;
+}
+.chron-key,
+.chron-notes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.chron-key > div,
+.chron-read {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #c09b6d;
+  background: #fff2d6;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.chron-read {
+  margin: 10px 0;
+}
+.chron-key > div {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  text-align: center;
+  padding: 8px 3px;
+  gap: 4px;
+}
+.chron-key svg {
+  width: 44px;
+}
+.chron-read p {
+  font:
+    1.12em/1.5 Georgia,
+    serif;
+  margin: 8px 0;
+}
+.chron-read .chron-hint {
+  color: #75552f;
+  font-style: italic;
+}
+.chron .engraving {
+  border-radius: 8px;
+  margin: 6px auto;
+  max-width: 440px;
+  line-height: 0;
+}
+.chron .engraving svg {
+  filter: drop-shadow(0 1px 0 #f6cf91);
+}
+.chron .paper {
+  margin: auto;
+  max-width: 230px;
+  color: #503b2b;
+  background: repeating-linear-gradient(40deg, #e1ca9f, #f0dfc0 3px);
+}
+.chron .paper svg,
+.chron .engraving svg,
+.chron-map {
+  width: 100%;
+}
+.chron-notes {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+}
+.chron-map {
+  cursor: crosshair;
+  border-radius: 8px;
+}
+.chron-read button,
+.chron section > div > button.small {
+  margin: 3px;
+  white-space: normal;
+}
+.chron-badge {
+  display: block;
+  color: #64420e;
+  background: #ebc778;
+  padding: 10px;
+}
+@media (max-width: 600px) {
+  .chron-notes {
+    grid-template-columns: 1fr;
+  }
+  .chron .tabs button {
+    padding: 6px;
+  }
+  .chron-key {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .chron-wall button {
+    aspect-ratio: 1.4;
+  }
+}

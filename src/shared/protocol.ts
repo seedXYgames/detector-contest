@@ -43,7 +43,7 @@ export interface PlayerView {
 }
 /** Rango sopra il nome; `rank` nullo = in piazzamento. */
 export interface Badge { mode: Ranked; rank: Rank | null }
-export interface SeenItem { id: string; type?:string; serial?:string; x: number; z: number; /** m sotto la superficie; null = nella zolla */ depth: number | null }
+export interface SeenItem { mark?:import('./lore').Mark; id: string; type?:string; serial?:string; x: number; z: number; /** m sotto la superficie; null = nella zolla */ depth: number | null }
 export interface HoleView {
   id: number; x: number; z: number; scoops: Scoop[]; clod: { x: number; z: number }; open: boolean;
   /** solo per le buche ricoperte: ms residui della chiazza e durata totale */
@@ -128,6 +128,7 @@ export const SLOTS = 3;
 export interface SlotView { name: string; level: number; club: string | null; body: Body; outfit: Outfit }
 
 export type ServerMessage =
+  | {t:'copper';n:number;by:string}
   | { t: 'social'; note?: 'friend' | 'invite' | 'joined' | 'left'; name?: string; party: number[] }
   /** clacson di chi guida nei dintorni */
   | { t: 'honk'; player: number; x: number; z: number }

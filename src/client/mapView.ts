@@ -53,7 +53,7 @@ export function mapLegend(): HTMLElement {
     ...([[MINE, 'myMarker'], [THEIRS, 'otherMarkers']] as const).map(([color, k]) => { const c = el('canvas', { width: 22, height: 22 }); pennant(c.getContext('2d')!, 5, 21, color); return el('span', {}, c, t(k)); }));
 }
 
-function terrain(w: World, cx: number, cz: number, span: number, W: number, H: number): HTMLCanvasElement {
+export function terrain(w: World, cx: number, cz: number, span: number, W: number, H: number): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!, img = g.createImageData(W, H), px = (2 * span) / Math.min(W, H), hw = (W * px) / 2, hh = (H * px) / 2, n = w.grid * 2 + 1;
   const woods = canopy(w);

@@ -1,5 +1,6 @@
 // Collegamento al server del mondo. Le richieste portano un codice unico: se la connessione cade si ripetono
 // identiche e il server restituisce l'esito originale.
+import { remember } from './engraving';
 import type { Body } from '../shared/catalog';
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
 
@@ -35,7 +36,7 @@ export class Net {
     ws.onopen = () => { this.delay = 500; this.lobby(); void (this.slot === null ? this.slots() : this.hello()); };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as ServerMessage;
-      if (m.t === 'res') { const p = this.pending.get(m.id); this.pending.delete(m.id); p?.done(m); return; }
+      if (m.t === 'res') { const p = this.pending.get(m.id); this.pending.delete(m.id); if(m.ok)remember(m.data);p?.done(m); return; }
       if (m.t === 'bye') this.stopped = true;
       const again = m.t === 'welcome' && !this.ready;
       if (again) this.ready = true;

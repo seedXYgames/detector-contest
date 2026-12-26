@@ -121,6 +121,7 @@ const S = {
   accountOff: ['L’accesso SeedXY ora non è raggiungibile: il personaggio resta salvato per questo browser.', 'SeedXY sign-in cannot be reached right now: your character is saved for this browser.'],
   fixedName: ['Il tuo nome utente SeedXY', 'Your SeedXY username'], signInFirst: ['Il personaggio di questo browser è legato a un account SeedXY. Accedi per usarlo.', 'This browser’s character belongs to a SeedXY account. Sign in to use it.'], newGuest: ['Gioca con un personaggio nuovo', 'Play with a new character'],
 
+  lore: ['Taccuino','Field notes'],
   museum: ['Hall of Fame', 'Hall of Fame'], quests: ['Missioni', 'Missions'], market: ['Scambi e aste', 'Trades and auctions'],
   daysHours: ['{d} g {h} h', '{d} d {h} h'], completed: ['Completata', 'Completed'], reward: ['Premio', 'Reward'],
   inMuseum: ['Hall of Fame', 'Hall of Fame'], onSale: ['All’asta', 'At auction'], traded: ['Ceduto', 'Traded away'],

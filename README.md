@@ -32,6 +32,17 @@ In chat `\help` elenca i comandi di prova, `\teleport` ti riporta in città fuor
 Per le prove, in chat `\god` mostra tutti i pezzi sepolti, sul terreno e sulla mappa; `\gode` torna alla normalità. `\mappa` ti dà subito una mappa del tesoro. `\testaserver` fa entrare 100 giocatori simulati, senza grafica, che cercano, vendono, salgono di livello, fondano Club e si sfidano; `\testaservere` chiude la prova e toglie dal mondo ciò che hanno fatto. Funziona tutto da `localhost`; su un server online solo per i nomi in `GOD_PLAYERS`.
 Per provare la League da soli bastano due finestre con personaggi diversi e `RANKED_MINUTES=1 npm start`.
 
+## Cronache della valle
+
+Ogni nuova mappa mensile conserva le tracce di tre popoli. La ricerca è facoltativa. Le venti tavole di rame sono condivise da tutto il server. Chi ne recupera una firma l’originale nella Hall of Fame e ottiene una replica nella collezione personale.
+
+- In **Menu → Taccuino** filtra i tuoi ritrovamenti per cultura e tocca la carta per disegnare una rotta. Scegli se tenere la nota privata o condividerla con il Club.
+- In **Hall of Fame → Cronache** confronta i racconti e le figure. Le tavole scoperte si possono leggere in qualsiasi ordine. I tipi di reperto documentati dalla comunità rivelano il significato dei glifi.
+- In **Calchi** scegli due impronte, ruotale e controlla il retro. Puoi copiare anche un pezzo esposto da un altro cercatore. Il presidente del Club può pubblicare una propria ipotesi e un calco senza divulgare i punti della carta.
+- In **Mistero** deposita la risposta privata dalla Hall. Puoi cambiarla fino alla chiusura del mese. Solo se la comunità ha raccolto prove sufficienti vengono pubblicate la soluzione e la spiegazione, con un distintivo per chi ha risposto correttamente.
+
+Il comando amministrativo `\reset` rigenera il terreno e archivia la mappa precedente. Conserva la storia del mese, le tavole scoperte e le risposte. Le annotazioni della vecchia carta restano separate. Le mappe create prima della versione 0.26.0 ricevono le cronache alla prima rigenerazione o al cambio di mese.
+
 ## Metterlo online
 
 A differenza degli altri giochi SeedXY, **GitHub Pages non basta**: il mondo è tenuto da un programma sempre acceso, con un disco che conserva i dati.

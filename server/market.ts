@@ -156,7 +156,7 @@ export class Market {
     const { db } = this.g;
     return {
       auctions: db.all("SELECT a.*, p.name AS who, q.name AS top FROM auctions a JOIN players p ON p.id = a.seller LEFT JOIN players q ON q.id = a.bidder WHERE a.state = 'open' AND a.ends_at > ? ORDER BY a.seller = ? DESC, a.ends_at LIMIT 300", this.g.time(), player)
-        .map((a) => ({ id: a.id, serial: db.serial('item:' + a.item), type: a.type, seller: a.who, mine: a.seller === player, bid: a.bid, bidder: a.top, leading: a.bidder === player, next: nextBid(a), buyout: a.buyout, endsAt: a.ends_at })),
+        .map((a) => ({ id: a.id, mark:this.g.lore.mark(a.item), serial: db.serial('item:' + a.item), type: a.type, seller: a.who, mine: a.seller === player, bid: a.bid, bidder: a.top, leading: a.bidder === player, next: nextBid(a), buyout: a.buyout, endsAt: a.ends_at })),
       offers: db.all("SELECT o.*, p.name AS an, q.name AS bn FROM offers o JOIN players p ON p.id = o.a JOIN players q ON q.id = o.b WHERE o.state = 'open' AND (o.a = ? OR o.b = ?) ORDER BY o.id DESC LIMIT 50", player, player)
         .map((o) => { const mine = o.a === player, give = JSON.parse(o.give), want = JSON.parse(o.want); return { id: o.id, mine, name: mine ? o.bn : o.an, give: mine ? give : want, get: mine ? want : give, pay: mine ? o.pay : o.ask, earn: mine ? o.ask : o.pay, at: o.at }; }),
       history: db.all("SELECT * FROM auctions WHERE (seller = ? AND state <> 'open') OR (bidder = ? AND state = 'sold') ORDER BY ends_at DESC LIMIT 12", player, player)

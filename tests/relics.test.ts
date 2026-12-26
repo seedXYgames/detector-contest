@@ -1,6 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {FINDS, RARITIES, WEAR} from '../src/shared/catalog';
+import {FINDS, isSunk, RARITIES, WEAR} from '../src/shared/catalog';
 import {finish} from '../src/shared/finish';
 import {coilPlane} from '../src/shared/coil';
 import {model} from '../src/client/metalwork';
@@ -9,9 +9,10 @@ import {detectorParts} from '../src/client/detectors';
 vi.mock('../src/client/surface',()=>({encodeSkin:()=>1}));
 
 it('distribuisce le monete su cinque rarità e cinque unici distinti senza aumentare la scorta',()=>{
-  const counts=RARITIES.map(r=>FINDS.filter(f=>f.rarity===r).reduce((sum,f)=>sum+f.count,0));
+  const land=FINDS.filter(f=>!isSunk(f));
+  const counts=RARITIES.map(r=>land.filter(f=>f.rarity===r).reduce((sum,f)=>sum+f.count,0));
   expect(counts).toEqual([30000,16000,3600,380,20,5]);
-  expect(FINDS.filter(f=>f.rarity==='unique').map(f=>f.count)).toEqual([1,1,1,1,1]);
+  expect(land.filter(f=>f.rarity==='unique').map(f=>f.count)).toEqual([1,1,1,1,1]);
   expect(new Set(FINDS.filter(f=>f.art==='coin').map(f=>f.rarity)).size).toBe(5);
   expect(new Set(WEAR.map(w=>w.key)).size).toBe(WEAR.length);
 });

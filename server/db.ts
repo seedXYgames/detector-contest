@@ -5,6 +5,15 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS lore (month TEXT PRIMARY KEY,story TEXT NOT NULL,land TEXT NOT NULL,closed INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS copper (month TEXT,n INTEGER,item TEXT UNIQUE,player INTEGER,byname TEXT,at INTEGER,PRIMARY KEY(month,n));
+CREATE TABLE IF NOT EXISTS ballots(month TEXT,player INTEGER,choice INTEGER,badge INTEGER DEFAULT 0,PRIMARY KEY(month,player));
+CREATE TABLE IF NOT EXISTS lore_reports(month TEXT,club INTEGER,byname TEXT,clubname TEXT,body TEXT,stamp TEXT,PRIMARY KEY(month,club));
+CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY,month TEXT,seed INTEGER,player INTEGER,club INTEGER,body TEXT,points TEXT,stamp TEXT);
+CREATE INDEX IF NOT EXISTS journal_month ON journal(month,player);
+CREATE TABLE IF NOT EXISTS impressions(item TEXT PRIMARY KEY,month TEXT,mark TEXT);
+CREATE INDEX IF NOT EXISTS impressions_month ON impressions(month);
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS friendships (sender INTEGER, recipient INTEGER, accepted INTEGER DEFAULT 0, PRIMARY KEY(sender,recipient));
 CREATE INDEX IF NOT EXISTS friendships_to ON friendships(recipient);

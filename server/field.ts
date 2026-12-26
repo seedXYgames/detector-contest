@@ -19,6 +19,7 @@ export interface Hole { id: number; x: number; z: number; scoops: Scoop[]; clod:
 /** Dove finiscono le modifiche del terreno. */
 export interface Store {
   serial?(id:string):string;
+  mark?(id:string,type:string):import('../src/shared/lore').Mark|undefined;
   item(it: Item): void;
   /** crea la buca e ne restituisce il numero */
   open(h: Omit<Hole, 'id'>, player: number, at: number): number;
@@ -204,7 +205,7 @@ export class Field {
     return {
       id: h.id, x: h.x, z: h.z, scoops: h.scoops, clod: h.clod, open: h.closedAt === null,
       ...(h.fadeUntil !== null ? { fade: { left: Math.max(0, h.fadeUntil - t), total: h.fadeUntil - h.closedAt! } } : {}),
-      seen: h.closedAt === null ? this.inHole(h).filter((i) => i.state === 'seen' || i.state === 'wall').map((i) => ({ id: i.id, type:i.type, serial:this.store.serial?.(i.id), x: i.x, z: i.z, depth: i.state === 'wall' ? i.depth : null })) : [],
+      seen: h.closedAt === null ? this.inHole(h).filter((i) => i.state === 'seen' || i.state === 'wall').map((i) => ({ id: i.id, type:i.type, mark:this.store.mark?.(i.id,i.type), serial:this.store.serial?.(i.id), x: i.x, z: i.z, depth: i.state === 'wall' ? i.depth : null })) : [],
     };
   }
   views(): HoleView[] { return [...this.holes.values()].map((h) => this.view(h)); }

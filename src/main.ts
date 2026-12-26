@@ -54,6 +54,9 @@ import { panelOf, Panels, type Host, type Settings } from './client/panels';
 import { rankName, rankSvg } from './client/rank';
 import { Fishing } from './client/fishing';
 import { Flags } from './client/flags';
+import { Antiquity } from './client/antiquity';
+import {roman} from './shared/lore';
+import {describe} from './client/engraving';
 import { Stakes } from './client/stakes';
 import { Touch } from './client/touch';
 import { Village } from './client/village';
@@ -110,6 +113,7 @@ figureMat.specularColor.set(0.06, 0.06, 0.05); figureMat.maxSimultaneousLights =
 torchLit(figureMat); new Coat(figureMat);
 const sound = new Sound();
 const god = new God(scene);
+const antiquity=new Antiquity(scene,figureMat,m=>env.cast(m));
 const stakes = new Stakes(scene, figureMat);
 const fleet = new CaddyFleet(scene, figureMat, (m) => env.cast(m));
 
@@ -192,7 +196,7 @@ function showHole(h: HoleView): void {
     LUMPS.forEach(([x, up, z], i) => g.sphere(x * vol, up, z * vol, ...LUMP, i % 2 ? 0x6b4730 : 0x49301f, 5, 4));
     const m = g.build('clod', scene, figureMat); m.position.set(h.clod.x, y, h.clod.z); m.receiveShadows = true; env.cast(m); list.push(m);
     h.seen.forEach((s, i) => {
-      const key=s.type??'copper-coin', {rgb,grade}=finish(key,s.serial), k=model(key,rgb,grade);
+      const key=s.type??'copper-coin', {rgb,grade}=finish(key,s.serial), k=model(key,rgb,grade,s.mark);
       const p = k.build('seen', scene, figureMat), q = seenPos(h, s, i); p.scaling.setAll(0.113); p.rotation.set(-1.06,i*2.4,0); p.position.copyFrom(q); list.push(p);
     });
     clods.set(h.id, list);
@@ -455,7 +459,7 @@ function travel(m: { area: string; month: string; arena: Extract<ServerMessage, 
     for (const b of beams.splice(0)) { b.m.dispose(); b.mat.dispose(); }
     for (const id of [...others.keys()]) forget(id);
     fleet.clear(); getOff(); tracks.clear();
-    stakes.clear(); flags.clear(); maps = [];
+    antiquity.clear();stakes.clear(); flags.clear(); maps = [];
     ground.update(m.x, m.z, true);
     sound.quiet(); holding = false; keys.clear(); panels.close();
     // in gara si parte guardando il centro del terreno; al ritorno si dà le spalle al portone
@@ -489,6 +493,7 @@ function receive(m: ServerMessage): void {
       profile = m.profile; nameKeepers(); dressMe(); hud.setProfile(m.profile); touch.setBattery(m.profile.charge <= 0 && m.profile.batteries > 0);
       clockSkew = m.sky.now - Date.now(); weather = m.sky.weather;
       me.x = m.x; me.z = m.z; restCoil();
+      if(!m.arena)void antiquity.wall(net);
       void podium(month);
       for (const h of m.holes) showHole(h);
       hud.log.replaceChildren(); for (const e of m.log) hud.add(e, true);
@@ -539,6 +544,9 @@ function receive(m: ServerMessage): void {
       if (!same) panels.refresh();
       break;
     }
+    case 'copper':
+      hud.toast(m.by+' · '+(getLang()==='it'?'Tavola di rame ':'Copper tablet ')+roman[m.n-1]);
+      void antiquity.wall(net);panels.refresh('museum');panels.refresh('lore');break;
     case 'sky': clockSkew = m.sky.now - Date.now(); weather = m.sky.weather; break;
     case 'club': panels.refresh(); break;
     case 'dungeon': if (m.note) { hud.toast(t(`n_${m.note}`, { n: m.club ?? '' })); if (m.note !== 'queueLeft') sound.click(); } panels.refresh('dungeon'); break;
@@ -814,6 +822,7 @@ async function interact(): Promise<void> {
   if (!h) { const c = nearCaddy(); if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
+    if(r.ok&&r.data.mark)hud.toast(describe(r.data.mark));
     if (r.ok) { const f = findType(r.data.type); if (isNotable(f.rarity)) figure.cheer(); else if (f.rarity === 'junk') figure.sigh(); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
@@ -1056,7 +1065,7 @@ function frame(): void {
   // le gare si giocano sempre di giorno e con il sereno
   const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow + trial.shift), sky: Weather = world.arena ? 'sun' : trial.snow ? 'snow' : weather;
   if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
-  if (playing) updateMe(dt);
+  if (playing){updateMe(dt);antiquity.update(net,world,trees,me,sky==='snow'||air.snow>.3)}
   if (drive.id !== null) { hop.y = hop.v = 0; hop.up = false; } else if (hop.up) { fly(hop, dt); if (!hop.up) sound.step(); }
   updateCamera(dt);
   if (!playing) { me.yaw += dt * 0.06; me.pitch = 0.12; }

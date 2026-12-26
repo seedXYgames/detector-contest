@@ -1,4 +1,5 @@
 // Illustrazioni originali in SVG: reperti, spille del menu, meteo, comandi.
+import {marks,ornament} from './engraving';
 import {aged,blend,code,finish,natural} from '../shared/finish';
 import { findType, RARITIES } from '../shared/catalog';
 import type { Weather } from '../shared/signal';
@@ -21,11 +22,13 @@ function painted(key: string, rgb: number, grade: number): string {
 /** Il disegno di catalogo come file a sé, per chi lo dipinge su una tela. */
 export const portraitUrl = (key: string): { metal: string; rest: string; color: string } => ({ metal: layer(key, 2), rest: layer(key, 'rest'), color: code(natural(key)) });
 export function findArt(key:string, serial?:string):string {
+  if(key==='copper-tablet')return svg(64,'<rect x="11" y="6" width="42" height="52" rx="4" fill="#be8152" stroke="#6b391c" stroke-width="3"/><path d="M18 17H46M18 23H42M18 29H46M18 35H44M18 41H46M18 47H42" stroke="#552e18" stroke-width="3"/>');
+  const mark=serial?marks.get(serial):undefined;
   const {rgb,grade}=finish(key,serial), rarity=findType(key).rarity, color=rgb??natural(key);
   const glow=code(blend(color,0xffffff,0.45));
   const count=Math.max(0,RARITIES.indexOf(rarity)+grade-4);
   const gleam=Array.from({length:count},(_,i)=>`<path style="animation-delay:-${i*0.49}s;transform-origin:${[48,14,55,25][i]}px ${[13,38,44,9][i]}px" transform="translate(${[48,14,55,25][i]} ${[13,38,44,9][i]})" d="M0 -8L1.7 -1.7L6 0L1.7 1.7L0 8L-1.7 1.7L-6 0L-1.7 -1.7Z" fill="white"/>`).join('');
-  return svg(64,`${painted(key,color,grade)}<g class="glints" style="color:${glow}">${gleam}</g>`+
+  return svg(64,`${painted(key,color,grade)}${mark?ornament(mark,findType(key).art==="coin"):""}<g class="glints" style="color:${glow}">${gleam}</g>`+
     (serial?`<rect x="14" y="56" width="36" height="7" rx="3" fill="#122d35"/>`+Array.from({length:4},(_,i)=>`<rect x="${17+i*8}" y="58" width="6" height="3" rx="1" fill="${i<=grade?glow:'#41575a'}"/>`).join(''):''),'portrait');
 }
 

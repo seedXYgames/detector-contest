@@ -16,6 +16,12 @@ export function sculpt(g:Geo,key:string,tint:number|null,grade:number) {
   const f=findType(key), seed=hashString(key), tier=['junk','common','uncommon','rare','exceptional','unique'].indexOf(f.rarity);
   const c=aged(tint??natural(key),grade);
   const hi=mixHex(c,0xfff5cf,[0.15,0.26,0.42,0.61][grade]),lo=mixHex(c,0x241d2c,0.67);
+  if(key==='copper-tablet'){
+    g.box(0,.5,0,.8,1,.08,c);
+    for(const x of [-.35,.35])for(const y of [.05,.95])g.sphere(x,y,.04,.027,.027,.025,hi,8,6);
+    for(let i=0;i<8;i++)g.box(0,.18+i*.085,.042,.52-(i%3)*.035,.015,.008,lo);
+    return;
+  }
   const gem=key==='ruby-ring'?0xe32240:key==='jade-chain'?0x0cc48b:key==='violet-band'?0x9155ef:key==='heart-lake'?0x11d8ee:key==='amber-pin'?0xff8c16:[0x039997,0xdf274b,0x296adf,0x8c4de0,0x0b9471,0x234262][seed%6];
   const n=FINDS.filter(x=>x.art===f.art).findIndex(x=>x.key===key);
   g.jit=[0.21,0.12,0.046,0.015][grade];
@@ -162,7 +168,29 @@ export function sculpt(g:Geo,key:string,tint:number|null,grade:number) {
     case 'scrap':for(let i=0;i<4;i++)g.push().tr(i*0.17-0.25,0.5,0).rz(i*0.41).box(0,0,i*0.055,0.201,0.81-i*0.098,0.064,i%2?c:lo).pop();break;
   }
 }
-export function model(key:string,tint:number|null,grade:number) {
+export function model(key:string,tint:number|null,grade:number,mark?:import('../shared/lore').Mark) {
   const g=new Geo(hashString(key));sculpt(g,key,tint,grade);
+  if(mark){
+    const art=findType(key).art;
+    const disc=art==='coin'||art==='seal';
+    g.push().tr(disc?0:.18,disc?.5:.43,disc?.194:.135).rx(Math.PI/2).sc(disc?1:.52,1,disc?1:.52);
+    g.cyl(0,0,0,.225,.22,.022,0xb99460,'y',22);
+    punch(g,mark.people,.012);
+    if(mark.variant==='overstrike'||mark.variant==='alliance'){
+      g.push().tr(.125,.018,.02).sc(.67,.67,.67);
+      g.cyl(0,0,0,.22,.216,.026,0xd4a76a,'y',20);punch(g,mark.other!,.015);g.pop();
+    }
+    if(mark.variant==='scar')for(const v of [-.04,.04])g.beam([-.15,.025,v-.1],[.15,.025,v+.1],.017,0x56372a);
+    g.pop();
+  }
   return g.fit(0.48);
+}
+
+export function punch(g:Geo,symbol:number,y:number){
+ const sides=[3,8,5][Math.floor(symbol/3)];
+ for(let j=0;j<sides;j++){
+   const u=2*Math.PI*j/sides,v=2*Math.PI*(j+1)/sides;
+   g.beam([.18*Math.cos(u),y,.18*Math.sin(u)],[.18*Math.cos(v),y,.18*Math.sin(v)],.012,0x524e3d);
+ }
+ for(let j=0;j<=symbol%3;j++)g.box(-.07+j*.066,y,0,.014,.01,.124,0x554f3e);
 }

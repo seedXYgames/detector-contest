@@ -589,6 +589,7 @@ export class TreeIndex {
   private walls = new Map<number, Box[]>();
   /** Caddy parcheggiati: ostacoli che si spostano. */
   readonly caddies = new Map<number, Pose>();
+  ruins: Box[]=[];
   constructor(w: World) {
     for (const t of w.trees) this.add({ x: t.x, z: t.z, s: t.s, rock: false });
     for (const t of w.rocks) this.add({ x: t.x, z: t.z, s: t.s, rock: true });
@@ -602,7 +603,10 @@ export class TreeIndex {
     if (l) l.push(t); else this.cells.set(k, [t]);
   }
   /** Muri e ingombri entro un metro dal punto. */
-  boxes(x: number, z: number): readonly Box[] { return this.walls.get(this.key(Math.floor(x / 8), Math.floor(z / 8))) ?? []; }
+  boxes(x: number, z: number): readonly Box[] { const local=this.walls.get(this.key(Math.floor(x / 8), Math.floor(z / 8))) ?? [];
+    if (!this.ruins.length) return local;
+    const stones=this.ruins.filter(b=>x>b.x0-1&&x<b.x1+1&&z>b.z0-1&&z<b.z1+1);
+    return stones.length?[...local,...stones]:local; }
   near(x: number, z: number, r: number): { x: number; z: number; s: number; rock: boolean }[] {
     const out = [];
     for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++)
