@@ -340,11 +340,9 @@ body.steering canvas#game-canvas#game-canvas, body.steering #ui-root#ui-root, bo
 .cast .erase { background: transparent; border-color: transparent; color: #9c2f1f; text-decoration: underline; box-shadow: none; } .cast .sure { border-color: #b23a26; background: #fbe3d8; } .cast button.danger, .cast button.danger:hover:not(:disabled) { background: #b23a26; color: #fff; }
 @media (max-width: 460px) { .cast article { grid-template-columns: 64px minmax(0, 1fr); } .cast .thumb, .cast .nobody { width: 64px; height: 64px; } .cast .acts { grid-column: 1 / -1; grid-auto-flow: column; } }
 
-/* Il quadrante del metal è alto quanto la colonna degli strumenti */
-body:not(.touching) .deck { align-items: stretch; } body:not(.touching) .deck .pinm { align-self: flex-end; }
-body:not(.touching) .screen { width: 172px; display: flex; flex-direction: column; padding: 4px 12px 10px; } body:not(.touching) .screen .id { font-size: 68px; margin: auto 0; } body:not(.touching) .screen .kind { font-size: 16px; height: 20px; } body:not(.touching) .screen .bars { gap: 3px; } body:not(.touching) .screen .bars i { height: 13px; }
-body:not(.touching) .meter { box-sizing: border-box; } body:not(.touching) .meter canvas { width: clamp(110px, 24vw, 312px); height: auto; min-height: 0; align-self: stretch; }
-.tool svg { width: 25px; height: 25px; }
+/* I quattro strumenti stanno nell'altezza del quadrante del metal */
+body:not(.touching) .deck { align-items: stretch; } body:not(.touching) .deck .pinm { align-self: flex-end; } body:not(.touching) .tools { gap: 3px; justify-content: space-between; }
+body:not(.touching) .tool { flex: 1; box-sizing: border-box; min-height: 0; padding: 0 6px; gap: 5px; border-radius: 7px; } body:not(.touching) .tool kbd { min-width: 0; padding: 1px 5px; font-size: 11px; line-height: 14px; border-radius: 4px; } body:not(.touching) .tool svg { display: block; width: 19px; height: 19px; }
 /* Zoom della carta */
 .mapbox .map { cursor: grab; touch-action: none; } .mapbox .map:active { cursor: grabbing; } .mapbox { overflow: hidden; }
 .zoomer { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; } .zoomer button { width: 40px; height: 40px; padding: 0; font: 800 24px/1 system-ui; border-radius: 10px; box-shadow: 0 2px 6px #0005; }

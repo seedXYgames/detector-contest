@@ -43,7 +43,7 @@ export interface Host {
   /** pezzi ancora da trovare, per rarità */
   left(): number[];
   /** marker piantati, propri e altrui */
-  markers(): { list: MarkerView[]; me: number };
+  markers(): MarkerView[];
   /** ora del server */
   now(): number;
   match(): MatchView | null;

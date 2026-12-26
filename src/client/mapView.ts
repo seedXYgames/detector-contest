@@ -4,11 +4,11 @@ import { KEEPER_AT, DUNGEON, HALLS, PLACES, mineralAt, pathAt, shoreAt, STATION,
 import type { MarkerView, PlayerView, TreasureView } from '../shared/protocol';
 import { el,icon } from './dom';
 import { PINS } from './art';
-import { MINE, remains, THEIRS } from './flags';
+import { MINE, remains } from './flags';
 import type { God } from './god';
 import { t } from './i18n';
 
-interface Source { profile():{career?:{tutorial:number}}; party?():number[]; world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[]; markers(): { list: MarkerView[]; me: number }; /** ora del server */ now(): number }
+interface Source { profile():{career?:{tutorial:number}}; party?():number[]; world(): World; players(): PlayerView[]; me(): { x: number; z: number; yaw: number }; caddies(): { x: number; z: number }[]; god: God; maps(): TreasureView[]; markers(): MarkerView[]; /** ora del server */ now(): number }
 /** `span` = metà del lato corto della carta, che può essere larga quanto si vuole. */
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
@@ -51,8 +51,9 @@ export function questPin(go?: () => void) {
   return el('span',{class:'questPin'+(go?' live':''),hidden:true,on:go?{click:go}:{}},icon(PINS.quests));
 }
 export function mapLegend(): HTMLElement {
+  const mine = el('canvas', { width: 22, height: 22 }); pennant(mine.getContext('2d')!, 5, 21, MINE);
   return el('p', { class: 'maplegend' }, ...(['caddy', 'cabin', 'camp', 'picnic'] as Sign[]).map((k) => { const c = el('canvas', { width: 22, height: 22 }); sign(c.getContext('2d')!, k, 11, 11); return el('span', {}, c, t(k)); }),
-    ...([[MINE, 'myMarker'], [THEIRS, 'otherMarkers']] as const).map(([color, k]) => { const c = el('canvas', { width: 22, height: 22 }); pennant(c.getContext('2d')!, 5, 21, color); return el('span', {}, c, t(k)); }));
+    el('span', {}, mine, t('myMarker')));
 }
 
 export function terrain(...a: Parameters<typeof survey>): HTMLCanvasElement { const job = survey(...a); for (;;) { const r = job.next(); if (r.done) return r.value; } }
@@ -137,16 +138,15 @@ export function drawMap(c: HTMLCanvasElement, h: Source, area: number | View, mi
   };
   if (!w.arena) { for (const m of h.maps()) zone(m, '#5d2c80', t('mapZone')); }
   if (!w.arena) {
-    const { list, me: mine } = h.markers(), taken: [number, number, number][] = [];
+    const own = h.markers(), taken: [number, number, number][] = [];
     g.font = '700 16px system-ui'; g.lineJoin = 'round';
-    // i propri per ultimi, così restano sopra; le scritte che si coprirebbero si saltano
-    const own = list.filter((m) => m.player === mine), others = list.filter((m) => m.player !== mine);
-    for (const m of [...others, ...own]) { const [x, y] = P(m.x, m.z); if (x > -20 && y > -5 && x < W + 5 && y < H + 24) pennant(g, x, y, m.player === mine ? MINE : THEIRS); }
-    if (!mini) for (const m of [...own, ...others]) {
-      const [x, y] = P(m.x, m.z), text = t('markerOf', { n: m.name }) + (m.player === mine ? ` · ${remains(m.until - h.now())}` : ''), wide = g.measureText(text).width;
+    // le scritte che si coprirebbero si saltano
+    for (const m of own) { const [x, y] = P(m.x, m.z); if (x > -20 && y > -5 && x < W + 5 && y < H + 24) pennant(g, x, y, MINE); }
+    if (!mini) for (const m of own) {
+      const [x, y] = P(m.x, m.z), text = `${t('markerOf', { n: m.name })} · ${remains(m.until - h.now())}`, wide = g.measureText(text).width;
       if (x < 0 || y < 0 || x > W || y > H || taken.some(([a, b, l]) => Math.abs(b - y) < 17 && x < a + l + 8 && a < x + wide + 8)) continue;
       taken.push([x, y, wide]);
-      g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(text, x + 18, y - 8); g.fillStyle = m.player === mine ? '#a83f12' : '#8c1f5b'; g.fillText(text, x + 18, y - 8);
+      g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(text, x + 18, y - 8); g.fillStyle = '#a83f12'; g.fillText(text, x + 18, y - 8);
     }
   }
   if (!mini) h.god.draw(g, P, span || w.arena ? 2.6 : 1);

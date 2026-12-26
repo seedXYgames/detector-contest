@@ -110,7 +110,7 @@ const S = {
   ],
   jump: ['Salta', 'Jump'], marker: ['Pianta un marker', 'Place a marker'], padCoil: ['Guida la piastra', 'Guide the coil'], padProbe: ['Punta la sonda', 'Aim the probe'],
   markers: ['Marker', 'Markers'], markerName: ['Marker', 'Marker'], markerNote: ['Si pianta con Q per ricordarsi un posto e dopo 2 ore sparisce. Attenzione: chi ci passa vicino lo vede, con il tuo nome, e da quel momento lo ha anche sulla mappa.', 'Plant it with Q to remember a spot; it vanishes after 2 hours. Careful: anyone who walks past sees it, with your name, and then has it on their map too.'],
-  spareN: ['Di scorta: {n}', 'Spare: {n}'], markerOf: ['Marker di {n}', '{n}’s marker'], myMarker: ['Tuoi marker', 'Your markers'], otherMarkers: ['Marker altrui visti', 'Others’ markers seen'],
+  spareN: ['Di scorta: {n}', 'Spare: {n}'], markerOf: ['Marker di {n}', '{n}’s marker'], myMarker: ['Tuoi marker', 'Your markers'],
   planted: ['Marker piantato per 2 ore: chi ci passa vicino lo vedrà. Di scorta: {n}', 'Marker placed for 2 hours: anyone who walks past will see it. Spares left: {n}'], unplant: ['Togli il marker', 'Remove the marker'], unplanted: ['Marker tolto.', 'Marker removed.'],
   e_noMarker: ['Non hai marker. Si comprano all’emporio.', 'You have no markers. The general store sells them.'], e_manyMarkers: ['Hai già 10 marker piantati: togline uno.', 'You already have 10 markers out: remove one.'],
   e_markerTown: ['Nel villaggio non si piantano marker.', 'No markers in the village.'], e_markerHere: ['Qui il marker non si pianta.', 'The marker will not go in here.'],
