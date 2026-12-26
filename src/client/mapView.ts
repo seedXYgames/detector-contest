@@ -13,6 +13,7 @@ interface Source { profile():{career?:{tutorial:number}}; party?():number[]; wor
 /** Sfondo già disegnato: si rifà solo se cambia la mappa o ci si sposta parecchio. */
 let base: { world: World; cx: number; cz: number; span: number; canvas: HTMLCanvasElement } | null = null;
 
+let forest: { world: World; at: (x: number, z: number) => number } | null = null;
 /** Quanto è fitto il bosco in un punto, 0..1: alberi contati per celle e sfumati. */
 function canopy(w: World): (x: number, z: number) => number {
   const C = 9, m = Math.ceil(w.grid / C) + 2, n = m * 2 + 1, raw = new Float32Array(n * n), soft = new Float32Array(n * n);
@@ -41,8 +42,9 @@ function pennant(g: CanvasRenderingContext2D, x: number, y: number, color: strin
   g.beginPath(); g.moveTo(x, y - 19); g.lineTo(x + 14, y - 13.5); g.lineTo(x, y - 8); g.closePath(); g.lineWidth = 4; g.stroke(); g.fillStyle = color; g.fill();
   g.lineWidth = 2.5; g.strokeStyle = '#173f47'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 19); g.stroke();
 }
+/** Il «!» dice che il premio è pronto da ritirare. */
 export function questMark(stage?:number) {
-  return stage===0?'?':stage===7?'!':'';
+  return stage===7?'!':'';
 }
 /** Segno delle missioni sulla mappa: rimbalza sopra Ottone, all'emporio. */
 export function questPin(go?: () => void) {
@@ -53,11 +55,15 @@ export function mapLegend(): HTMLElement {
     ...([[MINE, 'myMarker'], [THEIRS, 'otherMarkers']] as const).map(([color, k]) => { const c = el('canvas', { width: 22, height: 22 }); pennant(c.getContext('2d')!, 5, 21, color); return el('span', {}, c, t(k)); }));
 }
 
-export function terrain(w: World, cx: number, cz: number, span: number, W: number, H: number): HTMLCanvasElement {
+export function terrain(...a: Parameters<typeof survey>): HTMLCanvasElement { const job = survey(...a); for (;;) { const r = job.next(); if (r.done) return r.value; } }
+/** Disegna il terreno a strisce: chi ha fretta di rispondere al mouse ne fa una alla volta. */
+function* survey(w: World, cx: number, cz: number, span: number, W: number, H: number): Generator<void, HTMLCanvasElement> {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!, img = g.createImageData(W, H), px = (2 * span) / Math.min(W, H), hw = (W * px) / 2, hh = (H * px) / 2, n = w.grid * 2 + 1;
-  const woods = canopy(w);
-  for (let j = 0; j < H; j++)
+  if (forest?.world !== w) forest = { world: w, at: canopy(w) };
+  const woods = forest.at;
+  for (let j = 0; j < H; j++) {
+    if (j % 24 === 23) yield;
     for (let i = 0; i < W; i++) {
       const x = cx - hw + (i + 0.5) * px, z = cz + hh - (j + 0.5) * px, o = (j * W + i) * 4;
       if (Math.max(Math.abs(x), Math.abs(z)) > w.half) { img.data.set([32, 60, 66, 255], o); continue; }
@@ -72,6 +78,7 @@ export function terrain(w: World, cx: number, cz: number, span: number, W: numbe
       else q = q.map((v) => v * light);
       img.data.set([q[0], q[1], q[2], 255], o);
     }
+  }
   g.putImageData(img, 0, 0);
   const P = (x: number, z: number): [number, number] => [(x - cx + hw) / px, (cz + hh - z) / px], near = (x: number, z: number) => Math.abs(x - cx) < hw + 4 && Math.abs(z - cz) < hh + 4;
   g.strokeStyle = '#6b4427'; g.lineWidth = Math.max(4, 1.9 / px);
@@ -84,13 +91,36 @@ export function terrain(w: World, cx: number, cz: number, span: number, W: numbe
   return c;
 }
 
-/** `span` = metà del lato mostrato attorno al giocatore; 0 = tutta la mappa. */
-export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = false, pin?:HTMLElement): void {
+/** Riquadro scelto con lo zoom: centro e metà del lato, in metri. */
+export interface View { x: number; z: number; span: number }
+type Sheet = View & { canvas: HTMLCanvasElement };
+/** Carta grande: tutta la mappa sotto, il dettaglio del riquadro sopra; mentre si muove si riusa ciò che c'è, poi il dettaglio si ridisegna a strisce. */
+let atlas: { world: World; whole: Sheet; detail: Sheet | null; job: Generator<void, HTMLCanvasElement> | null; aim: View } | null = null;
+const same = (a: View | null, b: View): boolean => !!a && Math.abs(a.span / b.span - 1) < 1e-3 && Math.hypot(a.x - b.x, a.z - b.z) < b.span * 1e-3;
+/** Tiene il riquadro dentro la mappa. */
+export function hold(w: World, v: View): void { v.span = Math.max(28, Math.min(w.half, v.span)); const q = w.half - v.span; v.x = Math.max(-q, Math.min(q, v.x)); v.z = Math.max(-q, Math.min(q, v.z)); }
+function unroll(g: CanvasRenderingContext2D, w: World, v: View, S: number): void {
+  if (atlas?.world !== w) atlas = { world: w, whole: { x: 0, z: 0, span: w.half, canvas: terrain(w, 0, 0, w.half, S, S) }, detail: null, job: null, aim: { x: 0, z: 0, span: 0 } };
+  const lay = (s: Sheet) => { const k = S / (2 * v.span), d = 2 * s.span * k; g.drawImage(s.canvas, (s.x - s.span - v.x) * k + S / 2, (v.z - s.z - s.span) * k + S / 2, d, d); };
+  if (same(atlas.whole, v)) { lay(atlas.whole); return; }
+  lay(atlas.whole); if (atlas.detail) lay(atlas.detail);
+}
+/** Porta avanti il dettaglio per qualche millesimo; dice se ce n'è uno nuovo, se sta lavorando o se è tutto a posto. */
+export function refine(w: World, v: View, S: number): 'new' | 'work' | 'idle' {
+  if (atlas?.world !== w || same(atlas.whole, v) || same(atlas.detail, v)) return 'idle';
+  if (!atlas.job || !same(atlas.aim, v)) { atlas.aim = { ...v }; atlas.job = survey(w, v.x, v.z, v.span, S, S); }
+  for (const t = performance.now(); performance.now() - t < 7;) { const r = atlas.job.next(); if (r.done) { atlas.detail = { ...atlas.aim, canvas: r.value }; atlas.job = null; return 'new'; } }
+  return 'work';
+}
+/** `span` = metà del lato mostrato attorno al giocatore, 0 = tutta la mappa; oppure un riquadro qualsiasi, su una carta quadrata. */
+export function drawMap(c: HTMLCanvasElement, h: Source, area: number | View, mini = false, pin?:HTMLElement): void {
+  const view = typeof area === 'object' ? area : null, span = view ? (view.span < h.world().half ? view.span : 0) : area as number;
   const w = h.world(), me = h.me(), W = c.width, H = c.height, S = Math.min(W, H), g = c.getContext('2d')!, R = span || w.half;
-  const keep = (v: number, side: number) => { const q = (R * side) / S; return span && q < w.half ? Math.max(-w.half + q, Math.min(w.half - q, v)) : 0; }, cx = keep(me.x, W), cz = keep(me.z, H);
-  if (!base || base.world !== w || base.span !== R || base.canvas.width !== W || base.canvas.height !== H || Math.hypot(base.cx - cx, base.cz - cz) > R * 0.2) base = { world: w, cx, cz, span: R, canvas: terrain(w, cx, cz, R, W, H) };
-  const b = base, k = S / (2 * R), P = (x: number, z: number): [number, number] => [(x - b.cx) * k + W / 2, (b.cz - z) * k + H / 2];
-  g.drawImage(b.canvas, 0, 0);
+  const keep = (v: number, side: number) => { const q = (R * side) / S; return span && q < w.half ? Math.max(-w.half + q, Math.min(w.half - q, v)) : 0; }, cx = view ? view.x : keep(me.x, W), cz = view ? view.z : keep(me.z, H);
+  if (view) unroll(g, w, view, S);
+  else if (!base || base.world !== w || base.span !== R || base.canvas.width !== W || base.canvas.height !== H || Math.hypot(base.cx - cx, base.cz - cz) > R * 0.2) base = { world: w, cx, cz, span: R, canvas: terrain(w, cx, cz, R, W, H) };
+  const b = view ? { cx, cz } : base!, k = S / (2 * R), P = (x: number, z: number): [number, number] => [(x - b.cx) * k + W / 2, (b.cz - z) * k + H / 2];
+  if (!view) g.drawImage(base!.canvas, 0, 0);
   for (const c of h.caddies()) {
     let [x, y] = P(c.x, c.z);
     // accanto a una baita o a un campeggio il segno si scosta, per leggerli entrambi
@@ -165,7 +195,7 @@ export function drawMap(c: HTMLCanvasElement, h: Source, span: number, mini = fa
   }
   if (mini) return;
   // scala: quanto misura un tratto della carta
-  const len = R > 400 ? 200 : R > 100 ? 50 : 20;
+  const len = R > 400 ? 200 : R > 100 ? 50 : R > 45 ? 20 : 10;
   g.fillStyle = '#173f47'; g.fillRect(18, H - 24, len * k, 5); g.lineWidth = 4; g.strokeStyle = '#fbf1d8'; g.strokeText(`${len} m`, 18, H - 32); g.fillText(`${len} m`, 18, H - 32);
 }
 

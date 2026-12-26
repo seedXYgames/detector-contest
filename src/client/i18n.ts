@@ -41,7 +41,7 @@ const S = {
 
   detector: ['Metal detector', 'Metal detector'], digger: ['Attrezzo da scavo', 'Digging tool'], pinpointer: ['Pinpointer', 'Pinpointer'],
   torch: ['Torcia', 'Torch'], battery: ['Batteria', 'Battery'], batteries: ['Batterie di scorta', 'Spare batteries'],
-  id: ['ID', 'ID'], iron: ['ferro', 'iron'], silent: ['silenzio', 'silence'],
+  id: ['ID', 'ID'], iron: ['ferro', 'iron'],
   dig: ['Scava', 'Dig'], cover: ['Ricopri', 'Fill in'], sift: ['Esamina la zolla', 'Check the soil'], take: ['Raccogli', 'Pick up'], enter: ['Apri', 'Open'],
   emptyClod: ['Nella zolla non c’è niente.', 'Nothing in the soil heap.'],
   clodFound: ['C’è qualcosa nella zolla!', 'There is something in the soil heap!'],
@@ -116,6 +116,7 @@ const S = {
   e_markerTown: ['Nel villaggio non si piantano marker.', 'No markers in the village.'], e_markerHere: ['Qui il marker non si pianta.', 'The marker will not go in here.'],
   markedTeam: ['Marker piantato. Lo vede tutta la squadra.', 'Marker placed. Your whole team can see it.'], mateMarked: ['{n} ha piantato un marker', '{n} placed a marker'],
   rideOn: ['Sali sul caddy', 'Get on the caddy'], rideOff: ['Scendi dal caddy', 'Get off the caddy'], caddy: ['Caddy', 'Caddy'], cabin: ['Baita', 'Cabin'], camp: ['Campeggio', 'Camp'], picnic: ['Area picnic', 'Picnic area'],
+  zoomIn: ['Avvicina', 'Zoom in'], zoomOut: ['Allontana', 'Zoom out'],
   mapNear: ['Dintorni', 'Nearby'], mapAll: ['Tutta la mappa', 'Whole map'],
 
   account: ['Account SeedXY', 'SeedXY account'], signIn: ['Accedi con SeedXY', 'Sign in with SeedXY'], signedAs: ['Sei collegato come {n}', 'Signed in as {n}'], manageAccount: ['Gestisci account', 'Manage account'],

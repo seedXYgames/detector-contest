@@ -24,7 +24,7 @@ import { leftLegend, type God } from './god';
 import { Forge, traits, type Tool } from './forge';
 import { choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, num, t, type Key } from './i18n';
-import { drawMap, drawSpot, mapLegend,questPin,questMark } from './mapView';
+import { drawMap, drawSpot, hold, mapLegend, questPin, refine, type View } from './mapView';
 import type { Net, Reply } from './net';
 import { rankChip } from './rank';
 import { Store, Tailor } from './shops';
@@ -88,7 +88,7 @@ export class Panels {
     this.root.addEventListener('mousedown', (e) => { if (e.target === this.root) this.close(); });
     this.root.addEventListener('pointerdown', () => { this.down = true; });
     for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { this.down = false; });
-    this.activities = new Activities(this.frame = { h, act: (op, args) => this.act(op, args), redraw: () => void this.render(), tabs: (items, now, pick) => this.tabs(items, now, pick), openMap: () => { this.zoom = false; this.open('map'); } });
+    this.activities = new Activities(this.frame = { h, act: (op, args) => this.act(op, args), redraw: () => void this.render(), tabs: (items, now, pick) => this.tabs(items, now, pick), openMap: () => { this.wide = true; this.open('map'); } });
     this.store = new Store(this.frame); this.tailor = new Tailor(this.frame); this.forge = new Forge(this.frame, () => this.current === 'smith');
   }
   /** Aste e proposte cambiano spesso: al massimo un ridisegno ogni due secondi, e mai mentre si scrive. */
@@ -515,17 +515,40 @@ export class Panels {
 
   // ------------------------------------------------------------ mappa e impostazioni
 
-  private zoom = true;
+  /** la prossima apertura mostra tutta la mappa, per cercare i cerchi delle mappe del tesoro */
+  private wide = false;
+  /** Carta con lo zoom di sempre: rotella o pizzico verso il puntatore, trascinamento, pulsanti + e −. */
   private map(): Node[] {
-    const c = el('canvas', { width: 960, height: 960, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world();
-    const pin=questPin(()=>this.open('quests')), stage=this.h.profile().career?.tutorial;
-    ticking(c, () => drawMap(c, this.h, w.arena || !this.zoom ? 0 : 150,false,pin), 700);
+    const S = 960, c = el('canvas', { width: S, height: S, class: 'map', role: 'img', 'aria-label': t('map') }), w = this.h.world(), me = this.h.me();
+    const pin=questPin(()=>this.open('quests')), view: View = { x: me.x, z: me.z, span: w.arena || this.wide ? w.half : 150 }; this.wide = false; hold(w, view);
+    const draw = () => drawMap(c, this.h, view, false, pin);
+    ticking(c, draw, 700);
+    let busy = false, moved = false;
+    const step = () => {
+      const work = c.isConnected ? refine(w, view, S) : 'idle';
+      if (moved || work === 'new') { moved = false; draw(); }
+      busy = work !== 'idle'; if (busy) requestAnimationFrame(step);
+    };
+    const change = () => { hold(w, view); moved = true; if (!busy) { busy = true; requestAnimationFrame(step); } };
+    /** punto della carta sotto il puntatore, da -1 a 1 */
+    const spot = (e: { clientX: number; clientY: number }): [number, number] => { const r = c.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2]; };
+    const zoom = (k: number, [a, b]: [number, number] = [0, 0]) => { const from = view.span; view.span *= k; const span = Math.max(28, Math.min(w.half, view.span)); view.span = span; view.x += a * (from - span); view.z += b * (from - span); change(); };
+    c.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? 0.01 : 0.0022)), spot(e)); }, { passive: false });
+    c.addEventListener('dblclick', (e) => zoom(0.5, spot(e)));
+    const fingers = new Map<number, [number, number]>();
+    c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, spot(e)); });
+    c.addEventListener('pointermove', (e) => {
+      const was = fingers.get(e.pointerId); if (!was) return;
+      const now = spot(e), other = [...fingers].find(([id]) => id !== e.pointerId)?.[1], n = fingers.size > 1 ? 2 : 1; fingers.set(e.pointerId, now);
+      view.x -= ((now[0] - was[0]) * view.span) / n; view.z -= ((now[1] - was[1]) * view.span) / n;
+      if (other) zoom(Math.hypot(was[0] - other[0], was[1] - other[1]) / Math.max(0.02, Math.hypot(now[0] - other[0], now[1] - other[1])), [(now[0] + other[0]) / 2, (now[1] + other[1]) / 2]); else change();
+    });
+    for (const k of ['pointerup', 'pointercancel'] as const) c.addEventListener(k, (e) => fingers.delete(e.pointerId));
+    change();
     const left = this.h.left(), total = left.reduce((n, v, i) => n + (i ? v : 0), 0);
     return [el('div', { class: 'atlas' },
-      el('div', { class: 'mapbox' }, c,pin),
+      el('div', { class: 'mapbox' }, c, pin, el('div', { class: 'zoomer' }, button('+', () => zoom(0.62), { title: t('zoomIn'), 'aria-label': t('zoomIn') }), button('−', () => zoom(1 / 0.62), { title: t('zoomOut'), 'aria-label': t('zoomOut') }))),
       el('aside', { class: 'mapside' },
-        !w.arena && this.tabs([['near', t('mapNear')], ['all', t('mapAll')]], this.zoom ? 'near' : 'all', (v) => { this.zoom = v === 'near'; }),
-        !w.arena && stage!==8 && button(el('span',{},icon(PINS.quests), 'Ottone '+questMark(stage)),()=>this.open('quests'),{class:'mapMission',title:t('firstSignal')}),
         !w.arena && mapLegend(),
         ...(left.length ? [el('b', {}, t('leftHere', { n: total })), leftLegend(left)] : [])),
     )];

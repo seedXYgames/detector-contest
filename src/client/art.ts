@@ -58,7 +58,8 @@ export const ICONS = {
   cover: line('<path d="M6 8q6-6 12 0l-2 4H8z" fill="currentColor"/><path d="M12 14v3M9.5 15l2.5 2.5 2.5-2.500M1 17h4l3 5h8l3-5h4"/>'),
   jump: line('<path d="M12 3v12M6 9l6-6 6 6"/><path d="M4 21q8-5 16 0"/>'),
   caddy: line('<path d="M4 4h14M6 4v8M16 4l2 8M3 12h18v5H3z"/><circle cx="7" cy="18.5" r="2.5" fill="currentColor"/><circle cx="17" cy="18.5" r="2.5" fill="currentColor"/>'),
-  detector: line('<path d="M19 2 9 16"/><ellipse cx="8" cy="18.5" rx="6" ry="3"/><path d="M16 3l4 3"/>'),
+  // piastra ad anello che manda il segnale, asta, impugnatura e bracciolo
+  detector: line('<ellipse cx="7.5" cy="19" rx="6.300" ry="3" stroke-width="2.200"/><path d="M8 17.800 17 6" stroke-width="2"/><path d="M17 6h4.200" stroke-width="2"/><path d="M17 6l-1.800-3.300" stroke-width="2.200"/><path d="M19.300 2.600q3.600.6 2.900 6" stroke-width="2"/><path d="M1.800 12.800q1.800-2.600 4.700-2.800M3.900 15q1-1.500 2.700-1.700" stroke-width="1.600"/>'),
   digger: line('<path d="M20 3 11 12M8 10l6 6-5 5-6-1 0-5z"/>'),
   pinpointer: line('<path d="M20 4 12 12M12 12l-6 6-3 3 1-4 6-7z" fill="currentColor"/><path d="M3 13a6 6 0 0 1 0-6"/>'),
   magnet: line('<path d="M12 2v5"/><path d="M5 7h14v4a7 7 0 0 1-14 0z" fill="currentColor"/><path d="M8 20l-1 2M12 20v2.500M16 20l1 2"/>'),
