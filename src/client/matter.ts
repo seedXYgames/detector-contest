@@ -157,6 +157,19 @@ if((distance(vPositionW.xz,dcTree.xy)-dcTree.z)/dcTree.w+1.0>fH)discard;
   }
 }
 
+/** Attorno al giocatore il prato lontano cede il posto, ciuffo per ciuffo, allo stesso prato disegnato da vicino. */
+export const tufts = { x: 0, z: 0, r: 0 };
+export class MeadowPlugin extends MaterialPluginBase {
+  constructor(m: StandardMaterial) { super(m, 'DcMeadow', 208, { DCMEADOW: false }); this._enable(true); }
+  override getClassName(): string { return 'DcMeadow'; }
+  override prepareDefines(d: object): void { (d as Flags).DCMEADOW = true; }
+  override getUniforms() { return { ubo: [{ name: 'dcTuft', size: 4, type: 'vec4' }], vertex: '#ifdef DCMEADOW\nuniform vec4 dcTuft;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcTuft', tufts.x, tufts.z, tufts.r, 0); }
+  override getCustomCode(type: string): { [k: string]: string } | null {
+    return type !== 'vertex' ? null : { CUSTOM_VERTEX_UPDATE_WORLDPOS: '#ifdef DCMEADOW\nif(distance(finalWorld[3].xz,dcTuft.xy)<dcTuft.z)worldPos=vec4(0.0,-1.0e6,0.0,1.0);\n#endif\n' };
+  }
+}
+
 /** Acqua viva: increspature, cielo riflesso di taglio, fondo che traspare guardando in basso. */
 export class WaterPlugin extends MaterialPluginBase {
   constructor(m: StandardMaterial) { super(m, 'DcWater', 205, { DCWATER: false }); this._enable(true); }

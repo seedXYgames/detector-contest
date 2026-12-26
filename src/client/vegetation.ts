@@ -12,7 +12,7 @@ import { HALLS, hallGap, heightAt, logEnds, pathAt, shoreAt, STATION, VILLAGE_R,
 import { hash3, mix, sstep } from './envMath';
 import { writeMatrix } from './geo';
 import { ImpostorPlugin, kindOf, toVertexData, treeKit } from './impostors';
-import { airy, FoliagePlugin, RockPlugin, swap } from './matter';
+import { airy, FoliagePlugin, MeadowPlugin, RockPlugin, swap, tufts } from './matter';
 import { modelMaterial } from './props';
 import { LOOKS, type Look } from './quality';
 import { realAssets } from './realAssets';
@@ -31,13 +31,15 @@ class Pool {
     this.bind(); m.setEnabled(false);
   }
   private bind(): void { this.mesh.thinInstanceSetBuffer('matrix', this.mats, 16, false); this.mesh.thinInstanceSetBuffer('color', this.cols, 4, false); }
-  add(src: Float32Array, i: number, col: Float32Array): void {
+  /** `dx`, `dz`: spostamento, per matrici scritte rispetto a un riquadro. */
+  add(src: Float32Array, i: number, col: Float32Array, dx = 0, dz = 0): void {
     if (this.n === this.cap) {
       const a = new Float32Array(this.cap * 32), b = new Float32Array(this.cap * 8);
       a.set(this.mats); b.set(this.cols); this.mats = a; this.cols = b; this.cap *= 2; this.bind();
     }
     const o = this.n * 16, s = i * 16, q = this.n * 4, t = i * 4;
     for (let k = 0; k < 16; k++) this.mats[o + k] = src[s + k];
+    this.mats[o + 12] += dx; this.mats[o + 14] += dz;
     for (let k = 0; k < 4; k++) this.cols[q + k] = col[t + k];
     this.n++;
   }
@@ -50,13 +52,24 @@ class Pool {
 interface Stand { m: Float32Array; c: Float32Array; kind: Uint8Array; cells: number[][]; pools: Pool[] }
 interface Tile { mats: Float32Array[]; cols: Float32Array[] }
 const TILE = 16, CHUNK = 88;
+/** Entro quanti metri il prato è disegnato dal gruppo che lascia libere le buche. */
+const TUFTS = 24;
+/** Ciuffo del prato: due quadri incrociati. */
+function tuftCards(): VertexData {
+  const v = new VertexData();
+  v.positions = [-1,-0.13,0,1,-0.13,0,1,0.47,0,-1,0.47,0,0,-0.13,-1,0,-0.13,1,0,0.43,1,0,0.43,-1];
+  v.normals = Array(8).fill([0,1,0]).flat();
+  v.uvs = [0.002,0,0.248,0,0.248,1,0.002,1,0.502,0,0.748,0,0.748,1,0.502,1];
+  v.indices = [0,1,2,0,2,3,4,5,6,4,6,7];
+  return v;
+}
 
 export class Vegetation {
-  private meadow: StandardMaterial;
+  private meadow: StandardMaterial; private tufts: Pool; private meadows: { x: number; z: number; m: Float32Array; c: Float32Array }[] = [];
   private treeMat: StandardMaterial; private farMat: StandardMaterial;
   private wetMats: StandardMaterial[] = [];
   private fades: { p: FoliagePlugin; reach: 'plants' | 'grass' | 'near' }[] = [];
-  private nearTrees: Pool[] = []; private midTrees: Pool[] = []; private rockPools: Pool[] = []; private stumps: Pool[] = []; private bushes: Pool[] = [];
+  private treePools: Pool[] = []; private rockPools: Pool[] = []; private stumps: Pool[] = []; private bushes: Pool[] = [];
   private scatter: Pool[] = []; private logPools: Pool[] = [];
   /** Primo gruppo del sottobosco minuto fra quelli di `scatter`. */
   private floor = 0;
@@ -77,7 +90,7 @@ export class Vegetation {
     this.farMat = airy('far-trees', scene, 0.45); this.farMat.diffuseTexture = kit.atlas; this.farMat.alphaCutOff = 0.3; this.farMat.backFaceCulling = false; new ImpostorPlugin(this.farMat);
     const pool = (name: string, vd: VertexData, m: StandardMaterial, shadow: boolean) => { const p = new Pool(scene, name, vd, m, shadow); if (shadow) cast(p.mesh); return p; };
     const solid = (name: string, rock = false) => { const fresh = !this.wetMats.includes(modelMaterial(scene, name, 0, 0.3)), m = modelMaterial(scene, name, 0, 0.3); if (fresh) { new FoliagePlugin(m, 2.4, false, false); if (rock) new RockPlugin(m); this.wetMats.push(m); } return m; };
-    for (let k = 0; k < SPECIES * INDIVIDUALS; k++) { this.nearTrees.push(pool(`tree-a${k}`, kit.near[k], this.treeMat, true)); this.midTrees.push(pool(`tree-b${k}`, kit.mid[k], this.treeMat, true)); }
+    for (let k = 0; k < SPECIES * INDIVIDUALS; k++) this.treePools.push(pool(`tree${k}`, kit.shapes[k], this.treeMat, true));
     this.rockVars = [...A.models.get('rock_moss_set_01')!, ...A.models.get('rock_moss_set_02')!, ...A.models.get('namaqualand_boulder_02')!].filter((v) => v.dim[1] > 0.3 * v.size && Math.min(v.dim[0], v.dim[2]) > 0.55 * v.size);
     this.rockVars.forEach((v, i) => this.rockPools.push(pool(`rock${i}`, v.prims[0].vd, solid(v.prims[0].mat, true), true)));
     for (const n of ['tree_stump_01', 'tree_stump_02']) { const p = A.models.get(n)![0].prims[0]; this.stumps.push(pool(n, p.vd, solid(p.mat), true)); }
@@ -85,7 +98,9 @@ export class Vegetation {
     for (let k = 0; k < 3; k++) this.bushes.push(pool(`bush${k}`, toVertexData(growBush(k)), bushMat, true));
     // sottobosco: l'ordine dei tipi è quello di `tile`
     this.meadow = skin(airy('meadow',scene,0.75,0.08),'grass',0.19);
-    new FoliagePlugin(this.meadow, 9, false, false);
+    new FoliagePlugin(this.meadow, 0.8, false, false); new MeadowPlugin(this.meadow);
+    // gli stessi ciuffi attorno al giocatore, dove buche e zolle vanno tenute sgombre
+    const close = skin(airy('meadow-near', scene, 0.75, 0.08), 'grass', 0.19); new FoliagePlugin(close, 0.8, false, false); this.tufts = pool('tufts', tuftCards(), close, false);
     const grass = skin(airy('grass', scene, 0.75, 0.2), 'grass'); this.fades.push({ p: new FoliagePlugin(grass, 0.8, false, false), reach: 'grass' });
     for (let k = 0; k < 2; k++) this.scatter.push(pool(`grass${k}`, toVertexData(growGrass(k)), grass, false));
     for (const [name, n, sway] of [['fern_02', 4, 0.16], ['shrub_03', 4, 0.12], ['nettle_plant', 3, 0.14]] as const) {
@@ -110,12 +125,8 @@ export class Vegetation {
   load(w: World): void {
     this.world = w; this.side = Math.ceil((w.grid * 2) / CHUNK); this.tiles.clear(); this.refresh();
     for (const m of this.far) m.dispose();
-    this.far = [];
-    const cards = new VertexData();
-    cards.positions = [-1,-0.13,0,1,-0.13,0,1,0.47,0,-1,0.47,0,0,-0.13,-1,0,-0.13,1,0,0.43,1,0,0.43,-1];
-    cards.normals = Array(8).fill([0,1,0]).flat();
-    cards.uvs = [0.002,0,0.248,0,0.248,1,0.002,1,0.502,0,0.748,0,0.748,1,0.502,1];
-    cards.indices = [0,1,2,0,2,3,4,5,6,4,6,7];
+    this.far = []; this.meadows = [];
+    const cards = tuftCards();
     for (let i=-w.grid;i<w.grid;i+=CHUNK) for (let j=-w.grid;j<w.grid;j+=CHUNK) {
       const ms:number[]=[], cs:number[]=[], tmp=new Float32Array(16);
       for (let a=i;a<i+CHUNK;a+=2) for (let b=j;b<j+CHUNK;b+=2) {
@@ -128,8 +139,9 @@ export class Vegetation {
         ms.push(...tmp); cs.push(3.4*tint[0],3.7*tint[1],3.2*tint[2],1);
       }
       if (!ms.length) continue;
+      this.meadows.push({ x: i, z: j, m: new Float32Array(ms), c: new Float32Array(cs) });
       const mesh=new Mesh('meadow',this.scene);
-      cards.applyToMesh(mesh); mesh.material=this.meadow; mesh.isPickable=false; mesh.hasVertexAlpha=false;
+      cards.applyToMesh(mesh); mesh.material=this.meadow; mesh.isPickable=false; mesh.receiveShadows=true; mesh.hasVertexAlpha=false;
       mesh.thinInstanceSetBuffer('matrix',new Float32Array(ms),16,true);
       mesh.thinInstanceSetBuffer('color',new Float32Array(cs),4,true);
       mesh.position.set(i,0,j); mesh.freezeWorldMatrix(); this.far.push(mesh);
@@ -284,7 +296,7 @@ export class Vegetation {
     if (!this.world || Math.hypot(x - this.at.x, z - this.at.z) < 4) return;
     this.at = { x, z };
     const L = this.look, reach = L.near;
-    const pools = [...this.nearTrees, ...this.midTrees, ...this.rockPools, ...this.stumps, ...this.logPools, ...this.bushes, ...this.scatter];
+    const pools = [...this.treePools, this.tufts, ...this.rockPools, ...this.stumps, ...this.logPools, ...this.bushes, ...this.scatter];
     for (const p of pools) p.n = 0;
     const g = this.world.grid;
     const each = (s: Stand, R: number, fn: (k: number, d: number) => void) => {
@@ -293,7 +305,7 @@ export class Vegetation {
     };
     const T = this.trees, R = this.stones, B = this.shoots;
     // 10 m in più del necessario: fra un aggiornamento e l'altro si cammina, e la chioma sporge dal tronco
-    each(T, reach + 10, (k, d) => (d < L.tree ? this.nearTrees : this.midTrees)[T.kind[k]].add(T.m, k, T.c));
+    each(T, reach + 10, (k) => this.treePools[T.kind[k]].add(T.m, k, T.c));
     // un masso è un ostacolo: si vede da più lontano dell'erba
     each(R, Math.max(reach, 190), (k) => R.pools[R.kind[k]].add(R.m, k, R.c));
     each(this.logs, Math.max(reach, 190), (k) => this.logPools[this.logs.kind[k]].add(this.logs.m, k, this.logs.c));
@@ -310,6 +322,15 @@ export class Vegetation {
         const m = t.mats[k];
         for (let i = 0; i < m.length / 16; i++) if (!close || !clear(m[i * 16 + 12], m[i * 16 + 14])) p.add(m, i, t.cols[k]);
       });
+    }
+    // prato: vicino lo disegna un gruppo che lascia libere le buche, oltre il riquadro intero. Stesse posizioni, nessun ciuffo sparisce
+    tufts.x = x; tufts.z = z; tufts.r = TUFTS;
+    for (const c of this.meadows) {
+      if (Math.hypot(Math.max(c.x - x, 0, x - c.x - CHUNK), Math.max(c.z - z, 0, z - c.z - CHUNK)) > TUFTS) continue;
+      for (let i = 0; i < c.m.length / 16; i++) {
+        const X = c.m[i * 16 + 12] + c.x, Z = c.m[i * 16 + 14] + c.z;
+        if (Math.hypot(X - x, Z - z) < TUFTS && !clear(X, Z)) this.tufts.add(c.m, i, c.c, c.x, c.z);
+      }
     }
     for (const p of pools) p.flush();
   }
