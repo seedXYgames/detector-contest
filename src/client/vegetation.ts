@@ -12,7 +12,7 @@ import { HALLS, heightAt, pathAt, shoreAt, STATION, VILLAGE_R, type World } from
 import { hash3, mix, sstep } from './envMath';
 import { writeMatrix } from './geo';
 import { ImpostorPlugin, kindOf, toVertexData, treeKit } from './impostors';
-import { airy, FoliagePlugin, swap } from './matter';
+import { airy, FoliagePlugin, RockPlugin, swap } from './matter';
 import { modelMaterial } from './props';
 import { LOOKS, type Look } from './quality';
 import { realAssets } from './realAssets';
@@ -72,10 +72,10 @@ export class Vegetation {
     const bushMat = skin(airy('bushes', scene, 0.5, 0.07), 'tree'); this.fades.push({ p: new FoliagePlugin(bushMat, 2.2, true, true), reach: 'near' });
     this.farMat = airy('far-trees', scene, 0.45); this.farMat.diffuseTexture = kit.atlas; this.farMat.alphaCutOff = 0.3; this.farMat.backFaceCulling = false; new ImpostorPlugin(this.farMat);
     const pool = (name: string, vd: VertexData, m: StandardMaterial, shadow: boolean) => { const p = new Pool(scene, name, vd, m, shadow); if (shadow) cast(p.mesh); return p; };
-    const solid = (name: string) => { const fresh = !this.wetMats.includes(modelMaterial(scene, name, 0, 0.3)), m = modelMaterial(scene, name, 0, 0.3); if (fresh) { new FoliagePlugin(m, 2.4, false, false); this.wetMats.push(m); } return m; };
+    const solid = (name: string, rock = false) => { const fresh = !this.wetMats.includes(modelMaterial(scene, name, 0, 0.3)), m = modelMaterial(scene, name, 0, 0.3); if (fresh) { new FoliagePlugin(m, 2.4, false, false); if (rock) new RockPlugin(m); this.wetMats.push(m); } return m; };
     for (let k = 0; k < SPECIES * INDIVIDUALS; k++) { this.nearTrees.push(pool(`tree-a${k}`, kit.near[k], this.treeMat, true)); this.midTrees.push(pool(`tree-b${k}`, kit.mid[k], this.treeMat, true)); }
     this.rockVars = [...A.models.get('rock_moss_set_01')!, ...A.models.get('rock_moss_set_02')!, ...A.models.get('namaqualand_boulder_02')!].filter((v) => v.dim[1] > 0.3 * v.size && Math.min(v.dim[0], v.dim[2]) > 0.55 * v.size);
-    this.rockVars.forEach((v, i) => this.rockPools.push(pool(`rock${i}`, v.prims[0].vd, solid(v.prims[0].mat), true)));
+    this.rockVars.forEach((v, i) => this.rockPools.push(pool(`rock${i}`, v.prims[0].vd, solid(v.prims[0].mat, true), true)));
     for (const n of ['tree_stump_01', 'tree_stump_02']) { const p = A.models.get(n)![0].prims[0]; this.stumps.push(pool(n, p.vd, solid(p.mat), true)); }
     for (let k = 0; k < 3; k++) this.bushes.push(pool(`bush${k}`, toVertexData(growBush(k)), bushMat, true));
     // sottobosco: l'ordine dei tipi è quello di `tile`

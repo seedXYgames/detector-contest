@@ -5,6 +5,7 @@ import type { StandardMaterial } from '@babylonjs/core/Materials/standardMateria
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { on } from './effects';
 import { realAssets } from './realAssets';
 
 /** Il materiale di ogni vertice viaggia nel canale alfa del colore: (indice + 1) / 16, 1 = nessuna texture. */
@@ -15,8 +16,9 @@ export class SurfacePlugin extends MaterialPluginBase {
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCSURF = true; }
   override getSamplers(samplers: string[]): void { samplers.push('bAlb', 'bNor'); }
   override getAttributes(attributes: string[], _s: Scene, _m: AbstractMesh): void { if (!attributes.includes('color')) attributes.push('color'); }
+  override getUniforms() { return { ubo: [{ name: 'dcGloss', size: 1, type: 'float' }], fragment: '#ifdef DCSURF\nuniform float dcGloss;\n#endif\n' }; }
   override isReadyForSubMesh(): boolean { return realAssets().build.isReady() && realAssets().buildN.isReady(); }
-  override bindForSubMesh(ubo: UniformBuffer): void { ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
+  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat('dcGloss', on.noise); ubo.setTexture('bAlb', realAssets().build); ubo.setTexture('bNor', realAssets().buildN); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vLp;\nvarying vec3 vLn;\nvarying float vSkin;\n',
@@ -33,10 +35,12 @@ uniform highp sampler2DArray bNor;
 float sH(vec3 p){p=fract(p*vec3(0.1031,0.1030,0.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float sVn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(mix(sH(i),sH(i+vec3(1,0,0)),f.x),mix(sH(i+vec3(0,1,0)),sH(i+vec3(1,1,0)),f.x),f.y),mix(mix(sH(i+vec3(0,0,1)),sH(i+vec3(1,0,1)),f.x),mix(sH(i+vec3(0,1,1)),sH(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float sRough;`,
+// quanto è lucido ogni materiale quando è liscio e pulito: tronco, assi, intonaco, scandole, ruggine, cemento, pavimento, coppi, pietra, stoffa, porta, mattoni, conci, parquet, cornici
+const float sSheen[15]=float[15](0.5,1.0,0.3,1.3,1.8,0.4,1.6,1.4,0.8,0.15,1.2,0.6,0.7,2.0,1.4);
+float sGloss,sSheenK;`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
 {
-  sRough=1.0;
+  sGloss=-1.0;
   float grime=sVn(vLp*1.7)*0.6+sVn(vLp*6.0)*0.4;
   int id=int(floor(vSkin*16.0+0.5))-1;
   if(id>=0&&id<15){
@@ -60,11 +64,17 @@ float sRough;`,
     float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-12));
     vec2 d=(n.xy*2.0-1.0)*1.1;
     normalW=normalize(normalW+(T*d.x+B*d.y)*k);
-    sRough=clamp(1.3-n.z,0.3,1.0);
+    // liscio e pulito riflette, fughe, venature e sporco no
+    sGloss=clamp((n.z-0.55)*2.4,0.0,1.0)*(1.0-0.6*grime);
+    sSheenK=sSheen[id];
   }
   // sporco che sale da terra, colature, polvere
   baseColor.rgb*=(id==2||id>=11?0.9+0.16*grime:0.74+0.42*grime)*((id==0||id==1||id==2||id==5||id==8)&&vLp.y>-0.2?0.62+0.38*smoothstep(0.0,0.9,vLp.y+0.35*grime):1.0);
 }`,
+      '!vec3 specularColor\\s*=\\s*vSpecularColor\\.rgb;': `vec3 specularColor=vSpecularColor.rgb;
+if(dcGloss>0.5&&sGloss>=0.0){specularColor*=sSheenK*mix(0.2,8.0,sGloss*sGloss);glossiness=mix(8.0,52.0,sGloss);}`,
+      // guardate di striscio, le superfici lisce rimandano la luce che ricevono: vale anche di notte e al chiuso
+      CUSTOM_FRAGMENT_BEFORE_FOG: 'if(dcGloss>0.5&&sGloss>0.0)color.rgb+=min(diffuseBase,vec3(1.2))*(0.13*sSheenK*sGloss*pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0));\n',
     };
   }
 }
