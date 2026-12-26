@@ -21,14 +21,14 @@ export class LustrePlugin extends MaterialPluginBase {
   constructor(m: StandardMaterial, name: string) { super(m, 'DcLustre', 207, { DCLUSTRE: false }); this.kind = KINDS.find(([r]) => r.test(name))?.[1] ?? [1, 0.45, 0]; this._enable(true); }
   override getClassName(): string { return 'DcLustre'; }
   override prepareDefines(d: object): void { (d as Record<string, boolean>).DCLUSTRE = true; }
-  override getUniforms() { return { ubo: [{ name: 'dcLustre', size: 4, type: 'vec4' }], fragment: '#ifdef DCLUSTRE\nuniform vec4 dcLustre;\n#endif\n' }; }
-  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcLustre', ...this.kind, on.gloss); }
+  override getUniforms() { return { ubo: [{ name: 'dcLustre', size: 4, type: 'vec4' }, { name: 'dcCrease', size: 1, type: 'float' }], fragment: '#ifdef DCLUSTRE\nuniform vec4 dcLustre;\nuniform float dcCrease;\n#endif\n' }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat4('dcLustre', ...this.kind, on.gloss); u.updateFloat('dcCrease', on.contact); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type !== 'fragment') return null;
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: '#ifdef DCLUSTRE\nfloat lS;\n#endif\n',
       // dove il rilievo non si stacca dalla superficie, il pezzo è liscio
-      CUSTOM_FRAGMENT_BEFORE_LIGHTS: '#ifdef DCLUSTRE\nlS=smoothstep(0.86,0.995,dot(normalW,normalize(vNormalW)))*mix(0.5,1.0,smoothstep(0.04,0.35,dot(baseColor.rgb,vec3(0.3,0.59,0.11))));\n#endif\n',
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: '#ifdef DCLUSTRE\nlS=smoothstep(0.86,0.995,dot(normalW,normalize(vNormalW)))*mix(0.5,1.0,smoothstep(0.04,0.35,dot(baseColor.rgb,vec3(0.3,0.59,0.11))));\nif(dcCrease>0.5)baseColor.rgb*=mix(0.72,1.0,smoothstep(0.7,0.96,dot(normalW,normalize(vNormalW))));\n#endif\n',
       '!vec3 specularColor\\s*=\\s*vSpecularColor\\.rgb;': `vec3 specularColor=vSpecularColor.rgb;
 #ifdef DCLUSTRE
 if(dcLustre.w>0.5){specularColor*=dcLustre.x*mix(0.3,5.0,lS*lS);glossiness=mix(9.0,50.0,lS);}

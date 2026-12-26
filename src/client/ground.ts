@@ -206,9 +206,11 @@ export class Ground {
       const d = dugAt(h, x, z);
       if (h.open) {
         // la terra comincia un dito fuori dal bordo: l'erba non deve colare lungo le pareti
-        const e = 0.045, rim = Math.max(d, dugAt(h, x - e, z), dugAt(h, x + e, z), dugAt(h, x, z - e), dugAt(h, x, z + e));
+        const e = 0.045, side = [dugAt(h, x - e, z), dugAt(h, x + e, z), dugAt(h, x, z - e), dugAt(h, x, z + e)], rim = Math.max(d, ...side);
+        // dove la parete incontra il fondo arriva meno luce
+        const nook = 1 - Math.min(0.3, Math.max(0, d - (side[0] + side[1] + side[2] + side[3]) / 4) * 14);
         const earth = mineralAt(this.world, x, z) > 0.46 ? EARTH_RED : EARTH, lip = 1.35 - smoothstep(0, 0.05, d) * 0.45 - Math.min(0.45, d * 1.5);
-        const k = lip * (0.96 + 0.08 * valueNoise2(x / 0.12, z / 0.12, 7));
+        const k = lip * nook * (0.96 + 0.08 * valueNoise2(x / 0.12, z / 0.12, 7));
         if (rim > 0.004) { const f = smoothstep(0.004, 0.012, rim); c = mix3(c, [earth[0] * k, earth[1] * k, earth[2] * k], f); dug = Math.max(dug, f); }
       } else if (h.fade) {
         const left = clamp((h.until - now) / h.fade.total, 0, 1);
