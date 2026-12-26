@@ -5,7 +5,7 @@ import {
   BAG_CAPACITY, CADDY_COLORS, CADDY_HOURS, CADDY_PRICE, CADDY_RENT, caddyColor, caddyKey, isCaddy, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   ARMOURS, ARMOUR_SLOTS, isArmour, worn, WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
-import { gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
+import { DAY_MINUTES, gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
 import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, SlotView, Tool, LedgerPage, LifeStats } from '../src/shared/protocol';
 import { SLOTS } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
@@ -83,8 +83,8 @@ const RENT_COLOR = 1;
 /** Ciò che non si può fare dal sedile di un caddy. */
 const HANDS = new Set(['dig', 'cover', 'sift', 'take', 'cast', 'haul']);
 
-/** Fra un passaggio dell'UFO e l'altro. */
-const UFO_WEEK = 7 * 24 * 60 * MINUTE;
+/** L'UFO passa una volta per giorno di gioco. */
+const UFO_DAY = DAY_MINUTES * MINUTE;
 
 export class Game {
   readonly sessions = new Set<Session>();
@@ -109,7 +109,7 @@ export class Game {
   private weather: Weather = 'sun';
   private weatherUntil = 0;
   private lastTick: number;
-  private nextStockCheck = 0; private nextUfoLook = 0;
+  private nextStockCheck = 0; private nextUfoLook = 0; private ufo = { day: -1, at: 0 };
   private replenish(t: number): void {
     this.nextStockCheck = t + MINUTE;
     const {day} = localTime(t, this.tz);
@@ -330,16 +330,16 @@ export class Game {
     for (const s of lit) s.send({ t: 'profile', profile: this.profile(s.player) });
   }
 
-  /** L'UFO: al massimo una volta a settimana vera, solo se qualcuno è nei campi vicino a un pezzo che gli interessa. */
+  /** L'UFO: una volta per giorno di gioco, a un'ora a caso, sopra un pezzo che gli interessa vicino a chi è nei campi. */
   private watchUfo(t: number): void {
-    if (t < this.nextUfoLook) return; this.nextUfoLook = t + MINUTE;
-    const due = this.db.meta('ufo');
-    // la prima volta il giorno è a caso, così non arriva appena si accende il server
-    if (due === undefined) { this.db.tx(() => this.db.setMeta('ufo', String(t + Math.floor(UFO_WEEK * this.random())))); return; }
-    if (t < Number(due) || this.random() > 1 / 15) return;
+    if (t < this.nextUfoLook) return; this.nextUfoLook = t + 5000;
+    const day = Math.floor(t / UFO_DAY);
+    // non oltre i due terzi del giorno: resta tempo per aspettare che qualcuno esca dal villaggio
+    if (this.ufo.day !== day) this.ufo = { day, at: Math.max(t, (day + 0.66 * this.random()) * UFO_DAY) };
+    if (t < this.ufo.at || this.db.meta('ufo') === String(day)) return;
     const near = [...this.sessions].filter((s) => s.area === this.main && !inVillage(this.world, s.view.x, s.view.z) && !this.db.get('SELECT 1 FROM players WHERE id = ? AND bot = 1', s.player)).map((s) => this.ufoTarget(s.view)).filter((i) => i !== null);
     const it = near[Math.floor(this.random() * near.length)]; if (!it) return;
-    this.db.tx(() => { this.db.setMeta('ufo', String(t + UFO_WEEK)); this.log('ufo', null, { item: it.id, type: it.type, x: it.x, z: it.z }); });
+    this.db.tx(() => { this.db.setMeta('ufo', String(day)); this.log('ufo', null, { item: it.id, type: it.type, x: it.x, z: it.z }); });
     this.say(this.main, { t: 'ufo', at: t, x: it.x, z: it.z });
   }
   /** Pezzo ancora sepolto nei dintorni: non comune o raro, rarissimamente eccezionale, mai unico né in fondo all'acqua. */
@@ -1395,7 +1395,7 @@ export class Game {
       this.db.run('UPDATE markers SET at = ? WHERE player = ? AND month = ?', this.now() - MARKER_LIFE + 15_000, s.player, this.month);
       after.push(() => { this.say(this.main, { t: 'markers', list: this.markers(), all: true }); const c = this.caddies.rental(s.player); if (c) this.say(this.main, { t: 'caddies', list: [this.db.tx(() => this.caddies.extend(c, this.now() + 20_000))] }); }); return;
     }
-    // \ufo lo chiama subito su un pezzo qui vicino, solo per chi scrive e senza contare per la settimana
+    // \ufo lo chiama subito su un pezzo qui vicino, solo per chi scrive e senza contare per il giorno
     if (text === '\\ufo') { this.outside(s); const it = this.ufoTarget(s.view) ?? refuse('noUfo'); after.push(() => s.send({ t: 'ufo', at: this.now(), x: it.x, z: it.z })); return; }
     // \reset rigenera la mappa senza cambiare stagione
     if (text === '\\reset') { after.push(() => this.regenerate(s)); return; }

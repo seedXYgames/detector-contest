@@ -360,6 +360,7 @@ async function sendChat(text: string): Promise<void> {
   if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
   if (text.trim() === '\\colori') { hud.toast(t(rainbow() ? 'rainbowOn' : 'rainbowOff')); return; }
   if (text.trim() === '\\ubriacone' || text.trim() === '\\drunk') { if (world.arena || !drunk.stroll?.call(Date.now() + clockSkew, me.x, me.z, me.yaw)) hud.toast(t('noDrunk')); else drunk.k.reset(); return; }
+  if (text.trim() === '\\equipaggio' || text.trim() === '\\crew') { crew.on = !crew.on; hud.toast(t(!crew.on ? 'crewOff' : drive.id !== null && !drive.seat ? 'crewOn' : 'crewWait')); return; }
   const beast = /^\\(?:(coniglio|rabbit)|(volpe|fox)|(cinghiale|boar)|(cervo|deer))$/.exec(text.trim());
   if (beast) { if (!wildlife.call(beast.findIndex((v, i) => i > 0 && !!v) - 1, world, trees, me.x, me.z, me.yaw)) hud.toast(t('noBeast')); return; }
   const reply = await act('chat', { text, channel:channel.value||'global', target:peerId });
@@ -385,6 +386,7 @@ async function sendChat(text: string): Promise<void> {
       ['ufo', 'L’UFO illumina subito un oggetto sepolto qui vicino, solo per te', 'The UFO lights up a buried find nearby right away, only for you'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi, il caddy affittato fra 20', 'Your planted markers vanish in 15 seconds, your rented caddy in 20'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
       ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica bagliore ne accende o spegne uno, \\grafica prova misura quanto costa', 'Graphics effects panel, only for you; \\graphics bloom toggles one, \\graphics test measures the cost'],
+      ['equipaggio', 'Due passeggeri di prova sul caddy che guidi, solo per te; di nuovo per farli scendere', 'Two test passengers on the caddy you drive, only for you; again to drop them'],
       ['ubriacone', 'Fiasco davanti a te per 8 minuti, solo per te', 'Fiasco ahead of you for 8 minutes, only for you'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
@@ -673,6 +675,18 @@ function speak(id: number, text: string): void {
   const say = el('div', { class: 'say' }, text);
   label.prepend(say); if (o) o.say = say;
   setTimeout(() => { say.remove(); if (o?.say === say) o.say = undefined; }, Math.min(9000, 3500 + text.length * 55));
+}
+/** Passeggeri di prova: siedono nei posti liberi del caddy che si guida e li vede solo chi li chiama. */
+const crew: { on: boolean; list: Figure[] } = { on: false, list: [] };
+const CREW: { body: Body; outfit: Outfit }[] = [
+  { body: { sex: 'female', skin: 1, build: 0, hair: 4 }, outfit: { ...DEFAULT_OUTFIT, top: { key: 'tee', color: 3 } } },
+  { body: { sex: 'male', skin: 2, build: 2, hair: 5 }, outfit: { ...DEFAULT_OUTFIT, top: { key: 'tee', color: 1 } } },
+];
+function extras(dt: number): void {
+  const id = crew.on && playing && drive.id !== null && !drive.seat && !world.arena ? drive.id : null, taken = id === null ? undefined : fleet.carts.get(id)?.view.seats;
+  fleet.extras = id !== null && taken?.[0] == null ? id : null;
+  if (id !== null && !crew.list.length) crew.list = CREW.map((c) => { const f = new Figure(scene, figureMat, (m, caster) => { if (caster) env.cast(m); }, true); f.dress(c.body, c.outfit, TOOLS.detector[0].key, TOOLS.digger[0].key, TOOLS.pinpointer[0].key, TOOLS.magnet[0].key); f.close = true; return f; });
+  crew.list.forEach((f, i) => { if (id === null || taken?.[i] != null) f.hide(); else seat(f, dt, id, i + 1, 'none'); });
 }
 function forget(id: number): void { const o = others.get(id); if (o) { o.f.dispose(); o.label.remove(); others.delete(id); } }
 function syncPlayers(list: PlayerView[], all: boolean): void {
@@ -1174,6 +1188,7 @@ function frame(): void {
   figure.town = playing && inVillage(world, me.x, me.z);
   figure.eyes = peer > 0.45; figure.bare = figure.eyes && me.tool === 'pinpointer' && probing();
   figure.torch = !!profile?.torch && !world.arena && !riding; figure.gaze = figure.torch ? gaze() : null;
+  extras(dt);
   if (riding) seat(figure, dt, drive.id!, drive.seat, me.tool); else figure.pose(dt, me.x, y, me.z, me.body, me.speed, me.tool, target, false, hop.y);
   fleet.update(camera.position.x, camera.position.z, 1 - env.day, dt); clouds.update(dt); tagCaddies(); hud.setCart(world.arena ? 0 : profile?.caddies ?? 0, !!fleet.mine(profile?.id ?? 0));
   if (fishing.out && (!steady() || riding || me.tool !== 'magnet') && !panels.current) fishing.drop();

@@ -57,6 +57,8 @@ interface Cart { view: CaddyView; root: TransformNode; /** scocca sulle sospensi
 
 export class CaddyFleet {
   readonly carts = new Map<number, Cart>();
+  /** Caddy con passeggeri di prova, visti solo qui. */
+  extras: number | null = null;
   private shapes = new Map<number, Mesh>(); private paint: (color: number) => Mesh; private lamp: Mesh; private tyre: Mesh; private helm: Mesh;
   private lit: StandardMaterial;
   constructor(private scene: Scene, mat: Material, private cast: (m: Mesh) => void) {
@@ -105,7 +107,7 @@ export class CaddyFleet {
     let x = own?.vx ?? (p.x - at.x) / dt, z = own?.vz ?? (p.z - at.z) / dt; if (Math.hypot(x, z) > 20) { x = b?.x ?? 0; z = b?.z ?? 0; }
     if (!own && b) { x = b.x + (x - b.x) * smooth; z = b.z + (z - b.z) * smooth; }
     const rise = b ? b.vy + (clamp((y - b.y) / dt, -5, 5) - b.vy) * (1 - Math.exp(-dt * 22)) : 0, dx = b ? x - b.x : 0, dz = b ? z - b.z : 0;
-    for (const r of c.riders) r.step(dt, !!c.view.seats?.[0], dx * k - dz * s, dx * s + dz * k, x * s + z * k, x * k - z * s, rise, w.steer);
+    for (const r of c.riders) r.step(dt, c.view.seats?.[0] != null || c.view.id === this.extras, dx * k - dz * s, dx * s + dz * k, x * s + z * k, x * k - z * s, rise, w.steer);
     c.helm.rotation.z = -c.riders[0].wheel; c.vel = { x, z, y, vy: rise };
   }
   /** Frenando il muso si abbassa, in curva la scocca si corica verso l'esterno, le ruote davanti sterzano. */

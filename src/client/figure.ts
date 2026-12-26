@@ -412,7 +412,7 @@ export class Figure {
   private rider: Rider | null = null; private place: Seat | null = null; private role = 0; private trunk = new Quaternion();
   /** A bordo del caddy: `at` è la scocca, che si inclina con il terreno e le sospensioni; `role` 0 = guida, 1 = accanto, 2 = sul tetto. */
   drive(dt: number, at: Matrix, rider: Rider, seat: Seat, role: number, tool: Tool): void {
-    const spot = Vector3.TransformCoordinates(new Vector3(seat.x, seat.y - RIG.hip, seat.z), at), q = new Quaternion(), yaw = Math.atan2(at.m[8], at.m[10]);
+    const spot = Vector3.TransformCoordinates(new Vector3(seat.x + (role === 2 ? rider.slip.x : 0), seat.y - RIG.hip, seat.z + (role === 2 ? rider.slip.z : 0)), at), q = new Quaternion(), yaw = Math.atan2(at.m[8], at.m[10]);
     this.rider = rider; this.place = seat; this.role = role; this.pose(dt, spot.x, spot.y, spot.z, yaw, 0, tool, null, true); this.rider = null;
     at.decompose(undefined, q); this.root.rotation.copyFrom(q.toEulerAngles());
     this.root.position.copyFrom(spot);
@@ -425,7 +425,12 @@ export class Figure {
     p.head!.rotation.set(r.pitch + r.headPitch, r.twist + r.look, -r.roll - r.headRoll);
     p.legL!.rotation.z = -at.splay - r.roll * 0.3; p.legR!.rotation.z = at.splay - r.roll * 0.3;
     // chi sta sul tetto lo zaino lo tiene in spalla
-    if (this.role === 2) { p.pack!.rotation.copyFrom(p.body!.rotation); p.pack!.position.copyFrom(p.body!.position); return; }
+    if (this.role === 2) {
+      // la gamba opposta alla caduta si alza per fare da contrappeso, l'altra si pianta
+      const up = Math.max(0, Math.abs(r.roll) - 0.18), l = r.roll > 0 ? p.legL! : p.legR!, k = r.roll > 0 ? p.shinL! : p.shinR!, o = r.roll > 0 ? -1 : 1;
+      l.rotation.z += o * up * 1.15; l.rotation.x += up * 0.7; k.rotation.x -= up * 1.9;
+      p.pack!.rotation.copyFrom(p.body!.rotation); p.pack!.position.copyFrom(p.body!.position); return;
+    }
     const k = r.pack, e = k.roll < 0 ? -1 : 1, B = PACK_BASE, m = p.pack!;
     m.rotation.set(k.pitch, k.yaw, -k.roll);
     const base = new Vector3(e * B.half, B.y, B.z).applyRotationQuaternionInPlace(Quaternion.RotationYawPitchRoll(k.yaw, k.pitch, -k.roll));
@@ -434,7 +439,12 @@ export class Figure {
   /** Le mani: sul volante, girando con la corona; sulle ginocchia per chi sta accanto; puntate sul tetto per chi è accovacciato. */
   private steer(side: number, bob: number, r: Rider): void {
     const at = this.place!;
-    if (this.role) { this.arm(side, bob, this.role === 1 ? new Vector3(side * 0.12, RIG.hip + 0.075, 0.25) : new Vector3(side * 0.25, 1.925 - at.y + RIG.hip, 0.24), this.role === 1 ? undefined : new Vector3(side, 0.1, -0.5)); this.hold(side, null); return; }
+    if (this.role === 1) { this.arm(side, bob, new Vector3(side * 0.12, RIG.hip + 0.075, 0.25)); this.hold(side, null); return; }
+    if (this.role === 2) {
+      // aggrappato all'orlo del tetto, che resta fermo mentre lui scivola; il braccio che molla mulina in aria
+      const w = r.flail(side), s = r.beat * 11 + side, k = w * w * (3 - 2 * w), on = new Vector3(side * 0.3 - r.slip.x, 1.925 - at.y + RIG.hip, 0.2 - r.slip.z), air = this.socket(side, bob).addInPlaceFromFloats(side * (0.26 + 0.05 * Math.cos(s)), 0.13 + 0.15 * Math.sin(s), 0.04 + 0.15 * Math.cos(s));
+      this.arm(side, bob, Vector3.Lerp(on, air, k), new Vector3(side, 0.1 - 0.6 * k, -0.5)); this.hold(side, null); return;
+    }
     const a = (side > 0 ? 0.22 : Math.PI - 0.22) - r.wheel, c = Math.cos(HELM.tilt), s = Math.sin(HELM.tilt), on = (x: number, y: number, z: number) => new Vector3(x, y * c - z * s, y * s + z * c);
     const hub = new Vector3(HELM.x - at.x, HELM.y - at.y + RIG.hip, HELM.z - at.z), rim = on(Math.cos(a) * HELM.r, Math.sin(a) * HELM.r, 0).addInPlace(hub);
     this.arm(side, bob, rim, new Vector3(side * 0.9, -1, -0.35)); this.hold(side, on(-Math.sin(a) * side, Math.cos(a) * side, 0));

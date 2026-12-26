@@ -1,4 +1,4 @@
-// Al massimo una volta a settimana qualcosa che non dovrebbe esserci si ferma sopra un oggetto sepolto, lo illumina per qualche secondo e se ne va,
+// Una volta per giorno di gioco qualcosa che non dovrebbe esserci si ferma sopra un oggetto sepolto, lo illumina per qualche secondo e se ne va,
 // spegnendosi in lontananza come un vecchio televisore. Nessun avviso; quando e dove lo decide il server.
 import { glows } from './glow';
 import { Constants } from '@babylonjs/core/Engines/constants';

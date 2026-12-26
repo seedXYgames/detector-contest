@@ -962,7 +962,7 @@ describe('Aggiustatutto', () => {
 });
 
 describe('ufo', () => {
-  it('una volta a settimana al massimo, solo sopra pezzi sepolti non comuni, rari o eccezionali', () => {
+  it('una volta per giorno di gioco, solo sopra pezzi sepolti non comuni, rari o eccezionali', () => {
     const p = new Player('Mira'); p.join(true); const seen = () => p.got('ufo').length;
     const it0 = item('silver-whistle'); p.go(it0.x + 25, it0.z);
     for (let i = 0; i < 40; i++) expect(p.req('chat', { text: '\\ufo' }).ok).toBe(true);
@@ -970,10 +970,13 @@ describe('ufo', () => {
       const hit = game.db.get('SELECT type, state FROM items WHERE month = ? AND x = ? AND z = ?', game.month, m.x, m.z)!;
       expect(['uncommon', 'rare', 'exceptional']).toContain(findType(hit.type).rarity); expect(hit.state).toBe('buried');
     }
-    // il comando di prova non consuma il passaggio settimanale
+    // il comando di prova non consuma il passaggio del giorno
     (game as any).random = () => 0.01; p.inbox = []; game.db.setMeta('ufo', '0');
-    const from = clock; for (let i = 0; i < 6 * 24; i++) { clock += 60 * MIN; game.tick(); }
-    expect(seen()).toBe(1); clock = from + 8 * 24 * 60 * MIN; game.tick(); expect(seen()).toBe(2);
+    clock = Math.ceil(clock / (48 * MIN)) * 48 * MIN;
+    for (let i = 0; i < 47; i++) { clock += MIN; game.tick(); }
+    expect(seen()).toBe(1);
+    for (let i = 0; i < 48; i++) { clock += MIN; game.tick(); }
+    expect(seen()).toBe(2);
   });
 });
 
