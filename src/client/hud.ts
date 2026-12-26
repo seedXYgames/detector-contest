@@ -19,7 +19,7 @@ export class Hud {
   readonly root = el('div', { class: 'hud', hidden: true });
   private clock = el('b'); private sky = icon(''); private coins = el('span'); private torchBar = el('div', { class: 'fill' }); private torch = el('div', { class: 'chip torch' }); private spare = el('span');
   private tools = {} as Record<Tool, HTMLElement>;
-  private idEl = el('div', { class: 'id' }, '--'); private kind = el('div', { class: 'kind' }); private bars = Array.from({ length: 12 }, () => el('i')); private trace = el('canvas', { width: 420, height: 160 });
+  private idEl = el('div', { class: 'id' }, '--'); private kind = el('div', { class: 'kind' }); private bars = Array.from({ length: 12 }, () => el('i')); private trace = el('canvas', { width: 280, height: 70 });
   private meter = el('div', { class: 'meter' }); private pinEl = el('div', { class: 'pinm', hidden: true }); private pinFill = el('div', { class: 'fill' });
   private pinName = el('b', {}, 'PIN');
   private prompts = el('div', { class: 'prompts' });
@@ -99,10 +99,10 @@ export class Hud {
     this.bars.forEach((b, i) => b.classList.toggle('on', i / 12 < s));
   }
   drawTrace(): void {
-    const c = this.trace.getContext('2d')!, W = 420, H = 160;
+    const c = this.trace.getContext('2d')!, W = 280, H = 70;
     c.clearRect(0, 0, W, H);
     c.fillStyle = '#b0563c26'; const y0 = H - (IRON_MAX / 99) * H; c.fillRect(0, y0, W, H - y0);
-    this.samples.forEach((q, i) => { if (!q.id) return; c.fillStyle = idColor(q.id); c.globalAlpha = 0.4 + 0.6 * Math.min(1, q.s * 1.7); c.beginPath(); c.arc(W - (this.samples.length - i) * 3, H - (q.id / 99) * H, 3 + 4.5 * q.s, 0, 7); c.fill(); });
+    this.samples.forEach((q, i) => { if (!q.id) return; c.fillStyle = idColor(q.id); c.globalAlpha = 0.4 + 0.6 * Math.min(1, q.s * 1.7); c.beginPath(); c.arc(W - (this.samples.length - i) * 2, H - (q.id / 99) * H, 2 + 3 * q.s, 0, 7); c.fill(); });
     c.globalAlpha = 1;
   }
   /** Che cosa misura la barra: ferro vicino, oppure sforzo della corda. */
