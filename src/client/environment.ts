@@ -18,6 +18,7 @@ import { air, airy, WaterPlugin } from './matter';
 import { Places } from './places';
 import { LOOKS, type Quality } from './quality';
 import { SkyRenderer } from './sky';
+import { castWalls, holdBack, raiseWalls, reach } from './shade';
 import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchTexture } from './torch';
 import { Vegetation } from './vegetation';
 import { WeatherFx } from './weatherFx';
@@ -108,7 +109,7 @@ export class Environment {
 
   /** Vegetazione e acqua del mese. */
   load(world: World): void {
-    this.world = world;
+    this.world = world; raiseWalls(world, this.scene);
     for (const m of this.water) m.dispose();
     this.water = []; this.mistY = null;
     this.casters = this.casters.filter((c) => !c.isDisposed());
@@ -181,11 +182,13 @@ export class Environment {
     this.torch.projectionTextureUpDirection = Math.abs(this.torch.direction.y) > 0.95 ? Vector3.Forward() : Vector3.Up();
     if (this.torch.shadowEnabled !== lit0) this.torch.shadowEnabled = lit0;
     if (map) map.refreshRate = lit0 ? 1 : 0;
+    holdBack(focus, this.torch.position);
     this.torchPos.copyFrom(this.torch.position); this.torchDir.copyFrom(this.torch.direction);
     this.spill.position.set(focus.x, focus.y + 1.1, focus.z); this.spill.intensity = lv * 0.55;
     beams[0].p.set(this.torchPos.x, this.torchPos.y, this.torchPos.z, lv); beams[0].d.set(this.torchDir.x, this.torchDir.y, this.torchDir.z, 0);
+    castWalls(beams);
     const wet = w.precipType === 'none' ? 0 : w.precip;
-    if (this.scene.activeCamera) this.haze.update(this.scene.activeCamera, this.torchPos, this.torchDir, lv * (0.055 * sstep(0.18, 0.5, w.fog) + 0.012 * wet));
+    if (this.scene.activeCamera) this.haze.update(this.scene.activeCamera, this.torchPos, this.torchDir, lv * (0.055 * sstep(0.18, 0.5, w.fog) + 0.012 * wet), lv > 0 ? reach(this.torchPos, this.torchDir) : 60);
     // sotto un tetto non cadono fiocchi né gocce
     const dry = !!this.world && !this.world.arena && [STATION, CANOPY, ...HALLS].some((b) => cam.x > b.x0 && cam.x < b.x1 && cam.z > b.z0 && cam.z < b.z1);
     this.fx.update(dt, this.time, cam, dry ? { ...w, precip: 0 } : w, p, 0, 0, this.torchPos, this.torchDir, lv);

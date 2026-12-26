@@ -14,6 +14,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { RegisterClass } from '@babylonjs/core/Misc/typeStore';
 import type { Scene } from '@babylonjs/core/scene';
+import { wallTexture, WALLS_GLSL } from './shade';
 
 // Unica geometria del fascio, condivisa da rendering e percezione.
 export const TORCH_ANGLE = 2 * Math.atan(Math.tan(1.16 / 2) / 2.2);
@@ -65,27 +66,46 @@ class TorchFill extends MaterialPluginBase {
   constructor(m: StandardMaterial) { super(m, 'TorchFill', 210, { DCTORCH: false }); this._enable(true); }
   override getClassName(): string { return 'TorchFill'; }
   override prepareDefines(d: MaterialDefines): void { (d as unknown as Record<string, boolean>).DCTORCH = true; }
+  override getSamplers(samplers: string[]): void { samplers.push('dcWall'); }
   override getUniforms() {
     const names = beams.flatMap((_, i) => [`dcP${i}`, `dcD${i}`]);
     return { ubo: names.map((name) => ({ name, size: 4, type: 'vec4' })), fragment: `#ifdef DCTORCH\n${names.map((n) => `uniform vec4 ${n};`).join('\n')}\n#endif\n` };
   }
-  override bindForSubMesh(u: UniformBuffer): void { beams.forEach(({ p, d }, i) => { u.updateFloat4(`dcP${i}`, p.x, p.y, p.z, p.w); u.updateFloat4(`dcD${i}`, d.x, d.y, d.z, 0); }); }
+  override bindForSubMesh(u: UniformBuffer, scene: Scene): void { u.setTexture('dcWall', wallTexture(scene)); beams.forEach(({ p, d }, i) => { u.updateFloat4(`dcP${i}`, p.x, p.y, p.z, p.w); u.updateFloat4(`dcD${i}`, d.x, d.y, d.z, 0); }); }
   override getCustomCode(shaderType: string): { [k: string]: string } | null {
     if (shaderType !== 'fragment') return null;
     const tint = `vec3(${TORCH_COLOR.map((c) => c.toFixed(3)).join(',')})`;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCTORCH\n${TORCH_PROFILE_GLSL}\n#endif\n`,
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef DCTORCH\n${TORCH_PROFILE_GLSL}${WALLS_GLSL}\n#endif\n`,
+      // dietro un muro non arriva né il fascio (l'unica luce con un'immagine proiettata) né il suo riflesso attorno ai piedi
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef DCTORCH
+float dcOpen=1.0;
+if(dcP0.w>0.0){vec3 dcV=vPositionW-dcP0.xyz;if(dot(dcV.xz,dcV.xz)<36.0||dcTorchMask(dcV,dcD0.xyz)>0.0)dcOpen=dcSee(dcP0.xyz,vPositionW,0);}
+#endif`,
+      '!info\\.diffuse\\*=computeProjectionTextureDiffuseLighting': `
+#ifdef DCTORCH
+info.diffuse*=dcOpen;
+#ifdef SPECULARTERM
+info.specular*=dcOpen;
+#endif
+#endif
+info.diffuse*=computeProjectionTextureDiffuseLighting`,
+      '!info=computeLighting\\(viewDirectionW,normalW,light(\\d+)\\.vLightData,([^;]*);': `info=computeLighting(viewDirectionW,normalW,light$1.vLightData,$2;
+#ifdef DCTORCH
+if(light$1.vLightData.w<0.5&&distance(light$1.vLightData.xz,dcP0.xz)<1.4)info.diffuse*=dcOpen;
+#endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: '#ifdef DCTORCH\nvec3 dcClear=color.rgb;\n#endif',
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
 #ifdef DCTORCH
 vec3 dcBase=baseColor.rgb*diffuseColor*${tint};
 if(dcP0.w>0.0){
   vec3 dcV=vPositionW-dcP0.xyz;float dcL=length(dcV);
-  float dcM=dcTorchMask(dcV,dcD0.xyz)*dcP0.w*max(0.0,1.0-pow(dcL/${TORCH_RANGE}.0,2.0));
+  float dcM=dcTorchMask(dcV,dcD0.xyz)*dcP0.w*dcOpen*max(0.0,1.0-pow(dcL/${TORCH_RANGE}.0,2.0));
   color.rgb=mix(color.rgb,dcClear+dcBase*(0.18+0.6*smoothstep(4.0,30.0,dcL))*dcM,clamp(dcM*0.92,0.0,1.0));
 }
-${beams.slice(1).map((_, i) => `if(dcP${i + 1}.w>0.0){vec3 dcV=vPositionW-dcP${i + 1}.xyz;float dcL=length(dcV);
-  color.rgb+=dcBase*dcTorchMask(dcV,dcD${i + 1}.xyz)*dcP${i + 1}.w*(0.35+0.65*max(0.0,dot(normalW,-dcV/max(dcL,0.001))))*1.5*max(0.0,1.0-dcL/70.0);}`).join('\n')}
+${beams.slice(1).map((_, i) => `if(dcP${i + 1}.w>0.0){vec3 dcV=vPositionW-dcP${i + 1}.xyz;float dcL=length(dcV),dcM=dcL<70.0?dcTorchMask(dcV,dcD${i + 1}.xyz):0.0;
+  if(dcM>0.0)color.rgb+=dcBase*dcM*dcSee(dcP${i + 1}.xyz,vPositionW,${i + 1})*dcP${i + 1}.w*(0.35+0.65*max(0.0,dot(normalW,-dcV/max(dcL,0.001))))*1.5*max(0.0,1.0-dcL/70.0);}`).join('\n')}
 #endif`,
     };
   }
@@ -97,11 +117,11 @@ export function torchLit(m: StandardMaterial): StandardMaterial { new TorchFill(
 
 Effect.ShadersStore['dcBeamVertexShader'] = 'precision highp float;attribute vec3 position;uniform mat4 world,view,projection;varying vec3 vP;void main(void){vec4 p=view*world*vec4(position,1.0);vP=p.xyz;gl_Position=projection*p;}';
 // luce diffusa nell'aria: per ogni raggio di vista, distanza minima dall'asse del fascio (tutto nello spazio della telecamera)
-Effect.ShadersStore['dcBeamFragmentShader'] = `precision highp float;varying vec3 vP;uniform vec3 uA,uD;uniform vec4 uBeam;
+Effect.ShadersStore['dcBeamFragmentShader'] = `precision highp float;varying vec3 vP;uniform vec3 uA,uD;uniform vec4 uBeam;uniform float uEnd;
 void main(void){
   vec3 r=normalize(vP),w0=-uA;
   float b=dot(r,uD),d=dot(r,w0),e=dot(uD,w0),den=max(1.0-b*b,1e-4);
-  float tr=max((b*e-d)/den,0.0),sa=max((e-b*d)/den,0.0);
+  float tr=max((b*e-d)/den,0.0),sa=clamp((e-b*d)/den,0.0,uEnd);
   float dist=length(r*tr-(uA+uD*sa)),rad=sa*0.18+0.015;
   float g=exp(-2.2*dist*dist/(rad*rad))*exp(-sa/9.0)*smoothstep(0.05,1.2,sa);
   g+=0.35*exp(-0.6*dist*dist/(rad*rad))*exp(-sa/5.0)*smoothstep(0.05,1.2,sa);
@@ -115,17 +135,17 @@ export class BeamHaze {
     const vd = new VertexData();
     vd.positions = [-0.6, -0.4, 0.25, 0.6, -0.4, 0.25, 0.6, 0.4, 0.25, -0.6, 0.4, 0.25]; vd.indices = [0, 1, 2, 0, 2, 3];
     this.mesh = new Mesh('haze', scene); vd.applyToMesh(this.mesh);
-    this.mat = new ShaderMaterial('haze', scene, { vertex: 'dcBeam', fragment: 'dcBeam' }, { attributes: ['position'], uniforms: ['world', 'view', 'projection', 'uA', 'uD', 'uBeam'], needAlphaBlending: true });
+    this.mat = new ShaderMaterial('haze', scene, { vertex: 'dcBeam', fragment: 'dcBeam' }, { attributes: ['position'], uniforms: ['world', 'view', 'projection', 'uA', 'uD', 'uBeam', 'uEnd'], needAlphaBlending: true });
     this.mat.alphaMode = Constants.ALPHA_ONEONE; this.mat.backFaceCulling = false; this.mat.disableDepthWrite = true;
     this.mesh.material = this.mat; this.mesh.isPickable = false; this.mesh.applyFog = false; this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.setEnabled(false);
   }
-  update(camera: Camera, pos: Vector3, dir: Vector3, level: number): void {
+  update(camera: Camera, pos: Vector3, dir: Vector3, level: number, end: number): void {
     const on = level > 0.002;
     if (on !== this.mesh.isEnabled()) this.mesh.setEnabled(on);
     if (!on) return;
     this.mesh.parent = camera;
     const v = camera.getViewMatrix();
     Vector3.TransformCoordinatesToRef(pos, v, this.a); Vector3.TransformNormalToRef(dir, v, this.d); this.d.normalize();
-    this.mat.setVector3('uA', this.a); this.mat.setVector3('uD', this.d); this.mat.setVector4('uBeam', this.c.set(...TORCH_COLOR, level));
+    this.mat.setVector3('uA', this.a); this.mat.setVector3('uD', this.d); this.mat.setFloat('uEnd', end); this.mat.setVector4('uBeam', this.c.set(...TORCH_COLOR, level));
   }
 }

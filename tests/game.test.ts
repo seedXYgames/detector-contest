@@ -16,7 +16,7 @@ import type { ServerMessage } from '../src/shared/protocol';
 import { gatherTen, pairUp, rankOf, splitTeams, winnerOf } from '../src/shared/rank';
 import { findGoodPass, reachOf } from '../src/shared/signal';
 import { monthAfter, showcases, UNIQUES, type HallView } from '../src/shared/hall';
-import { ARCH, BAYS, PARKING, UNIQUE_CASES, WING, SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
+import { ARCH, BAYS, KIOSK, UNIQUE_CASES, WING, SPAWN, BURY_GAP, CADDY, caddyEnds, COIL_R, COLLIDERS, collide, diggable, floorAt, generateArena, generateWorld, fishable, heightAt, mineralAt, PLACES, rollCaddy, slideCoil, solidGap, TreeIndex, VILLAGE_R } from '../src/shared/world';
 
 const START = Date.UTC(2027, 0, 11, 10);
 const MIN = 60000;
@@ -1045,7 +1045,7 @@ describe('caddy', () => {
     expect(spots()[2]).toEqual(home);
   });
 
-  const park = (p: Player) => p.go(PARKING.x + 3, 13), rich = (p: Player, money = 5000) => { game.db.run('UPDATE players SET money = ? WHERE id = ?', money, p.s.player); return p; };
+  const park = (p: Player) => p.go(KIOSK.x1 + 1, 7.35), rich = (p: Player, money = 5000) => { game.db.run('UPDATE players SET money = ? WHERE id = ?', money, p.s.player); return p; };
   const of = (p: Player) => spots().filter((c) => c.owner === p.s.player);
 
   it('quelli in mostra non si guidano; il noleggio si paga a ore, è solo proprio, avvisa, fa scendere e sparisce', () => {

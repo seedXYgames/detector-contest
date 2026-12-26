@@ -48,8 +48,8 @@ export const PARKING = { x: 11.1, rows: [9.7, 11.9, 14.1, 16.3] };
 export const CANOPY: Box = { x0: 9.85, x1: 13.8, z0: 6.2, z1: 17.8 };
 export const CANOPY_POSTS: [number, number][] = [6.5, 8.6, 13, 17.4].flatMap((z): [number, number][] => [[9.95, z], [13.4, z]]);
 export const KIOSK: Box = { x0: 11.15, x1: 11.9, z0: 6.55, z1: 8.15 };
-/** Vicino al posteggio si affitta e si compra. */
-export const atParking = (p: Vec2, slack = 0): boolean => Math.hypot(p.x - PARKING.x - 1, p.z - 13) < 6.5 + slack;
+/** Davanti al banco del chiosco: si affitta e si compra solo parlando con chi ci sta dietro. */
+export const atKiosk = (p: Vec2, slack = 0): boolean => Math.hypot(p.x - KIOSK.x1, p.z - (KIOSK.z0 + KIOSK.z1) / 2) < 2 + slack;
 export type PlaceId = 'warehouse' | 'museum' | 'tools' | 'smith' | 'wear' | 'club' | 'ledger' | 'dungeon';
 export const PLACES: Record<PlaceId, Vec2> = {
   warehouse: { x: -8, z: -18.2 },
@@ -151,7 +151,7 @@ export const COLLIDERS: Box[] = [
   { x0: 2.8, x1: 8, z0: 15.1, z1: 15.9 }, // bancone abiti
   { x0: -8.7, x1: -7.7, z0: 9, z1: 11.4 }, // officina
   { x0: 7.8, x1: 8.7, z0: 9, z1: 11.4 }, // angolo Club
-  { x0: -1.2, x1: 1.2, z0: 17, z1: 17.7 }, // inventario pubblico
+  { x0: -1.6, x1: 1.6, z0: 16.72, z1: 17.7 }, // catalogo del mese
   { x0: -8.75, x1: HEARTH.x + 0.1, z0: HEARTH.z - HEARTH.half, z1: HEARTH.z + HEARTH.half }, // camino
   { x0: -9.75, x1: -9, z0: HEARTH.z - 0.75, z1: HEARTH.z + 0.75 }, // canna fumaria
   DUNGEON, STORE_DESK, KIOSK, CLUB_SHELF, ...HALLS.flatMap(hallWalls),

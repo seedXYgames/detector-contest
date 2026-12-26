@@ -10,6 +10,7 @@ import { Rng } from '../shared/rng';
 import { clamp01, sstep, type SkyPalette, type WeatherState } from './envMath';
 import { STATION } from '../shared/world';
 import { u3, u4 } from './sky';
+import { wallTexture, WALLS_GLSL } from './shade';
 import { TORCH_PROFILE_GLSL, TORCH_COLOR } from './torch';
 
 Effect.ShadersStore['dcPrecipVertexShader'] = `
@@ -21,7 +22,7 @@ uniform float uRoof;
 uniform vec4 uP; // width, length, density, upFraction
 uniform vec4 uQ; // swayAmp, swayFreq, time, torch
 varying vec2 vUv;varying vec3 vLight;varying float vFade;
-${TORCH_PROFILE_GLSL}
+${TORCH_PROFILE_GLSL}${WALLS_GLSL}
 void main(void){
   float sp=0.75+0.25*floor(normal.x*2.999);
   float up=step(normal.y,uP.w)*step(0.0001,uP.w);
@@ -42,6 +43,7 @@ void main(void){
   vUv=uv;
   vec3 L=p-uTorchPos;float d=length(L);L/=max(d,0.001);
   float cone=dcTorchMask(p-uTorchPos,uTorchDir)*max(0.0,1.0-d/30.0);
+  if(uQ.w*cone>0.0)cone*=dcSee(uTorchPos,p,0);
   vLight=uAmb+vec3(${TORCH_COLOR.map(c => c.toFixed(3)).join(',')})*uQ.w*cone*1.6;
   float dc=length(p-uCam);
   vFade=smoothstep(0.5*min(uBox.x,uBox.z),0.36*min(uBox.x,uBox.z),dc)*smoothstep(0.3,1.2,dc);
@@ -80,11 +82,11 @@ class ParticleField {
     vd.applyToMesh(this.mesh, false);
     const names = ['uCam', 'uBox', 'uOffset', 'uVel', 'uTorchPos', 'uTorchDir', 'uAmb'];
     this.mat = new ShaderMaterial('dc.fx.' + name, scene, { vertex: 'dcPrecip', fragment: 'dcPrecip' }, {
-      attributes: ['position', 'normal', 'uv'], uniforms: ['view', 'projection', ...names, 'uP', 'uQ', 'uColor', 'uRound', 'uRoof'], needAlphaBlending: true,
+      attributes: ['position', 'normal', 'uv'], uniforms: ['view', 'projection', ...names, 'uP', 'uQ', 'uColor', 'uRound', 'uRoof'], samplers: ['dcWall'], needAlphaBlending: true,
     });
     for (const n of names) this.u[n] = u3(this.mat, n);
     this.uP = u4(this.mat, 'uP'); this.uQ = u4(this.mat, 'uQ'); this.uColor = u4(this.mat, 'uColor');
-    this.mat.setFloat('uRound', round ? 1 : 0);
+    this.mat.setFloat('uRound', round ? 1 : 0); this.mat.setTexture('dcWall', wallTexture(scene));
     this.u.uBox.set(box[0], box[1], box[2]);
     this.mat.alphaMode = additive ? 6 : 7; // ALPHA_ONEONE : ALPHA_PREMULTIPLIED
     this.mat.backFaceCulling = false; this.mat.disableDepthWrite = true;

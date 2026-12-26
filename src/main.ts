@@ -47,6 +47,7 @@ import { newPage, thumb } from './client/thumbs';
 import { Picker } from './client/picker';
 import { drawMap,questMark,questPin } from './client/mapView';
 import { Lobby, logo, waiting } from './client/lobby';
+import { holdBack } from './client/shade';
 import { beams as torches, torchLit } from './client/torch';
 import { Ground } from './client/ground';
 import { DOME, heapAt, heapSize, LUMP, LUMPS } from './shared/holes';
@@ -74,7 +75,8 @@ import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage,
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
-import { ARCH, CADDY, CANOPY, KEEPER_AT, KIOSK, caddyEnds, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, MUSEUM, WAREHOUSE, WING, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
+import { LOOKS as KEEPER_LOOKS } from './client/keeperShapes';
+import { ARCH, CADDY, CANOPY, KEEPER_AT, atKiosk, caddyEnds, clearLine, collide, fishable, floorAt, waterAt, generateArena, generateWorld, heightAt, inVillage, shoreAt, doorOf, HALLS, MUSEUM, WAREHOUSE, WING, atPlace, PLACES, rollCaddy, slideCoil, SPAWN, TreeIndex, type PlaceId, type World } from './shared/world';
 import './client/style.css';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -867,18 +869,16 @@ async function interact(): Promise<void> {
   const p = nearPlace();
   if (p) return openPanel(panelOf(p));
   const h = nearHole();
-  if (!h) { const c = nearCaddy(); if (c?.shop || (!c && atKiosk())) openPanel('rental'); else if (c) await act('ride', { caddy: c.id }); return; }
+  if (!h) { const c = nearCaddy(); if (!world.arena && atKiosk(me)) openPanel('rental'); else if (c) await act('ride', { caddy: c.id }); return; }
   if (h.seen.length) {
     const r = await act('take', { item: h.seen[0].id, month });
     if(r.ok&&r.data.mark)hud.toast(describe(r.data.mark));
     if (r.ok) { const f = findType(r.data.type); if (isNotable(f.rarity)) figure.cheer(); else if (f.rarity === 'junk') figure.sigh(); if (r.data.match) hud.toast(name(f.name) + ' ' + r.data.serial); if (!isNotable(f.rarity)) sound.celebrate(f.rarity); if (f.rarity === 'junk') hud.add({ kind: 'find', at: host.now(), name: profile!.name, type: f.key, rarity: f.rarity }); }
   } else { const r = await act('sift', { hole: h.id }); if (r.ok) { sound.cover(); hud.toast(t(r.data.found ? 'clodFound' : 'emptyClod')); } }
 }
-/** Davanti al chiosco di chi affitta e vende i caddy. */
-const atKiosk = (): boolean => !world.arena && Math.hypot(me.x - KIOSK.x1, me.z - KEEPER_AT.caddy.z) < 2;
 const nearCaddy = (): CaddyView | null => (world.arena ? null : fleet.near(me.x, me.z, profile?.id ?? 0));
 /** Che posto tocca a chi sale. */
-const boarding = (c: CaddyView): 'rentHere' | 'rideOn' | 'hopOn' | 'hopRoof' => c.shop ? 'rentHere' : c.by === null ? 'rideOn' : c.seats?.[0] != null ? 'hopRoof' : 'hopOn';
+const boarding = (c: CaddyView): 'rideOn' | 'hopOn' | 'hopRoof' => c.by === null ? 'rideOn' : c.seats?.[0] != null ? 'hopRoof' : 'hopOn';
 async function coverHole(): Promise<void> { if (drive.id !== null) return; const h = nearHole(); if (h && (await act('cover', { hole: h.id })).ok) sound.cover(); }
 
 // ---------------------------------------------------------------- ciclo
@@ -1213,8 +1213,8 @@ function frame(): void {
     else if (riding) list.push({ key: 'E', label: t('rideOff'), icon: ICONS.caddy, run: go }, { key: 'H', label: t('horn'), run: honk }, { key: getLang() === 'it' ? 'Spazio' : 'Space', label: t('handbrake') });
     else if (place) list.push({ key: 'E', label: `${t('enter')}: ${t(panelOf(place) as 'tools')}`, run: go });
     else if (h) { list.push({ key: 'E', label: t(h.seen.length ? 'take' : 'sift'), run: go }); list.push({ key: 'R', label: t('cover'), icon: ICONS.cover, run: () => void coverHole() }); }
+    else if (!world.arena && atKiosk(me)) list.push({ key: 'E', label: t('rentHere', { n: KEEPER_LOOKS.caddy.name }), icon: ICONS.caddy, run: go });
     else if (nearCaddy()) list.push({ key: 'E', label: t(boarding(nearCaddy()!)), icon: ICONS.caddy, run: go });
-    else if (atKiosk()) list.push({ key: 'E', label: t('rentHere'), icon: ICONS.caddy, run: go });
     if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     if (!riding && me.tool === 'magnet' && !touch.on) {
@@ -1382,6 +1382,7 @@ function otherTorches(): void {
     if (!o) { b.p.w = 0; return; }
     const s = Math.sin(o.yaw), c = Math.cos(o.yaw), at = o.lens();
     if (at) b.p.set(at.x, at.y, at.z, night); else b.p.set(o.x + s * o.front, floorAt(world, o.x, o.z) + 1, o.z + c * o.front, night); if (o.way) b.d.set(o.way.x, o.way.y, o.way.z, 0); else b.d.set(s * 0.97, -0.2, c * 0.97, 0);
+    holdBack(o, b.p);
   });
 }
 /** Personaggio seduto al volante. */

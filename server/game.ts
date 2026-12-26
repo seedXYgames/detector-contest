@@ -11,7 +11,7 @@ import { SLOTS } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
 import { Instrument, pinpoint, QUIET, respond, type Weather } from '../src/shared/signal';
-import { atParking, CADDY, COIL_R, type Pose, collide, fishable, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, sameVillage, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
+import { atKiosk, CADDY, COIL_R, type Pose, collide, fishable, generateWorld, GENERATOR_VERSION, inVillage, mineralAt, atPlace, PLACES, rollCaddy, sameVillage, shoreAt, soilAt, solidGap, SPAWN, type PlaceId, type Vec2 } from '../src/shared/world';
 import type { Account } from './account';
 import { Bots } from './bots';
 import { bury, monthStock, scatter, sink, waterStock, type Buried, type Stock } from './bury';
@@ -616,7 +616,7 @@ export class Game {
   private atPark(s: Session): void {
     this.outside(s);
     if (s.view.ride !== undefined) refuse('riding');
-    if (!atParking(s.view, 1)) refuse('notPark');
+    if (!atKiosk(s.view, 1)) refuse('notPark');
   }
   private buyCaddy(s: Session, color: number, after: (() => void)[]): void {
     this.atPark(s);

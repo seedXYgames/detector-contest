@@ -129,10 +129,11 @@ export class CaddyFleet {
       const on = Math.hypot(c.root.position.x - x, c.root.position.z - z) < SEEN; if (c.root.isEnabled(false) !== on) c.root.setEnabled(on); }
     const g = 0.25 + 0.75 * night; this.lit.emissiveColor.set(g, g * 0.85, g * 0.6);
   }
-  /** Caddy più vicino con un posto libero, a portata per salire. */
+  /** Caddy più vicino con un posto libero, a portata per salire. Quelli in mostra al posteggio non si prendono. */
   near(x: number, z: number, me: number): CaddyView | null {
     let best: CaddyView | null = null, d = CADDY.reach;
     for (const { view: v, root } of this.carts.values()) {
+      if (v.shop) continue;
       // con qualcuno alla guida si sale come passeggeri, finché c'è posto
       const k = Math.hypot(root.position.x - x, root.position.z - z), room = v.by === null ? v.owner === undefined || v.owner === me : v.by !== me && !(v.seats?.[0] != null && v.seats[1] !== null);
       if (room && k < d) { d = k; best = v; }

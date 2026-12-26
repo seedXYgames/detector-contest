@@ -25,6 +25,18 @@ const PACKS: [string, Index][] = [['models.bin', index as unknown as Index], ['t
 export const GROUND = { litter: 0, grass: 1, rock: 2, dirt: 3, cobble: 4, snow: 5 } as const;
 export const BUILD = { log: 0, plank: 1, plaster: 2, slate: 3, rust: 4, concrete: 5, floor: 6, tile: 7, stone: 8, cloth: 9, door: 10, brick: 11, ashlar: 12, parquet: 13, trim: 14 } as const;
 
+/** Il servito da tè arriva come campionario: piattini in una fila, tazze nell'altra. Qui si apparecchia: ogni pezzo sul suo piattino, teiera al centro.
+ *  [centro x nel modello, dove va, giro del piattino e di ciò che regge]. */
+const TEA: [number, number, number, number][] = [[-0.365, -0.06, 0.11, 1.45], [-0.115, 0.21, 0.1, 0.5], [0.135, -0.28, -0.08, 2.2], [0.385, 0.27, -0.13, -0.7]];
+function layTea(pos: Float32Array, nor: Float32Array): void {
+  for (let i = 0; i < pos.length; i += 3) {
+    const [cx, x, z, a] = TEA[pos[i] < -0.24 ? 0 : pos[i] < 0.02 ? 1 : pos[i] < 0.26 ? 2 : 3], plate = pos[i + 2] > 0.04, c = Math.cos(a), s = Math.sin(a);
+    const px = pos[i] - cx, pz = pos[i + 2] - (plate ? 0.147 : -0.102), nx = nor[i], nz = nor[i + 2];
+    pos[i] = x + px * c + pz * s; pos[i + 2] = z - px * s + pz * c; if (!plate) pos[i + 1] += 0.006;
+    nor[i] = nx * c + nz * s; nor[i + 2] = nz * c - nx * s;
+  }
+}
+
 export class RealAssets {
   readonly vault: Scene;
   readonly tex = new Map<string, Texture>();
@@ -80,6 +92,7 @@ export class RealAssets {
         const q = new Int16Array(b, p.p, p.v * 3), n = new Int8Array(b, p.n, p.v * 4), u = new Uint16Array(b, p.u, p.v * 2);
         const vd = new VertexData(), pos = new Float32Array(p.v * 3), nor = new Float32Array(p.v * 3), uv = new Float32Array(p.v * 2);
         for (let i = 0; i < p.v; i++) for (let k = 0; k < 3; k++) { pos[i * 3 + k] = (q[i * 3 + k] / 32767) * v.s; nor[i * 3 + k] = n[i * 4 + k] / 127; }
+        if (name === 'tea_set_01') layTea(pos, nor);
         for (let i = 0; i < p.v * 2; i++) uv[i] = p.u0 + (u[i] / 65535) * p.us;
         vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = new Uint32Array(new Uint16Array(b, p.x, p.i));
         return { mat: p.m, vd, tris: p.i / 3 };

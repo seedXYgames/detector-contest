@@ -147,11 +147,58 @@ export class Village {
     g.box(8.62, 1.75, 10.2, 0.08, 1, 2.4, 0xc79a62); for (let i = 0; i < 7; i++) g.box(8.56, 1.5 + (i % 3) * 0.26, 9.25 + i * 0.3, 0.02, 0.2, 0.2, [CREAM, HONEY, 0xc9584a][i % 3]);
     this.desk(g, 8.25, 10.2, Math.PI / 2, 2.3, 0.85, 0.905, PLUM);
     // leggio dell'inventario pubblico
-    g.box(0, 0.5, 17.35, 0.7, 1, 0.5, WOOD); g.push().tr(0, 1.1, 17.3).rx(-0.45); g.box(0, 0, 0, 2.2, 0.08, 0.75, 0xd9b27a); g.box(-0.45, 0.06, 0, 0.8, 0.05, 0.6, CREAM); g.box(0.45, 0.06, 0, 0.8, 0.05, 0.6, CREAM); g.pop();
+    this.registry(g, lit);
     // tappeto e lampade
     g.box(0, 0.07, 12, 3, 0.02, 5.4, VELVET); g.box(0, 0.078, 12, 2.6, 0.02, 5, HONEY); g.box(0, 0.086, 12, 2.4, 0.02, 4.8, VELVET);
     this.lounge(g, lit); this.clubroom(g);
     for (const x of [-5, 5]) this.lantern(g, lit, x, 2.55, 12.5);
+  }
+  /** Angolo del catalogo del mese: grande libro aperto sul leggio, schedari ai lati, carta della valle e campionari alla parete. Chi legge guarda +z. */
+  private registry(g: Geo, lit: Geo): void {
+    const BRASS = 0xd39a4a, INK = 0x4a3b2c, WALL = 17.7;
+    for (const [w, d, c, y] of [[2.9, 1.0, HONEY, 0.056], [2.76, 0.86, GREEN, 0.062], [2.4, 0.5, HONEY, 0.068], [2.34, 0.44, GREEN, 0.074]] as const) g.box(0, y, 16.2, w, 0.01, d, c);
+    // schedari: dodici cassettini con targhetta e pomello, sotto un piano di quercia
+    for (const s of [-1, 1]) {
+      const x = s * 1.14, f = WALL - 0.42;
+      g.box(x, 0.1, WALL - 0.2, 0.74, 0.1, 0.36, DARK); g.box(x, 0.54, WALL - 0.21, 0.8, 0.8, 0.4, OAK); g.box(x, 0.965, WALL - 0.225, 0.88, 0.05, 0.45, WOOD);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const dx = x + (j - 1) * 0.25, y = 0.24 + i * 0.195; g.box(dx, y, f, 0.225, 0.17, 0.03, WOOD); g.box(dx, y + 0.035, f - 0.018, 0.1, 0.045, 0.008, CREAM); g.sphere(dx, y - 0.035, f - 0.025, 0.014, 0.014, 0.014, BRASS, 8, 6); }
+    }
+    // parete: cornice, carta della valle al centro e un campionario di monete per lato
+    const y0 = 1.06, y1 = 2.3, ym = (y0 + y1) / 2, z = WALL - 0.03;
+    g.box(0, ym, z + 0.01, 3.06, y1 - y0, 0.04, OAK); for (const y of [y0, y1]) g.box(0, y, z - 0.02, 3.14, 0.07, 0.07, WOOD); for (const x of [-1.535, -0.76, 0.76, 1.535]) g.box(x, ym, z - 0.02, 0.07, y1 - y0, 0.07, WOOD);
+    g.box(0, ym, z - 0.018, 1.36, 1.06, 0.012, CREAM);
+    const m = z - 0.027, path = (l: [number, number][], w: number, c: number) => { for (let i = 1; i < l.length; i++) g.beam([l[i - 1][0], ym + l[i - 1][1], m], [l[i][0], ym + l[i][1], m], w, c, 0.004); };
+    path([[-0.62, 0.3], [-0.4, 0.22], [-0.27, 0.05], [-0.08, -0.06], [0.05, -0.24], [0.3, -0.32], [0.62, -0.42]], 0.032, 0x5f93a6);
+    path([[-0.6, -0.36], [-0.32, -0.3], [-0.05, 0.1], [0.24, 0.16], [0.6, 0.38]], 0.012, 0x9a6a3c); path([[-0.05, 0.1], [-0.12, 0.46]], 0.012, 0x9a6a3c); path([[0.24, 0.16], [0.42, -0.12], [0.6, -0.16]], 0.012, 0x9a6a3c);
+    path([[-0.64, -0.49], [0.64, -0.49], [0.64, 0.49], [-0.64, 0.49], [-0.64, -0.49]], 0.012, INK);
+    for (const [x, y] of [[-0.5, 0.02], [-0.44, 0.06], [-0.38, 0], [0.4, 0.05], [0.46, 0.1], [0.5, 0.02], [-0.42, -0.42], [0.1, 0.38], [0.17, 0.34], [0.24, 0.4]]) g.tri([x - 0.026, ym + y, m], [x + 0.026, ym + y, m], [x, ym + y + 0.07, m], 0x5d7a4a, [0, 0, -1]);
+    for (const [x, y] of [[-0.05, 0.1], [0.24, 0.16], [-0.32, -0.3], [0.42, -0.12]]) g.cyl(x, ym + y, m - 0.012, 0.016, 0.016, 0.022, 0xb5333a, 'z', 12);
+    for (const s of [-1, 1]) {
+      g.box(s * 1.148, ym, z - 0.018, 0.68, 1.12, 0.012, s < 0 ? VELVET : GREEN);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const x = s * 1.148 + (j - 1) * 0.2, y = y1 - 0.2 - i * 0.26, r = 0.042 + ((i * 3 + j * 5) % 4) * 0.006; g.cyl(x, y, z - 0.032, r, r, 0.014, [GOLD, 0xc9d2d4, COPPER][(i + j * 2) % 3], 'z', 20); g.cyl(x, y, z - 0.04, r * 0.68, r * 0.68, 0.006, [HONEY, 0xaab4b8, 0x9a5a34][(i + j * 2) % 3], 'z', 16); g.box(x, y - 0.085, z - 0.026, 0.09, 0.024, 0.006, CREAM); }
+    }
+    // lume lungo sopra la carta
+    for (const x of [-0.4, 0.4]) g.beam([x, y1, z - 0.03], [x, y1 + 0.03, z - 0.15], 0.018, BRASS); g.cyl(0, y1 + 0.03, z - 0.16, 0.03, 0.03, 1.1, BRASS, 'x', 14); lit.box(0, y1 + 0.004, z - 0.16, 1, 0.012, 0.03, 0xffe2a0);
+    // leggio: piede tornito su tre zampe e piano inclinato verso chi legge
+    const lz = 17.02; for (const a of [0.52, 2.62, 4.71]) g.beam([0, 0.2, lz], [Math.cos(a) * 0.27, 0.075, lz + Math.sin(a) * 0.2], 0.06, OAK, 0.07);
+    lathe(g, 0, lz, [[0.07, 0.14], [0.1, 0.2], [0.05, 0.27], [0.045, 0.45], [0.08, 0.55], [0.085, 0.62], [0.05, 0.7], [0.045, 0.86], [0.12, 0.95], [0.12, 0.99]], OAK, 24); lathe(g, 0, lz, [[0.089, 0.57], [0.093, 0.585], [0.089, 0.6]], BRASS, 24);
+    g.push().tr(0, 1.06, lz).rx(-0.42);
+    g.box(0, 0, 0, 1.2, 0.045, 0.7, WOOD); g.box(0, 0.035, -0.335, 1.2, 0.05, 0.03, OAK); for (const s of [-1, 1]) g.box(s * 0.59, 0.012, 0, 0.03, 0.04, 0.7, OAK);
+    g.box(0, 0.032, 0.015, 1.02, 0.018, 0.62, VELVET);
+    // pagine che si inarcano dal dorso al taglio, con righe scritte, capilettera e due figure
+    const n = 10, W = 0.48, D = 0.285, high = (t: number) => 0.05 + 0.045 * Math.sqrt(Math.max(0, Math.sin(Math.PI * (0.06 + t * 0.8))));
+    for (const s of [-1, 1]) {
+      const strip = (t0: number, t1: number, za: number, zb: number, up: number, hex: number) => { const x0 = s * W * t0, x1 = s * W * t1, a = high(t0) + up, b = high(t1) + up; g.quad([x0, a, za], [x1, b, za], [x1, b, zb], [x0, a, zb], hex, [0, 1, 0]); };
+      for (let i = 0; i < n; i++) {
+        const a = i / n, b = (i + 1) / n; strip(a, b, 0.015 - D, 0.015 + D, 0, 0xf3e7cc);
+        for (const e of [-1, 1]) g.quad([s * W * a, 0.041, 0.015 + e * D], [s * W * b, 0.041, 0.015 + e * D], [s * W * b, high(b), 0.015 + e * D], [s * W * a, high(a), 0.015 + e * D], CREAM, [0, 0, e]);
+        if (i > 0 && i < n - 1) for (let k = 0; k < 9; k++) { const q = 0.225 - k * 0.052, figure = k > 1 && k < 6 && (s < 0 ? i > 4 : i < 5); if (!figure && !(k === 8 && i > 4)) strip(a, b, q - 0.008, q + 0.008, 0.0015, INK); }
+      }
+      g.quad([s * W, 0.041, 0.015 - D], [s * W, 0.041, 0.015 + D], [s * W, high(1), 0.015 + D], [s * W, high(1), 0.015 - D], CREAM, [s, 0, 0]);
+      const t = s < 0 ? 0.68 : 0.3; g.cyl(s * W * t, high(t) + 0.001, 0.045, 0.062, 0.062, 0.008, s < 0 ? GOLD : COPPER, 'y', 28); g.cyl(s * W * t, high(t) + 0.005, 0.045, 0.045, 0.045, 0.006, s < 0 ? HONEY : 0x9a5a34, 'y', 24);
+    }
+    g.beam([0.012, high(0) + 0.004, 0.29], [0.012, high(0) + 0.004, -0.27], 0.016, 0xb5333a, 0.004); g.beam([0.012, high(0) + 0.004, -0.27], [0.03, 0.03, -0.37], 0.016, 0xb5333a, 0.004);
+    g.pop();
   }
   /** Bancone da bottega: zoccolo, specchiature smussate, lesene con mensole, dentelli, piano dal bordo tondo e poggiapiedi d'ottone. Il davanti guarda -z; `h` = altezza del piano. */
   private desk(g: Geo, x: number, z: number, turn: number, w: number, d: number, h: number, hex: number): void {
@@ -590,9 +637,11 @@ export class Village {
     put('vintage_oil_lamp', -8.3, 1.38, 12.75, 0.4, 0.55); put('mantel_clock_01', -8.33, 1.38, 13.35, FLAT, 0.95); put('brass_vase_01', -8.3, 1.38, 14, 0, 0.5); put('fancy_picture_frame_02', -8.18, 1.75, 13.35, FLAT, 0.85); put('wicker_basket_01', -8.3, 0.06, 14.62, 0.3, 1.25);
     for (let i = 0; i < 4; i++) for (const x of [-7.2, -4.45, 4.45, 7.2]) put(i % 2 ? 'flower_gazania' : 'periwinkle_plant', x - 0.5 + i * 0.33, 0.95, 7.8, i * 2 + x, i % 2 ? 1.15 : 0.68);
     // salotto: tè e libri sul tavolino, lume e tazza sul comodino, cuscini, candelabri
-    const tea = 0.075 + 0.52 * 0.8; put('tea_set_01', -5.12, tea, 12.62, 0.4, 0.85); put('book_encyclopedia_set_01', -5.05, tea, 13.2, 1.9, 0.75); put('wicker_basket_01', -6.95, 0.06, 11.45, 0.6, 0.95);
+    const tea = 0.075 + 0.52 * 0.8; put('tea_set_01', -5.1, tea, 12.74, Math.PI / 2, 0.85); put('book_encyclopedia_set_01', -5.1, tea, 13.28, 0.08, 0.7); put('wicker_basket_01', -6.95, 0.06, 11.45, 0.6, 0.95);
     put('vintage_oil_lamp', -3.72, 0.6, 11.6, 0.3, 0.55); put('round_spectacles', -3.9, 0.6, 11.72, 0.8, 1.2);
     put('throw_pillows_01', -3.62, 0.5, 13.15, -FLAT, 0.62); put('brass_candleholders', -8.42, 1.38, 13.75, FLAT, 0.32);
+    // schedari del catalogo del mese
+    put('vintage_oil_lamp', -1.36, 0.99, 17.44, 0.3, 0.5); put('magnifying_glass_01', -0.98, 0.99, 17.42, 0.3); put('book_encyclopedia_set_01', 1.22, 0.99, 17.5, 0, 0.85); put('seadogs_compass', 0.88, 0.99, 17.4, 0.3, 1.3);
     // magazzino: banco e scaffale
     const store = (STORE_DESK.z0 + STORE_DESK.z1) / 2;
     for (const [m, x, y, a, k] of [['wooden_crate_01', -9.8, 0.91, 0.05, 1], ['wooden_crate_01', -9.75, 1.26, -0.08, 1], ['cardboard_box_01', -8.85, 0.91, 0.4, 1], ['CashRegister_01', -7.75, 0.91, Math.PI, 0.75], ['vintage_suitcase', -6.5, 0.91, 0, 0.62]] as [string, number, number, number, number][]) put(m, x, y, store, a, k);
