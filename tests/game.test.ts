@@ -802,11 +802,11 @@ describe('traguardi, account e modalità god', () => {
 describe('pezzi rimasti', () => {
   it('tutti sanno quanti ne restano per rarità, mai dove, e il numero cala a ogni ritrovamento', () => {
     const a = new Player('Marta'), b = new Player('Nico'), last = (p: Player) => p.got('left').at(-1)!;
-    expect(last(b).n).toEqual([30660, 16640, 3780, 410, 25, 26]);
+    expect(last(b).n).toEqual([30660, 16640, 3780, 410, 25, 6, 20]);
     const total = game.db.all('SELECT id FROM items').length;
     expect(last(b).n.reduce((x, y) => x + y, 0)).toBe(total);
     expect(dig(a, 'copper-coin').take().ok).toBe(true);
-    expect(last(a).n).toEqual([30660, 16639, 3780, 410, 25, 26]);
+    expect(last(a).n).toEqual([30660, 16639, 3780, 410, 25, 6, 20]);
     expect(last(b)).toEqual(last(a));
     expect(Object.keys(last(b))).toEqual(['t', 'n']);
     const coin = FINDS.find((f) => f.key === 'copper-coin')!;

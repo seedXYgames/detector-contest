@@ -2,8 +2,8 @@
 import { RARITIES } from '../shared/catalog';
 import type { LobbyView } from '../shared/protocol';
 import { when } from './bits';
-import { button, el } from './dom';
-import { RARITY_COLOR } from './god';
+import { button, el, icon } from './dom';
+import { RARITY_COLOR, rarityArt } from './god';
 import { num, t, type Key } from './i18n';
 import { rankChip } from './rank';
 
@@ -37,7 +37,7 @@ export class Lobby {
     this.world.replaceChildren(
       el('p', { class: 'on' }, el('i'), el('b', {}, num(v.online)), ` ${t('playersOnline', { n: v.online })}`),
       el('h3', {}, t('piecesLeft')),
-      el('ul', {}, ...RARITIES.slice(1).map((r, i) => el('li', {}, el('i', { style: `background:${RARITY_COLOR[r]}` }), el('span', {}, t(`r_${r}`)), el('b', {}, num(v.left[i + 1] ?? 0))))),
+      el('ul', {}, ...RARITIES.slice(1).map((r, i) => el('li', {}, el('i', { style: `--rarity:${RARITY_COLOR[r]}`, class: 'piece' }, icon(rarityArt(r), 'sample')), el('span', {}, t(`r_${r}`)), el('b', {}, num(v.left[i + 1] ?? 0))))),
       el('h3', {}, t('lastWars')),
       v.wars.length ? el('ul', { class: 'wars' }, ...v.wars.map((w) => el('li', {},
         el('span', {}, ...([0, 1] as const).flatMap((i) => [i ? ` ${w.points[0]} – ${w.points[1]} ` : '', el(w.winner === i ? 'b' : 'span', {}, w.clubs[i])])), el('time', {}, when(w.at))))) : el('p', {}, t('noWars')),

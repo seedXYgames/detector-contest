@@ -20,7 +20,7 @@ import { findArt, gearIcon, ICONS, MEDAL, PINS } from './art';
 import type { Sound } from './audio';
 import { hue, bar, money, pic, rarity, ticking, when } from './bits';
 import { button, el, icon, sureButton } from './dom';
-import { leftLegend, type God } from './god';
+import { leftLegend, rarityArt, type God } from './god';
 import { Forge, traits, type Tool } from './forge';
 import { choice, guidePanel, slider } from './guide';
 import { getLang, monthName, name, num, t, type Key } from './i18n';
@@ -154,6 +154,7 @@ export class Panels {
   private async content(id: PanelId): Promise<Node[]> {
     switch (id) {
       case 'menu': return this.menu();
+      case 'profile': return this.profile();
       case 'inventory': return this.inventory();
       case 'wear': return this.fitting();
       case 'tools': return this.store.nodes();
@@ -182,7 +183,7 @@ export class Panels {
 
   private menu(): Node[] {
     return [
-      el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).filter(k => k !== 'map' && k !== 'quests' && k !== 'settings' && k !== 'museum' && k !== 'chat').map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k))))),
+      el('div', { class: 'pins' }, ...(Object.keys(PINS) as (keyof typeof PINS)[]).filter(k => k !== 'map' && k !== 'quests' && k !== 'settings' && k !== 'museum' && k !== 'chat').map((k) => el('button', { type: 'button', class: 'pinb', on: { click: () => { this.h.sound.click(); this.open(k); } } }, icon(PINS[k]), el('span', {}, t(k)), (k === 'profile' || k === 'inventory') && el('kbd', {}, k === 'profile' ? 'P' : 'I')))),
       el('div', { class: 'row menuActions' }, button(t('map'), () => this.open('map')), !this.h.match() && button(t('lore'), () => this.open('lore')), button(t('guide'), () => this.open('guide')), button(t('settings'), () => this.open('settings')), button(t('resume'), () => this.close(), { class: 'primary' }), this.h.match() && this.quit()),
     ];
   }
@@ -295,8 +296,6 @@ export class Panels {
         el('section', {}, el('h3', {}, `${t('warehouse')} · ${stock.data.length + p.storedTools.length}`), side(true)))];
   }
 
-  /** metà destra dell'inventario: oggetti o numeri del personaggio */
-  private side: 'items' | 'stats' = 'items';
   private note: HTMLElement | null = null;
   private toolOf(slot: ToolSlot, key: string): Tool { return TOOLS[slot].find((o) => o.key === key) as Tool; }
   /** Scheda di uno strumento; se non è quello in uso, accanto a ogni valore c'è la differenza. */
@@ -331,7 +330,7 @@ export class Panels {
   }
 
   private async inventory(): Promise<Node[]> {
-    const p = this.h.profile(), lv = levelOf(p.xp), a = xpForLevel(lv), b = xpForLevel(lv + 1), stats = this.side === 'stats';
+    const p = this.h.profile();
     const worn = (slot: ToolSlot, at: string) => {
       const x = this.toolOf(slot, p.equipped[slot]);
       return this.hovers(el('div', { class: `slot ${at} b-${toolRarity(x.key)}`, 'data-slot': slot }, el('b', { class: 'tag' }, t(slot)), icon(gearIcon(x.key)),
@@ -341,17 +340,19 @@ export class Panels {
       worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'), worn('magnet', 'ml'),
       el('div', { class: 'br' },
         el('div', { class: 'slot' }, el('b', { class: 'tag' }, t('torch')), icon(gearIcon('torch')), bar(t('battery'), p.charge, `${Math.ceil(p.charge * 100)}%`), el('span', { class: 'spares' }, `${t('batteries')}: ${p.batteries}`), p.charge <= 0 && p.batteries > 0 && button(t('change'), () => void this.act('battery'), { class: 'small' }))));
-    const body = stats ? await this.numbers() : await this.belongings();
-    const gift = !!p.career && lv >= p.career.milestone + 5;
-    return [stage, el('div', { class: 'packing' },
+    const body = await this.belongings();
+    return [stage, el('div', { class: 'packing' }, el('div', { class: 'view' }, ...body), this.note)];
+  }
+
+  private async profile(): Promise<Node[]> {
+    const p = this.h.profile(), lv = levelOf(p.xp), a = xpForLevel(lv), b = xpForLevel(lv + 1);
+    return [
       el('section', { class: 'who' }, el('div', { class: 'line' }, el('h3', {}, p.name), p.club && el('b', { class: 'clubTag' }, `[${p.club.name}]`), el('div', { class: 'purse' }, money(p.money), el('span', {}, el('b', {}, num(p.points)), ` ${t('points').toLowerCase()}`))),
         this.ranks(),
         bar(`${t('level')} ${lv}`, (p.xp - a) / (b - a), `${num(p.xp)} / ${num(b)} XP`)),
-      el('div', { class: 'views' }, this.tabs([['items', t('objects')], ['stats', t('stats')]], this.side, (v) => { this.side = v; })),
-      gift && !stats && career(this.frame),
-      el('div', { class: 'view' }, ...body),
-      !stats && this.note,
-    )];
+      ...(p.career ? [career(this.frame)] : []),
+      el('div', { class: 'view' }, ...await this.numbers()),
+    ];
   }
 
   /** Zaino: strumenti di riserva, reperti, mappe. */
@@ -383,12 +384,11 @@ export class Panels {
       el('h3', {}, t('career'), el('small', { class: 'dim' }, t('st_since', { d: when(d.since) }))),
       el('div', { class: 'facts' }, box(t('st_month'), d.rank ? `${d.rank}°` : '—'), box(t('st_holes'), num(d.holes)), box(t('st_types'), `${c.types}/${FINDS.filter((f) => f.rarity !== 'junk').length}`), box(t('st_value'), money(d.value)), box(t('st_earned'), money(c.earned)), box(t('st_deep'), num(c.deep)), box(t('st_night'), num(c.night)), box(t('st_quests'), num(c.quests)), box(t('st_treasures'), num(c.treasures))),
       el('h3', {}, t('findsBy'), el('small', { class: 'dim' }, num(c.good + c.junk))),
-      el('div', { class: 'shares' }, ...(Object.keys(share) as (keyof typeof share)[]).map((k) => el('div', { class: `share b-${k}` }, el('span', {}, t(`r_${k}`)), el('i', { class: 'gauge' }, el('i', { style: `width:${share[k] ? Math.max(3, (share[k] / most) * 100) : 0}%` })), el('b', {}, num(share[k]))))),
+      el('div', { class: 'shares' }, ...(Object.keys(share) as (keyof typeof share)[]).map((k) => el('div', { class: `share b-${k}` }, icon(rarityArt(k), 'sample'), el('span', {}, t(`r_${k}`)), el('i', { class: 'gauge' }, el('i', { style: `width:${share[k] ? Math.max(3, (share[k] / most) * 100) : 0}%` })), el('b', {}, num(share[k]))))),
       ...(d.best ? [el('h3', {}, t('bestFind')), this.card(d.best.type, d.best.serial, el('small', { class: 'dim' }, `${d.best.serial} · ${when(d.best.at)}`))] : []),
       el('h3', {}, t('challenges')),
       el('div', { class: 'facts' }, ...(['r1', 'r5'] as Ranked[]).map((m) => { const s = p.ranks[m]; return el('div', { class: 'fact' }, el('b', {}, t(m === 'r1' ? 'm1' : 'm5'), ' ', rankChip(s.rank, s.rank ? '' : `${s.games}/${PLACEMENT}`)), el('small', {}, t('tally', { w: s.wins, l: s.losses, d: s.draws })), s.games > 0 && el('small', {}, t('st_wins', { n: Math.round((s.wins / s.games) * 100) }))); }), box(t('st_wars'), num(c.warWon))),
       el('h3', {}, t('yourGear')), ...(Object.keys(TOOLS) as ToolSlot[]).map((s) => this.sheet(s, p.equipped[s])),
-      ...(p.career ? [career(this.frame)] : []),
     ];
   }
 

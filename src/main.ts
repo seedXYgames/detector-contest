@@ -269,7 +269,7 @@ const host: Host = {
   zoom: (k) => portrait.scale(k),
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
-  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); if (left.length) hud.setLeft(findsLeft()); village.relabel(); hall.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
+  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); village.relabel(); hall.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
   party:()=>party,
   whisper: (id,n) => { panels.close(); openChat(id,n); },
   gesture: action => { panels.close(); void act('emote',{action}); },
@@ -626,7 +626,7 @@ function receive(m: ServerMessage): void {
     case 'test': if (!m.test) hud.toast(m.erased ? t('testOff', { n: m.erased }) : t('testNone')); else if (!testing) hud.toast(t('testOn')); testing = !!m.test; hud.setTest(m.test); break;
     case 'reset': hud.add({ kind: 'chat', name: '\\reset', text: t('resetDone', { n: num(m.pieces), h: m.holes, s: m.seconds.toFixed(1), q: t(m.square ? 'squareSame' : 'squareOff') }), at: Date.now() }); break;
     case 'wiped': hud.add({ kind: 'chat', name: '\\hreset', text: t('wiped', { n: m.by }), at: Date.now() }); hud.toast(t('wiped', { n: m.by })); break;
-    case 'left': left = m.n; hud.setLeft(findsLeft()); if (panels.current === 'map') panels.refresh('map'); break;
+    case 'left': left = m.n; if (panels.current === 'map') panels.refresh('map'); break;
     case 'bye': out(); showGate('wait', () => t('elsewhere')); break;
   }
 }
@@ -640,7 +640,7 @@ function playSignal(r: [number, number, number][]): void {
 }
 
 /** I rottami non contano fra i pezzi da cercare. */
-const findsLeft = (): number => left.slice(1).reduce((a, n) => a + n, 0);
+
 
 /** I caddy fermi sono ostacoli; il server dice chi guida. */
 function syncCaddies(list: CaddyView[], all: boolean): void {
@@ -845,7 +845,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact(); if (e.code === 'KeyX') void pickUp();
   if (e.code === 'KeyR') void coverHole(); if (e.code === 'KeyH') honk(); if (e.code === 'KeyC' && !e.altKey) callCaddy();
-  if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
+  if (e.code === 'KeyG') openPanel('guide'); if (e.code === 'KeyP') openPanel('profile'); if (e.code === 'KeyI') openPanel('inventory'); if (e.code === 'KeyJ') openPanel('quests');
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyZ') zooming = false; });
@@ -1316,6 +1316,7 @@ function frame(): void {
   for (const s of world.sites) if (s.kind === 'camp') { const d = Math.hypot(s.x - me.x, s.z - me.z); if (d < near) { near = d; camp = s; } }
   if (camp) { const a = (camp.turn * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a); bonfire.move([camp.x + PIT.x * c + PIT.z * s, camp.y + PIT.y, camp.z - PIT.x * s + PIT.z * c]); }
   bonfire.update(dt, true, { x: Math.sin(env.weather.windDir) * env.weather.wind, z: Math.cos(env.weather.windDir) * env.weather.wind }, env.day, !!camp);
+  film.adapt(dt, env.day, air.snow, !world.arena && sheltered(me.x, me.z));
   env.indoor(me.x, me.z, fire.glow, camp && near < 40 ? { at: bonfire.place, glow: bonfire.glow } : null);
   // orme di chi si muove a terra
   if (playing && tracks.on) {

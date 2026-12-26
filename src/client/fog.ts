@@ -83,14 +83,14 @@ export const FOG_VERTEX = 'uniform sampler2D airMap;\nvarying vec4 vAirF;\n';
 export const FOG_VERTEX_END = `
 #ifdef DCAIR
 {
-  vec2 fA=texture2D(airMap,worldPos.xz*airG.x+0.5).rg,fB=texture2D(airMap,mix(vEyePosition.xz,worldPos.xz,0.45)*airG.x+0.5).rg;
+  vec2 fA=texture2D(airMap,worldPos.xz*airG.x+0.5).rg,fB=texture2D(airMap,mix(airEye.xy,worldPos.xz,0.45)*airG.x+0.5).rg;
   vAirF=vec4(fA.r,fA.g*airG.z+airG.y,fB.r,fB.g*airG.z+airG.y);
 }
 #endif
 `;
 /** Nebbia attraversata dallo sguardo, sommata su tre punti del tragitto. I primi 10 metri restano sempre puliti: lì si cerca e si scava. */
 export const FOG_FRAGMENT = `
-#ifdef DCAIR
+#if defined(DCAIR) && defined(FOG)
 if(airM.x>0.001){
   vec3 fV=vPositionW-vEyePosition.xyz;float fL=length(fV);
   if(fL>10.0){

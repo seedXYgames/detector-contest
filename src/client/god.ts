@@ -6,7 +6,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { TARGETS as FINDS, RARITIES, type Rarity } from '../shared/catalog';
 import type { GodItem } from '../shared/protocol';
 import { heightAt, type World } from '../shared/world';
-import { el } from './dom';
+import { el, icon } from './dom';
+import { findArt } from './art';
 import { Geo, writeMatrix } from './geo';
 import { name, num, t } from './i18n';
 
@@ -16,7 +17,8 @@ const LOOK: Record<Rarity, [number, number]> = { junk: [35, 0.7], common: [70, 1
 const MAX = 6000, LABELS = 10;
 
 /** Quanti pezzi restano per rarità: lo vedono tutti; i colori servono anche da legenda in modalità god. */
-export const leftLegend = (n: number[]): HTMLElement => el('p', { class: 'godlegend' }, ...RARITIES.map((r, i) => el('span', {}, el('i', { style: `background:${RARITY_COLOR[r]}` }), `${t(`r_${r}`)} ${num(n[i] ?? 0)}`)));
+export const rarityArt = (r: Rarity): string => findArt(FINDS.find(f => f.rarity === r)!.key);
+export const leftLegend = (n: number[]): HTMLElement => el('p', { class: 'godlegend' }, ...RARITIES.map((r, i) => el('span', {style: `--rarity:${RARITY_COLOR[r]}`}, icon(rarityArt(r), 'sample'), t(`r_${r}`), el('b', {}, num(n[i] ?? 0)))));
 
 export class God {
   readonly items = new Map<string, GodItem>();

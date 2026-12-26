@@ -32,7 +32,6 @@ export class Hud {
   private toasts = el('div', { class: 'toasts', role: 'status' }); private banner = el('div', { class: 'banner', hidden: true });
   private net = el('div', { class: 'net', hidden: true });
   private speed = el('b', { class: 'speed' });
-  private left = el('div', { class: 'chip remain' });
   private goals = el('div', { class: 'goals' }); private goalText: { arrow: HTMLElement; text: HTMLElement; box: HTMLElement }[] = [];
   private test = el('div', { class: 'testbar', hidden: true });
   private samples: { id: number; s: number }[] = [];
@@ -51,7 +50,7 @@ export class Hud {
     this.chat.append(this.chatInput);
     this.chat.addEventListener('submit', (e) => { e.preventDefault(); onChat(this.chatInput.value); });
     this.chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') onChat(null); });
-    this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), this.left, el('div', { class: 'chip' }, icon(ICONS.coin), this.coins), this.torch), this.goals,
+    this.root.append(el('div', { class: 'top' }, el('div', { class: 'chip' }, this.sky, this.clock), el('div', { class: 'chip wallet' }, icon(ICONS.coin), this.coins), this.torch), this.goals,
       el('div', { class: 'cross' }), el('div', { class: 'left' }, this.log, this.chat), el('div', { class: 'bottom' }, this.prompts, el('div', { class: 'deck' }, slots, el('div', { class: 'mainframe' }, this.xpBar, this.meter, this.pinEl)), this.speed), this.toasts, this.banner, this.net, this.test);
   }
 
@@ -67,10 +66,8 @@ export class Hud {
     this.lvNum.textContent = String(lv); this.xpFill.style.width = `${Math.min(100, (got / span) * 100)}%`; this.xpText.textContent = `${num(got)} / ${num(span)}`; this.xpBar.title = `${t('level')} ${lv}`;
     if (this.lv && lv > this.lv) { this.xpBar.classList.remove('up'); void this.xpBar.offsetWidth; this.xpBar.classList.add('up'); }
     this.lv = lv;
-    this.torchBar.style.width = `${p.charge * 100}%`; this.torch.classList.toggle('on', p.torch); this.torch.classList.toggle('low', p.charge < 0.15); this.spare.textContent = `+${p.batteries}`;
+    this.torchBar.style.width = `${p.charge * 100}%`; this.torch.classList.toggle('on', p.torch); this.torch.classList.toggle('low', p.charge < 0.15); this.spare.textContent = `${Math.ceil(p.charge * 100)}%${p.batteries ? ' · +' + p.batteries : ''}`;
   }
-  /** Pezzi ancora da trovare: quanti, non dove. */
-  setLeft(n: number): void { this.left.replaceChildren(icon(ICONS.left), num(n), el('small', {}, t('leftToFind'))); this.left.title = t('leftTitle'); }
   /** Mappe da seguire: una freccia che gira con lo sguardo e la distanza. */
   setGoals(list: Goal[]): void {
     while (this.goalText.length < list.length) { const arrow = icon(ICONS.arrow, 'way'), text = el('span'), box = el('div', { class: 'chip goalchip' }, arrow, text); this.goals.append(box); this.goalText.push({ arrow, text, box }); }
@@ -134,7 +131,7 @@ export class Hud {
     this.prompts.replaceChildren(...list.map((p) => el(p.run ? 'button' : 'span', { class: 'prompt', ...(p.run ? { type: 'button', tabindex: -1, on: { click: p.run } } : {}) }, el('kbd', {}, p.key), p.icon ? icon(p.icon) : null, p.label)));
   }
   add(e: LogEntry, quiet = false, arena = false): void {
-    const li = e.kind === 'chat' ? el('li', { class: `c ch-${e.name.startsWith('\\') ? 'help' : e.channel ?? 'global'}` }, e.channel && e.channel !== 'local' && el('small',{},'['+t(e.channel)+(e.peer?' → '+e.peer:'')+'] '),el('b', {}, e.name), ' : ', e.text) : e.kind === 'war' ? el('li', { class: 'c ch-global war' }, el('b', {}, `⚔ ${t('war')} : `), warLine(e)) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
+    const li = e.kind === 'chat' ? el('li', { class: `c ch-${e.name.startsWith('\\') ? 'help' : e.channel ?? 'global'}` }, e.channel && e.channel !== 'local' && el('small',{},'['+t(e.channel)+(e.peer?' → '+e.peer:'')+'] '),el('b', {}, e.name), ' : ', e.text) : e.kind === 'war' ? el('li', { class: 'c ch-global war' }, el('b', {}, `⚔ ${t('war')} : `), warLine(e)) : e.kind === 'join' ? el('li', { class: 'j' }, t('joined', { n: e.name })) : el('li', { class: `f r-${e.rarity}` }, icon(findArt(e.type, e.serial), 'sample'), ' ', el('b', {}, e.name), ` ${t('found')} `, el('em', {}, name(findType(e.type).name)));
     if (quiet) li.classList.add('old'); else setTimeout(() => li.classList.add('old'), 12000);
     this.log.append(li);
     // chat e ritrovamenti hanno limiti separati

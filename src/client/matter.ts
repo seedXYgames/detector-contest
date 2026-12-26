@@ -45,13 +45,15 @@ class AirPlugin extends MaterialPluginBase {
   override getClassName(): string { return 'DcAir'; }
   override prepareDefines(d: object): void { (d as Flags).DCAIR = true; }
   override getUniforms() {
-    return { ubo: ['airA', 'airW', 'airM', 'airG', 'airS', 'airC'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: '#ifdef DCAIR\nuniform vec4 airW;\nuniform vec4 airG;\n#endif\n', fragment: '#ifdef DCAIR\nuniform vec4 airA;\nuniform vec4 airM;\nuniform vec4 airS;\nuniform vec4 airC;\n#endif\n' };
+    return { ubo: ['airA', 'airW', 'airM', 'airG', 'airEye', 'airS', 'airC'].map((name) => ({ name, size: 4, type: 'vec4' })), vertex: '#ifdef DCAIR\nuniform vec4 airW;\nuniform vec4 airG;\nuniform vec4 airEye;\n#endif\n', fragment: '#ifdef DCAIR\nuniform vec4 airA;\nuniform vec4 airM;\nuniform vec4 airS;\nuniform vec4 airC;\n#endif\n' };
   }
   override getSamplers(samplers: string[]): void { samplers.push('airMap'); }
   override bindForSubMesh(u: UniformBuffer, scene: Scene): void {
     u.updateFloat4('airA', air.snow, air.wet, air.village, this.threshold);
     u.updateFloat4('airW', air.windX, air.windZ, air.time, this.sway);
     u.updateFloat4('airM', fog.strength, fog.floor, air.drift[0], air.drift[1]);
+    const eye = scene.activeCamera?.globalPosition;
+    u.updateFloat4('airEye', eye?.x ?? 0, eye?.z ?? 0, 0, 0);
     u.updateFloat4('airG', fog.scale, fog.low, fog.span, 0);
     u.updateFloat4('airS', fog.dir[0], fog.dir[1], fog.dir[2], 0); u.updateFloat4('airC', fog.rgb[0], fog.rgb[1], fog.rgb[2], 0);
     u.setTexture('airMap', fogMap(scene));

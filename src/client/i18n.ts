@@ -52,7 +52,7 @@ const S = {
   marked: ['Marker piantato. Lo vedi solo tu.', 'Marker placed. Only you can see it.'],
 
   menu: ['Menu', 'Menu'], close: ['Chiudi', 'Close'], back: ['Indietro', 'Back'],
-  inventory: ['Inventario', 'Inventory'], map: ['Mappa', 'Map'], finds: ['Ritrovamenti', 'Finds'],
+  profile: ['Profilo', 'Profile'], inventory: ['Inventario', 'Inventory'], map: ['Mappa', 'Map'], finds: ['Ritrovamenti', 'Finds'],
   club: ['Club', 'Club'], boards: ['Classifiche', 'Leaderboards'], dungeon: ['League', 'League'], chat: ['Chat', 'Chat'], settings: ['Impostazioni', 'Settings'],
   guide: ['Guida', 'Guide'],
 

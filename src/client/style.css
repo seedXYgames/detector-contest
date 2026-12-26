@@ -135,8 +135,7 @@ h2, h3, h4, p { margin: 0; } h2 { font-size: 24px; } h3 { font-size: 17px; margi
 .speed { display: none; background: #12313add; border-radius: 10px; padding: 8px 14px; font-size: 22px; font-variant-numeric: tabular-nums; } .riding .speed { display: block; }
 .riding .deck, .riding .cross, .riding .pad { display: none; }
 .maplegend { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin: 8px 0 0; font-size: 13px; font-weight: 700; } .maplegend span { display: inline-flex; align-items: center; gap: 6px; } .maplegend canvas { width: 22px; height: 22px; }
-.chip.remain small { font-weight: 600; opacity: .85; } .leftline { text-align: center; font-weight: 800; margin: 8px 0 4px; }
-@media (max-width: 900px) { .chip.remain small { display: none; } }
+.leftline { text-align: center; font-weight: 800; margin: 8px 0 4px; }
 .testbar { position: absolute; left: 14px; top: 14px; max-width: min(400px, 40vw); background: #12313ae6; border-left: 4px solid #d9812e; border-radius: 8px; padding: 7px 11px; font-size: 13px; font-weight: 700; line-height: 1.45; white-space: pre-line; font-variant-numeric: tabular-nums; }
 .touching .testbar { top: 66px; font-size: 11px; }
 
@@ -376,3 +375,34 @@ body:not(.touching) .mainframe { min-width: 356px; } @media (max-width: 720px) {
 .tossTo { position: fixed; left: 50%; bottom: 14px; z-index: 8; transform: translateX(-50%); min-width: 260px; padding: 14px 24px; text-align: center; font-weight: 800; color: #ffe9b0; background: #0d2228ee; border: 3px dashed #ffd86b; border-radius: 10px; pointer-events: none; } .tossTo.onto { border-style: solid; background: #7a3a1cf2; }
 .tagname.litter { font-size: 13px; }
 .pay { display: inline-flex; align-items: center; gap: 3px; margin-left: 10px; font-size: 13px; white-space: nowrap; } .pay .i svg { width: 16px; height: 16px; display: block; }
+
+.hud .top { gap: 0; border-radius: 14px; padding: 3px; background: linear-gradient(#1b4149f5,#0b242df5); border: 1px solid #f5cd7a85; box-shadow: inset 0 1px #ffffff18, 0 4px 12px #0004; font-variant-numeric: tabular-nums; }
+.top .chip { background: transparent; padding: 4px 11px; border-radius: 10px; white-space: nowrap; }
+.top .wallet { color: #ffda84; border-inline: 1px solid #ffedc32e; border-radius: 0; }
+.top .torch.on { background: #745119; }
+.top .torch.low { color: #ffab8b; }
+.top .track { height: 7px; background: #ffffff2b; }
+.p-menu .pins { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+.p-menu .pinb { position: relative; background: linear-gradient(#fff9eccc,#e5c69477); border: 1px solid #af814d77; box-shadow: inset 0 1px #fff9, 0 2px #79502133; font-size: 14px; }
+.p-menu .pinb:hover:not(:disabled), .p-menu .pinb:focus-visible { background: #fff5d5; border-color: var(--copper); }
+.pinb kbd { position: absolute; top: 5px; right: 5px; padding: 1px 5px; font-size: 11px; }
+.touching .pinb kbd { display: none; }
+.p-profile .view { margin-top: 16px; }
+.p-profile .who { display: grid; gap: 8px; border-color: var(--copper); }
+.p-profile .purse { margin-left: auto; flex-wrap: wrap; }
+.p-profile .share { grid-template-columns: 26px 96px minmax(0,1fr) auto; gap: 6px; }
+.i.sample { display: inline-grid; place-items: center; flex: none; vertical-align: middle; }
+.i.sample :is(svg,img) { width: 24px; height: 24px; object-fit: contain; filter: drop-shadow(0 1px 1px #0005); }
+.lobby li > .piece { width: 28px; height: 26px; display: grid; place-items: center; background: #ffffff12; border-radius: 6px; border-bottom: 2px solid var(--rarity); }
+.mapside .godlegend { display: grid; gap: 4px; }
+.godlegend > span { display: flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 6px; border-left: 4px solid var(--rarity); background: #fff8; }
+.godlegend b { margin-left: auto; font-variant-numeric: tabular-nums; }
+@media(max-width: 720px) {
+  .mapside .godlegend { width: 100%; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); }
+  .p-menu .pins { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media(max-width: 520px) {
+  .hud .top { right: 6px; font-size: 13px; }
+  .top .chip { gap: 4px; padding: 4px 6px; }
+  .top .track { display: none; }
+}
