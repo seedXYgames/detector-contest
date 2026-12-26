@@ -6,6 +6,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { on } from './effects';
 import { metalGlsl } from './lustre';
+import { bindRim, RIM_UBO, RIM_UNIFORM, rimGlsl } from './rim';
 
 /** Tempo dei luccichii, in secondi: scorre sempre uguale, da fermi e di corsa. */
 export const gleam = { t: 0 };
@@ -13,8 +14,8 @@ export class Coat extends MaterialPluginBase {
   constructor(m: StandardMaterial) { super(m, 'DcCoat', 190, { DCCOAT: false }); this._enable(true); }
   override getClassName(): string { return 'DcCoat'; }
   override prepareDefines(d: object, _s: Scene, mesh: AbstractMesh): void { (d as Record<string, boolean>).DCCOAT = mesh.useVertexColors; }
-  override getUniforms() { return { ubo: [{ name: 'dcGleam', size: 1, type: 'float' }, { name: 'dcWorn', size: 1, type: 'float' }, { name: 'dcMetal', size: 1, type: 'float' }], fragment: '#ifdef DCCOAT\nuniform float dcGleam;\nuniform float dcWorn;\nuniform float dcMetal;\n#endif\n' }; }
-  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat('dcGleam', gleam.t); u.updateFloat('dcWorn', on.relief); u.updateFloat('dcMetal', on.gloss); }
+  override getUniforms() { return { ubo: [{ name: 'dcGleam', size: 1, type: 'float' }, { name: 'dcWorn', size: 1, type: 'float' }, { name: 'dcMetal', size: 1, type: 'float' }, RIM_UBO], fragment: `#ifdef DCCOAT\nuniform float dcGleam;\nuniform float dcWorn;\nuniform float dcMetal;\n${RIM_UNIFORM}#endif\n` }; }
+  override bindForSubMesh(u: UniformBuffer): void { u.updateFloat('dcGleam', gleam.t); u.updateFloat('dcWorn', on.relief); u.updateFloat('dcMetal', on.gloss); bindRim(u); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: '#ifdef DCCOAT\nvarying vec4 vCp;\n#endif\n', CUSTOM_VERTEX_MAIN_END: '#ifdef DCCOAT\nvCp=vec4(position,color.a);\n#endif\n' };
     if (type !== 'fragment') return null;
@@ -72,12 +73,17 @@ if(cK>-0.5){
 `,
       // controluce morbido: segue la luce che c'è, quindi di notte non brilla
       CUSTOM_FRAGMENT_BEFORE_FOG: `#ifdef DCCOAT
-if(cK>13.5&&dcMetal>0.5)${metalGlsl('0.25+0.75*cS')}if(cK>-0.5&&cK<13.5){
+if(cK>13.5&&dcMetal>0.5)${metalGlsl('0.25+0.75*cS')}
+// ritrovamenti e attrezzi: un filo appena, tinto dal pezzo, così il suo colore resta quello
+if(cK>13.5&&dcRim.w>0.5)${rimGlsl('0.35', 0.7, 0.08)}
+if(cK>-0.5&&cK<13.5){
   // al sole pieno i colori chiari non devono sbiancare: si comprime la luce, non la tinta
   float hm=max(color.r,max(color.g,color.b)),hc=cK<0.5?0.4:0.62,ht=hm>hc?hc+0.2*(1.0-exp((hc-hm)/0.3)):hm;
   // la luce fredda del cielo non deve ingrigire la pelle né accendere di blu le stoffe
   color.rgb=ht*mix(color.rgb/max(hm,0.001),baseColor.rgb/max(0.001,max(baseColor.r,max(baseColor.g,baseColor.b))),cK<0.5?0.75:0.4);
-  float rm=pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0);color.rgb+=(baseColor.rgb*0.5+0.12)*rm*dot(color.rgb,vec3(0.6))*(cK<0.5?vec3(0.6,0.4,0.32):vec3(0.8));
+  float rm=pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),3.0);color.rgb+=(baseColor.rgb*0.5+0.12)*rm*dot(color.rgb,vec3(0.6))*(cK<0.5?vec3(0.6,0.4,0.32):vec3(0.8))*(dcRim.w>0.5&&cK<8.5?0.35:1.0);
+  // il cielo sulle parti rivolte in alto; le tenute potenziate hanno già il loro alone
+  if(dcRim.w>0.5&&cK<8.5)${rimGlsl('cK<0.5?0.45:0.7', 0.5, 0.14)}
   // tenute potenziate: alone del grado e un riflesso che le percorre
   if(cK>8.5){
     float g=cK-9.0,edge=pow(1.0-clamp(dot(viewDirectionW,normalW),0.0,1.0),2.1),beat=0.8+0.2*sin(dcGleam*2.1+vCp.y*7.0);

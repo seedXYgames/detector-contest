@@ -13,6 +13,7 @@ import { Tools } from '@babylonjs/core/Misc/tools';
 import type { Scene } from '@babylonjs/core/scene';
 import { airy } from './matter';
 import { embossed } from './relief';
+import { RimPlugin } from './rim';
 
 interface Prim { m: string; a: number; bump: boolean; v: number; i: number; p: number; n: number; u: number; us: number; b: number; w: number; x: number }
 export interface RigInfo { bones: number; top: number; prims: Prim[]; clips: { n: number; q: number; t: number }[] }
@@ -33,7 +34,7 @@ export class RigPack {
     if (s.bump) { m.bumpTexture = new Texture(this.urls[`${s.m}_n.webp`], scene); m.bumpTexture.level = 0.9; embossed(m); }
     // capelli e ciglia: ritagliati, visibili dai due lati
     if (s.a) { t.hasAlpha = true; m.alphaCutOff = 0.4; m.backFaceCulling = false; m.twoSidedLighting = false; }
-    this.mats.set(s.m, m);
+    new RimPlugin(m); this.mats.set(s.m, m);
     return m;
   }
 }

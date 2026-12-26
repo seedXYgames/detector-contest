@@ -19,6 +19,7 @@ import { air, airy, WaterPlugin } from './matter';
 import { Places } from './places';
 import { LOOKS, type Quality } from './quality';
 import { SkyRenderer } from './sky';
+import { aimRim } from './rim';
 import { castWalls, holdBack, raiseWalls, reach } from './shade';
 import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchTexture } from './torch';
 import { Vegetation } from './vegetation';
@@ -191,6 +192,7 @@ export class Environment {
     if (Vector3.Dot(dir, aim) < SUN_STEP) dir.copyFrom(aim);
     this.sun.intensity = p.lightIntensity * (p.lightIsSun ? 1.1 : 0.9); this.sun.diffuse.set(...p.lightColor); this.sun.specular.set(...p.lightColor);
     this.frameShadows(focus, dir);
+    aimRim(p, this.day, w.cloud, !!this.world && !this.world.arena && [STATION, ...HALLS].some((b) => focus.x > b.x0 && focus.x < b.x1 && focus.z > b.z0 && focus.z < b.z1), dt);
     this.scene.fogColor.set(...p.fog);
     this.scene.fogDensity = 0.00155 + 0.0031 * p.night + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
     this.scene.clearColor.set(p.fog[0], p.fog[1], p.fog[2], 1);
