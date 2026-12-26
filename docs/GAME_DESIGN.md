@@ -138,7 +138,8 @@ Punti lasciati aperti dal documento, decisi per poter provare il gioco. I numeri
 | Un giorno di gioco | 48 minuti reali |
 | Cambio di mese | zaino, denaro, attrezzi e abiti restano |
 | Missioni | elenchi, obiettivi e premi in `src/shared/quests.ts`; cambiano a mezzanotte e il lunedì, ora del server |
-| Collezione | un pezzo esposto si può riprendere |
+| Collezione | un pezzo esposto si può riprendere; in mostra rende monete ogni ora vera, anche da scollegati: raro 4, eccezionale 15, unico 50 (`MUSEUM_PAY`), cioè il prezzo di vendita in poco più di un giorno; comuni e non comuni si espongono ma non rendono |
+| Oggetti a terra | reperti, caddy e strumenti di riserva si gettano trascinandoli fuori dallo zaino; per 5 minuti chiunque può raccoglierli, senza esperienza né punti, poi sono persi. I pezzi unici passano al museo. Non si gettano strumenti di partenza, torcia, batterie, marker e abiti; non in gara né alla guida |
 | Mappe del tesoro | probabilità 5% con un comune, 12% con un non comune, 50% dal raro in su; al massimo 3 a testa; cerchi di 90, 35 e 12 m; tesoro raro 90%, eccezionale 10%. Condivisa: 60 monete e 50 XP a chi del Club è entro 60 m. Si perdono a fine mese |
 | Aste | 10 minuti, 1 ora o 12 ore, al massimo 5 a testa, nessuna commissione; rilancio minimo 5%; un'offerta all'ultimo allunga l'asta a 30 secondi. Le monete offerte restano bloccate finché qualcuno non rilancia |
 | Scambi | fino a 6 tipi di pezzi per parte e monete in una direzione; si propone a chi è collegato, scade dopo 24 ore |

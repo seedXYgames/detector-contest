@@ -3,7 +3,7 @@ import type { Mark } from './lore';
 import { FINDS, type FindType } from './catalog';
 
 /** Un pezzo unico ritrovato: resta in teca anche se il proprietario lo vende. */
-export interface Trophy { type: string; serial: string; by: string; at: number; mark?: Mark }
+export interface Trophy { type: string; serial: string; by: string; at: number; mark?: Mark; /** abbandonato a terra: adesso è del museo */ kept?: boolean }
 export interface Tally {
   /** cercatori con almeno un ritrovamento */
   seekers: number; pieces: number; points: number; holes: number;

@@ -226,10 +226,10 @@ export class Hall {
       fit(c, `SEASON ${s.n}`, w / 2, h * 0.31, w - 90, h * 0.38, FONT, 900); fit(c, monthName(s.month), w / 2, h * 0.585, w - 90, h * 0.22, TEXT, 700);
       if (!wip) c.fillStyle = GILT;
       fit(c, wip ? L('Lavori in corso', 'Work in progress') : s.state === 'now' ? L(`In corso, si chiude il ${day(false)}`, `Running, closes on ${day(false)}`) : L(`Pezzi unici trovati: ${s.trophies.length} su ${UNIQUES.length}`, `Unique pieces found: ${s.trophies.length} of ${UNIQUES.length}`), w / 2, h * 0.8, w - 110, h * 0.17, TEXT, 700);
-      labels.forEach((r, i) => { const won = s.trophies.find((t) => t.type === UNIQUES[i].key); tag(c, r, label(UNIQUES[i].key, won?.serial), won ? won.by : s.state === 'past' ? L('Mai ritrovato', 'Never found') : ''); });
+      labels.forEach((r, i) => { const won = s.trophies.find((t) => t.type === UNIQUES[i].key); tag(c, r, label(UNIQUES[i].key, won?.serial), won ? (won.kept ? L('Proprietà del museo', 'Museum property') : won.by) : s.state === 'past' ? L('Mai ritrovato', 'Never found') : ''); });
       print.tex.update();
     }
-    UNIQUES.slice(0, UNIQUE_CASES.length).forEach((u, i) => { const won = v.now.trophies.find((t) => t.type === u.key); tag(this.plaques.c, plaque(i), label(u.key, won?.serial), won ? L(`Trovato da ${won.by}`, `Found by ${won.by}`) : L('Ancora da trovare', 'Yet to be found')); });
+    UNIQUES.slice(0, UNIQUE_CASES.length).forEach((u, i) => { const won = v.now.trophies.find((t) => t.type === u.key); tag(this.plaques.c, plaque(i), label(u.key, won?.serial), won ? (won.kept ? L('Proprietà del museo', 'Museum property') : L(`Trovato da ${won.by}`, `Found by ${won.by}`)) : L('Ancora da trovare', 'Yet to be found')); });
     this.plaques.tex.update();
     // podio
     const c = this.steps.c, top = v.last?.top ?? [];

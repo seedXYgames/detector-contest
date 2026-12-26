@@ -17,9 +17,10 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Materials/Textures/Loaders/hdrTextureLoader';
 import { Geo, mixHex, rgb, type V3 } from '../src/client/geo';
 import { sculpt } from '../src/client/metalwork';
+import { caddyParts } from '../src/client/caddy';
 import { detectorParts } from '../src/client/detectors';
 import { batteryParts, markerParts, magnetParts, probeParts, questParts, spadeParts, torchParts } from '../src/client/tools';
-import { DEFAULT_OUTFIT, DETECTORS, DIGGERS, FINDS, MAGNETS, PINPOINTERS } from '../src/shared/catalog';
+import { CADDY_COLORS, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FINDS, MAGNETS, PINPOINTERS } from '../src/shared/catalog';
 import { aged } from '../src/shared/finish';
 import { hashString } from '../src/shared/rng';
 import { Figure } from '../src/client/figure';
@@ -174,6 +175,11 @@ GEAR.torch = () => single(fine((G) => torchParts(G)), 0.35, 0.75, 0.25);
 GEAR.battery = () => single(fine((G) => batteryParts(G)), 0.3, 0.4, -0.2);
 GEAR.marker = () => single(fine((G) => markerParts(G)), 0.1, -0.35, 0.08);
 GEAR.quest = () => single(fine((G) => questParts(G)), 0.12, -0.36, -0.1, 0.44);
+// i dodici caddy: vernice lucida nel loro colore, visti di tre quarti dal muso
+CADDY_COLORS.forEach((c, i) => {
+  const paint = parseInt(c.color.slice(1), 16), kind = (hex: number): Kind => (hex === paint || hex === 0xfff0c0 ? 'pearl' : hex === 0xb9c0c2 ? 'metal' : 'matte');
+  GEAR[`caddy-${i}`] = () => { const g = new FineGeo(3, kind); caddyParts(g, paint); g.fit(0.48); develop(g, 2).rotation.set(0.3, 0.75, 0); frame(0.47); };
+});
 
 Object.assign(window, {
   keys: FINDS.map((f) => f.key), gear: Object.keys(GEAR),

@@ -21,7 +21,7 @@ const ranking = (s: SeasonView, none: string) => el('div', { class: 'hall-ranks'
 /** I posti dei pezzi unici: chi li ha trovati, oppure il nome soltanto. */
 const shelf = (list: Trophy[], gap: string) => el('div', { class: 'hall-shelf' }, ...UNIQUES.map((u) => {
   const won = list.find((t) => t.type === u.key);
-  return el('div', { class: won ? '' : 'gap' }, won ? pic(u.key, won.serial) : el('i', {}, '?'), el('b', {}, label(u.key, won?.serial)), el('small', {}, won ? `${won.by} · ${when(won.at)}` : gap));
+  return el('div', { class: won ? '' : 'gap' }, won ? pic(u.key, won.serial) : el('i', {}, '?'), el('b', {}, label(u.key, won?.serial)), el('small', {}, won ? `${won.by} · ${when(won.at)}` : gap), won?.kept && el('small', {}, el('b', {}, L('Proprietà del museo', 'Museum property'))));
 }));
 
 export const nowSection = (v: HallView, clock: () => number): Node[] => [

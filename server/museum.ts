@@ -1,5 +1,6 @@
 // Collezione personale: ogni giocatore espone i propri pezzi e può visitare le collezioni degli altri.
 import type { MuseumRow, MuseumView } from '../src/shared/protocol';
+import { museumPay } from '../src/shared/catalog';
 import { refuse } from './field';
 import type { Game, Session } from './game';
 
@@ -12,6 +13,7 @@ export class Museum {
   show(s: Session, items: string[], after: Later): void {
     const { db } = this.g;
     let fresh = 0;
+    this.settle(s.player, after);
     for (const id of items) {
       if (!db.run("UPDATE items SET place = 'museum' WHERE type NOT GLOB 'caddy-*' AND id = ? AND owner = ? AND sold_at IS NULL AND place = 'bag'", id, s.player).changes) refuse('notYours');
       fresh += db.run('UPDATE finds SET exhibited = 1 WHERE item = ? AND exhibited = 0', id).changes;
@@ -20,9 +22,19 @@ export class Museum {
     if (fresh) this.g.quests.hit(s.player, { museum: fresh }, after);
   }
   /** Rimette i pezzi nello zaino. */
-  back(s: Session, items: string[]): void {
+  back(s: Session, items: string[], after: Later): void {
+    this.settle(s.player, after);
     for (const id of items) if (!this.g.db.run("UPDATE items SET place = 'bag' WHERE id = ? AND owner = ? AND place = 'museum'", id, s.player).changes) refuse('notYours');
     this.g.log('museumBack', s.player, { items });
+  }
+  /** Mette in tasca le monete maturate fin qui dai pezzi in mostra. Va chiamata prima di ogni cambio, dentro una transazione. */
+  settle(player: number, after: Later): number {
+    const { db } = this.g, t = this.g.time(), r = db.get('SELECT museum_at, museum_due FROM players WHERE id = ?', player)!;
+    const rate = db.all("SELECT type, count(*) n FROM items WHERE owner = ? AND place = 'museum' AND sold_at IS NULL GROUP BY type", player).reduce((n, i) => n + i.n * museumPay(i.type), 0);
+    const due = r.museum_due + (rate * Math.max(0, t - (r.museum_at ?? t))) / 3600_000, coins = Math.floor(due + 1e-6);
+    db.run('UPDATE players SET museum_at = ?, museum_due = ? WHERE id = ?', t, Math.max(0, due - coins), player);
+    if (coins) { this.g.log('museumPay', player, { coins }); this.g.give(player, coins, 0, after); }
+    return coins;
   }
   view(player: number, me: number): MuseumView {
     const { db } = this.g, p = db.get('SELECT id, name FROM players WHERE id = ?', player) ?? refuse('bad');

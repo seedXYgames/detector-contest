@@ -925,6 +925,47 @@ describe('Magazzino e Hall of Fame', () => {
     expect(move('bag', { tool: 'grillo' }).ok).toBe(true);
   });
 
+  it('oggetti gettati a terra: chiunque li raccoglie, poi si perdono; gli unici vanno al museo', () => {
+    const p = new Player('Luna'), q = new Player('Leo');
+    const coin = dig(p, 'copper-coin'), serial = coin.take().data.serial, sole = item(game.db.get(`SELECT type FROM items WHERE type IN (${UNIQUES.map((u) => `'${u.key}'`).join(',')}) LIMIT 1`)!.type);
+    unearth(p, sole); p.req('take', { item: sole.id, month: game.month });
+    const id = () => game.litter.views()[0].id, place = (i: string) => game.db.get('SELECT place, owner FROM items WHERE id = ?', i)!;
+    expect(q.req('toss', { item: coin.it.id }).err).toBe('notYours');
+    expect(p.req('toss', { item: coin.it.id }).ok).toBe(true);
+    restart(); p.join(); q.join();
+    const [o] = game.litter.views();
+    expect(q.go(o.x + 9, o.z).req('pick', { id: id() }).err).toBe('far');
+    expect(q.go(o.x, o.z).req('pick', { id: id() }).data.serial).toBe(serial);
+    expect(q.req('bag').data[0].serial).toBe(serial);
+    // uno strumento porta con sé matricola e potenziamento
+    game.db.run("INSERT INTO owned VALUES (?, 'riccio')", q.s.player); game.db.run("INSERT INTO upgrades VALUES (?, 'riccio', 4)", q.s.player);
+    game.db.run('UPDATE players SET xp = 9000000 WHERE id = ?', p.s.player);
+    const tag = game.profile(q.s.player).serials!.riccio;
+    expect(q.req('toss', { tool: 'grillo' }).ok).toBe(false);
+    expect(q.req('toss', { tool: 'riccio' }).ok).toBe(true);
+    expect(p.go(o.x, o.z).req('pick', { id: id() }).ok).toBe(true);
+    expect([game.profile(p.s.player).serials!.riccio, game.profile(p.s.player).upgrades.riccio, game.profile(q.s.player).tools.includes('riccio')]).toEqual([tag, 4, false]);
+    expect(q.req('toss', { item: coin.it.id }).ok).toBe(true);
+    expect(p.req('toss', { item: sole.id }).ok).toBe(true);
+    clock += 5 * MIN; game.tick();
+    expect(game.litter.views()).toEqual([]);
+    expect(place(coin.it.id)).toEqual({ place: 'lost', owner: null });
+    expect(place(sole.id)).toEqual({ place: 'hall', owner: null });
+    expect(p.req('hall').data.now.trophies[0].kept).toBe(true);
+  });
+
+  it('i pezzi rari in mostra rendono monete, anche da scollegati', () => {
+    const p = new Player('Luna'), it = item(FINDS.find((f) => f.rarity === 'rare' && item(f.key))!.key);
+    unearth(p, it); p.req('take', { item: it.id, month: game.month });
+    p.visit('museum').req('museumShow', { items: [it.id] });
+    const from = p.profile.money; game.leave(p.s);
+    clock += 60 * MIN; p.join();
+    expect(p.profile.money - from).toBe(4);
+    p.visit('museum').req('museumBack', { items: [it.id] });
+    const now = p.profile.money; clock += 60 * MIN; game.tick();
+    expect(p.profile.money).toBe(now);
+  });
+
   it('mantiene privato il deposito e pubblica solo gli esemplari scelti dal proprietario', () => {
     const p = new Player('Luna'), q = new Player('Leo'), f = dig(p, 'copper-coin');
     const serial = f.take().data.serial, item = f.it.id, items = [item];

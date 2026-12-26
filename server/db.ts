@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS offers (
 CREATE INDEX IF NOT EXISTS offers_state ON offers (state);
 CREATE TABLE IF NOT EXISTS markers (id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, player INTEGER NOT NULL, x REAL NOT NULL, z REAL NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS markers_month ON markers (month, player);
+CREATE TABLE IF NOT EXISTS ground (id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT UNIQUE, key TEXT NOT NULL, level INTEGER NOT NULL, x REAL NOT NULL, z REAL NOT NULL, at INTEGER NOT NULL, by INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS rentals (player INTEGER PRIMARY KEY, until INTEGER NOT NULL, color INTEGER NOT NULL, month TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL, yaw REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS achievements (player INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, key));
 `;
@@ -101,6 +102,8 @@ const COLUMNS: [string, string, string][] = [
   ['players', 'slot', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'gone', 'INTEGER'],
   // marker di scorta: anche chi giocava già parte con tre
   ['players', 'markers', `INTEGER NOT NULL DEFAULT ${MARKERS_START}`],
+  // rendita della collezione: fino a quando è già contata e la frazione di moneta che avanza
+  ['players', 'museum_at', 'INTEGER'], ['players', 'museum_due', 'REAL NOT NULL DEFAULT 0'],
   // caddy da far apparire con il pulsante
   ['players', 'caddy', 'TEXT'],
   ['clubs', 'rating', 'REAL NOT NULL DEFAULT 1000'], ['clubs', 'wars', 'INTEGER NOT NULL DEFAULT 0'],
