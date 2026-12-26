@@ -78,15 +78,12 @@ export function hallWalls(b: Box): Box[] {
 }
 /** Bancone del magazzino. */
 export const STORE_DESK: Box = { x0: -10.4, x1: -5.6, z0: -21, z1: -20.1 };
-/** Sala del passato, una teca per season lungo le pareti: [x, z, verso in cui guarda]. */
-export const SEASON_CASES: [number, number, 1 | -1][] = [
-  ...[0, 1, 2, 3, 4, 5].map((i): [number, number, 1] => [6.0, -12 - i * 1.42, 1]),
-  ...[1, 2, 3, 4, 5].map((i): [number, number, -1] => [16.5, -12 - i * 1.42, -1]),
-];
+/** Sala del passato: le teche delle season occupano le due pareti lunghe fra `z0` e `z1`. */
+export const SEASON_WALL = { z0: -19.9, z1: -13.1, depth: 0.95 };
 /** Sala della season in corso: una teca per ogni pezzo unico del mese. */
-export const UNIQUE_CASES: [number, number][] = [-9.8, -11.4, -13].flatMap((z): [number, number][] => [[19.8, z], [21.7, z]]);
-/** Podio della season precedente, in fondo alla sala del passato. */
-export const PODIUM = [{x:11.25,z:-19.55,h:1.04},{x:10.15,z:-19.55,h:0.74},{x:12.35,z:-19.55,h:0.52}];
+export const UNIQUE_CASES: [number, number][] = [-9.8, -11.4, -13].flatMap((z): [number, number][] => [[19.6, z], [21.9, z]]);
+/** Podio della season precedente, al centro della sala del passato. */
+export const PODIUM = [{x:11.25,z:-16.3,h:1.04},{x:10.07,z:-16.3,h:0.74},{x:12.43,z:-16.3,h:0.52}];
 /** Camino della stazione, contro il muro di sinistra. */
 export const HEARTH = { x: -8.2, z: 13.35, half: 0.95 };
 /** Salotto davanti al camino: tappeto ovale e lampada a stelo. */
@@ -94,7 +91,7 @@ export const LOUNGE = { x: -5.2, z: 12.75, rx: 1.75, rz: 1.3, lamp: [-3.25, 11.4
 type Pair = [number, number];
 /** Arredi della piazza, condivisi da disegno e ostacoli. Panchine: [x, z, rotazione]. */
 export const LAMPS: [number, number][] = [[-5.4, 4.6], [5.4, 4.6], [-6.2, -4.4], [6.2, -4.4], [-12, -11.6], [2.6, -12.4], [-2.6, -12.4], [-11.6, 5.6], [11.6, 5.6]];
-export const BENCHES: [number, number, number][] = [[-5.75, 7.2, 0], [5.75, 7.2, 0], [11.25, -14.4, 0]];
+export const BENCHES: [number, number, number][] = [[-5.75, 7.2, 0], [5.75, 7.2, 0]];
 export const PLANTERS: [number, number][] = [[-4.05, 7.4], [4.05, 7.4], [-8.2, 7.4], [8.2, 7.4]];
 /** Colonne del portico della stazione e del frontone della Hall of Fame. */
 export const PORCH: [number, number][] = [[-3, 6.5], [3, 6.5]];
@@ -119,7 +116,7 @@ const POSTS: { x: number; z: number; r: number }[] = [
   ...FURNITURE.flatMap(([, x, z, a, r, , row]) => (row ?? [0]).map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r }))),
   { x: LOUNGE.lamp[0], z: LOUNGE.lamp[1], r: 0.16 }, ...LAMPS.map(([x, z]) => ({ x, z, r: 0.17 })), ...PORCH.map(([x, z]) => ({ x, z, r: 0.22 })), ...COLUMNS.map(([x, z]) => ({ x, z, r: 0.42 })), ...TOWERS.map(([x, z, r]) => ({ x, z, r })),
   ...PODIUM.map(({x,z})=>({x,z,r:0.46})),
-  ...SEASON_CASES.flatMap(([x, z]) => [-0.25, 0.25].map((d) => ({ x, z: z + d, r: 0.42 }))), ...UNIQUE_CASES.map(([x, z]) => ({ x, z, r: 0.5 })),
+  ...UNIQUE_CASES.map(([x, z]) => ({ x, z, r: 0.5 })),
   ...BEDS.arcs.flatMap(([a, b]) => Array.from({ length: 7 }, (_, i) => { const t = ((a + ((b - a) * i) / 6) * Math.PI) / 180; return { x: Math.cos(t) * BEDS.r, z: Math.sin(t) * BEDS.r, r: BEDS.half }; })),
   ...(['warehouse', 'museum'] as const).map((k) => ({ x: KEEPER_AT[k].x, z: KEEPER_AT[k].z, r: 0.32 })),
   ...BENCHES.flatMap(([x, z, a]) => [-0.5, 0, 0.5].map((d) => ({ x: x + Math.cos(a) * d, z: z - Math.sin(a) * d, r: 0.3 }))),
@@ -127,6 +124,7 @@ const POSTS: { x: number; z: number; r: number }[] = [
 const WALL = 0.3;
 /** Muri e banconi del villaggio. */
 export const COLLIDERS: Box[] = [
+  { x0: MUSEUM.x0, x1: MUSEUM.x0 + 0.3 + SEASON_WALL.depth, z0: SEASON_WALL.z0, z1: SEASON_WALL.z1 }, { x0: MUSEUM.x1 - 0.3 - SEASON_WALL.depth, x1: MUSEUM.x1, z0: SEASON_WALL.z0, z1: SEASON_WALL.z1 },
   { x0: STATION.x0, x1: STATION.x0 + WALL, z0: STATION.z0, z1: STATION.z1 },
   { x0: STATION.x1 - WALL, x1: STATION.x1, z0: STATION.z0, z1: STATION.z1 },
   { x0: STATION.x0, x1: STATION.x1, z0: STATION.z1 - WALL, z1: STATION.z1 },

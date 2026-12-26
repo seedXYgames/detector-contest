@@ -1,7 +1,6 @@
 // Hall of Fame: ciò che il server conserva di ogni season e l'ordine delle teche. Solo dati di gioco, niente esempi.
 import type { Mark } from './lore';
 import { FINDS, type FindType } from './catalog';
-import { SEASON_CASES } from './world';
 
 /** Un pezzo unico ritrovato: resta in teca anche se il proprietario lo vende. */
 export interface Trophy { type: string; serial: string; by: string; at: number; mark?: Mark }
@@ -32,9 +31,11 @@ export function monthAfter(month: string, k = 1): string {
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
 }
 export interface Showcase { n: number; month: string; state: 'past' | 'now' | 'next'; trophies: Trophy[] }
+/** Season future da mostrare in allestimento, oltre a quella in corso. */
+export const COMING = 3;
 /** Teche da mostrare: le concluse, quella in corso e le prossime da allestire. A spazio finito escono le più vecchie, che restano nell'elenco. */
-export function showcases(v: HallView, room = SEASON_CASES.length): Showcase[] {
+export function showcases(v: HallView, room = 8): Showcase[] {
   const kept = v.past.slice(-(room - 2)), out: Showcase[] = kept.map((p) => ({ ...p, state: 'past' }));
-  for (let k = 0; out.length < room; k++) out.push({ n: v.now.n + k, month: monthAfter(v.now.month, k), state: k ? 'next' : 'now', trophies: [] });
+  for (let k = 0; k <= COMING && out.length < room; k++) out.push({ n: v.now.n + k, month: monthAfter(v.now.month, k), state: k ? 'next' : 'now', trophies: [] });
   return out;
 }

@@ -22,7 +22,7 @@ import lettering from './assets/fonts/cinzel.woff2?url';
 
 const CREAM = 0xe9dcc0, TEAL = 0x2a6b72, COPPER = 0xb8733a, WOOD = 0x8a5f3c, DARK = 0x4a3426, HONEY = 0xe0a93f, STONE = 0x9a948a, ROOF = 0x94604e, PLASTER = 0xe6d6b8;
 /** Ingrandimento della cornice del quadro grande in Hall of Fame. */
-const GRAIL = 2.35;
+const GRAIL = 2.35, GRAIL_AT = { y: 1.05, z: -11.95 };
 const KEEP = 0x99917f, SLATE = 0x5f6b70, SLATE_PLUM = 0x5c5566, OAK = 0x5a4030, BRICK = 0xa8674c, SOIL = 0x3d2a1c, BEAM = 0x553522, PARQUET = 0xb98a5a, MARBLE = 0xe2dccb, PALE = 0xf0ebdd, BARN = 0x5d7a70, PLANK = 0xb98d5e, COUNTER_RED = 0x9a4a3a, PLUM = 0x5a3d6b, WHITE = 0xf2ecdc, GOLD = 0xd8b04c, VELVET = 0x6d1f2c, GREEN = 0x2f4a3c;
 
 /** Tinte degli arredi delle sale. */
@@ -281,13 +281,14 @@ export class Village {
   private museum(g: Geo, lit: Geo, glass: Geo, props: Prop[]): void {
     const { x0, x1, z0, z1 } = MUSEUM, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = 4.2, T = 0.3, d = doorOf(MUSEUM), porch = -8.5;
     g.box(cx, 0.015, cz, x1 - x0, 0.06, z1 - z0, PARQUET); g.box(cx, 0.03, (z1 + porch) / 2 - 0.1, x1 - x0 + 0.3, 0.06, porch - z1 + 0.5, MARBLE); g.box(cx, 0.015, porch + 0.35, x1 - x0 + 0.9, 0.03, 0.7, MARBLE);
-    const door: Hole = { c: cx, w: d * 2, y0: 0, y1: 3.15 }, front: Hole[] = [-1, 1].map((s) => ({ c: cx + s * 3.85, w: 1.45, y0: 1.2, y1: 3.1 })), side: Hole[] = [-12.8, -15.5, -18.2].map((c) => ({ c, w: 1.5, y0: 2.75, y1: 3.75 }));
+    const door: Hole = { c: cx, w: d * 2, y0: 0, y1: 3.15 }, front: Hole[] = [-1, 1].map((s) => ({ c: cx + s * 3.85, w: 1.45, y0: 1.2, y1: 3.1 }));
     wall(g, 'x', z1 - T / 2, x0, x1, 0, H + 0.6, T, MARBLE, [door, ...front]); wall(g, 'x', z0 + T / 2, x0, x1, 0, H + 0.6, T, MARBLE);
-    const east = [{ c: ARCH.z, w: ARCH.half * 2, y0: 0, y1: ARCH.h }, side[2]];
-    wall(g, 'z', x0 + T / 2, z0 + T, z1 - T, 0, H + 0.6, T, MARBLE, side); wall(g, 'z', x1 - T / 2, z0 + T, z1 - T, 0, H + 0.6, T, MARBLE, east);
+    const east = [{ c: ARCH.z, w: ARCH.half * 2, y0: 0, y1: ARCH.h }];
+    wall(g, 'z', x0 + T / 2, z0 + T, z1 - T, 0, H + 0.6, T, MARBLE); wall(g, 'z', x1 - T / 2, z0 + T, z1 - T, 0, H + 0.6, T, MARBLE, east);
     const look: Sash = { frame: WHITE, sill: PALE };
     for (const h of front) sash(g, glass, h.c, z1, 0, { ...h, c: 0 }, T, look, 2, 4);
-    for (const s of [-1, 1]) for (const h of s < 0 ? side : side.slice(2)) sash(g, glass, s < 0 ? x0 : x1, h.c, (s * Math.PI) / 2, { ...h, c: 0 }, T, look, 3, 1);
+    // riquadri ciechi sul fianco: dentro, quella parete è delle teche
+    for (const z of [-12.5, -15.5, -18.5]) { g.box(x0, 2.35, z, 0.1, 2.6, 1.9, PALE); g.box(x0 - 0.02, 2.35, z, 0.1, 2.3, 1.6, MARBLE); }
     // zoccolo, lesene, cornicione
     for (const s of [-1, 1]) {
       // sul fianco destro il muro è libero solo oltre l'ala
@@ -325,16 +326,26 @@ export class Village {
     g.box(cx, H + 0.06, cz, x1 - x0 - 0.5, 0.1, z1 - z0 - 0.5, PALE);
     for (let i = 0; i <= 5; i++) g.box(x0 + 0.4 + ((x1 - x0 - 0.8) * i) / 5, H - 0.06, cz, 0.22, 0.18, z1 - z0 - 0.6, BEAM); for (let i = 0; i <= 4; i++) g.box(cx, H - 0.055, z0 + 0.4 + ((z1 - z0 - 0.8) * i) / 4, x1 - x0 - 0.6, 0.16, 0.22, BEAM);
     lit.box(cx, H, cz, 1.9, 0.03, 4.2, 0xfff0cc);
-    // tappeto con cordoni: finisce prima della soglia di marmo e le sta sopra, altrimenti i due piani sfarfallano
-    g.box(cx, 0.06, -13.32, 2.2, 0.03, 4.76, VELVET); for (const s of [-1, 1]) g.box(cx + s * 1.0, 0.068, -13.32, 0.07, 0.03, 4.76, GOLD);
-    for (const s of [-1, 1]) { const p = [-16.2, -18.6].map((z) => [cx + s * 1.15, z] as const); for (const [x, z] of p) lathe(g, x, z, [[0.13, 0.05], [0.13, 0.08], [0.025, 0.12], [0.025, 0.86], [0.05, 0.9], [0, 0.96]], GOLD, 12); for (let i = 0; i < 8; i++) { const a = i / 8, b = (i + 1) / 8, y = (k: number) => 0.84 - 0.28 * Math.sin(k * Math.PI), z = (k: number) => p[0][1] + (p[1][1] - p[0][1]) * k; g.beam([p[0][0], y(a), z(a)], [p[0][0], y(b), z(b)], 0.045, VELVET); } }
-    for(const [i,{x,z,h}] of PODIUM.entries()) {
-      g.box(x,h/2,z,0.94,h,0.88,MARBLE);
-      g.box(x,h,z,1,0.08,0.94,[GOLD,WHITE,0xb8733a][i]);
-      for(let j=0;j<=i;j++) g.box(x+(j-i/2)*0.085,h/2,z+0.45,0.04,0.2,0.03,BEAM);
+    // tappeto dalla soglia al podio: comincia oltre il marmo e gli sta sopra, altrimenti i due piani sfarfallano
+    const pz = PODIUM[0].z, round = 2.45;
+    g.box(cx, 0.06, -12.5, 2.6, 0.03, 3.1, VELVET); for (const s of [-1, 1]) g.box(cx + s * 1.2, 0.068, -12.5, 0.07, 0.03, 3.1, GOLD);
+    g.cyl(cx, 0.072, pz, round, round, 0.03, GOLD, 'y', 56); g.cyl(cx, 0.08, pz, round - 0.09, round - 0.09, 0.03, VELVET, 'y', 56);
+    // cordoni ai due lati, aperti davanti e dietro
+    for (const s of [-1, 1]) {
+      const at = (k: number): [number, number] => { const a = (-50 + 50 * k) * (Math.PI / 180); return [cx + s * Math.cos(a) * 2.2, pz + Math.sin(a) * 2.2]; };
+      for (let k = 0; k < 3; k++) {
+        const [px, qz] = at(k); lathe(g, px, qz, [[0.13, 0.05], [0.13, 0.1], [0.025, 0.14], [0.025, 0.86], [0.05, 0.9], [0, 0.96]], GOLD, 12); if (k === 2) break;
+        const [ex, ez] = at(k + 1), y = (q: number) => 0.84 - 0.24 * Math.sin(q * Math.PI);
+        for (let i = 0; i < 8; i++) { const a = i / 8, b = (i + 1) / 8; g.beam([px + (ex - px) * a, y(a), qz + (ez - qz) * a], [px + (ex - px) * b, y(b), qz + (ez - qz) * b], 0.028, VELVET); }
+      }
     }
+    // drappo di velluto in fondo e podio al centro
+    for (let i = 0; i < 26; i++) g.cyl(cx - 1.8 + i * 0.144, 1.62, z0 + T + 0.09, 0.085, 0.085, 3.0, VELVET, 'y', 10);
+    g.cyl(cx, 3.14, z0 + T + 0.12, 0.05, 0.05, 4.0, GOLD, 'x', 12); for (const s of [-1, 1]) g.sphere(cx + s * 2.02, 3.14, z0 + T + 0.12, 0.09, 0.09, 0.09, GOLD, 12, 8);
+    g.box(cx, 0.09, pz, 3.75, 0.1, 1.3, PALE);
+    for (const { x, z, h } of PODIUM) { g.box(x, h / 2, z, 1.02, h, 0.92, MARBLE); g.box(x, h - 0.02, z, 1.1, 0.09, 1.0, PALE); g.box(x, h + 0.028, z, 1.02, 0.02, 0.92, GOLD); }
     const hang = (model: string, x: number, y: number, z: number, yaw: number, scale: number) => props.push({ model, x, y, z, yaw, scale });
-    const wz = z0 + T + 0.05; hang('fancy_picture_frame_02', cx, 1.42, wz, 0, GRAIL);
+    hang('fancy_picture_frame_02', x0 + T + 0.05, GRAIL_AT.y, GRAIL_AT.z, Math.PI / 2, GRAIL);
     for (const z of [-13, -17.4]) { hang('lantern_chandelier_01', cx, 3.05, z, 0.3, 1.15); lit.sphere(cx, 3.35, z, 0.07, 0.1, 0.07, 0xffe2a0); }
   }
 
@@ -409,7 +420,7 @@ export class Village {
     };
     const top = (i: number): V3 => [LAMPS[i][0], 3.3, LAMPS[i][1]];
     festoon(top(0), top(2)); festoon(top(1), top(3)); festoon(top(0), top(7)); festoon(top(1), top(8)); festoon(top(0), [-3, 3.3, 6.4]); festoon(top(1), [3, 3.3, 6.4]);
-    for (const [x, z, a] of BENCHES) props.push({ model: 'painted_wooden_bench', x, y: z < -10 ? 0.05 : 0, z, yaw: a, scale: [1.32, 1.02, 1.05] });
+    for (const [x, z, a] of BENCHES) props.push({ model: 'painted_wooden_bench', x, y: 0, z, yaw: a, scale: [1.32, 1.02, 1.05] });
     for (const [x, z] of PLANTERS) {
       props.push({ model: 'planter_box_02', x, y: 0, z, scale: [0.82, 0.95, 1.1] });
       for (let i = 0; i < 5; i++) { const s = i % 2 ? 'fern_02' : 'periwinkle_plant'; props.push({ model: s, variant: i % 2 ? i % 4 : 0, x: x - 0.34 + i * 0.17, y: 0.36, z: z + ((i * 7) % 3 - 1) * 0.06, yaw: i * 1.9 + x, scale: i % 2 ? 0.42 : 1 }); }
@@ -541,11 +552,10 @@ export class Village {
 
   /** Tela dentro la cornice della Hall of Fame. */
   private painting(): void {
-    const z = MUSEUM.z0 + 0.36;
-    // al centro della parete, il Ritrovamento del Santo Graal
-    const art = new StandardMaterial('grail', this.scene), pic = new Texture('./textures/grail.webp', this.scene), gv = new VertexData(), gm = new Mesh('grail', this.scene), a = 0.285 * GRAIL, y0 = 1.42 + 0.07 * GRAIL, y1 = 1.42 + 0.685 * GRAIL, X = (MUSEUM.x0 + MUSEUM.x1) / 2, Z = z + 0.028;
+    // accanto all'ingresso, il Ritrovamento del Santo Graal
+    const art = new StandardMaterial('grail', this.scene), pic = new Texture('./textures/grail.webp', this.scene), gv = new VertexData(), gm = new Mesh('grail', this.scene), a = 0.285 * GRAIL, y0 = GRAIL_AT.y + 0.07 * GRAIL, y1 = GRAIL_AT.y + 0.685 * GRAIL, X = MUSEUM.x0 + 0.388, Z = GRAIL_AT.z;
     pic.anisotropicFilteringLevel = 8; art.diffuseTexture = pic; art.emissiveTexture = pic; art.emissiveColor.set(0.4, 0.4, 0.4); art.specularColor.set(0.05, 0.05, 0.05); art.maxSimultaneousLights = 8; art.backFaceCulling = false;
-    gv.positions = [X + a, y0, Z, X - a, y0, Z, X - a, y1, Z, X + a, y1, Z]; gv.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; gv.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]; gv.indices = [0, 1, 2, 0, 2, 3]; gv.applyToMesh(gm); gm.material = art; gm.isPickable = false; this.add(gm);
+    gv.positions = [X, y0, Z - a, X, y0, Z + a, X, y1, Z + a, X, y1, Z - a]; gv.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; gv.normals = [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0]; gv.indices = [0, 1, 2, 0, 2, 3]; gv.applyToMesh(gm); gm.material = art; gm.isPickable = false; this.add(gm);
   }
 
   private sign(key: Key, x: number, y: number, z: number, w: number, h: number, ry: number, look: SignLook): void {

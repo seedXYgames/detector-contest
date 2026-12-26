@@ -29,7 +29,7 @@ export class Antiquity {
       const metal = new StandardMaterial('engraved', scene);
       metal.diffuseTexture = tex;
       metal.emissiveTexture = tex;
-      metal.emissiveColor.set(0.35, 0.29, 0.24);
+      metal.emissiveColor.set(0.5, 0.44, 0.37);
       metal.specularColor.set(0.05, 0.04, 0.03);
       m.material = metal;
       // i racconti sulla parete di fondo, di fronte all'ingresso; le figure su quella di destra
@@ -67,12 +67,12 @@ export class Antiquity {
           p = pages.find((x) => x.n === n),
           x = (j % 5) * 318 + 9,
           y = Math.floor(j / 5) * 288 + 9;
-        ctx.fillStyle = p ? '#cb9160' : '#241d19';
+        ctx.fillStyle = p ? '#cb9160' : '#6b4a33';
         ctx.fillRect(x, y, 310, 280);
         ctx.strokeRect(x, y, 310, 280);
-        ctx.fillStyle = p ? '#3c2318' : '#977953';
-        ctx.font = p ? 'bold 30px Georgia' : '64px Georgia';
-        ctx.fillText(p ? roman[n - 1] + ' · ' + p.by : roman[n - 1], x + 155, y + (p ? 252 : 160), 290);
+        ctx.fillStyle = p ? '#2b170e' : '#f3d9a4';
+        ctx.font = p ? 'bold 40px Georgia' : 'bold 112px Georgia';
+        ctx.fillText(p ? roman[n - 1] + ' · ' + p.by : roman[n - 1], x + 155, y + (p ? 256 : 178), 290);
         if (p) {
           const img = new Image();
           img.onload = () => {
@@ -86,6 +86,7 @@ export class Antiquity {
             encodeURIComponent(relief(p, people).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" '));
         }
       }
+      tex.anisotropicFilteringLevel = 16;
       tex.update();
       m.setEnabled(true);
     }
