@@ -1411,3 +1411,18 @@ describe('Cronache della valle',()=>{
    expect(a.req('loreNote',{...note,points:[{x:5000,z:30}]}).ok).toBe(false);
  });
 });
+
+it('solo il proprietario vicino sposta un marker senza consumarlo o rinnovarlo', () => {
+  const { x, z } = item('copper-coin');
+  const a = new Player('Marta').go(x, z), b = new Player('Nico').go(x, z);
+  expect(a.req('plant', { x, z }).ok).toBe(true);
+  const [m] = game.markers(), count = a.profile.markers;
+  const dest = { id: m.id, x: x + 0.1, z };
+  expect(b.req('moveMarker', dest).err).toBe('notYours');
+  expect(a.req('moveMarker', { ...dest, x: x + 10 }).ok).toBe(false);
+  expect(a.go(x + 10, z).req('moveMarker', { ...dest, x: x + 10 }).ok).toBe(false);
+  expect(a.go(x, z).req('moveMarker', dest).ok).toBe(true);
+  expect(game.markers()).toEqual([{ ...m, x: +dest.x.toFixed(2) }]);
+  expect(a.profile.markers).toBe(count);
+  expect(b.got('markers').at(-1)?.list).toEqual(game.markers());
+});

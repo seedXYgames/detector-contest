@@ -89,8 +89,8 @@ export class Hud {
   }
   setTool(k: Tool): void {
     for (const [n, e] of Object.entries(this.tools)) e.classList.toggle('on', n === k);
-    this.meter.hidden = k !== 'detector'; this.pinEl.hidden = k !== 'pinpointer' && k !== 'magnet'; this.pin(0, false); this.gauge(k === 'magnet' ? 'MAG' : 'PIN', false);
-    this.samples = [];
+    this.meter.classList.toggle('idle', k !== 'detector'); this.pinEl.hidden = k !== 'pinpointer' && k !== 'magnet'; this.pin(0, false); this.gauge(k === 'magnet' ? 'MAG' : 'PIN', false);
+    this.samples = []; this.signal(0, 0, 0); this.drawTrace();
   }
   /** Attesa prima della prossima scavata. */
   cool(ms: number): void { this.tools.digger.append(el('i', { class: 'cool', style: `animation-duration:${ms}ms`, on: { animationend: (e: Event) => (e.target as HTMLElement).remove() } })); }
@@ -102,6 +102,7 @@ export class Hud {
   }
   /** Alla guida gli strumenti si ripongono: resta la velocità, con il tempo di noleggio. */
   ride(kmh: number | null, left = ''): void {
+    if (kmh !== null && !this.root.classList.contains('riding')) this.setTool('none');
     this.root.classList.toggle('riding', kmh !== null);
     const s = kmh === null ? '' : `${kmh} km/h${left && ` · ${left}`}`;
     if (this.speed.textContent !== s) this.speed.textContent = s;

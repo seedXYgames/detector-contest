@@ -100,6 +100,31 @@ export class Sound {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(b).connect(g).connect(this.world); s.start(t, Math.random()); s.stop(t + dur);
   }
+  thunder(distance: number, delay: number, pan: number, power: number, inside: boolean): void {
+    const c = this.ctx;
+    if (!c) return;
+    const near = 1 / (1 + distance / 600), volume = (0.32 + power * 0.68) * (inside ? 0.44 : 1);
+    const stereo = c.createStereoPanner();
+    stereo.pan.value = pan * 0.72;
+    stereo.connect(this.world);
+    for (let i = 0; i < 6; i++) {
+      const t = c.currentTime + delay + i * 0.39 + (i ? Math.random() * 0.22 : 0);
+      const s = c.createBufferSource(), low = c.createBiquadFilter(), gain = c.createGain();
+      const crack = i === 0, duration = crack ? 0.65 : 2.4 + Math.random() * 1.4;
+      s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.43 + Math.random() * 0.4;
+      low.type = 'lowpass'; low.Q.value = 1.2;
+      const cutoff = crack ? 180 + 2000 * near * near : 110 + 270 * near * Math.random();
+      low.frequency.setValueAtTime(cutoff * (inside ? 0.65 : 1), t);
+      low.frequency.exponentialRampToValueAtTime(58, t + duration);
+      const peak = volume * (crack ? near * 0.92 : (0.24 + near) * (1 - i * 0.12));
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(peak, t + (crack ? 0.014 : 0.17));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      s.connect(low).connect(gain).connect(stereo);
+      s.start(t, Math.random()); s.stop(t + duration);
+    }
+  }
+
   dig(): void { this.burst(900, 0.16, 0.5); this.burst(2600, 0.22, 0.14, 0.09); }
   /** Corda che fischia, tonfo in acqua, ferro contro ferro, corda che scorre, scricchiola e molla. */
   throwLine(): void { this.burst(1800, 0.3, 0.16, 0.24); this.burst(3200, 0.24, 0.07, 0.34); }

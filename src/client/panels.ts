@@ -49,6 +49,7 @@ export interface Host {
   left(): number[];
   /** marker piantati, propri e altrui */
   markers(): MarkerView[];
+  markerTarget(): { x: number; z: number };
   /** ora del server */
   now(): number;
   match(): MatchView | null;
@@ -202,32 +203,106 @@ export class Panels {
   }
 
   private async toss(what: { item: string } | { tool: string }): Promise<void> { if ((await this.act('toss', what)).ok) this.h.sound.cover(); }
-  /** Trascina un oggetto dello zaino: segue il puntatore; sul suo spazio si indossa, fuori dalla finestra o sulla striscia in basso si getta a terra. */
-  private draggable(b: HTMLElement, pic: string, what: { item: string } | { tool: string }, slot?: ToolSlot, wear?: () => unknown): HTMLElement {
+  private layoutKey(): string { return `dc.bag.${this.h.profile().id}.${this.kind}`; }
+
+  private saveSlots(grid: HTMLElement, replace?: [string, string, number]): void {
+    const slots = Array.from(grid.children, node => (node as HTMLElement).dataset.id ?? null);
+    if (replace) {
+      const [old, next, index] = replace, source = slots.indexOf(old);
+      if (source >= 0) slots[source] = null;
+      slots[index] = next;
+    }
+    try { localStorage.setItem(this.layoutKey(), JSON.stringify(slots)); } catch {}
+  }
+
+  private arrange(tiles: HTMLElement[]): HTMLElement {
+    const grid = this.grid([], Math.max(BAG_CAPACITY, tiles.length));
+    const remaining = new Map(tiles.map(tile => [tile.dataset.id!, tile]));
+    let slots: unknown;
+    try { slots = JSON.parse(localStorage.getItem(this.layoutKey()) ?? '[]'); } catch {}
+    if (Array.isArray(slots)) slots.slice(0, grid.children.length).forEach((key, index) => {
+      const tile = remaining.get(key);
+      if (tile) { grid.children[index].replaceWith(tile); remaining.delete(key); }
+    });
+    for (const tile of remaining.values()) grid.querySelector('.cell')!.replaceWith(tile);
+    return grid;
+  }
+
+  private draggable(b: HTMLElement, pic: string, what: { item: string } | { tool: string } | { marker: true } | { quest: string } | { worn: ToolSlot }, slot?: ToolSlot, wear?: () => unknown): HTMLElement {
+    const worn = 'worn' in what ? what.worn : null, marker = 'marker' in what;
+    if (!worn) b.dataset.id = 'tool' in what ? 'tool:' + what.tool : 'item' in what ? 'item:' + what.item : 'quest' in what ? 'quest:' + what.quest : 'markers';
+    if (slot && 'tool' in what) { b.dataset.spare = slot; b.dataset.tool = what.tool; }
+    const target = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.p-inventory .stockGrid > *');
+    let hover: HTMLElement | null = null;
+    const compatible = () => this.body.querySelectorAll<HTMLElement>(`[data-spare="${worn}"]`);
+    const swap = (cell: HTMLElement) => {
+      if (worn) {
+        const spare = cell.dataset.spare === worn ? cell : cell.matches('.cell') ? compatible()[0] : null;
+        if (!spare) { this.h.toast(t(compatible().length ? 'swapTool' : 'needSpare')); return; }
+        const key = this.h.profile().equipped[worn];
+        this.saveSlots(cell.parentElement!, [spare.dataset.id!, 'tool:' + key, Array.from(cell.parentElement!.children).indexOf(cell)]);
+        void this.act('equip', { key: spare.dataset.tool });
+      } else if (cell !== b && b.parentElement === cell.parentElement) {
+        const grid = b.parentElement!, anchor = document.createComment('');
+        b.replaceWith(anchor); cell.replaceWith(b); anchor.replaceWith(cell);
+        this.saveSlots(grid);
+        this.h.sound.click();
+      }
+    };
     let from: { x: number; y: number; id: number } | null = null, ghost: HTMLElement | null = null, floor: HTMLElement | null = null, moved = false;
-    const goal = () => (slot ? this.stage?.querySelector<HTMLElement>(`[data-slot="${slot}"]`) ?? null : null);
+    const goal = () => (slot ? this.body.querySelector<HTMLElement>(`[data-slot="${slot}"]`) ?? null : null);
     const inside = (n: Element | null | undefined, e: PointerEvent, m = 0) => { const r = n?.getBoundingClientRect(); return !!r && e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; };
     const over = (e: PointerEvent) => inside(goal(), e, 14), out = (e: PointerEvent) => !!floor && (inside(floor, e) || !inside(this.root.querySelector('.panel'), e));
+    let scroll = 0, pointerY = 0;
+    const autoScroll = () => {
+      const view = b.closest<HTMLElement>('.view');
+      if (!view || !ghost || !view.isConnected) return;
+      const r = view.getBoundingClientRect();
+      if (pointerY < r.top + 34) view.scrollTop -= 8;
+      if (pointerY > r.bottom - 34) view.scrollTop += 8;
+      scroll = requestAnimationFrame(autoScroll);
+    };
     const end = () => {
+      cancelAnimationFrame(scroll);
+      hover?.classList.remove('dropHere'); hover = null;
+      compatible().forEach(x => x.classList.remove('want'));
+      removeEventListener('blur', end);
       from = null; ghost?.remove(); floor?.remove(); ghost = floor = null; goal()?.classList.remove('want', 'onto');
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel);
     };
     const move = (e: PointerEvent) => {
       if (!from || e.pointerId !== from.id) return;
+      pointerY = e.clientY;
       if (!ghost) {
         if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
         moved = true; ghost = el('div', { class: 'ghost' }, icon(pic)); goal()?.classList.add('want');
         // in gara non si getta nulla
-        if (!this.h.match()) this.root.append((floor = el('div', { class: 'tossTo' }, t('toss'))));
-        this.root.append(ghost);
+        if (worn) {
+          compatible().forEach(x => x.classList.add('want'));
+          this.root.append((floor = el('div', { class: 'tossTo' }, t(compatible().length ? 'swapTool' : 'needSpare'))));
+        } else if (!('quest' in what) && !this.h.match()) this.root.append((floor = el('div', { class: 'tossTo' }, t(marker ? 'marker' : 'toss'))));
+        this.root.append(ghost); scroll = requestAnimationFrame(autoScroll);
       }
       ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
-      goal()?.classList.toggle('onto', over(e)); floor?.classList.toggle('onto', !over(e) && out(e));
+      hover?.classList.remove('dropHere');
+      hover = target(e) ?? null;
+      if (!worn || hover?.dataset.spare === worn || (hover?.matches('.cell') && compatible().length)) hover?.classList.add('dropHere');
+      goal()?.classList.toggle('onto', over(e)); floor?.classList.toggle('onto', !worn && !hover && !over(e) && out(e));
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== from?.id) return;
-      const on = !!ghost && over(e), down = !!ghost && !on && out(e); end();
-      if (on && wear) { this.h.sound.click(); void wear(); } else if (down) void this.toss(what);
+      const cell = ghost && target(e), on = !!ghost && over(e), down = !!ghost && !on && out(e); end();
+      if (!b.isConnected || this.current !== 'inventory') return;
+      if (cell) swap(cell);
+      else if ('worn' in what || 'quest' in what) return;
+      else if ('marker' in what) {
+        if (down && !this.h.match()) {
+          const panel = this.body;
+          void this.h.act('plant', this.h.markerTarget()).then(r => {
+            if (r.ok && this.body === panel && this.current === 'inventory') this.close();
+          });
+        }
+      } else if (on && wear) { this.h.sound.click(); void wear(); } else if (down) void this.toss(what);
       setTimeout(() => { moved = false; });
     };
     const cancel = (e: PointerEvent) => { if (e.pointerId === from?.id) end(); };
@@ -235,7 +310,8 @@ export class Panels {
     // il trascinamento delle immagini del browser interrompeva quello del gioco
     b.addEventListener('dragstart', (e) => e.preventDefault());
     b.addEventListener('pointerdown', (e) => {
-      if (e.button || from) return;
+      if (e.button || from || !e.isPrimary) return;
+      addEventListener('blur', end);
       from = { x: e.clientX, y: e.clientY, id: e.pointerId }; moved = false;
       addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
     });
@@ -273,7 +349,10 @@ export class Panels {
       .map((x) => ({ slot, key: x.key, label: `${name(x.name)} +${p.upgrades[x.key] ?? 0}` })));
   }
   private mapTiles(): HTMLElement[] {
-    return this.myMaps().map((m) => this.tile(PINS.map, 'rare', t('yourMap', { n: m.step + 1 }), m.serial, t('seeMap'), () => this.open('map')));
+    return this.myMaps().map((m) => {
+      const tile = this.tile(PINS.map, 'rare', t('yourMap', { n: m.step + 1 }), m.serial, t('seeMap'), () => this.open('map'));
+      return this.current === 'inventory' ? this.draggable(tile, PINS.map, { quest: m.serial }) : tile;
+    });
   }
   private byRarity(l: BagItem[]): BagItem[] {
     const k = (i: BagItem) => RARITIES.indexOf(findType(i.type).rarity);
@@ -317,7 +396,7 @@ export class Panels {
   /** Riquadro col personaggio: si trascina per girarlo. */
   private mirror(...inside: Node[]): HTMLElement {
     const stage = el('div', { class: 'mirror', on: {
-      pointerdown: (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) stage.setPointerCapture(e.pointerId); },
+      pointerdown: (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('button, .grab')) stage.setPointerCapture(e.pointerId); },
       pointermove: (e: PointerEvent) => { if (stage.hasPointerCapture(e.pointerId)) this.h.turn(e.movementX); },
       wheel: (e: WheelEvent) => { e.preventDefault(); this.h.zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004)); },
     } }, ...inside, el('div', { class: 'lens' }, button('+', () => this.h.zoom(1.2), { title: t('zoomIn'), 'aria-label': t('zoomIn') }), button('−', () => this.h.zoom(1 / 1.2), { title: t('zoomOut'), 'aria-label': t('zoomOut') })));
@@ -333,8 +412,9 @@ export class Panels {
     const p = this.h.profile();
     const worn = (slot: ToolSlot, at: string) => {
       const x = this.toolOf(slot, p.equipped[slot]);
-      return this.hovers(el('div', { class: `slot ${at} b-${toolRarity(x.key)}`, 'data-slot': slot }, el('b', { class: 'tag' }, t(slot)), icon(gearIcon(x.key)),
-        this.fit(`${name(x.name)} +${p.upgrades[x.key] ?? 0}`, el('i', { class: 'dot', style: `background:${x.color}` })), el('small', { class: 'dim' }, p.serials?.[x.key])), () => this.sheet(slot, x.key));
+      const tile = el('div', { class: `slot ${at} b-${toolRarity(x.key)}`, 'data-slot': slot }, el('b', { class: 'tag' }, t(slot)), icon(gearIcon(x.key)),
+        this.fit(`${name(x.name)} +${p.upgrades[x.key] ?? 0}`, el('i', { class: 'dot', style: `background:${x.color}` })), el('small', { class: 'dim' }, p.serials?.[x.key]));
+      return this.hovers(this.draggable(tile, gearIcon(x.key), { worn: slot }), () => this.sheet(slot, x.key));
     };
     const stage = this.mirror(
       worn('detector', 'tl'), worn('digger', 'tr'), worn('pinpointer', 'bl'), worn('magnet', 'ml'),
@@ -361,7 +441,12 @@ export class Panels {
     const relic = (i: BagItem) => this.card(i.type, i.serial, el('div', { class: 'line' }, money(findType(i.type).value), el('small', { class: 'dim' }, i.serial), !this.h.match() && button(t('toss'), () => this.toss({ item: i.id }), { class: 'small' })));
     this.note = el('div', { class: 'note' }, this.kind === 'finds' ? (sel ?? bag[0]) && relic(sel ?? bag[0]) : this.kind === 'gear' && this.sheet('detector', p.equipped.detector));
     const tiles = this.kind === 'gear' ? spare.map((x) => {
-      const wear = () => this.act('equip', { key: x.key }), a = traits(this.toolOf(x.slot, x.key), p.upgrades[x.key] ?? 0), w = traits(this.toolOf(x.slot, p.equipped[x.slot]), p.upgrades[p.equipped[x.slot]] ?? 0);
+      const wear = () => {
+        const grid = tile.parentElement!;
+        this.saveSlots(grid, [tile.dataset.id!, 'tool:' + p.equipped[x.slot], Array.from(grid.children).indexOf(tile)]);
+        return this.act('equip', { key: x.key });
+      };
+      const a = traits(this.toolOf(x.slot, x.key), p.upgrades[x.key] ?? 0), w = traits(this.toolOf(x.slot, p.equipped[x.slot]), p.upgrades[p.equipped[x.slot]] ?? 0);
       const better = a.reduce((n, r, i) => n + Math.sign(Math.round((r.raw - w[i].raw) * (r.less ? -1 : 1) * 1e6)), 0), tile = this.tile(gearIcon(x.key), toolRarity(x.key), x.label, p.serials?.[x.key], t('equip'), wear);
       if (better) tile.append(el('i', { class: `trend ${better > 0 ? 'good' : 'bad'}` }, better > 0 ? '▲' : '▼'));
       return this.hovers(this.draggable(tile, gearIcon(x.key), { tool: x.key }, x.slot, wear), () => this.sheet(x.slot, x.key));
@@ -369,9 +454,9 @@ export class Panels {
       // il proprio caddy si chiama anche da qui
       const out = this.h.fleet().some((c) => c.item === i.id);
       return this.hovers(this.draggable(this.tile(findArt(i.type), 'exceptional', itemLabel(i.type, i.serial), i.serial, t(out ? 'awayIt' : 'callIt'), async () => { if ((await this.act('callCaddy', { item: i.id })).ok) this.close(); }, { on: out }), findArt(i.type), { item: i.id }), () => relic(i));
-    }), p.markers > 0 ? [el('div', { class: 'stockTile b-common', title: t('spareN', { n: p.markers }) }, el('span', {}, icon(gearIcon('marker'), 'pic s'), this.fit(t('markers')), el('small', {}, `×${p.markers}`)))] : []) : this.kind === 'quest' ? this.mapTiles()
+    }), p.markers > 0 ? [this.draggable(el('div', { class: 'stockTile b-common', title: t('spareN', { n: p.markers }) }, el('span', {}, icon(gearIcon('marker'), 'pic s'), this.fit(t('markers')), el('small', {}, `×${p.markers}`))), gearIcon('marker'), { marker: true })] : []) : this.kind === 'quest' ? this.mapTiles()
       : bag.map((i) => this.hovers(this.draggable(this.tile(findArt(i.type, i.serial), findType(i.type).rarity, itemLabel(i.type,i.serial), i.serial, '', () => { this.picked = this.picked === i.id ? '' : i.id; return this.render(); }, { on: this.picked === i.id }), findArt(i.type, i.serial), { item: i.id }), () => relic(i)));
-    return [this.kinds(spare.length + carts.length, bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.grid(tiles, 16)];
+    return [this.kinds(spare.length + carts.length + Number(p.markers > 0), bag.length), el('div', { class: used >= BAG_CAPACITY ? 'load full' : 'load' }, bar(t('bag'), used / BAG_CAPACITY, `${used}/${BAG_CAPACITY}`), p.reserved > 0 && el('small', { class: 'dim' }, t('reservedSlots', { n: p.reserved }))), this.arrange(tiles)];
   }
 
   /** Statistiche: carriera, ritrovamenti per rarità, sfide e valori veri dell'equipaggiamento. */

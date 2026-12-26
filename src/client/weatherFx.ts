@@ -108,7 +108,7 @@ export class WeatherFx {
   private q: FxDensity;
   /** Incremento temporaneo della luce ambientale dovuto a un lampo (0..1). */
   flash = 0;
-  private stormT = 0;
+
 
   constructor(private scene: Scene, q: FxDensity) { this.q = q; this.build(); }
 
@@ -171,14 +171,7 @@ export class WeatherFx {
       this.motes.uColor.set(1.0, 0.95, 0.8, 0.55);
       this.motes.u.uAmb.set(ar + 0.12, ag + 0.12, ab + 0.12);
     }
-    // lampi radi nei temporali forti: evento deterministico per finestra temporale
-    this.flash = Math.max(0, this.flash - dt * 5);
-    if (weather.precipType === 'rain' && p > 0.72) {
-      const prev = Math.floor(this.stormT / 9);
-      this.stormT += dt;
-      const cur = Math.floor(this.stormT / 9);
-      if (cur !== prev && ((cur * 2654435761) >>> 0) / 4294967296 < 0.3 * (p - 0.6) / 0.4) this.flash = 0.5;
-    }
+
   }
 
   dispose(): void { for (const f of this.fields) f.dispose(); this.fields.length = 0; }

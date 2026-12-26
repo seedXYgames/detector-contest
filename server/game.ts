@@ -958,6 +958,7 @@ export class Game {
       this.log('buy', s.player, { key: 'marker', price: MARKER_PRICE });
     },
     plant: (s, a, after) => this.placeMarker(s, num(a.x), num(a.z), after),
+    moveMarker: (s, a, after) => this.placeMarker(s, num(a.x), num(a.z), after, num(a.id)),
     unplant: (s, a, after) => this.removeMarker(s, num(a.id), after),
     upgrade: (s, a) => {
       this.at(s, 'smith');
@@ -1292,13 +1293,23 @@ export class Game {
     this.db.run('DELETE FROM markers WHERE at <= ?', t - MARKER_LIFE);
     for (const { id } of old) this.say(this.main, { t: 'markerGone', id });
   }
-  private placeMarker(s: Session, x: number, z: number, after: (() => void)[]): void {
+  private placeMarker(s: Session, x: number, z: number, after: (() => void)[], moving?: number): void {
     this.outside(s);
     if (s.view.ride !== undefined) refuse('riding');
     this.near(s, x, z, REACH.hand);
     const { world, trees } = this.main.field;
     if (inVillage(world, x, z)) refuse('markerTown');
     if (solidGap(world, trees, x, z) < 0) refuse('markerHere');
+    if (moving !== undefined) {
+      const [m] = this.markers(moving);
+      if (!m) return refuse('bad');
+      if (m.player !== s.player) refuse('notYours');
+      this.near(s, m.x, m.z, REACH.hand);
+      this.db.run('UPDATE markers SET x = ?, z = ? WHERE id = ?', +x.toFixed(2), +z.toFixed(2), m.id);
+      this.log('moveMarker', s.player, { id: m.id, x, z });
+      after.push(() => this.say(this.main, { t: 'markers', list: this.markers(m.id) }));
+      return;
+    }
     if (this.db.get('SELECT count(*) AS n FROM markers WHERE month = ? AND player = ? AND at > ?', this.month, s.player, this.now() - MARKER_LIFE)!.n >= MARKERS_MAX) refuse('manyMarkers');
     if (!this.db.run('UPDATE players SET markers = markers - 1 WHERE id = ? AND markers > 0', s.player).changes) refuse('noMarker');
     const { id } = this.db.run('INSERT INTO markers (month, player, x, z, at) VALUES (?,?,?,?,?)', this.month, s.player, +x.toFixed(2), +z.toFixed(2), this.now());

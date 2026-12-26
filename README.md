@@ -27,6 +27,10 @@ Prima di pubblicare: `npm test` e `npm run typecheck`.
 
 Con **M** apri e chiudi la mappa. A sud del monumento trovi il Magazzino a est e la Hall of Fame a ovest. Entra a piedi e premi **E**. Con **I** apri l’Inventario per gestire zaino ed equipaggiamento. Con **P** apri il Profilo per consultare le statistiche e ritirare i premi di carriera.
 
+Trascina gli oggetti tra le caselle dello zaino. Il browser salva la disposizione di ogni scheda per personaggio. Trascina uno strumento equipaggiato su una riserva dello stesso tipo per scambiarli. Con **Q** pianti o togli un marker. Con **Maiusc + Q** sposti il tuo marker vicino nel punto mirato, senza rinnovarne la durata.
+
+Nella chat del mondo libero scrivi `\meteo test` per vedere tre intensità di temporale e tre di neve, 15 secondi ciascuna. Con `\meteo temporale 3` o `\meteo neve 3` mantieni una singola intensità, da 1 a 3. Usa `\meteo auto` per tornare al meteo del server. La prova è locale. Per vedere il primo fulmine guarda verso il cielo davanti a te.
+
 In chat `\help` elenca i comandi di prova, `\teleport` ti riporta in città fuori dalle gare e `\soldi` aggiunge 1.000.000.000 di monete.
 
 Per le prove, in chat `\god` mostra tutti i pezzi sepolti, sul terreno e sulla mappa; `\gode` torna alla normalità. `\mappa` ti dà subito una mappa del tesoro. `\testaserver` fa entrare 100 giocatori simulati, senza grafica, che cercano, vendono, salgono di livello, fondano Club e si sfidano; `\testaservere` chiude la prova e toglie dal mondo ciò che hanno fatto. Funziona tutto da `localhost`; su un server online solo per i nomi in `GOD_PLAYERS`.

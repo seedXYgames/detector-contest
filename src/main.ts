@@ -19,6 +19,7 @@ import { AccountLink } from './client/account';
 import { findArt, ICONS, PINS } from './client/art';
 import { Sound } from './client/audio';
 import { button, el, icon } from './client/dom';
+import { demoStage, previewCommand } from './client/storm';
 import { Environment } from './client/environment';
 import { Film } from './client/film';
 import { prepareTrees } from './client/impostors';
@@ -140,7 +141,7 @@ let playing = false;
 
 const me = { x: SPAWN.x, z: SPAWN.z, yaw: 0, body: 0, pitch: 0.61, speed: 0, vx: 0, vz: 0, tool: 'detector' as Tool };
 /** Prove visive dalla chat: neve e ora del giorno, solo per chi le chiede. */
-const trial = { snow: false, shift: 0 };
+const trial = { preview: null as ReturnType<typeof previewCommand>, shift: 0, demo: -1, stage: -1 };
 const ufo = new Ufo(scene);
 const wildlife = new Wildlife(scene, (m) => env.cast(m));
 const fire = hearthFire(scene), bonfire = campFire(scene);
@@ -232,6 +233,14 @@ function plantMarker(x: number, z: number, mate = ''): void {
   if (same.length > (mate ? 12 : 3)) { same[0].m.dispose(); markers.splice(markers.indexOf(same[0]), 1); }
   hud.toast(mate ? t('mateMarked', { n: mate }) : t(matchHud.view && matchHud.view.mates.length > 2 ? 'markedTeam' : 'marked'));
 }
+function moveMarker(): void {
+  const marker = myFlag();
+  if (!marker) return;
+  const p = me.tool === 'detector' ? coil : aim;
+  void act('moveMarker', { id: marker.id, x: p.x, z: p.z }).then(r => {
+    if (r.ok) { sound.click(); hud.toast(t('movedMarker')); }
+  });
+}
 /** In gara un segno libero per la squadra; nella mappa del mese un marker comprato, che vedono tutti. */
 function mark(): void {
   const p = me.tool === 'detector' ? coil : aim;
@@ -260,6 +269,7 @@ const host: Host = {
   changeCharacter: () => changeCharacter(),
   net: undefined as unknown as Net, account: undefined as unknown as AccountLink, sound, settings,
   profile: () => profile!, month: () => month, world: () => world, weather: () => weather, players: () => [...others.values()].map((o) => o.view), me: () => ({ x: me.x, z: me.z, yaw: me.yaw }),
+  markerTarget: () => { const { x, z } = me.tool === 'detector' ? coil : aim; return { x, z }; },
   god, left: () => left, caddies: () => [...fleet.carts.values()].filter((c) => c.view.by === null && (c.view.owner === undefined || c.view.owner === profile?.id)).map((c) => c.view), fleet: () => [...fleet.carts.values()].map((c) => c.view), leave: () => panels.close(), match: () => matchHud.view, maps: () => maps, markers: () => flags.own(profile?.id ?? 0), now: () => Date.now() + clockSkew,
   at: (p) => !world.arena && atPlace(p, me),
   act,
@@ -269,7 +279,7 @@ const host: Host = {
   zoom: (k) => portrait.scale(k),
   toast: (x) => hud.toast(x),
   saveSettings: () => { localStorage.setItem(SETTINGS, JSON.stringify(settings)); sound.setVolume(settings.volume); if (appliedQuality !== settings.quality) applyQuality(); },
-  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); village.relabel(); hall.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
+  setLanguage: (l) => { setLang(l); localStorage.setItem(LANG, l); ui.lang = l; labelShortcuts(); mapButton.title = t('map') + ' (M)'; mapButton.setAttribute('aria-label', t('map')); village.relabel(); hall.relabel(); nameKeepers(); hud.setTool(me.tool); touch.relabel(); matchHud.set(matchHud.view); for (const o of others.values()) o.label.dataset.k = ''; },
   party:()=>party,
   whisper: (id,n) => { panels.close(); openChat(id,n); },
   gesture: action => { panels.close(); void act('emote',{action}); },
@@ -284,7 +294,19 @@ hud.chat.prepend(channel);
 let peerId:number|undefined, peerName='', party:number[]=[];
 const miniQuest=questPin();
 mapButton.append(miniQuest);
-hud.root.append(mapButton,journal);
+const shortcuts = el('nav', { class: 'quickAccess' });
+function labelShortcuts(): void {
+  shortcuts.setAttribute('aria-label', t('menu'));
+  shortcuts.replaceChildren(...(['inventory', 'profile', 'finds', 'social'] as const).map(id => {
+    const hotkey = id === 'inventory' ? 'I' : id === 'profile' ? 'P' : '';
+    const label = t(id) + (hotkey ? ' (' + hotkey + ')' : '');
+    const key = button(icon(PINS[id]), () => openPanel(id), { title: label, 'aria-label': label });
+    if (hotkey) key.append(el('kbd', {}, hotkey));
+    return key;
+  }));
+}
+labelShortcuts();
+hud.root.append(mapButton, shortcuts, journal);
 let lastMap = -Infinity;
 /** Agli adesivi si guarda lo zaino: il ritratto parte di spalle. */
 const BEHIND = Math.PI - 0.55;
@@ -351,12 +373,30 @@ function rainbow(): boolean {
   }
   return true;
 }
+function previewWeather(preview: ReturnType<typeof previewCommand>): void {
+  trial.preview = preview;
+  env.storm.reset(preview?.kind === 'rain' ? Date.now() + clockSkew : 0);
+  const title = getLang() === 'it' ? 'Meteo' : 'Weather';
+  hud.toast(preview ? `${t(preview.kind === 'snow' ? 'w_snow' : 'w_rain')} · ${preview.level}/3` : title + ' · Auto');
+}
 async function sendChat(text: string): Promise<void> {
   // solo sullo schermo di chi lo scrive: serve a vedere il passaggio senza aspettare
   // prove visive: cambiano solo ciò che vede chi scrive
   const fx = /^\\(?:grafica|graphics)(?:\s+(.*))?$/.exec(text.trim());
   if (fx) { graphics.command(fx[1] ?? ''); return; }
-  if (text.trim() === '\\neve') { trial.snow = !trial.snow; return; }
+  const cmd = text.trim().toLowerCase();
+  if (/^\\meteo(?:\s|$)/.test(cmd) || cmd === '\\neve') {
+    if (cmd === '\\meteo test') {
+      trial.demo = performance.now(); trial.stage = -1;
+      return;
+    }
+    const auto = cmd === '\\meteo auto' || (cmd === '\\neve' && trial.preview?.kind === 'snow');
+    const preview = auto ? null : previewCommand(cmd === '\\neve' ? '\\meteo neve 2' : cmd);
+    if (!auto && !preview) { hud.toast('\\meteo test · \\meteo temporale 1–3 · \\meteo neve 1–3 · \\meteo auto'); return; }
+    trial.demo = -1;
+    previewWeather(preview);
+    return;
+  }
   const at = /^\\ora(?:\s+(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text.trim());
   if (at) { trial.shift = at[1] ? ((((Number(at[1]) + Number(at[2] ?? 0) / 60 - gameHour(Date.now() + clockSkew)) % 24) + 24) % 24) * (DAY_MINUTES / 24) * 60000 : 0; return; }
   if (text.trim() === '\\resti') { hud.toast(t(under.everything() ? 'sceneAll' : 'sceneOdds')); return; }
@@ -394,6 +434,7 @@ async function sendChat(text: string): Promise<void> {
       ['grafica', 'Pannello degli effetti grafici, solo per te; \\grafica bagliore ne accende o spegne uno, \\grafica prova misura quanto costa', 'Graphics effects panel, only for you; \\graphics bloom toggles one, \\graphics test measures the cost'],
       ['equipaggio', 'Due passeggeri di prova sul caddy che guidi, solo per te; di nuovo per farli scendere', 'Two test passengers on the caddy you drive, only for you; again to drop them'],
       ['ubriacone', 'Fiasco davanti a te per 8 minuti, solo per te', 'Fiasco ahead of you for 8 minutes, only for you'],
+      ['meteo', 'test, temporale 1–3, neve 1–3, auto · Prova locale', 'test, storm 1–3, snow 1–3, auto · Local preview'],
       ['neve', 'Neve sì o no, solo per te', 'Snow on or off, only for you'], ['ora 16:55', 'Ora del giorno, solo per te; \\ora da solo torna a quella vera', 'Time of day, only for you; \\ora alone goes back to the real one'],
       ['item gufo 9', 'Ricevi e equipaggia uno strumento, da +0 a +9; \\item da solo elenca i nomi', 'Get and equip a tool, +0 to +9; \\item alone lists the names'],
       ['tutti', 'Tutti gli strumenti a +7, poi +8, poi +9; oppure \\tutti 9', 'Every tool at +7, then +8, then +9; or \\tutti 9'],
@@ -675,7 +716,7 @@ function tagCaddies(): void {
 function getOff(): void {
   if (drive.id === null) return;
   drive.id = null; me.vx = me.vz = 0; me.speed = 0;
-  sound.drive(null); sound.skid(0); hud.ride(null); restCoil();
+  sound.drive(null); sound.skid(0); hud.ride(null); hud.setTool(me.tool); restCoil();
 }
 
 /** La scritta che esce dalla testa di chi parla nei dintorni; un nuovo messaggio prende il posto del vecchio. */
@@ -841,7 +882,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); if (drive.id !== null) keys.add('Space'); else jump(); return; }
   keys.add(e.code);
   if (e.code === 'Digit1') setTool('detector'); if (e.code === 'Digit2') setTool('digger'); if (e.code === 'Digit3') setTool('pinpointer'); if (e.code === 'Digit4') setTool('magnet');
-  if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) mark();
+  if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyB') changeBattery(); if (e.code === 'KeyQ' && drive.id === null) e.shiftKey ? moveMarker() : mark();
   if (e.code === 'KeyZ') zooming = true;
   if (e.code === 'KeyE') void interact(); if (e.code === 'KeyX') void pickUp();
   if (e.code === 'KeyR') void coverHole(); if (e.code === 'KeyH') honk(); if (e.code === 'KeyC' && !e.altKey) callCaddy();
@@ -972,7 +1013,7 @@ function carryMe(dt: number): void {
 }
 /** Guida: gas, freno e sterzo; la visuale segue il muso, salvo mentre ci si guarda attorno. */
 function driveMe(dt: number, gas: number, steer: number): void {
-  const before = me.body, now = performance.now(), hand = keys.has('Space') || touch.run, wet = trial.snow || air.snow > 0.25 ? 0.5 : weather === 'rain' ? 0.76 : 1;
+  const before = me.body, now = performance.now(), hand = keys.has('Space') || touch.run, wet = trial.preview?.kind === 'snow' || air.snow > 0.25 ? 0.5 : weather === 'rain' ? 0.76 : 1;
   wheels.step(world, trees, me, dt, { gas, steer, hand, grip: wet });
   if (wheels.hit > 1.2 && now - drive.bumped > 350) { drive.bumped = now; sound.bump(Math.min(1.3, wheels.hit / 5)); }
   drive.v = wheels.along(me.body); me.yaw += (me.body - before) * 0.8;
@@ -1186,7 +1227,18 @@ function frame(): void {
   last = now; film.time = (now / 1000) % 1000;
   if (!graphics.busy && sharpness.frame(dt)) sharpen();
   // le gare si giocano sempre di giorno e con il sereno
-  const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow + trial.shift), sky: Weather = world.arena ? 'sun' : trial.snow ? 'snow' : weather;
+  if (trial.demo >= 0) {
+    const elapsed = now - trial.demo, stage = Math.floor(elapsed / 15000);
+    if (stage !== trial.stage) {
+      trial.stage = stage;
+      const preview = demoStage(elapsed);
+      if (!preview) trial.demo = -1;
+      previewWeather(preview);
+    }
+  }
+  const serverNow = Date.now() + clockSkew, hour = world.arena && area ? 11 : gameHour(serverNow + trial.shift), sky: Weather = world.arena ? 'sun' : trial.preview?.kind ?? weather;
+  const thunder = env.storm.update(serverNow, sky, trial.preview?.rate ?? 0, world.half, camera.position, camera.rotation.y, settings.softFlash);
+  if (thunder && playing) sound.thunder(thunder.distance, thunder.delay, thunder.pan, thunder.power, sheltered(me.x, me.z));
   if (!ground) { if (month === '') { camera.rotation.y += dt * 0.02; } env.update(dt, hour, sky, camera.position, camera.position, 0, () => false); scene.render(); return; }
   beat++;
   if (playing){updateMe(dt);antiquity.update(net,world,trees,me,sky==='snow'||air.snow>.3)}
@@ -1228,7 +1280,7 @@ function frame(): void {
     if (!riding && me.tool === 'pinpointer' && !panels.current) hud.pin(pinValue, sound.pin(pinValue));
     if (me.tool === 'magnet') { const g = fishing.meter; hud.gauge(g.hooked ? t('gaugePull') : 'MAG', g.hooked); hud.pin(g.v, !g.hooked && fishing.wet && sound.pin(g.v)); }
     if (!riding && !hop.up && me.speed > 0.3 && figure.steps !== stepAt) { stepAt = figure.steps; sound.step(); }
-    journal.hidden = mapButton.hidden = !!panels.current || !hud.chat.hidden;
+    shortcuts.hidden = journal.hidden = mapButton.hidden = !!panels.current || !hud.chat.hidden;
     if (!mapButton.hidden && now - lastMap > 100) {
       drawMap(mini, host, world.arena ? 0 : 85, true,miniQuest);
       lastMap = now;
@@ -1247,7 +1299,7 @@ function frame(): void {
     else if (!world.arena && atKiosk(me)) list.push({ key: 'E', label: t('rentHere', { n: KEEPER_LOOKS.caddy.name }), icon: ICONS.caddy, run: go });
     else if (nearCaddy()) list.push({ key: 'E', label: t(boarding(nearCaddy()!)), icon: ICONS.caddy, run: go });
     const thing = riding ? null : fallen(); if (thing) list.push({ key: 'X', label: t('pickUp', { n: litterName(thing) }), run: () => void pickUp() });
-    if (!riding && myFlag()) list.push({ key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
+    if (!riding && myFlag()) list.push({ key: '⇧Q', label: t('moveMarker'), icon: ICONS.flag, run: moveMarker }, { key: 'Q', label: t('unplant'), icon: ICONS.flag, run: mark });
     if (!riding && me.tool === 'digger' && !touch.on && !inVillage(world, aim.x, aim.z)) list.push({ key: getLang() === 'it' ? 'Clic' : 'Click', label: t('dig'), icon: ICONS.dig });
     if (!riding && me.tool === 'magnet' && !touch.on) {
       const click = getLang() === 'it' ? 'Clic' : 'Click';

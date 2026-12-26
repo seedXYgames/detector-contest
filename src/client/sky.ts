@@ -27,12 +27,20 @@ uniform vec3 uZenith,uHorizon,uFog,uCloud,uCloudLit,uSunGlow,uSunDir,uMoonDir;
 uniform vec4 uA; // sunGlowAmount, starVis, cloud, time
 uniform vec4 uB; // moonPhase, moonVis, starSeed, fogSky
 uniform vec4 uC; // cloudOffset.xy
+uniform vec4 uBolt;
 uniform vec4 uShaft; // verso il sole, raggi accesi
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float h31(vec3 p){p=fract(p*vec3(0.1031,0.1030,0.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=0.5,s=0.0;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec2(17.1,9.2);a*=0.5;}return s;}
+float bend(float y,float seed){
+  vec2 p=vec2(y,seed);
+  return (vn(p*9.)-.5)*.136+(vn(p*34.)-.5)*.057+(vn(p*105.)-.5)*.023+(vn(p*280.)-.5)*.009;
+}
+float arcLight(float r){
+  return 3.2*exp(-abs(r)*620.)+.64*exp(-abs(r)*93.);
+}
 float stars(vec3 d,float scale,float thr,float seed){
   vec3 p=d*scale;vec3 c=floor(p);vec3 f=fract(p)-0.5;
   float h=h31(c+seed);
@@ -103,6 +111,25 @@ void main(void){
   if(d.y<0.0)col=mix(col,uFog,smoothstep(0.0,-0.05,d.y));
   // cielo aperto attorno al sole: resta scritto nell'alfa, da lì partono i raggi fra gli alberi
   float open=uShaft.w*smoothstep(0.8,0.99,dot(d,uShaft.xyz))*(1.0-0.8*ca)*smoothstep(-0.03,0.02,d.y);
+  if(uBolt.w>0.001){
+    float front=dot(d.xz,uBolt.xy), side=dot(d.xz,vec2(uBolt.y,-uBolt.x));
+    float glow=pow(max(0.,dot(d,normalize(vec3(uBolt.x,.42,uBolt.y)))),9.);
+    float energy=.19+glow*(.54+.8*thick);
+    if(front>.48 && abs(side)<.43 && d.y>0.){
+      float h=d.y/front, x=side/front, seed=uBolt.z;
+      float core=arcLight(x-bend(h,seed));
+      for(int i=0;i<4;i++){
+        float k=float(i), top=.28+.105*k+.045*h21(vec2(k,seed)), t=top-h;
+        if(t>0. && t<.24){
+          float fork=bend(top,seed)+(.44+.26*h21(vec2(seed,k)))*t*(mod(k,2.)*2.-1.);
+          fork+=.63*(bend(h,seed+k+3.)-bend(top,seed+k+3.));
+          core+=arcLight(x-fork)*.42*(1.-smoothstep(.06,.24,t));
+        }
+      }
+      energy+=core*(1.-smoothstep(.52,.79,h));
+    }
+    col+=vec3(.69,.81,1.)*energy*uBolt.w;
+  }
   if(d.y<0.42 && d.y> -0.22){
     vec2 az=normalize(d.xz);
     float angle=atan(az.y,az.x)*0.15915494;
@@ -137,6 +164,7 @@ export class SkyRenderer {
   private offX = 0; private offZ = 0;
   private tmp: RGB = [0, 0, 0];
   private u: Record<string, Vector3> = {};
+  readonly bolt: Vector4;
   private uA: Vector4; private uB: Vector4; private uC: Vector4; private uShaft: Vector4;
 
   constructor(scene: Scene) {
@@ -147,9 +175,10 @@ export class SkyRenderer {
     vd.applyToMesh(m, false);
     const names = ['uCam', 'uZenith', 'uHorizon', 'uFog', 'uCloud', 'uCloudLit', 'uSunGlow', 'uSunDir', 'uMoonDir'];
     this.mat = new ShaderMaterial('dc.sky', scene, { vertex: 'dcSky', fragment: 'dcSky' }, {
-      attributes: ['position'], uniforms: ['viewProjection', ...names, 'uA', 'uB', 'uC', 'uShaft'],
+      attributes: ['position'], uniforms: ['viewProjection', ...names, 'uA', 'uB', 'uC', 'uShaft', 'uBolt'],
     });
     for (const n of names) this.u[n] = u3(this.mat, n);
+    this.bolt = u4(this.mat, 'uBolt');
     this.uA = u4(this.mat, 'uA'); this.uB = u4(this.mat, 'uB'); this.uC = u4(this.mat, 'uC'); this.uShaft = u4(this.mat, 'uShaft');
     this.mat.backFaceCulling = false;
     this.mat.disableDepthWrite = true;

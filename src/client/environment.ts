@@ -25,6 +25,7 @@ import { aimRim } from './rim';
 import { castWalls, holdBack, raiseWalls, reach } from './shade';
 import { BeamHaze, beams, TORCH_ANGLE, TORCH_COLOR, TORCH_POWER, TORCH_RANGE, torchTexture } from './torch';
 import { Vegetation } from './vegetation';
+import { Storm, snowCover } from './storm';
 import { WeatherFx } from './weatherFx';
 
 /** Un velo d'acqua: punti, triangoli e, per ogni punto, visibilità e corrente. */
@@ -41,6 +42,7 @@ const LOOK: Record<Weather, Omit<WeatherState, 'windDir'>> = {
 /** Coseno dell'angolo di cui il sole si sposta ogni volta: circa 0,15 gradi. */
 const SUN_STEP = Math.cos(0.0026);
 export class Environment {
+  readonly storm = new Storm();
   readonly hemi: HemisphericLight;
   readonly sun: DirectionalLight;
   readonly torch: SpotLight;
@@ -195,9 +197,12 @@ export class Environment {
   update(dt: number, hour: number, weather: Weather, cam: Vector3, focus: Vector3, torch: number, clear: (x: number, z: number) => boolean): void {
     this.time += dt;
     const to = LOOK[weather], w = this.weather, k = 1 - Math.exp(-dt * 0.35);
-    w.cloud = mix(w.cloud, to.cloud, k); w.fog = mix(w.fog, to.fog, k); w.wind = mix(w.wind, to.wind, k);
-    if (to.precipType !== 'none' && w.precip < 0.05) w.precipType = to.precipType;
-    w.precip = mix(w.precip, to.precipType === w.precipType ? to.precip : 0, k);
+    const rate = this.storm.rate, rain = weather === 'rain', snow = weather === 'snow';
+    w.cloud = mix(w.cloud, rain || snow ? 0.6 + 0.4 * rate : to.cloud, k);
+    w.fog = mix(w.fog, rain || snow ? 0.06 + (snow ? 0.26 : 0.17) * rate : to.fog, k);
+    w.wind = mix(w.wind, rain || snow ? 0.08 + (snow ? 0.45 : 0.69) * rate : to.wind, k);
+    if (to.precipType !== 'none' && w.precipType !== to.precipType) { w.precipType = to.precipType; w.precip = 0; }
+    w.precip = mix(w.precip, rain || snow ? rate : 0, k);
     if (w.precip < 0.01 && to.precipType === 'none') w.precipType = 'none';
 
     const a = ((hour - 6) / 24) * Math.PI * 2, el = Math.sin(a) * 0.95;
@@ -208,7 +213,8 @@ export class Environment {
       starVisibility: (1 - this.day) * (1 - w.cloud), ambient: mix(0.25, 0.78 - 0.18 * w.cloud, this.day), starSeed: 7, tint: 0.35,
     };
     const p = skyColors(sky, w, this.pal);
-    this.hemi.intensity = p.ambientIntensity * 0.95;
+    const flash = this.fx.flash = this.storm.flash;
+    this.hemi.intensity = p.ambientIntensity * 0.95 + flash * 1.45;
     this.hemi.diffuse.set(...p.ambientColor); this.hemi.groundColor.set(...p.groundColor);
     // il sole avanza a passi più piccoli di un punto d'ombra: fra un passo e l'altro i bordi restano fermi
     const dir = this.sun.direction, aim = this.aim.set(-p.lightDir[0], -Math.max(0.28, p.lightDir[1]), -p.lightDir[2]).normalize();
@@ -219,7 +225,8 @@ export class Environment {
     const beam = p.lightIsSun ? Math.max(0, p.lightIntensity - 0.15) / 0.7 : 0;
     for (let i = 0; i < 3; i++) caustics[i] = p.lightColor[i] * beam;
     aimRim(p, this.day, w.cloud, !!this.world && !this.world.arena && [STATION, ...HALLS].some((b) => focus.x > b.x0 && focus.x < b.x1 && focus.z > b.z0 && focus.z < b.z1), dt);
-    this.scene.fogColor.set(...p.fog);
+    this.scene.fogColor.set(p.fog[0] + flash * 0.37, p.fog[1] + flash * 0.45, p.fog[2] + flash * 0.58);
+    this.sky.bolt.set(this.storm.x, this.storm.z, this.storm.seed, flash);
     this.scene.fogDensity = 0.00155 + 0.0031 * p.night + 0.075 * w.fog ** 1.8 + (w.precipType === 'none' ? 0 : 0.0045 * w.precip);
     this.scene.clearColor.set(p.fog[0], p.fog[1], p.fog[2], 1);
     this.sky.update(dt, this.time, cam, sky, w, p);
@@ -265,7 +272,7 @@ export class Environment {
     const w = this.weather, arena = !this.world || this.world.arena, amp = 0.1 + 0.9 * w.wind, wx = Math.sin(w.windDir) * amp, wz = Math.cos(w.windDir) * amp;
     const go = (v: number, to: number, s: number) => v + (to - v) * (1 - Math.exp(-dt / s));
     // neve a chiazze: il colore del terreno sotto resta riconoscibile
-    air.snow = go(air.snow, w.precipType === 'snow' ? 0.74 * sstep(0.05, 0.5, w.precip) : 0, 14); air.wet = go(air.wet, w.precipType === 'rain' ? sstep(0.05, 0.5, w.precip) : 0, 9);
+    air.snow = arena ? 0 : snowCover(air.snow, w.precipType === 'snow' ? w.precip : 0, dt); air.wet = go(air.wet, w.precipType === 'rain' ? w.precip : 0, 9);
     air.village = arena ? 0 : 1;
     this.windPhase += dt * (0.7 + 1.6 * w.wind); air.windX = wx; air.windZ = wz; air.time = this.windPhase % 4096;
     for (let k = 0; k < 3; k++) air.sky[k] = zenith[k];
