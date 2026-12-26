@@ -106,6 +106,8 @@ Scrivi `\help` in chat per vedere l’elenco privato dei comandi. Con `\soldi` a
 
 `\reset` rifà la mappa del mese come a un cambio di stagione, restando nella stagione in corso: nuovo terreno, scorta completa, buche chiuse, mappe del tesoro e marker azzerati, classifica del mese da zero. Personaggi, zaini, monete, esperienza e Club restano, e nessun premio di fine mese viene assegnato. Prima salva una copia in `data/backup`; la mappa vecchia resta in archivio come `2026-12 r1`. La piazza e il suolo fino a 22 m dal centro sono uguali in ogni mappa (`sameVillage` in `src/shared/world.ts`).
 
+`\hreset` azzera tutto, per tutti: livelli, monete, oggetti, attrezzi, potenziamenti, missioni, traguardi, Club, guerre, ranghi, classifiche, amicizie, Hall of Fame, taccuino, mercato, giocatori di prova e mappa. Dei personaggi restano nome, aspetto e accesso, e si riparte dal tutorial. Prima salva una copia in `data/backup` (`…-hreset-….db`): per tornare indietro si chiude il server e la si rimette al posto di `data/world.db`, togliendo `world.db-wal` e `world.db-shm`.
+
 In chat: `\god` per entrare, `\gode` per uscire. Mostra ogni pezzo sepolto con un puntatore del colore della sua rarità, sul terreno e sulla mappa; da vicino compaiono nome e profondità. Vale anche nei terreni di gara.
 Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer del server o per i nomi utente SeedXY elencati in `GOD_PLAYERS`: il codice è pubblico, senza questo limite chiunque potrebbe barare.
 
@@ -113,6 +115,9 @@ Il comando non appare in chat. Funziona solo per chi gioca sullo stesso computer
 
 In chat: `\testaserver` per avviarla (o riprenderla dopo un riavvio del server), `\testaservere` per finirla. Stesse limitazioni della modalità god.
 - I giocatori, tutti con il nome «Bot …», vivono dentro il server, senza grafica né browser, e mandano gli stessi comandi di chi gioca: le regole su velocità, portata, denaro e presenza valgono anche per loro. L'unico aiuto: quando il loro metal detector suona, sanno in che punto scavare.
+- Sono cento, ma si alternano: ognuno gioca da 2 a 12 ore vere al giorno, in una, due o tre volte, sempre agli stessi orari (ora del mondo). Di sera ce ne sono circa 40 collegati, all'alba poco più di 10. Chi è in gara o ha una guerra in ballo finisce prima di uscire.
+- Otto caratteri (`server/people.ts`): capoclub 10, competitivo 20 (quasi sempre in Ranked), cercatore 20 (lunghe battute lontano), occasionale 20 (2-3 ore e mezza, sta in piazza e compra vestiti), pescatore 10 (magnete), cacciatore di tesori 10, mercante 5, collezionista 5. `\bot` li elenca.
+- L'abilità, da 1 a 10, decide quanto battono bene il terreno, quanti rottami scartano, la precisione dello scavo, i tempi di reazione, l'ordine degli acquisti e quanto sbagliano i prezzi.
 - Cercano, vendono, comprano strumenti e abiti, salgono di livello, fondano dieci Club appena arrivano, vi si iscrivono, si sfidano in Ranked e in guerre tra Club. Se una persona si mette in coda, trovano da soli gli avversari; se sfida un loro Club, accettano e si adeguano alla sua formazione.
 - Espongono un pezzo per tipo, seguono le missioni vicino all'acqua, cercano i tesori delle mappe (spesso condivise con il Club), mettono all'asta e rilanciano, propongono scambi fra loro e alle persone, e rispondono a quelli ricevuti.
 - Un riquadro in alto a sinistra mostra l'andamento e quanto lavora il server.

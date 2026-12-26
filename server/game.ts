@@ -2,11 +2,11 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { ACHIEVEMENTS, DEEP, type Measure } from '../src/shared/achievements';
 import {
-  BAG_CAPACITY, CADDY_COLORS, CADDY_HOURS, CADDY_PRICE, CADDY_RENT, caddyColor, caddyKey, isCaddy, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
+  BAG_CAPACITY, CADDY_COLORS, CADDY_HOURS, CADDY_PRICE, CADDY_RENT, caddyColor, caddyKey, isCaddy, DIG_COOLDOWN, boosted, upgradePrice, UPGRADE_CHANCES, ARENA_KIT, BATTERY_MINUTES, BATTERY_PRICE, DRAG_SPEED, haulSpeed, isSunk, MAGNETS, MARKER_PRICE, MARKERS_MAX, MARKERS_START, MARKER_LIFE, cleanBody, DEFAULT_OUTFIT, DETECTORS, DIGGERS, FIND, FINDS, findType, FREE_WEAR, isCelebrated, isNotable, PINPOINTERS, RARITIES, REWARD, TOOLS,
   ARMOURS, ARMOUR_SLOTS, isArmour, worn, WEAR_BY_KEY, WEAR_COLORS, wearKind, type Body, type Outfit, type ToolSlot, type WearSlot,
 } from '../src/shared/catalog';
 import { DAY_MINUTES, gameHour, levelOf, localTime, monthKey } from '../src/shared/clock';
-import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, SlotView, Tool, LedgerPage, LifeStats } from '../src/shared/protocol';
+import type { AchievementView, BagItem, BoardRow, ClientMessage, ClubView, FindEntry, LobbyView, LogEntry, MarkerView, PlayerView, Profile, Role, ServerMessage, SkyView, SlotView, Tool, LedgerPage, LifeStats, Roster } from '../src/shared/protocol';
 import { SLOTS } from '../src/shared/protocol';
 import { NEAR_WATER, QUEST_DEEP } from '../src/shared/quests';
 import { PLACEMENT, rankOf, type Rank, type Ranked } from '../src/shared/rank';
@@ -58,7 +58,7 @@ export interface Session {
 }
 
 /** Risposta ai comandi \item e \tutti. */
-type Gift = { list: true } | { suit: string; level: number } | { key?: string; level: number };
+type Gift = { list: true } | { bots: Roster } | { suit: string; level: number } | { key?: string; level: number };
 export interface GameOptions { now?: () => number; timeZone?: string; /** durata della chiazza, ms (per le prove) */ fadeMs?: () => number; random?: () => number; /** durata delle gare */ rankedMinutes?: number; warMinutes?: number; /** nomi utente SeedXY ammessi alla modalità god */ gods?: string[] }
 
 const WEATHERS: [Weather, number][] = [['sun', 5], ['cloudy', 4], ['wind', 2], ['fog', 1], ['rain', 1], ['snow', 1]];
@@ -204,6 +204,42 @@ export class Game {
     this.load(month);
     for (const s of this.sessions) if (!s.area.match) this.enter(s, this.main, SPAWN);
     by?.send({ t: 'reset', pieces: this.main.field.items.size, holes: this.main.field.holes.size, square: sameVillage(old, this.main.field.world), seconds: (performance.now() - from) / 1000 });
+  }
+
+  /** Il mondo torna al primo giorno. Dei personaggi restano nome, aspetto e accesso; una copia di tutto va prima in `backup`. */
+  private wipe(by: Session): void {
+    const month = this.month, db = this.db, t = this.now();
+    db.backup(`${month}-hreset-${new Date(t).toISOString().slice(0, 19).replace(/[:T]/g, '-')}`, Number.MAX_SAFE_INTEGER);
+    this.bots.halt();
+    for (const s of [...this.sessions]) if (this.row(s.player).bot) this.leave(s); else this.reelIn(s);
+    this.dungeon.clear(); this.social.clear();
+    db.tx(() => {
+      db.run('DELETE FROM players WHERE bot = 1 OR gone IS NOT NULL');
+      db.run(`UPDATE players SET created_at = ?, money = 0, xp = 0, earned = 0, shown = 'r1', batteries = 0, charge = 1, torch = 0, markers = ?, caddy = NULL,
+        detector = ?, digger = ?, pinpointer = ?, magnet = ?, outfit = ?, x = ?, z = ?`, t, MARKERS_START, DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, JSON.stringify(DEFAULT_OUTFIT), SPAWN.x, SPAWN.z);
+      // ogni altra tabella si svuota, anche quelle che verranno; object_ids per ultima, perché le altre la toccano
+      const tables = db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT IN ('players', 'meta', 'object_ids')").map((r) => r.name as string);
+      for (const table of [...tables, 'object_ids']) db.run(`DELETE FROM ${table}`);
+      db.run("DELETE FROM sqlite_sequence WHERE name <> 'players'");
+      db.run("DELETE FROM meta WHERE key IN ('testaserver', 'ufo', 'restock')");
+      db.run("INSERT INTO object_ids (ref) SELECT 'torch:' || id FROM players");
+      for (const k of [DETECTORS[0].key, DIGGERS[0].key, PINPOINTERS[0].key, MAGNETS[0].key, ...FREE_WEAR]) db.run('INSERT INTO owned SELECT id, ? FROM players', k);
+      this.prepare(month);
+      db.run('UPDATE worlds SET active_from = ? WHERE month = ?', t, month);
+      this.log('wipe', by.player, {});
+    });
+    this.treasures.monthChanged();
+    this.ufo = { day: -1, at: 0 };
+    this.load(month);
+    for (const s of this.sessions) {
+      const r = this.row(s.player);
+      s.tutorial = 0;
+      Object.assign(s.view, { level: 1, club: null, torch: false, outfit: this.wearing(s.player), detector: r.detector, digger: r.digger, pinpointer: r.pinpointer, magnet: r.magnet });
+      this.enter(s, this.main, SPAWN);
+      s.send({ t: 'wiped', by: by.view.name });
+    }
+    this.lobbyAt = -Infinity;
+    this.broadcast({ t: 'club' }); this.dungeon.changed();
   }
 
   private load(month: string): void {
@@ -1399,6 +1435,10 @@ export class Game {
     if (text === '\\ufo') { this.outside(s); const it = this.ufoTarget(s.view) ?? refuse('noUfo'); after.push(() => s.send({ t: 'ufo', at: this.now(), x: it.x, z: it.z })); return; }
     // \reset rigenera la mappa senza cambiare stagione
     if (text === '\\reset') { after.push(() => this.regenerate(s)); return; }
+    // \hreset azzera tutto: livelli, Club, guerre, zaini, monete, mappa. Restano solo i personaggi, con nome e aspetto
+    if (text === '\\hreset') { after.push(() => this.wipe(s)); return; }
+    // \bot elenca i giocatori simulati con carattere, abilità e ore al giorno
+    if (text === '\\bot') return { bots: this.bots.roster() };
     // \testaserver riempie il server di giocatori simulati, \testaservere li toglie
     if (text === '\\testaserver') { after.push(() => this.bots.start(s)); return; }
     if (text === '\\testaservere') { after.push(() => this.bots.stop(s)); return; }

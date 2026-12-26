@@ -13,6 +13,7 @@ export class Social {
   private update(id:number, note?:'friend'|'invite'|'joined'|'left', name?:string) {
     this.g.sessionOf(id)?.send({t:'social',note,name,party:[...(this.parties.get(id) ?? [])]});
   }
+  clear() { this.parties.clear(); this.invites.clear(); }
   leave(id:number) {
     this.invites.delete(id);
     for (const list of this.invites.values()) list.delete(id);

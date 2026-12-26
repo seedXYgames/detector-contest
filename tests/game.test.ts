@@ -7,7 +7,9 @@ import { vi, afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } 
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { Accounts } from '../server/account';
 import { arenaStock, bury } from '../server/bury';
+import { BOTS } from '../server/bots';
 import { Db } from '../server/db';
+import { persona, timeLeft } from '../server/people';
 import { Game, type Session } from '../server/game';
 import { ACHIEVEMENTS } from '../src/shared/achievements';
 import { BAG_CAPACITY, BATTERY_MINUTES, DETECTORS, findType, isSunk, FINDS, REWARD } from '../src/shared/catalog';
@@ -205,6 +207,42 @@ describe('reset della mappa', () => {
     p.join(true); expect(p.req('chat', { text: '\\reset' }).ok).toBe(true);
     const stranger = new Player('Ugo'); expect(stranger.req('chat', { text: '\\reset' }).err).toBe('command');
   }, 30000);
+});
+
+describe('azzeramento totale', () => {
+  it('\\hreset riporta tutti al livello 1: via Club, guerre, monete, oggetti e bot; restano nome e aspetto', () => {
+    const p = new Player('Marta'); p.join(true);
+    const q = new Player('Ugo'), id = p.s.player, seed = game.world.seed;
+    dig(p, 'copper-coin').take(); p.req('chat', { text: '\\soldi' }); p.req('chat', { text: '\\tutti 9' }); p.req('chat', { text: '\\tenuta minatore 7' });
+    game.db.run('UPDATE players SET xp = 90000 WHERE id = ?', id);
+    game.db.run('UPDATE players SET batteries = 3 WHERE id = ?', q.s.player);
+    p.visit('club'); expect(p.req('clubCreate', { name: 'I Tassi', open: true }).ok).toBe(true);
+    q.visit('club'); expect(q.req('clubCreate', { name: 'Le Talpe', open: true }).ok).toBe(true);
+    expect(p.req('warDeclare', { club: game.clubOf(q.s.player)!.id }).ok).toBe(true);
+    p.req('chat', { text: '\\testaserver' }); for (let i = 0; i < 8; i++) { clock += 300; game.bots.step(); }
+    expect(game.db.get('SELECT count(*) AS n FROM players WHERE bot = 1')!.n).toBeGreaterThan(3);
+    expect(q.req('chat', { text: '\\hreset' }).err).toBe('command');
+    expect(p.req('chat', { text: '\\hreset' }).ok).toBe(true);
+    expect(game.world.seed).not.toBe(seed);
+    for (const o of [p, q]) {
+      expect(o.got('wiped')).toHaveLength(1);
+      expect(o.profile).toMatchObject({ name: o.name, money: 0, xp: 0, batteries: 0, club: null });
+      expect(o.s.view).toMatchObject({ level: 1, club: null, detector: DETECTORS[0].key });
+    }
+    expect(game.db.all('SELECT name FROM players ORDER BY name').map((r) => r.name)).toEqual(['Marta', 'Ugo']);
+    for (const t of ['clubs', 'members', 'wars', 'finds', 'upgrades', 'holes', 'ratings']) expect(game.db.get(`SELECT count(*) AS n FROM ${t}`)!.n, t).toBe(0);
+    expect(game.bots.running).toBe(false);
+    // si rigioca subito, anche dopo un riavvio
+    dig(p, 'copper-coin').take(); expect(p.profile.xp).toBeGreaterThan(0);
+    p.visit('club'); expect(p.req('clubCreate', { name: 'I Tassi', open: true }).ok).toBe(true);
+    const now = game.world.seed; restart(); p.join(); expect(game.world.seed).toBe(now); expect(p.profile.xp).toBeGreaterThan(0);
+  }, 30000);
+  it('i giocatori di prova giocano da 2 a 12 ore al giorno, e a ogni ora c’è qualcuno', () => {
+    const all = Array.from({ length: BOTS }, (_, i) => persona(i));
+    for (const p of all) { expect(p.hours).toBeGreaterThanOrEqual(2); expect(p.hours).toBeLessThanOrEqual(12); }
+    expect(new Set(all.map((p) => p.kind.key)).size).toBe(8);
+    for (let h = 0; h < 24; h++) expect(all.filter((p) => timeLeft(p, h * 60) > 0).length).toBeGreaterThan(5);
+  });
 });
 
 describe('scavo e recupero', () => {

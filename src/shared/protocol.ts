@@ -98,6 +98,8 @@ export type LogEntry =
   | { kind: 'find'; serial?:string; at: number; name: string; type: string; rarity: Rarity };
 export interface SkyView { weather: Weather; /** differenza fra l'orologio del server e quello del browser si ricava da `now` */ now: number }
 /** Andamento della prova con giocatori simulati. */
+/** Giocatori di prova divisi per carattere, per \bot; `wit` = abilità da 1 a 10 */
+export type Roster = { it: string; en: string; who: { name: string; hours: number; wit: number; on: boolean }[] }[];
 export interface TestView { players: number; of: number; minutes: number; /** livello medio e massimo */ level: number; top: number; finds: number; clubs: number; ranked: number; wars: number; quests: number; maps: number; auctions: number; trades: number; /** lavoro medio per giro, ms */ ms: number; /** ritardo peggiore del server, ms */ late: number }
 export type Role = 'leader' | 'vice' | 'member';
 export interface ClubView {
@@ -146,6 +148,8 @@ export type ServerMessage =
   | { t: 'lobby'; lobby: LobbyView }
   /** esito di \reset: `square` = la piazza è rimasta identica */
   | { t: 'reset'; pieces: number; holes: number; square: boolean; seconds: number }
+  /** \hreset: tutto da capo, per tutti */
+  | { t: 'wiped'; by: string }
   /** `list` ha un posto per ogni personaggio possibile, null se libero; `seed` serve a disegnare il villaggio dietro la schermata */
   | { t: 'slots'; list: (SlotView | null)[]; account: boolean; /** nome del personaggio nel primo posto, se è ancora da creare */ fixed?: string; reason?: string; month: string; area: string; seed: number; sky: SkyView }
   | { t: 'needName'; reason?: string; /** nome utente SeedXY: non si può cambiare */ fixed?: string }

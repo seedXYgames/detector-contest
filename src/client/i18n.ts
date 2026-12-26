@@ -33,6 +33,7 @@ const S = {
   offline: ['Connessione persa. Riprovo…', 'Connection lost. Retrying…'],
   noServer: ['Il server del mondo non risponde. Riprovo tra poco…', 'The world server is not answering. Retrying shortly…'],
   elsewhere: ['Hai aperto il gioco in un’altra finestra.', 'You opened the game in another window.'],
+  wiped: ['Tutto azzerato da {n}: si riparte dal livello 1.', 'Everything wiped by {n}: back to level 1.'],
   newMap: ['La mappa è stata rigenerata.', 'The map has been rebuilt.'], resetDone: ['Mappa rigenerata in {s} s: {n} pezzi sepolti, {h} buche. {q}', 'Map rebuilt in {s} s: {n} buried pieces, {h} holes. {q}'], squareSame: ['Piazza identica.', 'Square unchanged.'], squareOff: ['Attenzione: la piazza è cambiata.', 'Warning: the square has changed.'],
   newMonth: ['È cominciato un nuovo mese: la mappa è cambiata.', 'A new month has begun: the map has changed.'],
   joined: ['{n} è ora sul server', '{n} is now on the server'],
@@ -164,7 +165,7 @@ const S = {
   k_outbid: ['{n} ha superato la tua offerta: {p}, {c} monete', '{n} beat your bid: {p}, {c} coins'], k_won: ['Asta vinta: {p} per {c} monete', 'Auction won: {p} for {c} coins'], k_sold: ['{n} si aggiudica {p}: +{c} monete', '{n} wins {p}: +{c} coins'], k_unsold: ['Nessuna offerta per {p}: è di nuovo nello zaino', 'No bids for {p}: it is back in your backpack'], k_offer: ['{n} ti propone uno scambio', '{n} offers you a trade'], k_accepted: ['{n} ha accettato lo scambio', '{n} accepted the trade'], k_refused: ['{n} ha rifiutato lo scambio', '{n} declined the trade'],
 
   achievement: ['Traguardo', 'Achievement'], achievements: ['Traguardi', 'Achievements'], plusCoins: ['+{n} monete', '+{n} coins'], goalsDone: ['{n} traguardi su {m}', '{n} of {m} achievements'],
-  testBar: ['Prova: {p}/{o} giocatori, {m} min\nLivello medio {l}, massimo {x}\nRitrovamenti {f}, Club {c}\nMissioni {q}, tesori {t}\nAste concluse {a}, scambi {h}\nGare in corso: Ranked {r}, Club {w}\nServer: {s} ms a giro, ritardo {k} ms', 'Test: {p}/{o} players, {m} min\nAverage level {l}, top {x}\nFinds {f}, Clubs {c}\nMissions {q}, treasures {t}\nAuctions closed {a}, trades {h}\nMatches running: Ranked {r}, Clubs {w}\nServer: {s} ms per step, {k} ms late'],
+  testBar: ['Prova: {p} collegati su {o}, {m} min\nLivello medio {l}, massimo {x}\nRitrovamenti {f}, Club {c}\nMissioni {q}, tesori {t}\nAste concluse {a}, scambi {h}\nGare in corso: Ranked {r}, Club {w}\nServer: {s} ms a giro, ritardo {k} ms', 'Test: {p} online of {o}, {m} min\nAverage level {l}, top {x}\nFinds {f}, Clubs {c}\nMissions {q}, treasures {t}\nAuctions closed {a}, trades {h}\nMatches running: Ranked {r}, Clubs {w}\nServer: {s} ms per step, {k} ms late'],
   testOn: ['Prova avviata: i giocatori stanno entrando. \\testaservere per finire e ripulire.', 'Test started: players are joining. \\testaservere to end it and clean up.'], testOff: ['Prova finita: {n} giocatori tolti, i loro pezzi sono di nuovo sottoterra.', 'Test over: {n} players removed, their finds are buried again.'], testNone: ['Nessuna prova in corso.', 'No test is running.'],
   godOn: ['Modalità god: {n} pezzi in vista. \\gode per uscire.', 'God mode: {n} pieces in view. \\gode to leave.'], godOff: ['Modalità god spenta.', 'God mode off.'],
 

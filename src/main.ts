@@ -70,7 +70,7 @@ import { Touch } from './client/touch';
 import { Village } from './client/village';
 import { ARMOURS, ARENA_KIT, caddyKey, boosted, MAGNETS, DEFAULT_OUTFIT, DIG_COOLDOWN, DIGGERS, FINDS, findType, HAIRS, isCelebrated, isNotable, SKINS, type Body, type Outfit, TOOLS } from './shared/catalog';
 import { DAY_MINUTES, gameHour } from './shared/clock';
-import type { CaddyView, HoleView, PlayerView, Profile, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
+import type { CaddyView, HoleView, PlayerView, Profile, Roster, SeenItem, ServerMessage, Tool, TreasureView } from './shared/protocol';
 import { QUEST } from './shared/quests';
 import { clamp } from './shared/rng';
 import type { Weather } from './shared/signal';
@@ -373,6 +373,8 @@ async function sendChat(text: string): Promise<void> {
     else if (gift.list) hud.toast(every.map((o) => o.name[getLang()].toLowerCase()).join(' · '));
     else if (gift.level !== undefined) hud.toast(gift.key ? `${called(gift.key)} +${gift.level}` : t('allTools', { n: gift.level }));
   }
+  const bots = (reply.data as { bots?: Roster } | null)?.bots;
+  if (bots) for (const k of bots) hud.add({ kind: 'chat', name: `${getLang() === 'it' ? k.it : k.en} (${k.who.filter((w) => w.on).length}/${k.who.length})`, text: k.who.sort((a, b) => +b.on - +a.on).map((w) => `${w.on ? '●' : '○'} ${w.name} ${num(w.hours)} h, ${w.wit}/10`).join(' · '), at: Date.now() });
   if (reply.data === 'help') {
     for (const [command, it, en] of [
       ['help', 'Elenca i comandi', 'List commands'],
@@ -382,6 +384,8 @@ async function sendChat(text: string): Promise<void> {
       ['testaserver', 'Avvia i bot', 'Start bots'],
       ['testaservere', 'Ferma e rimuovi i bot', 'Stop and remove bots'],
       ['reset', 'Rigenera la mappa come a fine stagione, restando in questa stagione', 'Rebuild the map as at season end, staying in this season'],
+      ['hreset', 'Azzera tutto per tutti: livelli, Club, guerre, monete, oggetti e mappa. Restano nome e aspetto dei personaggi', 'Wipe everything for everyone: levels, Clubs, wars, coins, items and map. Characters keep name and looks'],
+      ['bot', 'Elenca i bot per carattere, con abilità e ore al giorno', 'List bots by character, with skill and hours a day'],
       ['teleport', 'Torna in città', 'Return to town'],
       ['ufo', 'L’UFO illumina subito un oggetto sepolto qui vicino, solo per te', 'The UFO lights up a buried find nearby right away, only for you'], ['scade', 'I tuoi marker piantati spariscono fra 15 secondi, il caddy affittato fra 20', 'Your planted markers vanish in 15 seconds, your rented caddy in 20'], ['colori', 'Trenta pezzi di colore casuale attorno a te, solo per te; di nuovo per toglierli', 'Thirty finds in random colours around you, only for you; again to remove them'], ['resti', 'Ossa, teschi, fossili e insetti in ogni buca, solo per te; di nuovo per tornare al caso', 'Bones, skulls, fossils and bugs in every hole, only for you; again to go back to chance'],
       ['coniglio', 'Un coniglio davanti a te; anche \\volpe, \\cinghiale, \\cervo', 'A rabbit ahead of you; also \\fox, \\boar, \\deer'],
@@ -615,6 +619,7 @@ function receive(m: ServerMessage): void {
     case 'godGone': god.remove(m.id); break;
     case 'test': if (!m.test) hud.toast(m.erased ? t('testOff', { n: m.erased }) : t('testNone')); else if (!testing) hud.toast(t('testOn')); testing = !!m.test; hud.setTest(m.test); break;
     case 'reset': hud.add({ kind: 'chat', name: '\\reset', text: t('resetDone', { n: num(m.pieces), h: m.holes, s: m.seconds.toFixed(1), q: t(m.square ? 'squareSame' : 'squareOff') }), at: Date.now() }); break;
+    case 'wiped': hud.add({ kind: 'chat', name: '\\hreset', text: t('wiped', { n: m.by }), at: Date.now() }); hud.toast(t('wiped', { n: m.by })); break;
     case 'left': left = m.n; hud.setLeft(findsLeft()); if (panels.current === 'map') panels.refresh('map'); break;
     case 'bye': out(); showGate('wait', () => t('elsewhere')); break;
   }

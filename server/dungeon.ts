@@ -72,6 +72,8 @@ export class Dungeon {
     for (const p of ids) this.queue.delete(p);
     for (const m of this.matches.values()) if (m.state !== 'over' && [...m.mates.keys()].some((p) => ids.has(p))) this.cancel(m, this.g.time());
   }
+  /** Tutto da capo: niente code né gare. Chi era in gara va riportato sulla mappa da chi chiama. */
+  clear(): void { this.queue.clear(); this.matches.clear(); }
   /** Chi è davanti al portone o segue una guerra ricarica la schermata. */
   changed(): void { this.g.broadcast({ t: 'dungeon' }); }
   private tell(player: number, m: ServerMessage): void { this.g.sessionOf(player)?.send(m); }
